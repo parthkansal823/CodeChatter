@@ -11,6 +11,7 @@ import { useCandidateAiOff } from "@/components/room/tools/interview/use-intervi
 import { useRun } from "@/components/room/run-context";
 import { explainRunError, fixRunError } from "@/components/room/tools/ai/ai-requests";
 import { XtermView } from "@/components/room/xterm-view";
+import { useAiStatus } from "@/components/room/use-ai-status";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
@@ -57,7 +58,7 @@ export function RunOutput() {
   const run = useRun();
   const [empty, setEmpty] = useState(!run.run);
   const [failure, setFailure] = useState(false);
-  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => api<AiStatus>("/api/ai/status"), staleTime: 60_000 });
+  const ai = useAiStatus();
   const live = useRef(run);
   useEffect(() => {
     live.current = run;

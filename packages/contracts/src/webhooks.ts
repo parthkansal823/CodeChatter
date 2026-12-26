@@ -4,6 +4,7 @@ import { z } from "zod";
 export const WEBHOOK_EVENTS = [
   "*", "room.create", "room.delete", "room.update", "repo.commit",
   "repo.publish", "repo.pull-request", "sandbox.image", "checkpoint.delete",
+  "org.policy",
 ] as const;
 
 const url = z.string().trim().min(1).max(2048).pipe(z.url()).refine((raw) => {

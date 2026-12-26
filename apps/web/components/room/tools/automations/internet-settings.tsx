@@ -25,7 +25,7 @@ export function openInternet() {
 
 export function InternetDialog({ pieces }: { pieces: Record<string, PieceInfo> }) {
   const { room, can } = useRoom();
-  const owner = can("sandbox.network");
+  const owner = can("sandbox.network") && room.policy.internet;
   const queryClient = useQueryClient();
   const key = ["automations", room.id, "internet"];
   const [open, setOpen] = useState(false);
@@ -83,6 +83,7 @@ export function InternetDialog({ pieces }: { pieces: Record<string, PieceInfo> }
             A room reaches nothing outside itself. Turn on the services its automations call: every program in the room can then reach their hosts, and only those, over HTTPS. Turn them off when they&apos;re not needed.
           </DialogDescription>
         </DialogHeader>
+        {!room.policy.internet && <p>The room&apos;s organisation doesn&apos;t let its rooms reach the internet, so nothing here applies until its owners or admins allow it.</p>}
         {current.isPending ? (
           <p className="text-muted-foreground">Reading what&apos;s on…</p>
         ) : current.isError ? (

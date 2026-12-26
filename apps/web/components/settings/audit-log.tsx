@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 const ONLY_ADMINS = "Only the organisation's owners and admins can see its audit log.";
 const EMPTY_FILTERS = { action: "", actorId: "", room: "", from: "", to: "" };
 const ACTION_LABELS: Record<string, string> = {
+  "org.policy": "Changed the organisation's policies",
   "room.create": "Created a room",
   "room.delete": "Deleted a room",
   "room.update": "Updated a room",

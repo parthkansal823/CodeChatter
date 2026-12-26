@@ -21,11 +21,11 @@ export async function serverApi<T>(path: `/api/${string}`, init: RequestInit = {
   return (await response.json()) as T;
 }
 
-/** Like serverApi, but hands back the status instead of throwing on 4xx. */
+/** Like serverApi, but hands back the status, and what the API said, instead of throwing on 4xx. */
 export async function serverApiResult<T>(
   path: `/api/${string}`,
   init: RequestInit = {},
-): Promise<{ status: number; data: T | null }> {
+): Promise<{ status: number; data: T | null; problem: { detail?: string; code?: string } | null }> {
   const cookieHeader = (await cookies()).toString();
   const response = await fetch(`${API}${path}`, {
     ...init,
@@ -38,7 +38,8 @@ export async function serverApiResult<T>(
     cache: "no-store",
   });
   const data = response.ok && response.status !== 204 ? ((await response.json()) as T) : null;
-  return { status: response.status, data };
+  const problem = response.ok ? null : ((await response.json().catch(() => null)) as { detail?: string; code?: string } | null);
+  return { status: response.status, data, problem };
 }
 
 export type ServerMeta ={ auth: { emailPassword: boolean; google: boolean; github: boolean } };

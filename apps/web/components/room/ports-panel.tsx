@@ -81,7 +81,7 @@ export function PortsPanel({ visible }: { visible: boolean }) {
         )}
       </div>
 
-      <Installs roomId={room.id} installs={data?.installs ?? null} canSwitch={can("sandbox.network")} />
+      <Installs roomId={room.id} installs={data?.installs ?? null} canSwitch={can("sandbox.network")} allowed={room.policy.internet} />
       {data?.image.offered && <ImageChoice roomId={room.id} choice={data.image.choice} canPick={can("room.manage")} />}
 
       <h3 className="mt-5 mb-2 text-xs font-medium text-muted-foreground">Ports</h3>
@@ -133,10 +133,13 @@ function Installs({
   roomId,
   installs,
   canSwitch,
+  allowed,
 }: {
   roomId: string;
   installs: SandboxStatus["installs"];
   canSwitch: boolean;
+  /** The room's organisation lets its rooms reach the internet (its policies). */
+  allowed: boolean;
 }) {
   const queryClient = useQueryClient();
   const change = useMutation({
@@ -169,7 +172,9 @@ function Installs({
             {PACKAGE_REGISTRIES.map((registry) => registry.name).join(", ")}
           </p>
         </div>
-        {canSwitch ? (
+        {!allowed && !installs ? (
+          <span className="text-xs text-muted-foreground">The room&apos;s organisation doesn&apos;t allow them.</span>
+        ) : canSwitch ? (
           <Button
             size="xs"
             variant="outline"

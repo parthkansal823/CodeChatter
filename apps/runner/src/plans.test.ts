@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { commandFor, JAIL, planFor } from "./plans.js";
+import { addTools, commandFor, JAIL, judgeStepsFor, planFor } from "./plans.js";
 
 describe("run plans", () => {
   it("picks a command per language", () => {
@@ -19,5 +19,42 @@ describe("run plans", () => {
     expect(cmd[3]).not.toContain(path);
     expect(cmd.at(-1)).toBe(path);
     expect(cmd[3]).toContain("/tmp/cc-run-abc123.pid");
+  });
+});
+
+describe("languages and commands the image doesn't have", () => {
+  it("fetches a language's program first, and runs nothing if that fails", () => {
+    const script = planFor("main.jl")!.script;
+    expect(script).toContain("cc-tool");
+    expect(script.indexOf("cc-tool")).toBeLessThan(script.indexOf('julia "$1"'));
+    expect(script).toContain(" && ");
+  });
+
+  it("runs the room's own command, with the file only ever an argument", () => {
+    const path = "a b; rm -rf ~.odin";
+    const plan = planFor(path, { config: { run: { ".odin": "odin run {file} -file" } } })!;
+    expect(plan.script).toContain('odin run "$1" -file');
+    expect(plan.script).not.toContain(path);
+  });
+
+  it("puts the room's own command before what it would do itself, and {name} is the file without its ending", () => {
+    const plan = planFor("main.c", { config: { run: { ".c": "clang {file} -o '{name}' && '{name}'" } } })!;
+    expect(plan.script).toContain('clang "$1" -o "${1%.*}"');
+    expect(plan.script).not.toContain("gcc");
+  });
+
+  it("follows a file's #! line", () => {
+    const plan = planFor("deploy", { text: "#!/usr/bin/env python3 -u\nprint(1)\n" })!;
+    expect(plan.display).toBe("python3 -u deploy");
+    expect(plan.script).toContain(`'python3' '-u' "$1"`);
+  });
+
+  it("judges a room's own command as one, so its time limit covers all of it", () => {
+    const steps = judgeStepsFor("main.foo", { config: { run: { ".foo": "foo build {file} && ./out" } } })!;
+    expect(steps.run).toMatch(/^sh -c '.*' cc-judge "\$1"$/);
+  });
+
+  it("quotes the tools it's asked to add", () => {
+    expect(addTools(["go=1.24", "a'b"])).toBe("cc-tool add 'go=1.24' 'a'\\''b'");
   });
 });

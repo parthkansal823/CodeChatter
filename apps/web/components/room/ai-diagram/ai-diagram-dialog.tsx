@@ -14,7 +14,7 @@ import { MermaidPreview } from "@/components/room/editor/mermaid-preview";
 import { problemOf, type Problem } from "@/components/room/editor/mermaid-problem";
 import { renderDiagram } from "@/components/room/editor/mermaid-renderer";
 import { useEditorUi } from "@/components/room/editor/ui-store";
-import { useAiStatus } from "@/components/room/editor/use-inline-completions";
+import { useAiStatus } from "@/components/room/use-ai-status";
 import { useRoom } from "@/components/room/room-context";
 import { useCandidateAiOff } from "@/components/room/tools/interview/use-interview";
 import { Button } from "@/components/ui/button";

@@ -83,7 +83,7 @@ flowchart TD
   - ✅ formatters; a shared debugger for Python, C/C++, Go, JavaScript/TypeScript and Java
   - ✅ personal settings synced to your account, Vim and Emacs keys, themes, tasks and `launch.json`
   - ⬜ Emacs keys, one shared Java language server, Node debug extras, extensions from Open VSX
-- ✅ **Every language** (§14 B): 26 languages; base or full image per room
+- ✅ **Every language** (§14 B): 26 languages in the full image, 20 more fetched the first time a room needs them, any other by a command of the room's own; frameworks recognised from their files
 - ✅ **Room network** and **Docker housekeeping**: isolation, package installs, cleanup
 - ✅ **One-click databases** (§14 D): Postgres, MySQL, MariaDB, MongoDB, Redis; SQLite and DuckDB files
 - 🟡 **Frameworks** (§14 C): `room.json`, the Dev server tab, 20+ templates that start in one click, warmed caches
@@ -100,7 +100,8 @@ flowchart TD
 - ✅ AI panel: streamed answers with context chips and images. Modes: assistant, explain error, tutor, mock interviewer, complexity, screenshot to code, edit, agent, room summary (which can be posted to the chat), project review
 - ✅ Inline completions; AI edit with review; Explain this error and Fix
 - ✅ The agent plans and proposes steps that wait for approve or skip
-- ⬜ AI diagram; agent auto-approve and retry loop; the agent's own typeface
+- ✅ AI diagram: a Mermaid diagram drawn from the open file, a selection or a description
+- ⬜ Agent auto-approve and retry loop; the agent's own typeface
 - 🟡 Usage: token counts and per-person limits ✅; organisation quotas ⬜
 
 ## Step 5 · Workspace suite 🟡
@@ -143,6 +144,7 @@ flowchart TD
 - ✅ Managing a room's people: approve, decline, remove, change roles, leave, and an invite link from Share; more than one owner, and handing a room over. Rights changing closes what the person has open
 - ✅ Settings: profile, password, two-factor (each code works once), active sessions; and preferences: the theme, the editor's settings, the email digest, and the ways to sign in
 - ✅ Audit log with filters and CSV export
+- ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
 - ⬜ Usage dashboard with quotas

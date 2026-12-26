@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { checkpointBeforeAi } from "@/components/room/history/checkpoints";
+import { useAiStatus } from "@/components/room/use-ai-status";
 
 import { filesToAttach, isDecided, readPaths, resultsMessage, type ActionStep } from "./agent-runner";
 import { AgentReply } from "./agent-steps";
@@ -41,7 +42,8 @@ import { formatTokens, UsageMeter } from "./usage-meter";
 
 /** The AI tab in the room's right panel. */
 export default function AiTool({ activeFile }: RoomToolProps) {
-  const status = useQuery({ queryKey: ["ai-status"], queryFn: () => api<AiStatus>("/api/ai/status"), staleTime: 60_000 });
+  const { room } = useRoom();
+  const status = useAiStatus();
 
   if (status.isPending) {
     return (
@@ -58,6 +60,14 @@ export default function AiTool({ activeFile }: RoomToolProps) {
         <Button className="mt-2" size="sm" variant="outline" onClick={() => void status.refetch()}>
           Try again
         </Button>
+      </div>
+    );
+  }
+  if (!room.policy.ai) {
+    return (
+      <div className="grid gap-1 p-4 text-sm">
+        <h3 className="font-medium">The AI is off in this room</h3>
+        <p className="text-muted-foreground">Its organisation has turned the AI off. The organisation&apos;s owners and admins can change that in Settings, under Policies.</p>
       </div>
     );
   }

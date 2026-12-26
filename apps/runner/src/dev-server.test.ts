@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { devScript } from "./dev-server.js";
+import { appPort, devScript } from "./dev-server.js";
 
 describe("devScript", () => {
   it("installs only when what it installs is missing, then runs the dev server, then keeps a shell", () => {
@@ -23,5 +23,20 @@ describe("devScript", () => {
     const script = devScript({ dev: "npm run dev" });
     expect(script).not.toContain("if [");
     expect(script.split("\n")).toContain("npm run dev");
+  });
+});
+
+describe("tools and ports", () => {
+  it("adds the room's tools before anything that needs them", () => {
+    const lines = devScript({ tools: ["zig"], install: "zig fetch", dev: "zig build run" }).split("\n");
+    const added = lines.findIndex((line) => line.startsWith("cc-tool add 'zig'"));
+    expect(added).toBeGreaterThan(0);
+    expect(added).toBeLessThan(lines.findIndex((line) => line.includes("zig fetch")));
+  });
+
+  it("finds the app's port: the one room.json names, or the first to open since Start", () => {
+    expect(appPort(3000, [5432, 3000, 8080], new Set())).toBe(3000);
+    expect(appPort(3000, [5432, 8080], new Set([5432]))).toBe(8080);
+    expect(appPort(undefined, [5432], new Set([5432]))).toBeNull();
   });
 });

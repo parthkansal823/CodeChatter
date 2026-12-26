@@ -12,6 +12,7 @@ import { useRoom } from "@/components/room/room-context";
 import { useRoomDoc, useYVersion } from "@/components/room/tools/api-studio/connection";
 import { AiMarkdown } from "@/components/room/tools/ai/ai-markdown";
 import type { RoomToolProps } from "@/components/room/tools/registry";
+import { useAiStatus } from "@/components/room/use-ai-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -579,7 +580,7 @@ export default function PromptsTool({ close }: RoomToolProps) {
   const { room, me } = useRoom();
   const connection = useRoomDoc(room.id, "prompts", me.user);
   const models = useQuery({ queryKey: ["ai-prompt-models", room.id], queryFn: () => api<AiPromptModels>(`/api/rooms/${room.id}/ai/models`), staleTime: 30_000 });
-  const status = useQuery({ queryKey: ["ai-status"], queryFn: () => api<AiStatus>("/api/ai/status"), staleTime: 60_000 });
+  const status = useAiStatus();
   const off = status.data && !status.data.configured ? status.data.problem : null;
   const [view, setView] = useState<"prompts" | "calls">("prompts");
   return (

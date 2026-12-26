@@ -53,11 +53,11 @@ export function VisibilityMenu() {
       <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuLabel className="text-xs">Who can see this room</DropdownMenuLabel>
         {CHOICES.map((choice) => (
-          <DropdownMenuItem key={choice.value} onSelect={() => void choose(choice.value)} className="items-start gap-2">
+          <DropdownMenuItem key={choice.value} disabled={choice.value === "public" && !room.policy.publicRooms} onSelect={() => void choose(choice.value)} className="items-start gap-2">
             <choice.icon className="mt-0.5 size-3.5" />
             <span className="grid flex-1 gap-0.5">
               <span className="text-xs font-medium">{choice.label}</span>
-              <span className="text-xs text-muted-foreground">{choice.hint}</span>
+              <span className="text-xs text-muted-foreground">{choice.value === "public" && !room.policy.publicRooms ? "The room's organisation doesn't allow public rooms." : choice.hint}</span>
             </span>
             {choice.value === room.visibility && <Check className="mt-0.5 size-3.5" />}
           </DropdownMenuItem>

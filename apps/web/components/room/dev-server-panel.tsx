@@ -64,7 +64,7 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
   const installFirst = Boolean(
     !data?.running && (settings?.install || settings?.tools?.length) && data?.needsInstall !== false && !sandbox.data?.installs,
   );
-  const canAllow = can("sandbox.network");
+  const canAllow = can("sandbox.network") && room.policy.internet;
   const state = !data?.running
     ? "Stopped"
     : data.port
@@ -78,7 +78,7 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
   const saved = (start: boolean) => {
     setEditing(false);
     void queryClient.invalidateQueries({ queryKey: key });
-    if (start) change.mutate(can("sandbox.network") && !sandbox.data?.installs ? "install" : "start");
+    if (start) change.mutate(canAllow && !sandbox.data?.installs ? "install" : "start");
   };
 
   return (
@@ -149,8 +149,9 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
       </div>
       {manage && installFirst && !canAllow && !editing && (
         <p className="shrink-0 border-b px-3 py-2 text-xs text-muted-foreground">
-          The first start installs packages, which needs the room&apos;s owner to allow package installs
-          (Ports tab).
+          {room.policy.internet
+            ? "The first start installs packages, which needs the room's owner to allow package installs (Ports tab)."
+            : "The first start installs packages, and the room's organisation doesn't allow package installs. What needs none still starts."}
         </p>
       )}
       {config && "error" in config && (

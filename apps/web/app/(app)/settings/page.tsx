@@ -41,6 +41,9 @@ export default function SettingsPage() {
           <SettingsLink title="Members" description={`See the people in ${org.name} and manage membership and invitations.`} href="/settings/members" action="Open members" />
         )}
         {canReadAudit && (
+          <SettingsLink title="Policies" description={`Choose who may open ${org.name}'s rooms, and what those rooms may use.`} href="/settings/policies" action="Open policies" />
+        )}
+        {canReadAudit && (
           <SettingsLink title="Audit log" description={`See who changed rooms, code and sandbox settings in ${org.name}.`} href="/settings/audit" action="Open audit log" />
         )}
         {canReadAudit && (

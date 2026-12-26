@@ -32,7 +32,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 ## Up next, in order
 
 
-1. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **33** (a Mermaid diagram drawn by the AI), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
+1. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 2. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
@@ -53,9 +53,9 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 - ⬜ One Java language server shared by the room's editors, to save memory
 - ⬜ Node debugging: `runtimeExecutable`, npm-script configurations, processes a program starts (**ChatGPT 35**)
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
-- ⬜ Languages from official releases: Zig, Nim, Julia, Dart, Swift, Scala 3, F#
+- ⬜ Languages conda-forge doesn't have, so only a room's own command runs them: Scala 3, Swift, Odin, V, Haxe
 - ⬜ Databases: ClickHouse, OpenSearch, Neo4j; DuckDB backups
-- ⬜ Templates: Rails, ASP.NET Core; warm Go's and Cargo's caches too
+- ⬜ Templates: Rails, ASP.NET Core (both run already, in a room with their files); warm Go's and Cargo's caches too
 - ⬜ Kubernetes:
   - real workloads;
   - then logs and port-forward in the panel.
@@ -70,7 +70,6 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 ## Step 4 · AI copilot and agent
 
 - ⬜ Per-organisation AI keys, encrypted at rest
-- ⬜ AI diagram: a Mermaid flowchart from code or a description (the Mermaid preview is built) (**ChatGPT 33**)
 - ⬜ Agent: auto-approve safe steps, and a loop that reads errors and tries again
 - ⬜ Agent-written code in its own typeface (Monaspace Krypton)
 - ⬜ AI quotas per organisation
@@ -103,8 +102,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 - ⬜ **Diagrams:**
   - draw.io in production compose;
   - comments on shapes;
-  - diagrams in Docs pages;
-  - AI "draw this as a diagram".
+  - diagrams in Docs pages.
 - 🟡 **Messaging:**
   - channels and conversations;
   - rich messages;
@@ -134,7 +132,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## Step 8 · Teams and admin
 
-- ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates and policies
+- ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
 - ⬜ What signing out doesn't end yet: a video call the device is in (LiveKit knows a person, not a sign-in, so removing them would drop their other devices too), and a dev server's preview, whose own cookie lasts 12 hours and is checked against the room, not the sign-in. Both end when the person loses access to the room. Worth closing in the final security review.
 - ⬜ Usage dashboard: runs, AI tokens and sandbox minutes, with quotas
 

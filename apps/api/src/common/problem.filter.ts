@@ -19,17 +19,20 @@ export class ProblemFilter implements ExceptionFilter {
     let detail = "Something went wrong on our side.";
     let errors: unknown;
     let secrets: unknown;
+    let code: unknown;
 
     if (error instanceof HttpException) {
       status = error.getStatus();
       const body = error.getResponse();
       if (typeof body === "string") detail = body;
       else if (body && typeof body === "object") {
-        const b = body as { message?: unknown; errors?: unknown; secrets?: unknown };
+        const b = body as { message?: unknown; errors?: unknown; secrets?: unknown; code?: unknown };
         detail = Array.isArray(b.message) ? b.message.join("; ") : String(b.message ?? error.message);
         errors = b.errors;
         // The secret scan's findings (github/secret-scan.ts), for the browser to show.
         secrets = b.secrets;
+        // Which rule refused (contracts/org-policy.ts), for a page to offer the way past it.
+        code = b.code;
       }
     } else {
       this.logger.error(error instanceof Error ? error.stack : String(error));
@@ -46,6 +49,7 @@ export class ProblemFilter implements ExceptionFilter {
         instance: request.originalUrl,
         ...(errors !== undefined && { errors }),
         ...(secrets !== undefined && { secrets }),
+        ...(typeof code === "string" && { code }),
       });
   }
 }

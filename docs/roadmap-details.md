@@ -261,7 +261,11 @@ Tests:
 - ⬜ Agent-written code is shown in its own typeface (Monaspace Krypton).
 
 **Also:**
-- 🟡 Room summary, as an AI mode. Posting it to chat ⬜.
+- ✅ Room summary, as an AI mode, and posting it to the chat.
+- ✅ **AI diagram** (2026-12-26): "Draw a diagram with the AI" in the palette and the editor's right-click menu.
+  - **What:** a flowchart, sequence, class, state or entity diagram, from the open file, what's selected, or a description. It's previewed before anything is saved, a diagram Mermaid can't read goes back to the model once with the mistake, and saving makes a `.mmd` file that opens with its preview.
+  - **Where:** `apps/web/components/room/ai-diagram/` (the dialog, asking, reading the answer), mode `diagram` in `apps/api/src/ai/prompts.ts`.
+  - **Tests:** `apps/web/test/ai-diagram.e2e.mjs` 16/16, `answer.test.ts` 7/7, and the prompts' unit tests.
 - 🟡 Usage:
   - ✅ token counts and a per-person limit (`AI_RATE_LIMIT` per 10 minutes, shared through Valkey)
   - ⬜ quotas per organisation
@@ -1827,6 +1831,15 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 
 ### Enterprise
 
+- ✅ **Policies** (2026-12-26): Settings, Policies, for an organisation's owners and admins. Rules for all its rooms:
+  - **Who may open them:** require two-factor sign-in, people from outside, public rooms. Interview candidates come in through their interview whatever these say.
+  - **What they may use:** the AI (the panel, suggestions, code's and automations' calls to the model, interview reviews), and the internet (package installs, automations' services).
+  - **Enforced on the server, in both places rights are decided:** the API (`RoomsService.roleIn`, which everything asks) and collab (`extensions/access.ts`), from one function, `policyRefusal` in `packages/contracts/src/org-policy.ts`. A stricter rule closes what's open: editors, terminals, chat, installs under way.
+  - The page says who a rule would touch before it's saved, and an admin without two-factor can't require it. Each change is in the audit log and can go to a webhook (`org.policy`). Someone kept out is told which rule, with the way to turn two-factor on.
+  - **Where:** `apps/api/src/orgs/`, table `org_policies` (migration 0019), `apps/web/components/settings/policies.tsx`.
+  - **Tests:** `apps/collab/test/policies.e2e.mjs` 24/24, `apps/web/test/policies.e2e.mjs`, and unit tests.
+  - **Not covered:** an interviewer's pages outside the room (the list, scorecards) don't ask for two-factor, and what an API Studio request may reach isn't part of the internet rule.
+
 - ⬜ **SSO and provisioning:** single sign-on (OpenID Connect, SAML) and SCIM for adding and removing users.
 - ⬜ **Plans and billing:** Stripe in test mode, with quotas per plan.
 - ⬜ **Data controls:** retention policies, "export all my data", and account deletion (GDPR).
@@ -2270,7 +2283,12 @@ Monaco is VS Code's editor, and `monaco-vscode-api` brings VS Code's own service
     - functional: Haskell, OCaml, Racket
     - others: SQL (SQLite), Prolog (`.pro`), COBOL
   - ✅ highlighting for these in the editor (closest grammar where Monaco has none)
-  - ⬜ not packaged for Debian yet, so a later batch from official releases: Zig, Nim, Julia, Dart, Swift, Scala 3, F#
+- ✅ **Any language, any framework** (2026-12-26): no fixed list.
+  - **Fetched when first needed:** Julia, Zig, Nim, Dart, F#, Erlang, Common Lisp, Scheme, Janet, Octave, Lean, Tcl, PowerShell, Nushell, fish and others. Run asks `cc-tool` (`sandbox/image/cc-tool`, on pixi 0.87.0) for them from conda-forge, into the room's own `~/.cc-tools`. It needs package installs on, as npm and pip do. `"tools"` in room.json names them ahead of time, for terminals and the dev server too.
+  - **Anything else:** a command of the room's own for a kind of file (`"run": {".odin": "odin run {file} -file"}`), or the file's `#!` line. The file's name is passed as an argument, never put in the command. Run on a file nobody knows opens "How to run" instead of refusing. The judge uses the same steps.
+  - **Frameworks:** `packages/contracts/src/detect-app.ts` recognises an app from its files and offers the install and start commands (Node's, Python's, Ruby's, PHP's, Go's, Rust's, Java's, .NET's, Elixir's and more, or a Procfile or a Makefile's dev target); everyone can change them in the Dev server tab. The preview finds the port the app opened when it isn't the one written down.
+  - **Checked by running programs** in a sandbox with a room's 768 MB: the languages above, and an ASP.NET Core app answering a request (`dotnet-sdk` comes with `dotnet-aspnetcore`, and its build goes to `build/`, which rooms don't sync).
+  - **Tests:** `apps/runner/test/any-language.e2e.mjs` 11/11, `apps/web/test/any-language.e2e.mjs` 16/16, unit tests in `how-to-run`, `detect-app`, `room-config`, `plans` and `dev-server`.
 - ✅ **Python data pack:** numpy, pandas, matplotlib and the Jupyter kernel in the base image; plots and tables show in notebooks (§2). A plain Run has no plot window: save plots to a file there.
 
 ### Room network (foundation) ✅
