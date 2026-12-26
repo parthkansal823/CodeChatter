@@ -48,6 +48,7 @@ try {
   await box.fill("x".repeat(4001));
   check("tooLongCannotBePosted", await dialog.getByRole("button", { name: "Post", exact: true }).isDisabled());
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" }); // a click while it fades out counts as one outside it
   check("cancelPostsNothing", !JSON.stringify(await messages()).includes(stamp));
 
   await open.click();

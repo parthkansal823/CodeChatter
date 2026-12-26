@@ -1,7 +1,7 @@
 // Explain this data in a browser, on a real SQL result and a real pandas table. DuckDB in the sandbox works out the numbers for real;
 // only the model is stood in for, so what it's sent can be read. The test's files are removed.
 //   node test/explain-data.e2e.mjs        (from apps/web, with the dev stack running and the current sandbox images)
-import { BASE, ROOM, check, finish, launch, sleep } from "./browser.mjs";
+import { BASE, ROOM, check, finish, launch, openApp, sleep } from "./browser.mjs";
 
 const ok = (promise) =>
   promise.then(
@@ -42,7 +42,7 @@ try {
   await a.getByRole("tab", { name: new RegExp(escape(csv)) }).waitFor({ timeout: 15_000 });
   await a.locator(".monaco-editor .view-lines").first().click();
   await a.keyboard.insertText("region,amount\nnorth,10\nsouth,5\nnorth,7\nsouth,\neast,1000\n");
-  await a.getByRole("button", { name: "Databases", exact: true }).click();
+  await openApp(a, "Databases");
   await a.getByRole("region", { name: "Database files" }).getByRole("listitem", { name: "The room's data files" }).getByRole("button", { name: "Open" }).click({ timeout: 30_000 });
   const list = a.getByRole("complementary", { name: "Data files" });
   const entry = list.getByRole("button", { name: new RegExp(escape(csv)) });

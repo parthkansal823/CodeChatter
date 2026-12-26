@@ -2,7 +2,7 @@
 // From apps/web with the shared dev stack running: node test/api-studio-import.e2e.mjs
 import { createRequire } from "node:module";
 
-import { BASE, ROOM, check, finish, launch } from "./browser.mjs";
+import { BASE, ROOM, check, finish, launch, openApp } from "./browser.mjs";
 
 const requireWeb = createRequire(new URL("../package.json", import.meta.url));
 const { HocuspocusProvider, HocuspocusProviderWebsocket } = requireWeb("@hocuspocus/provider");
@@ -147,13 +147,13 @@ browser.newContext = async (...options) => {
 
 async function openStudio(page) {
   if (!await page.getByRole("button", { name: "Close API Studio", exact: true }).count()) {
-    await page.getByRole("button", { name: "API", exact: true }).click();
+    await openApp(page, "API");
   }
   await page.getByRole("tree", { name: "Requests", exact: true }).waitFor();
 }
 
 async function preview(text, { file = false } = {}) {
-  await a.getByRole("button", { name: "Import", exact: true }).click();
+  await a.getByRole("button", { name: "Import", exact: true }).first().click();
   const dialog = a.getByRole("dialog", { name: "Import", exact: true });
   if (file) await dialog.getByLabel("Choose an API file").setInputFiles({ name: "api.json", mimeType: "application/json", buffer: Buffer.from(text) });
   else await dialog.getByRole("textbox", { name: "cURL command or API document", exact: true }).fill(text);

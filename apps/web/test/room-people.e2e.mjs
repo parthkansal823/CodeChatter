@@ -4,7 +4,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, check, finish, launch, ROOM, sleep } from "./browser.mjs";
+import { BASE, check, finish, fromMore, launch, ROOM, sleep } from "./browser.mjs";
 
 const { browser, errors, signIn } = await launch();
 const one = await signIn("test1@codechatter.local");
@@ -68,7 +68,7 @@ const terminalMatchesPage = () =>
     return { ok: Boolean(painted) && light(painted) === light(pageColour.startsWith("lab(") ? (parse(pageColour)[0] > 50 ? "rgb(255,255,255)" : "rgb(0,0,0)") : pageColour), painted, pageColour };
   });
 const before = await terminalMatchesPage();
-await page.getByRole("button", { name: /theme|dark|light/i }).first().click();
+await fromMore(page, (await page.evaluate(() => document.documentElement.classList.contains("dark"))) ? "Light theme" : "Dark theme");
 await page.waitForTimeout(1500);
 const after = await terminalMatchesPage();
 check("terminalFollowsTheme", before.ok && after.ok, JSON.stringify({ before, after }));

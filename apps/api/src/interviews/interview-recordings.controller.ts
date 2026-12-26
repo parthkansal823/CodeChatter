@@ -34,6 +34,7 @@ export class InterviewRecordingsController {
     @Query(new ZodPipe(RecordingClipQuery)) query: z.output<typeof RecordingClipQuery>,
     @Req() request: Request,
   ): Promise<{ id: string }> {
+    await this.recordings.sittingFor(roomId, session.user.id, query.stream);
     const { bytes } = await readBody(request, RECORDING_CLIP_MAX_BYTES);
     return this.recordings.saveClip(roomId, session.user.id, query, request.headers["content-type"] ?? "", bytes);
   }

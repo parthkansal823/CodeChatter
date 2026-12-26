@@ -11,7 +11,12 @@ export type ReadFile = (path: string) => string | undefined;
 /** Resolve `href` relative to the folder of `from` (both workspace-relative). */
 export function resolvePath(from: string, href: string): string | null {
   if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return null; // absolute URL, protocol-relative, or anchor
-  const clean = href.split(/[?#]/)[0]!;
+  let clean = href.split(/[?#]/)[0]!;
+  try {
+    clean = decodeURIComponent(clean); // "my%20styles.css" is the file "my styles.css"
+  } catch {
+    // A stray % is part of the name.
+  }
   if (!clean) return null;
   const parts = clean.startsWith("/") ? [] : from.split("/").slice(0, -1);
   for (const segment of clean.split("/")) {

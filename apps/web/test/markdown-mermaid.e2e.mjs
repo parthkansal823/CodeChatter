@@ -148,6 +148,14 @@ try {
   check("Download SVG offers an SVG file", download.suggestedFilename().endsWith(".svg"));
   await download.delete();
 
+  stage = "scrolling away and back";
+  const before = await image(page, 1).getAttribute("src");
+  await block(page, 6).scrollIntoViewIfNeeded();
+  await image(page, 6).waitFor();
+  await block(page, 1).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1200); // longer than a drawing waits before it starts, and takes
+  check("scrolling back to an unchanged diagram doesn't draw it again", await image(page, 1).getAttribute("src") === before);
+
   stage = "live edits and last good drawing";
   const good = await image(page, 1).getAttribute("src");
   await replaceSource(source(broken));

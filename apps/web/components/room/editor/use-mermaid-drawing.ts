@@ -2,7 +2,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { imageSizedSvg, renderDiagram, type Drawing } from "./mermaid-renderer";
 import { problemOf, type Problem } from "./mermaid-problem";
@@ -31,9 +31,11 @@ export function useMermaidDrawing(text: string, enabled = true, cacheKey?: strin
   const [failure, setFailure] = useState<{ text: string; theme: string | undefined; problem: Problem } | null>(null);
   const problem = failure?.text === text && failure.theme === resolvedTheme ? failure.problem : null;
   const empty = !text.trim();
+  // What the drawing on show was made from: scrolling back to a diagram that hasn't changed doesn't draw it again.
+  const drawn = useRef<{ text: string; theme: string | undefined } | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || (drawn.current?.text === text && drawn.current.theme === resolvedTheme)) return;
     let current = true;
     const timer = window.setTimeout(() => {
       if (!text.trim()) return;
@@ -45,6 +47,7 @@ export function useMermaidDrawing(text: string, enabled = true, cacheKey?: strin
         await image.decode();
         if (!current) return;
         if (cacheKey) rememberDrawing(cacheKey, next);
+        drawn.current = { text, theme: resolvedTheme };
         setDrawing(next);
         setFailure(null);
       }).catch((error: unknown) => {

@@ -29,10 +29,9 @@ const call = (method, path, img) =>
 const docker = new Docker();
 const imageOfSandbox = async () => (await docker.getContainer(`cc-${NAMESPACE}-room-${ROOM.toLowerCase()}`).inspect().catch(() => null))?.Config.Image ?? null;
 
-const runner = spawn("pnpm exec tsx --env-file-if-exists=../../.env src/main.ts", {
+const runner = spawn(process.execPath, ["--import", "tsx", "--env-file-if-exists=../../.env", "src/main.ts"], {
   env: { ...process.env, RUNNER_PORT: String(PORT), SANDBOX_NAMESPACE: NAMESPACE, SANDBOX_IMAGE: BASE, SANDBOX_IMAGE_BASE: BASE, SANDBOX_IMAGE_FULL: FULL },
   stdio: ["ignore", "pipe", "pipe"],
-  shell: true,
 });
 let log = "";
 runner.stdout.on("data", (chunk) => (log += chunk));

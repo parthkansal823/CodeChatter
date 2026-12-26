@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { check, finish, launch } from "./browser.mjs";
+import { check, finish, launch, openApp } from "./browser.mjs";
 
 const { browser, errors, signIn } = await launch();
 const owner = await signIn("test1@codechatter.local");
@@ -13,7 +13,7 @@ const editor = await signIn("test2@codechatter.local");
 await owner.context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
 async function openDatabases(page) {
-  await page.getByRole("button", { name: "Databases", exact: true }).click();
+  await openApp(page, "Databases");
   const row = page.getByRole("listitem", { name: "Redis (Valkey 9)" });
   await row.waitFor({ timeout: 20_000 });
   return row;

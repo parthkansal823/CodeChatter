@@ -58,17 +58,24 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
     return this.store;
   }
 
-  /** One clip from the candidate's own page, while their sitting runs and only for what they agreed to. */
-  async saveClip(roomId: string, userId: string, input: { stream: RecordingStream; startedAt: string; durationMs: number }, contentType: string, bytes: Buffer): Promise<{ id: string }> {
-    const store = this.requireStore();
+  /** The sitting this person may send a clip of now, or why not: asked before the clip is read, so nobody else can fill the server's memory with one. */
+  async sittingFor(roomId: string, userId: string, stream: RecordingStream): Promise<typeof schema.interviews.$inferSelect> {
+    this.requireStore();
     const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.roomId, roomId)).limit(1);
     if (!row) throw new NotFoundException("This room isn't an interview.");
     if (row.candidateUserId !== userId) throw new ForbiddenException("Only the candidate's page sends this.");
     if (!row.recordingConsentAt) throw new ConflictException("Nobody has agreed to being recorded here.");
-    if (!(input.stream === "webcam" ? row.recordWebcam : row.recordScreen)) throw new ConflictException("This assessment doesn't record that.");
+    if (!(stream === "webcam" ? row.recordWebcam : row.recordScreen)) throw new ConflictException("This assessment doesn't record that.");
     const now = Date.now();
     const running = row.status === "live" || (row.status === "finished" && row.finishedAt !== null && now - row.finishedAt.getTime() < LAST_CLIP_GRACE_MS);
     if (!running) throw new ConflictException("This assessment isn't running.");
+    return row;
+  }
+
+  /** One clip from the candidate's own page, while their sitting runs and only for what they agreed to. */
+  async saveClip(roomId: string, userId: string, input: { stream: RecordingStream; startedAt: string; durationMs: number }, contentType: string, bytes: Buffer): Promise<{ id: string }> {
+    const store = this.requireStore();
+    const row = await this.sittingFor(roomId, userId, input.stream);
 
     const type = contentType.toLowerCase().split(";")[0]!.trim();
     if (!VIDEO_TYPES.has(type) || !looksLikeVideo(type, bytes)) throw new BadRequestException("That isn't a video clip.");
@@ -76,6 +83,7 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
     if (Number(held?.bytes ?? 0) + bytes.byteLength > RECORDING_SITTING_MAX_BYTES) throw new PayloadTooLargeException("This assessment's recording is as long as it can be.");
 
     // The page's clock could say anything: keep it inside the sitting.
+    const now = Date.now();
     const started = new Date(input.startedAt).getTime();
     const startedAt = new Date(Math.min(now, Math.max(row.startedAt?.getTime() ?? now, started)));
     const key = `${roomBlobPrefix(roomId)}recordings/${row.id}/${input.stream}/${randomUUID()}`;

@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { check, finish, launch } from "./browser.mjs";
+import { check, finish, launch, openApp } from "./browser.mjs";
 
 const ok = (promise) =>
   promise.then(
@@ -24,7 +24,7 @@ const a = owner.page;
 
 /** Open the Databases tool and the file's console, looking again until the sandbox has it. */
 async function openFile(page) {
-  await page.getByRole("button", { name: "Databases", exact: true }).click();
+  await openApp(page, "Databases");
   const section = page.getByRole("region", { name: "Database files" });
   const row = section.getByRole("listitem", { name: file });
   for (let i = 0; i < 10 && !(await row.isVisible()); i++) {

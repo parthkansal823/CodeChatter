@@ -9,7 +9,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-import { check, finish, launch, sleep } from "./browser.mjs";
+import { check, finish, launch, openApp, sleep } from "./browser.mjs";
 
 const stamp = Date.now().toString(36);
 const ok = (promise) => promise.then(() => true, () => false);
@@ -58,7 +58,7 @@ const two = await signIn("test2@codechatter.local");
 const b = two.page;
 await answerFromLocalDrawio(one.context);
 await answerFromLocalDrawio(two.context);
-for (const page of [a, b]) await page.getByRole("button", { name: "Diagrams", exact: true }).click();
+for (const page of [a, b]) await openApp(page, "Diagrams");
 
 await a.getByRole("button", { name: "New diagram" }).first().click();
 await a.getByRole("button", { name: "Rename diagram" }).click();
@@ -82,7 +82,7 @@ await a.waitForTimeout(3000);
 const late = await one.context.newPage();
 await late.goto(a.url());
 await late.getByRole("tree", { name: "Files" }).waitFor({ timeout: 60_000 });
-await late.getByRole("button", { name: "Diagrams", exact: true }).click();
+await openApp(late, "Diagrams");
 await late.getByText(`Flow ${stamp}`, { exact: true }).first().click().catch(() => {});
 await frameOf(late).locator(".geDiagramContainer").first().waitFor({ timeout: 60_000 });
 check("newcomerLoadsEverything", await waitForTexts(late, 2));

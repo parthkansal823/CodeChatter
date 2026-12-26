@@ -5,7 +5,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { check, finish, launch } from "./browser.mjs";
+import { check, finish, launch, openApp } from "./browser.mjs";
 
 const ok = (promise) =>
   promise.then(
@@ -28,7 +28,7 @@ try {
   await a.locator(".monaco-editor .view-lines").first().click();
   await a.keyboard.insertText("region,amount\nnorth,10\nsouth,5\nnorth,7\n");
 
-  await a.getByRole("button", { name: "Databases", exact: true }).click();
+  await openApp(a, "Databases");
   const row = a.getByRole("region", { name: "Database files" }).getByRole("listitem", { name: "The room's data files" });
   await row.getByRole("button", { name: "Open" }).click({ timeout: 30_000 });
   check("opened", await ok(a.getByRole("heading", { name: "The room's data files" }).waitFor({ timeout: 15_000 })));
