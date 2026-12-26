@@ -1,14 +1,16 @@
 /** The organisation's rules for its rooms (contracts/org-policy.ts): who may open them, and what they may use. Changes apply when saved, to what's already open too. */
 "use client";
 
-import type { OrgPolicy, OrgPolicyEffect, OrgPolicyView } from "@codechatter/contracts";
+import { OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { ApiError, api } from "@/lib/api";
@@ -18,8 +20,11 @@ const ONLY_ADMINS = "Only the organisation's owners and admins can see and chang
 const detail = (error: unknown) => (error instanceof ApiError ? error.detail : "Couldn't reach the server. Try again.");
 const people = (count: number, what: string, many = `${what}s`) => `${count} ${count === 1 ? what : many}`;
 
+/** The rules that are on or off; the AI's budget is a number, below them. */
+type Switchable = Exclude<keyof OrgPolicy, "aiMonthlyTokens">;
+
 type Rule = {
-  key: keyof OrgPolicy;
+  key: Switchable;
   title: string;
   description: string;
   /** Said when the switch is about to be tightened: what that does to things as they stand. */
@@ -70,7 +75,7 @@ const GROUPS: Array<{ title: string; rules: Rule[] }> = [
 ];
 
 /** Whether this value is the stricter one: two-factor when it's on, the rest when they're off. */
-const strict = (key: keyof OrgPolicy, value: boolean) => (key === "requireTwoFactor" ? value : !value);
+const strict = (key: Switchable, value: boolean) => (key === "requireTwoFactor" ? value : !value);
 
 function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
   const id = useId();
@@ -79,11 +84,20 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
   const key = ["org-policy", org.id];
   const query = useQuery({ queryKey: key, queryFn: () => api<OrgPolicyView>(path), retry: false });
   const [draft, setDraft] = useState<Partial<OrgPolicy>>({});
+  // What's typed for the budget, while it's being typed: digits, with or without commas; empty is no limit.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [mistake, setMistake] = useState<string | null>(null);
+  const discard = () => {
+    setDraft({});
+    setTyped(null);
+    setMistake(null);
+  };
   const save = useMutation({
     mutationFn: (policy: OrgPolicy) => api<OrgPolicyView>(path, { method: "PUT", json: policy }),
     onSuccess: (view) => {
       client.setQueryData(key, view);
-      setDraft({});
+      void client.invalidateQueries({ queryKey: ["org-usage", org.id] });
+      discard();
       toast.success("Policies saved");
     },
   });
@@ -109,7 +123,9 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              save.mutate(policy);
+              const checked = OrgPolicy.safeParse(policy);
+              if (!checked.success) return setMistake(checked.error.issues[0]?.message ?? "Check the budget.");
+              save.mutate(checked.data);
             }}
           >
             {GROUPS.map((group) => (
@@ -143,14 +159,42 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
                 </div>
               </section>
             ))}
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t py-4">
+              <div className="grid min-w-0 flex-1 basis-72 gap-1">
+                <label htmlFor={`${id}-budget`} className="font-medium">AI tokens a month</label>
+                <p id={`${id}-budget-about`} className="text-muted-foreground">
+                  The AI pauses in every room when they&apos;re used up, until the next month (UTC). Leave it empty for no limit. <Link href="/settings/usage" className="text-foreground underline underline-offset-2">See what&apos;s been used</Link>
+                </p>
+                {mistake && <p id={`${id}-budget-mistake`} role="alert" className="text-destructive">{mistake}</p>}
+              </div>
+              <Input
+                id={`${id}-budget`}
+                className="w-40 text-right tabular-nums"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="No limit"
+                disabled={save.isPending || !policy.ai}
+                aria-invalid={mistake ? true : undefined}
+                aria-describedby={`${id}-budget-about${mistake ? ` ${id}-budget-mistake` : ""}`}
+                value={typed ?? (policy.aiMonthlyTokens === null ? "" : policy.aiMonthlyTokens.toLocaleString("en"))}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  const digits = text.replace(/[\s,]/g, "");
+                  save.reset();
+                  setTyped(text);
+                  setMistake(/^\d*$/.test(digits) ? null : "Write a whole number, such as 2,000,000.");
+                  if (/^\d*$/.test(digits)) setDraft((current) => ({ ...current, aiMonthlyTokens: digits ? Number(digits) : null }));
+                }}
+              />
+            </div>
             {save.isError && <p role="alert" className="pt-2 text-destructive">{detail(save.error)}</p>}
             <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-              <Button type="submit" size="sm" disabled={!changed || save.isPending}>
+              <Button type="submit" size="sm" disabled={!changed || save.isPending || mistake !== null}>
                 {save.isPending && <Loader2 className="animate-spin" />}
                 Save changes
               </Button>
-              {changed && !save.isPending && (
-                <Button key="discard" type="button" size="sm" variant="ghost" onClick={() => { save.reset(); setDraft({}); }}>Discard</Button>
+              {(changed || mistake) && !save.isPending && (
+                <Button key="discard" type="button" size="sm" variant="ghost" onClick={() => { save.reset(); discard(); }}>Discard</Button>
               )}
               {query.data.updatedAt && (
                 <p className="ml-auto text-xs text-muted-foreground">

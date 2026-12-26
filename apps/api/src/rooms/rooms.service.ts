@@ -2,7 +2,6 @@ import { ensurePersonalOrg, type AuthSession } from "@codechatter/auth";
 import {
   ROOM_ACCESS_CHANNEL,
   ROOM_CODE_ALPHABET,
-  AI_OFF_BY_POLICY,
   DEFAULT_ORG_POLICY,
   PUBLIC_OFF_BY_POLICY,
   can,
@@ -20,7 +19,7 @@ import {
   type UpdateRoomInput,
 } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
-import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, ilike, isNull, lt, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
@@ -133,9 +132,10 @@ export class RoomsService {
     return { ...found, role: effective as RoomRole };
   }
 
-  /** Refuse where the room's organisation has the AI off. */
-  async requireAi(roomId: string): Promise<void> {
-    if (!(await this.policies.ofRoom(roomId)).ai) throw new ForbiddenException(AI_OFF_BY_POLICY);
+  /** Refuse where the room's organisation has the AI off, or has spent its month's budget for it. */
+  async requireAi(room: { orgId: string }): Promise<void> {
+    const refusal = await this.policies.aiRefusal(room.orgId);
+    if (refusal) throw new HttpException(refusal.message, refusal.status);
   }
 
   /** The owner picks the room's sandbox image (base or full), or goes back to the server's default. */

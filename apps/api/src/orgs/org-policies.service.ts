@@ -1,23 +1,30 @@
 /** An organisation's rules for its rooms: read by whatever decides rights, and changed by its owners and admins. */
-import { DEFAULT_ORG_POLICY, policyNeedsPerson, policyRefusal, readOrgPolicy, type OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
+import { AI_BUDGET_SPENT, AI_OFF_BY_POLICY, DEFAULT_ORG_POLICY, policyNeedsPerson, policyRefusal, readOrgPolicy, type OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
 import { orgPersonFacts, schema, storedOrgPolicy, type DbHandle } from "@codechatter/db";
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { DB } from "../infra/tokens.js";
+import { OrgUsageService } from "./org-usage.service.js";
 
 @Injectable()
 export class OrgPoliciesService {
-  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    private readonly usage: OrgUsageService,
+  ) {}
 
   async of(orgId: string): Promise<OrgPolicy> {
     return readOrgPolicy(await storedOrgPolicy(this.handle.db, orgId));
   }
 
-  async ofRoom(roomId: string): Promise<OrgPolicy> {
-    const { orgPolicies, rooms } = schema;
-    const [row] = await this.handle.db.select({ policy: orgPolicies.policy }).from(rooms).leftJoin(orgPolicies, eq(orgPolicies.orgId, rooms.orgId)).where(eq(rooms.id, roomId)).limit(1);
-    return readOrgPolicy(row?.policy);
+  /** Why the AI can't be asked in a room of this organisation now, or null: it's off, or the month's budget is spent. */
+  async aiRefusal(orgId: string): Promise<{ status: 403 | 429; message: string } | null> {
+    const policy = await this.of(orgId);
+    if (!policy.ai) return { status: 403, message: AI_OFF_BY_POLICY };
+    // An answer under way isn't cut off when it goes over, so a month can end a little past its budget.
+    if (policy.aiMonthlyTokens !== null && (await this.usage.aiTokensThisMonth(orgId)) >= policy.aiMonthlyTokens) return { status: 429, message: AI_BUDGET_SPENT };
+    return null;
   }
 
   /** Those that have set one. */

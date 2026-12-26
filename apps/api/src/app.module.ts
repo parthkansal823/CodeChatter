@@ -51,6 +51,7 @@ import { RoomsController } from "./rooms/rooms.controller.js";
 import { RoomsRepository } from "./rooms/rooms.repository.js";
 import { OrgPoliciesController } from "./orgs/org-policies.controller.js";
 import { OrgPoliciesService } from "./orgs/org-policies.service.js";
+import { OrgUsageService } from "./orgs/org-usage.service.js";
 import { RoomsService } from "./rooms/rooms.service.js";
 import { RunnerClient } from "./runner/runner.client.js";
 import { DatabasesController } from "./sandbox/databases.controller.js";
@@ -121,6 +122,7 @@ const dev = process.env.NODE_ENV !== "production";
     RoomJanitor,
     RoomsRepository,
     OrgPoliciesService,
+    OrgUsageService,
     RoomsService,
     MessagesService,
     RunnerClient,

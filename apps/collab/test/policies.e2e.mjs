@@ -54,7 +54,7 @@ function editor(room, cookie) {
 }
 
 const { db, close } = createDb(process.env.DATABASE_URL, { max: 2 });
-const OPEN = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true };
+const OPEN = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null };
 let orgId = null;
 let people = [];
 try {
@@ -129,6 +129,23 @@ try {
   record("AI off: suggestions are refused", complete.status === 403, complete.body.detail);
   record("internet off: package installs and automations' hosts are refused", installs.status === 403 && internet.status === 403, installs.body.detail);
   record("and the room says so to its page", JSON.stringify((await api(c1, `/api/rooms/${room}`)).body.policy) === JSON.stringify({ publicRooms: true, ai: false, internet: false }));
+
+  // The month's budget for the AI, and what's been used.
+  await db.insert(schema.usageDaily).values([
+    { orgId, day: new Date().toISOString().slice(0, 10), kind: "ai", roomId: room, userId: me1.body.user.id, count: 3, tokens: 4_000 },
+    { orgId, day: new Date().toISOString().slice(0, 10), kind: "ai-code", roomId: room, count: 2, tokens: 1_000, estimated: true },
+    { orgId, day: "2020-01-31", kind: "ai", roomId: room, userId: me1.body.user.id, count: 9, tokens: 900_000 },
+  ]);
+  const suggest = async () => (await api(c1, `/api/rooms/${room}/ai/complete`, "POST", { path: "a.js", language: "javascript", prefix: "const a = ", suffix: "" }));
+  await set({ aiMonthlyTokens: 5_001 });
+  const within = await suggest();
+  await set({ aiMonthlyTokens: 5_000 });
+  const spent = await suggest();
+  record("the AI answers within the month's budget, and pauses once it's used", within.status !== 429 && within.status !== 403 && spent.status === 429, `${within.status}, then ${spent.status} ${spent.body.detail}`);
+  const used = (await api(c1, `/api/orgs/${orgId}/usage?days=7`)).body;
+  record("usage adds up by day, room and person, with code's calls as nobody's", used.days.length === 7 && used.days.at(-1).aiTokens === 5_000 && used.totals.aiRequests === 5 && used.totals.people === 1 && used.rooms[0].name === "Policy room" && used.people.length === 2 && used.people[1].id === null && used.estimated, JSON.stringify(used.totals));
+  record("beside the budget, for this month only", used.month.aiTokens === 5_000 && used.month.budget === 5_000);
+  record("which others can't see", (await api(c2, `/api/orgs/${orgId}/usage`)).status === 403);
 
   const events = await db.select({ data: schema.auditEvents.data }).from(schema.auditEvents).where(eq(schema.auditEvents.orgId, orgId));
   record("each change is in the audit log, with what changed", events.some((event) => event.data?.guests === false && !("ai" in event.data)), `${events.length} events`);

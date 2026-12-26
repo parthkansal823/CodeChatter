@@ -53,7 +53,7 @@ describe("AiController.complete", () => {
     const { ai, rooms, call } = setup();
     await expect(call()).resolves.toEqual({ text: "return a + b" });
     expect(rooms.require).toHaveBeenCalledWith("E2ETST", "u1", "files.edit");
-    expect(ai.record).toHaveBeenCalledWith("u1", { inputTokens: 90, outputTokens: 7, estimated: false });
+    expect(ai.record).toHaveBeenCalledWith("u1", { inputTokens: 90, outputTokens: 7, estimated: false }, "E2ETST");
   });
 
   it("refuses people who can't edit the files, before any model is asked", async () => {
@@ -122,7 +122,7 @@ describe("AiController.complete", () => {
   it("estimates the usage when the provider doesn't report it", async () => {
     const { ai, call } = setup({ complete: async () => ({ text: "return a + b", mode: "chat", truncated: false }) });
     await call();
-    expect(ai.record).toHaveBeenCalledWith("u1", expect.objectContaining({ estimated: true }));
+    expect(ai.record).toHaveBeenCalledWith("u1", expect.objectContaining({ estimated: true }), "E2ETST");
   });
 
   it("asks nothing for an empty file", async () => {

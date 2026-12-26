@@ -33,6 +33,7 @@ import { AUTH, ORIGINS, VALKEY } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { bindSocketMetrics, chatMessages } from "../metrics/metrics.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { OrgUsageService } from "../orgs/org-usage.service.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { queueRoomEvent, runEventOf } from "../automations/room-activity.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
@@ -67,6 +68,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
     private readonly live: LiveSockets,
     private readonly calls: CallsService,
+    private readonly usage: OrgUsageService,
   ) {}
 
   /**
@@ -229,6 +231,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
               printed = (printed + event.data).slice(-16_000);
             } else if (event.type === "exit") {
               room.emit("run:exit", event.exit);
+              void this.usage.add(roomId, user.id, "run", { ms: event.exit.durationMs });
               if (started) void queueRoomEvent(this.valkey, runEventOf(roomId, started, event.exit, printed)).catch((error) => this.logger.warn(`run event: ${String(error)}`));
             } else if (event.type === "error") {
               answer({ ok: false, error: event.message });

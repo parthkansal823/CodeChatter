@@ -8,6 +8,7 @@ import { z } from "zod";
 import { CurrentSession } from "../auth/current-session.decorator.js";
 import { queueRoomEvent, TestsWatcher } from "../automations/room-activity.js";
 import { ZodPipe } from "../common/zod.pipe.js";
+import { OrgUsageService } from "../orgs/org-usage.service.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { VALKEY } from "../infra/tokens.js";
 import { RunnerClient } from "../runner/runner.client.js";
@@ -23,6 +24,7 @@ export class JudgeController {
   constructor(
     private readonly rooms: RoomsService,
     private readonly runner: RunnerClient,
+    private readonly usage: OrgUsageService,
     @Optional() @Inject(VALKEY) private readonly redis?: Redis,
   ) {}
 
@@ -37,6 +39,7 @@ export class JudgeController {
     const room = RoomCode.safeParse(roomId);
     if (!room.success) throw new BadRequestException("Unknown room.");
     await this.rooms.require(room.data, session.user.id, "code.run");
+    const started = Date.now();
     const upstream = await this.runner.judge(room.data, session.user, input);
     res.status(200).setHeader("content-type", "application/x-ndjson").setHeader("cache-control", "no-store");
     res.flushHeaders();
@@ -53,6 +56,7 @@ export class JudgeController {
       res.write(`${JSON.stringify({ type: "error", message: "The sandbox stopped answering." })}\n`);
     }
     res.end();
+    void this.usage.add(room.data, session.user.id, "tests", { ms: Date.now() - started });
     const tests = watcher.result();
     if (tests && this.redis)
       void queueRoomEvent(this.redis, { room: room.data, event: "tests.finished", at: Date.now(), by: [session.user.id], data: tests }).catch((error) => this.logger.warn(`tests event: ${String(error)}`));

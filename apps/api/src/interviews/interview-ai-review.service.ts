@@ -34,21 +34,21 @@ export class InterviewAiReviewService {
   }
 
   /** One call to the model, with its usage counted. */
-  private async ask(provider: AiProvider, userId: string, request: ModelRequest): Promise<string> {
+  private async ask(provider: AiProvider, userId: string, roomId: string, request: ModelRequest): Promise<string> {
     let text = "";
     let usage: { inputTokens: number; outputTokens: number } | undefined;
     for await (const piece of provider.stream(request, AbortSignal.timeout(TIME_LIMIT_MS))) {
       if (piece.type === "text") text += piece.text;
       else usage = piece.usage;
     }
-    await this.ai.record(userId, usage ? { ...usage, estimated: false } : estimateUsage(request, text.length)).catch((error: unknown) => this.logger.warn(`AI usage not recorded: ${String(error)}`));
+    await this.ai.record(userId, usage ? { ...usage, estimated: false } : estimateUsage(request, text.length), roomId).catch((error: unknown) => this.logger.warn(`AI usage not recorded: ${String(error)}`));
     return text;
   }
 
   async review(id: string, session: AuthSession, input: AiReviewInput): Promise<{ interview: InterviewerInterview; orgId: string; looked: AiReview["looked"] }> {
     const row = await this.interviews.asInterviewer(id, session.user.id);
     if (!row.startedAt) throw new ConflictException("It hasn't started, so there's nothing to review.");
-    await this.rooms.requireAi(row.roomId);
+    await this.rooms.requireAi(row);
     const provider = this.ai.provider;
     if (!provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
     // The candidate was told what the AI would look at, before they agreed. Nothing beyond that.
@@ -94,6 +94,7 @@ export class InterviewAiReviewService {
       const text = await this.ask(
         provider,
         session.user.id,
+        row.roomId,
         reviewRequest(facts, this.ai.contextChars),
       );
       found = parseReview(text, row.startedAt, { words: theirWords(facts), minutes: row.durationMinutes });
@@ -110,7 +111,7 @@ export class InterviewAiReviewService {
     else {
       for (const { source, sheet } of sheets) {
         try {
-          stills.push(...parseSheet(await this.ask(provider, session.user.id, sheetRequest(source, sheet!.data, sheet!.times, row.startedAt)), source, sheet!.times));
+          stills.push(...parseSheet(await this.ask(provider, session.user.id, row.roomId, sheetRequest(source, sheet!.data, sheet!.times, row.startedAt)), source, sheet!.times));
           looked[source] = true;
         } catch (error) {
           this.logger.warn(`AI review of ${source} stills failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);

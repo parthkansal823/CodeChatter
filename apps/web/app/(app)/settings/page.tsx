@@ -44,6 +44,9 @@ export default function SettingsPage() {
           <SettingsLink title="Policies" description={`Choose who may open ${org.name}'s rooms, and what those rooms may use.`} href="/settings/policies" action="Open policies" />
         )}
         {canReadAudit && (
+          <SettingsLink title="Usage" description={`See the runs and AI tokens the rooms in ${org.name} have used, and its monthly AI budget.`} href="/settings/usage" action="Open usage" />
+        )}
+        {canReadAudit && (
           <SettingsLink title="Audit log" description={`See who changed rooms, code and sandbox settings in ${org.name}.`} href="/settings/audit" action="Open audit log" />
         )}
         {canReadAudit && (

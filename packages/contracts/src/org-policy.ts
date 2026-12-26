@@ -16,11 +16,13 @@ export const OrgPolicy = z.strictObject({
   ai: z.boolean(),
   /** Its rooms may be let out to the internet: package installs, and the services automations use. */
   internet: z.boolean(),
+  /** The most tokens its rooms may use with the AI in a calendar month (UTC), or null for no limit. */
+  aiMonthlyTokens: z.number().int().min(1_000, "Set at least 1,000 tokens, or turn the AI off.").max(1_000_000_000_000).nullable(),
 });
 export type OrgPolicy = z.infer<typeof OrgPolicy>;
 
 /** What an organisation that hasn't set anything has. */
-export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true };
+export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null };
 
 /** GET orgs/:orgId/policy. */
 export type OrgPolicyView = { policy: OrgPolicy; updatedBy: string | null; updatedAt: string | null; effect: OrgPolicyEffect };
@@ -37,9 +39,12 @@ export type OrgPolicyEffect = {
 /** A stored policy as it applies: rules added since it was saved take their defaults, and ones that no longer exist are ignored. */
 export function readOrgPolicy(stored: unknown): OrgPolicy {
   const kept = typeof stored === "object" && stored !== null ? (stored as Record<string, unknown>) : {};
-  const policy = { ...DEFAULT_ORG_POLICY };
-  for (const key of Object.keys(policy) as Array<keyof OrgPolicy>) if (typeof kept[key] === "boolean") policy[key] = kept[key];
-  return policy;
+  const policy: Record<string, unknown> = { ...DEFAULT_ORG_POLICY };
+  for (const [key, rule] of Object.entries(OrgPolicy.shape)) {
+    const read = rule.safeParse(kept[key]);
+    if (read.success) policy[key] = read.data;
+  }
+  return policy as OrgPolicy;
 }
 
 /** Whether who's asking makes any difference: when not, nobody needs looking up. */
@@ -58,5 +63,6 @@ export function policyRefusal(policy: OrgPolicy, person: { orgMember: boolean; t
 }
 
 export const AI_OFF_BY_POLICY = "This room's organisation has the AI turned off.";
+export const AI_BUDGET_SPENT = "This room's organisation has used its AI tokens for the month.";
 export const INTERNET_OFF_BY_POLICY = "This room's organisation doesn't let its rooms reach the internet.";
 export const PUBLIC_OFF_BY_POLICY = "This organisation doesn't allow public rooms.";

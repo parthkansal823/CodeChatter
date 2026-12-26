@@ -33,7 +33,8 @@ describe("an organisation's policy", () => {
 
   it("reads what was stored before a rule existed, and what makes no sense, as the defaults", () => {
     expect(readOrgPolicy({ ai: false })).toEqual({ ...DEFAULT_ORG_POLICY, ai: false });
-    expect(readOrgPolicy({ ai: "no", gone: true })).toEqual(DEFAULT_ORG_POLICY);
+    expect(readOrgPolicy({ ai: "no", gone: true, aiMonthlyTokens: -5 })).toEqual(DEFAULT_ORG_POLICY);
+    expect(readOrgPolicy({ aiMonthlyTokens: 50_000 }).aiMonthlyTokens).toBe(50_000);
     expect(readOrgPolicy(null)).toEqual(DEFAULT_ORG_POLICY);
   });
 

@@ -141,6 +141,13 @@
       "when": 1798266322494,
       "tag": "0019_silly_chamber",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798267077512,
+      "tag": "0020_soft_red_shift",
+      "breakpoints": true
     }
   ]
 }

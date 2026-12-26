@@ -11,6 +11,7 @@ import { MessagesService } from "../messages/messages.service.js";
 import { aiStatus, embeddingModelOf, ollamaUrl, playableModels, resolveAiSetup, type AiSetup } from "./ai.config.js";
 import { COMPLETION } from "./complete.js";
 import { createProvider, type AiProvider } from "./providers.js";
+import { OrgUsageService } from "../orgs/org-usage.service.js";
 import { RateLimiter, type RateDecision } from "./rate-limit.js";
 import type { ActivityRow, ChatLine } from "./summary.js";
 import { UsageTracker } from "./usage.js";
@@ -32,6 +33,7 @@ export class AiService {
     @Inject(VALKEY) redis: Redis,
     @Inject(DB) private readonly handle: DbHandle,
     private readonly messages: MessagesService,
+    private readonly orgUsage: OrgUsageService,
   ) {
     this.setup = resolveAiSetup(env);
     this.provider = createProvider(this.setup.settings);
@@ -121,8 +123,13 @@ export class AiService {
     return { kind: row.kind, ownerId: row.ownerId, orgId: row.orgId, guest: row.email?.endsWith(`@${GUEST_DOMAIN}`) ?? false };
   }
 
-  record(userId: string, tokens: AiTokenCount): Promise<void> {
-    return this.usageTracker.record(userId, tokens);
+  /** Count a call: to the person who made it (for one from code or an automation, the room's owner), and to the room's organisation. */
+  async record(userId: string | null, tokens: AiTokenCount, roomId: string, from: "person" | "code" = "person"): Promise<void> {
+    const code = from === "code";
+    await Promise.all([
+      userId && this.usageTracker.record(userId, tokens),
+      this.orgUsage.add(roomId, code ? null : userId, code ? "ai-code" : "ai", { tokens: tokens.inputTokens + tokens.outputTokens, estimated: tokens.estimated }),
+    ]);
   }
 
   async usage(userId: string): Promise<AiUsage> {

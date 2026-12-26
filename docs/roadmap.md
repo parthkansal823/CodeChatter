@@ -102,7 +102,7 @@ flowchart TD
 - ✅ The agent plans and proposes steps that wait for approve or skip
 - ✅ AI diagram: a Mermaid diagram drawn from the open file, a selection or a description
 - ⬜ Agent auto-approve and retry loop; the agent's own typeface
-- 🟡 Usage: token counts and per-person limits ✅; organisation quotas ⬜
+- 🟡 Usage: token counts and per-person limits ✅; an organisation's monthly budget ✅
 
 ## Step 5 · Workspace suite 🟡
 
@@ -147,7 +147,7 @@ flowchart TD
 - ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
-- ⬜ Usage dashboard with quotas
+- ✅ Usage: runs, time running and AI tokens by day, room and person, as CSV too, with a monthly AI budget that pauses the AI when it's spent; sandbox hours ⬜
 
 ## Step 9 · Automations and platform 🟡
 

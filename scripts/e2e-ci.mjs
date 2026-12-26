@@ -95,6 +95,7 @@ const SUITES = [
     "org-members",
     "org-rules",
     "policies",
+    "usage",
     "account-security",
     "sign-out-device",
     "analysis",

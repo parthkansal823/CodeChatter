@@ -1,8 +1,8 @@
 /** Let an organisation's owners and admins read and change its rules, and put a change into effect on what's already open. */
 import type { AuthSession } from "@codechatter/auth";
-import { OrgPolicy, type OrgPolicyView } from "@codechatter/contracts";
+import { OrgPolicy, OrgUsageQuery, type OrgPolicyView, type OrgUsage } from "@codechatter/contracts";
 import { orgPersonFacts, schema, type DbHandle } from "@codechatter/db";
-import { Body, ConflictException, Controller, ForbiddenException, Get, Header, Inject, Logger, NotFoundException, Param, Put, Req } from "@nestjs/common";
+import { Body, ConflictException, Controller, ForbiddenException, Get, Header, Inject, Logger, NotFoundException, Param, Put, Query, Req } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
 import type { Request } from "express";
 import { z } from "zod";
@@ -15,10 +15,11 @@ import { DB } from "../infra/tokens.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { RunnerClient } from "../runner/runner.client.js";
 import { OrgPoliciesService } from "./org-policies.service.js";
+import { OrgUsageService } from "./org-usage.service.js";
 
 const OrgId = z.string().trim().min(1).max(64);
 
-@Controller("orgs/:orgId/policy")
+@Controller("orgs/:orgId")
 export class OrgPoliciesController {
   private readonly logger = new Logger(OrgPoliciesController.name);
 
@@ -28,16 +29,25 @@ export class OrgPoliciesController {
     private readonly rooms: RoomsService,
     private readonly runner: RunnerClient,
     private readonly audit: AuditService,
+    private readonly usage: OrgUsageService,
   ) {}
 
-  @Get()
+  /** What its rooms have used, beside its AI budget. */
+  @Get("usage")
+  @Header("Cache-Control", "private, no-store")
+  async used(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string, @Query(new ZodPipe(OrgUsageQuery)) query: OrgUsageQuery): Promise<OrgUsage> {
+    await this.requireAdmin(orgId, session.user.id, "see what it uses");
+    return this.usage.read(orgId, query.days, (await this.policies.of(orgId)).aiMonthlyTokens);
+  }
+
+  @Get("policy")
   @Header("Cache-Control", "private, no-store")
   async get(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string): Promise<OrgPolicyView> {
     await this.requireAdmin(orgId, session.user.id);
     return this.policies.view(orgId);
   }
 
-  @Put()
+  @Put("policy")
   async save(
     @CurrentSession() session: AuthSession,
     @Param("orgId", new ZodPipe(OrgId)) orgId: string,
@@ -80,10 +90,10 @@ export class OrgPoliciesController {
     if (failed.length > 0) this.logger.warn(`the internet didn't close at once for ${failed.length} of ${orgId}'s rooms: the runner didn't answer`);
   }
 
-  private async requireAdmin(orgId: string, userId: string): Promise<void> {
+  private async requireAdmin(orgId: string, userId: string, to = "see and change its policies"): Promise<void> {
     const [org] = await this.handle.db.select({ id: schema.organization.id }).from(schema.organization).where(eq(schema.organization.id, orgId)).limit(1);
     if (!org) throw new NotFoundException("That organisation doesn't exist.");
     const [membership] = await this.handle.db.select({ role: schema.member.role }).from(schema.member).where(and(eq(schema.member.organizationId, orgId), eq(schema.member.userId, userId))).limit(1);
-    if (membership?.role !== "owner" && membership?.role !== "admin") throw new ForbiddenException("Only the organisation's owners and admins can see and change its policies.");
+    if (membership?.role !== "owner" && membership?.role !== "admin") throw new ForbiddenException(`Only the organisation's owners and admins can ${to}.`);
   }
 }

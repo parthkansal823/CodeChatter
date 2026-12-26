@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -212,6 +213,26 @@ export const orgPolicies = pgTable("org_policies", {
   updatedBy: text().references(() => user.id, { onDelete: "set null" }),
   ...timestamps,
 });
+
+/**
+ * What an organisation's rooms used in a UTC day, by kind ("run", "tests", "ai", or "ai-code" for the model called from code and automations), room and
+ * person. Counts only. The room and the person are plain ids, so a month's total holds when either is deleted; `userId` is "" for nobody in particular.
+ */
+export const usageDaily = pgTable(
+  "usage_daily",
+  {
+    orgId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+    day: date({ mode: "string" }).notNull(),
+    kind: text().notNull(),
+    roomId: text().notNull(),
+    userId: text().notNull().default(""),
+    count: integer().notNull().default(0),
+    ms: bigint({ mode: "number" }).notNull().default(0),
+    tokens: bigint({ mode: "number" }).notNull().default(0),
+    estimated: boolean().notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.day, t.kind, t.roomId, t.userId] })],
+);
 
 /** Organisation-owned outgoing endpoints; signing secrets are encrypted by the API. */
 export const webhooks = pgTable(

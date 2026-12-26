@@ -3,7 +3,6 @@
  * the runner. The runner's token says which room; no session, and no key leaves this server.
  */
 import { verifyServiceToken } from "@codechatter/auth/service-token";
-import { AI_OFF_BY_POLICY } from "@codechatter/contracts";
 import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 
@@ -57,7 +56,8 @@ export class AiGatewayController {
     if (!provider) return refuse(503, this.ai.setup.problem ?? "AI isn't set up on this server.");
     const room = await this.ai.gatewayRoom(claims.sub);
     if (!room) return refuse(404, "This room doesn't exist any more.");
-    if (!(await this.policies.of(room.orgId)).ai) return refuse(403, AI_OFF_BY_POLICY);
+    const refusal = await this.policies.aiRefusal(room.orgId);
+    if (refusal) return refuse(refusal.status, refusal.message);
     if (room.guest) return refuse(403, "Demo rooms can't use the AI from code.");
     if (room.kind === "interview") {
       // Calling the model from code is using the AI: the interviewer decides, and sees it.
@@ -78,9 +78,8 @@ export class AiGatewayController {
 
   /** It counts towards the room owner's usage, as they're the one answerable for the room. */
   private record(admitted: Admitted, usage: GatewayUsage | null, estimated: { input: number; output: number }): void {
-    if (!admitted.ownerId) return;
     const tokens = usage ? { ...usage, estimated: false } : { inputTokens: Math.ceil(estimated.input / 4), outputTokens: Math.ceil(estimated.output / 4), estimated: true };
-    void this.ai.record(admitted.ownerId, tokens).catch((error) => this.logger.warn(`AI usage not recorded: ${String(error)}`));
+    void this.ai.record(admitted.ownerId, tokens, admitted.roomId, "code").catch((error) => this.logger.warn(`AI usage not recorded: ${String(error)}`));
   }
 
   /** A call from the room's code, for its traces. It isn't anyone's in particular. */

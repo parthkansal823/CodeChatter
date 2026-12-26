@@ -268,7 +268,7 @@ Tests:
   - **Tests:** `apps/web/test/ai-diagram.e2e.mjs` 16/16, `answer.test.ts` 7/7, and the prompts' unit tests.
 - 🟡 Usage:
   - ✅ token counts and a per-person limit (`AI_RATE_LIMIT` per 10 minutes, shared through Valkey)
-  - ⬜ quotas per organisation
+  - ✅ a monthly budget per organisation (under Enterprise, Usage)
 
 ## 5. Collaboration tools ⬜
 
@@ -1831,13 +1831,18 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 
 ### Enterprise
 
+- ✅ **Usage and the AI's budget** (2026-12-26): Settings, Usage, for an organisation's owners and admins.
+  - Runs, tests, time running, AI requests and AI tokens over 7, 30 or 90 days (UTC): a chart by day (read with the pointer or the arrow keys), the days as a table and a CSV, and the rooms and people using the most. Calls from code and automations are nobody's in particular. Counts only, never what was run or asked.
+  - **The budget:** AI tokens a month, set in Policies. The API refuses the AI in every room once it's spent (429), in the panel, suggestions, interview reviews and the gateway that code and automations use, until the next month. An answer under way finishes, so a month can end a little over.
+  - **Where:** table `usage_daily` (migration 0020), one row per day, kind, room and person, added to as things happen (`apps/api/src/orgs/org-usage.service.ts`); `apps/web/components/settings/usage.tsx` and `day-columns.tsx`. It counts from the day it was added.
+  - **Tests:** the budget and the sums in `apps/collab/test/policies.e2e.mjs` (28/28), a real Run and the page in `apps/web/test/usage.e2e.mjs` (17/17), and unit tests.
 - ✅ **Policies** (2026-12-26): Settings, Policies, for an organisation's owners and admins. Rules for all its rooms:
   - **Who may open them:** require two-factor sign-in, people from outside, public rooms. Interview candidates come in through their interview whatever these say.
   - **What they may use:** the AI (the panel, suggestions, code's and automations' calls to the model, interview reviews), and the internet (package installs, automations' services).
   - **Enforced on the server, in both places rights are decided:** the API (`RoomsService.roleIn`, which everything asks) and collab (`extensions/access.ts`), from one function, `policyRefusal` in `packages/contracts/src/org-policy.ts`. A stricter rule closes what's open: editors, terminals, chat, installs under way.
   - The page says who a rule would touch before it's saved, and an admin without two-factor can't require it. Each change is in the audit log and can go to a webhook (`org.policy`). Someone kept out is told which rule, with the way to turn two-factor on.
   - **Where:** `apps/api/src/orgs/`, table `org_policies` (migration 0019), `apps/web/components/settings/policies.tsx`.
-  - **Tests:** `apps/collab/test/policies.e2e.mjs` 24/24, `apps/web/test/policies.e2e.mjs`, and unit tests.
+  - **Tests:** `apps/collab/test/policies.e2e.mjs` 28/28 (with Usage's), `apps/web/test/policies.e2e.mjs` 14/14, and unit tests.
   - **Not covered:** an interviewer's pages outside the room (the list, scorecards) don't ask for two-factor, and what an API Studio request may reach isn't part of the internet rule.
 
 - ⬜ **SSO and provisioning:** single sign-on (OpenID Connect, SAML) and SCIM for adding and removing users.
