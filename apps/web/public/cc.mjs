@@ -1,0 +1,421 @@
+#!/usr/bin/env node
+/**
+ * cc: a CodeChatter room from your own terminal, or from CI. One file, with nothing to install but Node.js 20 or later.
+ * `node cc.mjs help` says what it does; docs/api.md is its guide. It talks to /api/v1 with a token from Settings, Agents.
+ */
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+
+const HELP = `cc: a CodeChatter room from your terminal
+
+  cc login <address>          save a token for a server (make one in Settings, under Agents)
+  cc rooms                    the rooms you can use
+  cc clone <room> [folder]    copy a room's files into a new folder
+
+In that folder:
+  cc status                   what's changed here, and in the room
+  cc pull [--theirs]          bring the room's changes here (--theirs: where both changed, take the room's)
+  cc push [--delete]          send your changes to the room (--delete: remove there what you deleted here)
+  cc watch                    keep both the same until you stop it, for working in your own editor
+  cc run <command>            run a command in the room's sandbox, and end as it ended
+  cc say <message>            post in the room's chat
+
+Outside a room's folder, add --room CODE to run and say.
+For CI, set CODECHATTER_URL and CODECHATTER_TOKEN instead of logging in.`;
+
+const STATE = ".cc.json";
+const CONFIG = join(homedir(), ".codechatter.json");
+/** Left alone in a folder that isn't a git repository. In one, git's own rules say. */
+const SKIP = new Set([".git", "node_modules", ".venv", "vendor", "dist", "build", "target", ".next", "__pycache__", STATE]);
+const SECRET = /^\.env(?!\.(?:example|sample|template)$)(?:\..+)?$/;
+const MOST_AT_ONCE = 200;
+const MOST_BYTES = 700_000;
+const LONGEST_FILE = 400_000;
+const WATCH_MS = 3_000;
+
+class Problem extends Error {}
+const say = (text) => console.log(text);
+const many = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
+const versionOf = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+/** Whether a room's path may be written here. People in a room choose its names, so none may lead out of the folder, or into git's own. */
+export function safePath(path) {
+  if (typeof path !== "string" || !path || path.length > 500 || /[\\:*?"<>|\u0000-\u001f]/.test(path)) return false;
+  return path !== STATE && path.split("/").every((part) => part && part !== "." && part !== ".." && !/[. ]$/.test(part) && !/^(?:\.git|git~\d+)$/i.test(part) && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part));
+}
+
+/** What to do with each file, from its version when they last agreed, here now, and in the room now. Pure, and the heart of it. */
+export function plan(before, here, there) {
+  const todo = { pull: [], removeHere: [], push: [], removeThere: [], conflict: [], same: [] };
+  for (const path of [...new Set([...Object.keys(before), ...Object.keys(here), ...Object.keys(there)])].sort()) {
+    const [was, mine, theirs] = [before[path], here[path], there[path]];
+    if (mine === theirs) todo.same.push(path);
+    else if (mine === was) (theirs ? todo.pull : todo.removeHere).push(path);
+    else if (theirs === was) (mine ? todo.push : todo.removeThere).push(path);
+    else todo.conflict.push(path);
+  }
+  return todo;
+}
+
+// The server.
+const readJson = async (file) => JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
+
+async function connection(server) {
+  const own = (process.env.CODECHATTER_URL ?? "").replace(/\/+$/, "");
+  const address = (server ?? own).replace(/\/+$/, "");
+  const { servers = {}, last } = await readJson(CONFIG);
+  const url = address || last;
+  // Only for the server it was given with: a folder from somebody else could name one of theirs.
+  const token = process.env.CODECHATTER_TOKEN && url === own ? process.env.CODECHATTER_TOKEN : servers[url];
+  if (!url || !token) throw new Problem(`There's no token for ${url || "any server"} yet. Run: cc login <address>`);
+  return { url, token };
+}
+
+async function call({ url, token }, method, path, body) {
+  for (let tries = 0; ; tries += 1) {
+    let response;
+    try {
+      response = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${token}`, ...(body && { "content-type": "application/json" }) }, body: body && JSON.stringify(body), redirect: "error" });
+    } catch (error) {
+      throw new Problem(`Can't reach ${url}: ${error.cause?.message ?? error.message}`);
+    }
+    if ((response.status === 429 || response.status === 503) && tries < 5) {
+      const seconds = Math.min(60, Number(response.headers.get("retry-after")) || 3);
+      console.error(`Waiting ${many(seconds, "second")} for the server…`);
+      await new Promise((done) => setTimeout(done, seconds * 1000));
+      continue;
+    }
+    const text = await response.text();
+    const answer = text ? JSON.parse(text) : null;
+    if (!response.ok) throw Object.assign(new Problem(answer?.detail ?? `The server said ${response.status}.`), { status: response.status, errors: answer?.errors });
+    return answer;
+  }
+}
+
+// The folder.
+async function openFolder() {
+  let root = process.cwd();
+  for (;;) {
+    const state = await readFile(join(root, STATE), "utf8").catch(() => null);
+    if (state) return { root, state: JSON.parse(state) };
+    if (dirname(root) === root) throw new Problem("This folder isn't a room's. Get one with: cc clone <room>");
+    root = dirname(root);
+  }
+}
+const saveState = ({ root, state }) => writeFile(join(root, STATE), `${JSON.stringify(state, null, 2)}\n`);
+
+async function walk(root, folder = "") {
+  const found = [];
+  for (const entry of await readdir(join(root, folder), { withFileTypes: true })) {
+    if (SKIP.has(entry.name) || SECRET.test(entry.name)) continue;
+    const path = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) found.push(...(await walk(root, path)));
+    else if (entry.isFile()) found.push(path);
+  }
+  return found;
+}
+
+/** The folder's files: by git's rules in a repository, or else all but what SKIP and SECRET say. */
+async function listed(root) {
+  try {
+    const { stdout } = await promisify(execFile)("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
+    return stdout.split("\0").filter(Boolean);
+  } catch {
+    return walk(root);
+  }
+}
+
+/** Null if a link is in the way: it could lead out of the folder. */
+async function plainFile(root, path) {
+  const parts = path.split("/");
+  for (let index = 1; index <= parts.length; index += 1) {
+    const found = await lstat(join(root, ...parts.slice(0, index))).catch(() => null);
+    if (!found) return undefined;
+    if (found.isSymbolicLink()) return null;
+    if (index === parts.length) return found.isFile() ? found : undefined;
+  }
+}
+
+/** The text of a file, or null for one that isn't text. */
+async function textIn(root, path) {
+  const bytes = await readFile(join(root, path));
+  if (bytes.includes(0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/** Both sides, and what to do about them. */
+async function compare(server, folder) {
+  const { root, state } = folder;
+  const { files, more } = await call(server, "GET", `/rooms/${state.room}/files`);
+  if (more) throw new Problem(`The room has ${many(more, "file")} more than this can sync.`);
+  const skipped = [];
+  const there = {};
+  for (const file of files) {
+    if (file.binary) skipped.push([file.path, "binary"]);
+    else if (!safePath(file.path)) skipped.push([file.path, "its name can't be used here"]);
+    else there[file.path] = file.version;
+  }
+  const apart = new Set(skipped.map(([path]) => path));
+  const here = {};
+  // A file git ignores is still the room's if it's there, or was.
+  for (const path of new Set([...(await listed(root)), ...Object.keys(there), ...Object.keys(state.files)])) {
+    if (apart.has(path) || !safePath(path)) continue;
+    const found = await plainFile(root, path);
+    if (found === null) {
+      skipped.push([path, "a link"]);
+      delete there[path];
+    }
+    if (!found) continue;
+    const text = await textIn(root, path);
+    if (text === null || text.length > LONGEST_FILE) {
+      skipped.push([path, text === null ? "binary" : "too long"]);
+      delete there[path];
+    } else here[path] = versionOf(text);
+  }
+  for (const [path] of skipped) delete state.files[path];
+  const todo = plan(state.files, here, there);
+  for (const path of todo.same) {
+    if (here[path]) state.files[path] = here[path];
+    else delete state.files[path];
+  }
+  return { todo, here, there, skipped };
+}
+
+async function bring(server, folder, paths) {
+  const { root, state } = folder;
+  for (let left = paths; left.length > 0; ) {
+    const asked = left.slice(0, MOST_AT_ONCE);
+    const answer = await call(server, "POST", `/rooms/${state.room}/files/read`, { paths: asked });
+    for (const { path, content } of answer.files) {
+      if (!asked.includes(path) || !safePath(path) || (await plainFile(root, path)) === null) continue;
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), content);
+      state.files[path] = versionOf(content);
+    }
+    left = [...answer.left.filter(({ why }) => why === "next").map(({ path }) => path), ...left.slice(MOST_AT_ONCE)];
+  }
+}
+
+async function dropHere({ root, state }, paths) {
+  for (const path of paths) {
+    if (safePath(path) && (await plainFile(root, path))) await rm(join(root, path));
+    delete state.files[path];
+  }
+}
+
+/** Sends changes, saying what each file was: the server refuses if somebody has changed it since. */
+async function send(server, { root, state }, write, remove, there) {
+  let batch = { write: [], remove: [] };
+  let bytes = 0;
+  const flush = async () => {
+    if (batch.write.length + batch.remove.length === 0) return;
+    const { versions } = await call(server, "POST", `/rooms/${state.room}/files/change`, batch);
+    Object.assign(state.files, versions);
+    for (const { path } of batch.remove) delete state.files[path];
+    batch = { write: [], remove: [] };
+    bytes = 0;
+  };
+  // What goes first: a file in the way of a folder with the same name.
+  for (const path of remove) {
+    if (batch.remove.length >= MOST_AT_ONCE) await flush();
+    batch.remove.push({ path, was: there[path] });
+  }
+  for (const path of write) {
+    const content = await textIn(root, path);
+    if (content === null) continue;
+    const size = Buffer.byteLength(JSON.stringify(content));
+    if (batch.write.length >= MOST_AT_ONCE || (bytes > 0 && bytes + size > MOST_BYTES)) await flush();
+    batch.write.push({ path, content, was: there[path] ?? null });
+    bytes += size;
+  }
+  await flush();
+}
+
+const show = (mark, paths) => paths.forEach((path) => say(`  ${mark} ${path}`));
+
+const commands = {
+  async login([address]) {
+    if (!/^https?:\/\/[^/\s]+\/?$/.test(address ?? "")) throw new Problem("Give the server's address, such as: cc login https://code.example.com");
+    const url = address.replace(/\/+$/, "");
+    if (url.startsWith("http:") && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|$)/.test(url)) console.error("Careful: this address isn't https, so others on the network could read your token.");
+    const token = process.env.CODECHATTER_TOKEN ?? (await askHidden(`Token (from ${url}/settings/agents): `));
+    const { rooms } = await call({ url, token: token.trim() }, "GET", "/rooms");
+    const config = await readJson(CONFIG);
+    await writeFile(CONFIG, `${JSON.stringify({ ...config, servers: { ...config.servers, [url]: token.trim() }, last: url }, null, 2)}\n`, { mode: 0o600 });
+    await chmod(CONFIG, 0o600).catch(() => {});
+    say(`You're in, with ${many(rooms.length, "room")}. The token is kept in ${CONFIG}.`);
+  },
+
+  async rooms() {
+    const { rooms } = await call(await connection(), "GET", "/rooms");
+    for (const room of rooms) say(`${room.code}  ${room.name}  (${room.may.join(", ")})`);
+    if (rooms.length === 0) say("This token has no rooms.");
+  },
+
+  async clone([room, name]) {
+    if (!/^[A-Za-z0-9]{6}$/.test(room ?? "")) throw new Problem("Give a room's code, from: cc rooms");
+    const server = await connection();
+    const root = resolve(name ?? room.toUpperCase());
+    if ((await readdir(root).catch(() => [])).length > 0) throw new Problem(`${root} already has files in it.`);
+    const folder = { root, state: { server: server.url, room: room.toUpperCase(), files: {} } };
+    // Before making anything: is it there, and may this token see it?
+    await call(server, "GET", `/rooms/${folder.state.room}/files`);
+    await mkdir(root, { recursive: true });
+    await saveState(folder);
+    const { todo, skipped } = await compare(server, folder);
+    await bring(server, folder, todo.pull);
+    await saveState(folder);
+    say(`${many(todo.pull.length, "file")} in ${root}`);
+    for (const [path, why] of skipped) say(`  left out: ${path} (${why})`);
+  },
+
+  async status() {
+    const { folder, server } = await here();
+    const { todo, skipped } = await compare(server, folder);
+    const parts = [
+      ["Changed here (cc push):", [["+", todo.push], ["-", todo.removeThere]]],
+      ["Changed in the room (cc pull):", [["+", todo.pull], ["-", todo.removeHere]]],
+      ["Changed in both:", [["!", todo.conflict]]],
+    ].filter(([, groups]) => groups.some(([, paths]) => paths.length > 0));
+    for (const [title, groups] of parts) {
+      say(title);
+      for (const [mark, paths] of groups) show(mark, paths);
+    }
+    if (parts.length === 0) say("Both the same.");
+    if (skipped.length > 0) say(`Not synced: ${skipped.map(([path, why]) => `${path} (${why})`).join(", ")}`);
+    await saveState(folder);
+  },
+
+  async pull(_, options) {
+    const { folder, server } = await here();
+    const { todo } = await compare(server, folder);
+    const theirs = options.has("--theirs") ? todo.conflict : [];
+    const { files } = theirs.length > 0 ? await call(server, "GET", `/rooms/${folder.state.room}/files`) : { files: [] };
+    const still = new Set(files.map(({ path }) => path));
+    await bring(server, folder, [...todo.pull, ...theirs.filter((path) => still.has(path))]);
+    await dropHere(folder, [...todo.removeHere, ...theirs.filter((path) => !still.has(path))]);
+    await saveState(folder);
+    show("+", [...todo.pull, ...theirs]);
+    show("-", todo.removeHere);
+    if (todo.pull.length + todo.removeHere.length + theirs.length === 0) say("Nothing new in the room.");
+    if (todo.conflict.length > theirs.length) {
+      show("!", todo.conflict);
+      throw new Problem("Those changed both here and in the room, so they were left as they are here. cc pull --theirs takes the room's.");
+    }
+  },
+
+  async push(_, options) {
+    const { folder, server } = await here();
+    const { todo, there } = await compare(server, folder);
+    const remove = options.has("--delete") ? todo.removeThere : [];
+    await send(server, folder, todo.push, remove, there);
+    await saveState(folder);
+    show("+", todo.push);
+    show("-", remove);
+    if (todo.push.length + remove.length === 0) say("Nothing new here.");
+    if (todo.removeThere.length > remove.length) say(`${many(todo.removeThere.length, "file")} deleted here and still in the room. cc push --delete removes them there too.`);
+    if (todo.conflict.length > 0) {
+      show("!", todo.conflict);
+      throw new Problem("Those changed both here and in the room, so they weren't sent. cc pull --theirs takes the room's.");
+    }
+  },
+
+  async watch() {
+    const { folder, server } = await here();
+    say(`Keeping ${folder.root} and room ${folder.state.room} the same. Ctrl+C stops.`);
+    let told = "";
+    for (;;) {
+      try {
+        const { todo, there } = await compare(server, folder);
+        await send(server, folder, todo.push, todo.removeThere, there);
+        await bring(server, folder, todo.pull);
+        await dropHere(folder, todo.removeHere);
+        await saveState(folder);
+        for (const [mark, paths] of [["sent", todo.push], ["removed there", todo.removeThere], ["got", todo.pull], ["removed here", todo.removeHere]]) show(mark, paths);
+        const conflicts = todo.conflict.join(", ");
+        if (conflicts && conflicts !== told) say(`Changed in both, so left alone: ${conflicts}`);
+        told = conflicts;
+      } catch (error) {
+        // Somebody typed in the same file meanwhile, or the server went away: look again.
+        if (!(error instanceof Problem) || [401, 403, 404].includes(error.status)) throw error;
+        if (error.status !== 409) console.error(error.message);
+      }
+      await new Promise((done) => setTimeout(done, WATCH_MS));
+    }
+  },
+
+  async run(words, options) {
+    const { room, server } = await somewhere(options);
+    if (words.length === 0) throw new Problem("Give the command, such as: cc run npm test");
+    const { exitCode, output, timedOut } = await call(server, "POST", `/rooms/${room}/commands`, { command: words.join(" ") });
+    process.stdout.write(output && !output.endsWith("\n") ? `${output}\n` : output);
+    if (timedOut) console.error("It took too long, so it was stopped.");
+    process.exitCode = exitCode ?? 1;
+  },
+
+  async say(words, options) {
+    const { room, server } = await somewhere(options);
+    if (words.length === 0) throw new Problem("Give the message, such as: cc say The build is green");
+    await call(server, "POST", `/rooms/${room}/messages`, { text: words.join(" ") });
+  },
+};
+
+async function here() {
+  const folder = await openFolder();
+  return { folder, server: await connection(folder.state.server) };
+}
+
+async function somewhere(options) {
+  const room = options.get("--room");
+  if (room) return { room: room.toUpperCase(), server: await connection() };
+  const { folder, server } = await here();
+  return { room: folder.state.room, server };
+}
+
+function askHidden(question) {
+  return new Promise((done) => {
+    const input = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    let asked = false;
+    input._writeToOutput = (text) => !asked && process.stdout.write(text);
+    input.question(question, (answer) => {
+      input.close();
+      say("");
+      done(answer);
+    });
+    asked = true;
+  });
+}
+
+async function main([name = "help", ...rest]) {
+  if (!Object.hasOwn(commands, name)) {
+    say(HELP);
+    if (!["help", "--help", "-h"].includes(name)) process.exitCode = 2;
+    return;
+  }
+  const options = new Map();
+  // Options come before a command's own words: in `cc run npm test --watch`, --watch is npm's.
+  while (rest[0]?.startsWith("--")) {
+    const option = rest.shift();
+    if (option === "--") break;
+    if (!["--theirs", "--delete", "--room"].includes(option)) throw new Problem(`There's no ${option}. See: cc help`);
+    options.set(option, option === "--room" ? rest.shift() : true);
+  }
+  await commands[name](rest, options);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Problem ? error.message : error);
+    process.exitCode = 1;
+  });
+}

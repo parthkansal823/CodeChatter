@@ -1,0 +1,99 @@
+# The API and the `cc` tool
+
+Use a room from your own terminal, from a script, or from CI: copy its files, send changes back, run a command in its sandbox, post in its chat.
+
+Both use a token from **Settings → Agents**, the same kind that [your own agent](nod.md) gets. You choose the rooms, how much it may do, and for how long. It can never do more than you can in a room, and **Remove** stops it at once.
+
+## `cc`: a room in your terminal
+
+You need Node.js 20 or later. Download the tool from your CodeChatter server, then log in with a token:
+
+```sh
+curl -O https://code.example.com/cc.mjs
+node cc.mjs login https://code.example.com
+node cc.mjs clone ABC123 my-room
+```
+
+`alias cc="node ~/cc.mjs"` saves typing. In the new folder:
+
+| Command | What it does |
+|---|---|
+| `cc status` | Shows what's changed here, and in the room |
+| `cc pull` | Brings the room's changes here |
+| `cc push` | Sends your changes to the room, where everyone sees them at once |
+| `cc watch` | Keeps both the same until you stop it. Work in your own editor while others are in the room |
+| `cc run npm test` | Runs a command in the room's sandbox, prints what it printed, and ends with its exit code |
+| `cc say Deployed` | Posts in the room's chat |
+
+- **Nobody's work is overwritten.** If a file changed both here and in the room, `cc` leaves both alone and says so. `cc pull --theirs` takes the room's.
+- **Deleting takes a word.** A file you deleted here stays in the room until `cc push --delete`, which moves it to the room's bin. `cc watch` deletes both ways.
+- **What's left out:** what git ignores, in a git repository. Anywhere else, `node_modules`, build folders and `.env` files. Binary files and text over 400,000 characters aren't synced.
+- Before the first change in a while, the room's files are saved in its **History**.
+
+The token is kept in `.codechatter.json` in your home folder.
+
+### In CI
+
+Set two variables instead of logging in. This GitHub Actions step runs a room's tests:
+
+```yaml
+- run: |
+    curl -sO "$CODECHATTER_URL/cc.mjs"
+    node cc.mjs run --room ABC123 npm test
+  env:
+    CODECHATTER_URL: https://code.example.com
+    CODECHATTER_TOKEN: ${{ secrets.CODECHATTER_TOKEN }}
+```
+
+A command may run for two minutes, three at once in a room.
+
+## The REST API
+
+Everything is under `/api/v1`, in JSON. Send the token as `Authorization: Bearer ccagent_…`.
+
+```sh
+curl -H "Authorization: Bearer $CODECHATTER_TOKEN" "https://code.example.com/api/v1/rooms/ABC123/file?path=README.md"
+```
+
+| Request | Access | What it does |
+|---|---|---|
+| `GET /rooms` | Look only | The rooms this token may use, and what it may do in each |
+| `GET /rooms/{room}/files` | Look only | Every file, with its size and version |
+| `GET /rooms/{room}/file?path=…` | Look only | One text file, as plain text |
+| `POST /rooms/{room}/files/read` | Look only | Up to 200 text files: `{"paths": ["src/app.ts"]}` |
+| `POST /rooms/{room}/files/change` | Edit | Writes and removes files, all of them or none |
+| `POST /rooms/{room}/commands` | Edit and run | Runs a command: `{"command": "npm test"}` |
+| `GET /rooms/{room}/messages?count=…` | Look only | The latest chat messages |
+| `POST /rooms/{room}/messages` | Edit | Posts in the chat: `{"text": "Deployed"}` |
+
+`GET /api/v1/openapi.json` describes it all as OpenAPI 3.1, for tools that make a client from it. It needs no token.
+
+### Changing files safely
+
+A file's **version** is the SHA-256 of its text. Say which version you changed, as `was`, and the change is refused if somebody has edited the file since:
+
+```json
+{
+  "write": [
+    { "path": "src/app.ts", "content": "…", "was": "9f86d081884c7d65…" },
+    { "path": "src/new.ts", "content": "…", "was": null }
+  ],
+  "remove": [{ "path": "old.ts" }]
+}
+```
+
+`"was": null` means the file mustn't be there yet. Without `was`, the file is written whatever it says now.
+
+### When it says no
+
+Errors are `application/problem+json`, with the reason in `detail`.
+
+| Status | Meaning |
+|---|---|
+| 400 | The request isn't right. `errors` says where |
+| 401 | The token is missing, removed or past its date |
+| 403 | This token, or its person, may not do that in that room. Interview rooms, and rooms whose organisation has the AI off, are closed to tokens |
+| 404 | There's no such file |
+| 409 | Files changed since the version you gave. `errors` lists them, and nothing was changed |
+| 429 | More than 120 requests in a minute, or three commands already running. Wait as long as `Retry-After` says |
+| 503 | The sandbox isn't available |

@@ -81,6 +81,7 @@ Nothing, unless an AI provider is set up. Then questions go to it with the code 
 - A token does no more than its person may, in the rooms and up to the level they chose, and it's checked again on every call. It can't sign in, or change settings, members or roles.
 - Only its SHA-256 is kept. It stops when it's removed, when its date comes, or when the person is banned. A new password doesn't stop it.
 - Agents are kept out of interview rooms, and out of every room of an organisation that has the AI off.
+- The same tokens open [the REST API](api.md) (`/api/v1`), through the same checks. Its `cc` tool keeps its token in the person's home folder, readable only by them, and sends it only to the server it's for. File names in a room are chosen by the people there, so `cc` writes none outside its folder or into git's own.
 - The audit log has each agent connected and removed, and each change it makes in a room.
 
 For code that can't leave your server, use Ollama on your own machine, or turn the AI off in the organisation's policies.

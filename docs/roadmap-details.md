@@ -1706,6 +1706,20 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - `apps/web/test/agents.e2e.mjs` (9), and `a11y.e2e.mjs` includes the page
 - By hand, with a stand-in model: the real Nod 0.11.4 server connected with a token, was refused with a wrong one, and listed the rooms, wrote a file and ran a command. The official MCP Inspector listed the tools and called one. Nod's desktop app, and Nod with a real model, weren't tried.
 
+### The REST API and `cc` ✅
+
+**What:** a room from a person's own terminal, a script or CI (2026-12-26). The guide is [api.md](api.md).
+- `cc` (`apps/web/public/cc.mjs`, one file with no packages, downloaded from the server itself) copies a room to a folder and keeps the two the same: `status`, `pull`, `push`, `watch`. It also runs commands in the sandbox and posts in the chat.
+- `/api/v1` (`apps/api/src/agents/public-api.controller.ts`) is what it uses, described at `/api/v1/openapi.json` from the schemas that check its requests.
+
+**How:** the tokens, rights and limits are the agents' own. What both ways in share is `agent-door.ts`. The runner lists, reads and changes several files at once in the live document (`room-files.ts`), all of a change or none of it.
+- Each side's files have a version, the SHA-256 of the text. `cc` keeps the version both last agreed on, so it can tell whose change is whose, and a change says what the file was. If somebody has typed in it since, the server refuses.
+- People in a room choose its file names, so `cc` checks each before writing: nothing outside the folder, through a link, or in `.git`, where a hook would run. It sends a token only to the server it's for, whatever a folder's own settings say.
+
+**Found on the way:** the production web image had no `public` folder, so the editor's Kubernetes schemas weren't there once deployed. Fixed in `infra/docker/app.Dockerfile`.
+
+**Tests:** `apps/api/test/public-api.e2e.mjs` 31/31 (the API, and the real `cc` against a real room), `apps/web/test/cc.test.ts`, and `room-files.test.ts`. `agents.e2e.mjs` is still 51/51.
+
 ### Ask the codebase (RAG) ✅
 
 **What:** a mode in the AI panel. A question is searched for in the room's files first, and the model answers from what's found, citing each place. A model can't hold a whole project, and answers from what it can't see are guesses.

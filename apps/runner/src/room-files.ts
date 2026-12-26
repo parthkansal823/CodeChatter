@@ -3,7 +3,9 @@
  * document, so people see its edits as they'd see each other's, and the sandbox needn't be running unless it runs a command. The API
  * has checked what it may do. The first change in a while is preceded by a checkpoint in History.
  */
-import { AGENT_LIMITS, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
+import { createHash } from "node:crypto";
+
+import { AGENT_LIMITS, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
 import { createFileAtPath, findByPath, flatten, listTree, setFileText, textOf, trash } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
@@ -12,7 +14,7 @@ import { JAIL, ROOM_TOOLS_PATH } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
 import { exitCodeOnceEnded } from "./sandbox.js";
 
-const no = (text: string): RoomFilesOutput => ({ ok: false, text });
+const no = (text: string, reason?: RoomFilesOutput["reason"], data?: RoomFilesData): RoomFilesOutput => ({ ok: false, text, ...(reason && { reason }), ...(data && { data }) });
 const yes = (text: string): RoomFilesOutput => ({ ok: true, text });
 const FROM_AGENT = "agent";
 /** One checkpoint covers what an agent does in one go; collab's own come every ten minutes besides. */
@@ -87,6 +89,79 @@ export function searchRoomFiles(doc: Y.Doc, input: Extract<RoomFilesInput, { op:
   return yes([...found, ...(total > found.length ? [`… and ${many(total - found.length, "more match", "more matches")}. Search for something longer.`] : [])].join("\n"));
 }
 
+/** A text file's version. The sync tool works out the same from the file on its disk (apps/web/public/cc.mjs). */
+export const versionOf = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+
+/** Every file with its size and version, for a program. */
+export function listDetails(doc: Y.Doc): RoomFilesOutput {
+  const files = flatten(listTree(doc)).filter((node) => node.kind === "file").sort((a, b) => (a.path < b.path ? -1 : 1));
+  const shown = files.slice(0, AGENT_LIMITS.files).map((node) => {
+    if (node.blob) return { path: node.path, size: node.blob.size, version: node.blob.sha256, binary: true as const };
+    const text = textOf(doc, node.id)?.toString() ?? "";
+    return { path: node.path, size: Buffer.byteLength(text), version: versionOf(text) };
+  });
+  return { ok: true, text: many(files.length, "file"), data: { list: { files: shown, more: files.length - shown.length } } };
+}
+
+export function readRoomFiles(doc: Y.Doc, paths: readonly string[]): RoomFilesOutput {
+  const read: NonNullable<RoomFilesData["read"]> = { files: [], left: [] };
+  let size = 0;
+  for (const path of paths) {
+    const node = findByPath(doc, path);
+    if (node?.kind !== "file") read.left.push({ path, why: "missing" });
+    else if (node.blob) read.left.push({ path, why: "binary" });
+    else {
+      const content = textOf(doc, node.id)?.toString() ?? "";
+      // At least one, however long, or it could never be read.
+      if (read.files.length > 0 && size + content.length > AGENT_LIMITS.answerChars) read.left.push({ path, why: "next" });
+      else {
+        size += content.length;
+        read.files.push({ path, content, version: versionOf(content) });
+      }
+    }
+  }
+  return { ok: true, text: many(read.files.length, "file"), data: { read } };
+}
+
+/** All of it, or none: a file that isn't as the change says it was is somebody's work. */
+export function changeRoomFiles(doc: Y.Doc, input: Extract<RoomFilesInput, { op: "change" }>): RoomFilesOutput {
+  const conflicts: string[] = [];
+  const writing = new Set(input.write.map(({ path }) => path));
+  const removing = new Set(input.remove.map(({ path }) => path));
+  for (const { path, was } of [...input.write, ...input.remove]) {
+    const node = findByPath(doc, path);
+    if (was === undefined) continue;
+    // Removing what's gone already isn't a disagreement.
+    if (!node && removing.has(path)) continue;
+    const now = !node ? null : node.kind === "folder" ? "" : node.blob ? node.blob.sha256 : versionOf(textOf(doc, node.id)?.toString() ?? "");
+    if (now !== was) conflicts.push(path);
+  }
+  if (conflicts.length > 0) return no(`Nothing was changed: ${many(conflicts.length, "file has", "files have")} changed in the room since.`, "conflict", { conflicts });
+  for (const path of writing) {
+    if (findByPath(doc, path)?.kind === "folder") return no(`${path} is a folder.`);
+    const parts = path.split("/");
+    for (let index = 1; index < parts.length; index += 1) {
+      const parent = parts.slice(0, index).join("/");
+      if (writing.has(parent) || (findByPath(doc, parent)?.kind === "file" && !removing.has(parent))) return no(`${parent} is a file, so nothing can go in it.`);
+    }
+  }
+  doc.transact(() => {
+    for (const path of removing) {
+      const node = findByPath(doc, path);
+      if (node) trash(doc, node.id);
+    }
+    for (const { path, content } of input.write) {
+      const node = findByPath(doc, path);
+      if (!node) createFileAtPath(doc, path, content, null);
+      else if (node.blob) {
+        trash(doc, node.id);
+        createFileAtPath(doc, path, content, null);
+      } else setFileText(doc, node.id, content);
+    }
+  }, FROM_AGENT);
+  return { ok: true, text: `Changed ${many(writing.size + removing.size, "file")}.`, data: { change: { versions: Object.fromEntries(input.write.map(({ path, content }) => [path, versionOf(content)])) } } };
+}
+
 export function writeRoomFile(doc: Y.Doc, input: Extract<RoomFilesInput, { op: "write" }>): RoomFilesOutput {
   const node = findByPath(doc, input.path);
   if (node?.kind === "folder") return no(`${input.path} is a folder.`);
@@ -125,7 +200,7 @@ const running = new WeakMap<RoomSession, number>();
 
 async function command(session: RoomSession, input: Extract<RoomFilesInput, { op: "command" }>): Promise<RoomFilesOutput> {
   const now = running.get(session) ?? 0;
-  if (now >= AGENT_LIMITS.commandsAtOnce) return no(`${now} commands are already running in this room for agents. Wait for one to finish.`);
+  if (now >= AGENT_LIMITS.commandsAtOnce) return no(`${now} commands are already running in this room for agents. Wait for one to finish.`, "busy");
   running.set(session, now + 1);
   try {
     return await execute(session, input);
@@ -143,14 +218,17 @@ async function execute(session: RoomSession, input: Extract<RoomFilesInput, { op
   const code = await exitCodeOnceEnded(handle);
   handle.stream.destroy();
   const said = middleCut(output.text().trimEnd(), AGENT_LIMITS.outputChars) || "(It printed nothing.)";
-  if (code === 124 || code === 137) return no(`It was stopped after ${AGENT_LIMITS.commandSeconds} seconds.\n${said}`);
-  return code === 0 ? yes(said) : no(`Exit code ${code}.\n${said}`);
+  const timedOut = code === 124 || code === 137;
+  const data = { command: { exitCode: code, output: middleCut(output.text(), AGENT_LIMITS.outputChars), timedOut } };
+  if (timedOut) return no(`It was stopped after ${AGENT_LIMITS.commandSeconds} seconds.\n${said}`, undefined, data);
+  return code === 0 ? { ok: true, text: said, data } : no(`Exit code ${code}.\n${said}`, undefined, data);
 }
 
 export async function roomFiles(session: RoomSession, input: RoomFilesInput): Promise<RoomFilesOutput> {
   await session.sync.synced();
   const { doc } = session.sync;
-  if (input.op === "list") return listRoomFiles(doc);
+  if (input.op === "list") return input.details ? listDetails(doc) : listRoomFiles(doc);
+  if (input.op === "readMany") return readRoomFiles(doc, input.paths);
   if (input.op === "read") return readRoomFile(doc, input);
   if (input.op === "search") return searchRoomFiles(doc, input);
   try {
@@ -159,6 +237,7 @@ export async function roomFiles(session: RoomSession, input: RoomFilesInput): Pr
     return no("Nothing was changed: History couldn't save a checkpoint first. Try again.");
   }
   if (input.op === "write") return writeRoomFile(doc, input);
+  if (input.op === "change") return changeRoomFiles(doc, input);
   if (input.op === "edit") return editRoomFile(doc, input);
   if (input.op === "delete") return deleteRoomFile(doc, input.path);
   await session.ready();

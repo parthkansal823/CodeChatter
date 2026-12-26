@@ -4,6 +4,7 @@
 - [User guide](user-guide.md): rooms, running code, the AI, the tools
 - [room.json](room-config.md): how a project installs, starts and runs, in any language
 - [Your own agent in your rooms](nod.md): n8n's Nod, or another MCP client
+- [The API and `cc`](api.md): a room from your terminal, a script or CI
 - [Interviews](interviews.md): assessments, recording, and what candidates are told
 
 **In a company**

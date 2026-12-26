@@ -82,6 +82,8 @@ To undo what it did, open **History** and restore the checkpoint named "Before W
 
 **Settings → Agents** lets an agent of your own into your rooms, such as [Nod](https://github.com/n8n-io/nod), n8n's open-source personal agent. You choose the rooms, and whether it only looks, edits, or runs commands too. [Your own agent in your rooms](nod.md) has the steps.
 
+The same tokens work from your own terminal and CI: `cc` copies a room's files to a folder, keeps the two the same while you use your own editor, and runs commands in the sandbox. See [the API and `cc`](api.md).
+
 ## The tools
 
 Open them from **Apps**.

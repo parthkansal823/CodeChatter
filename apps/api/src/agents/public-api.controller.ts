@@ -1,0 +1,137 @@
+/**
+ * The REST API for people's own scripts, CI and the `cc` tool (apps/web/public/cc.mjs): rooms, their files, commands and chat, at /api/v1.
+ * It takes the tokens made in Settings, under Agents, with the same limits as an agent's (agent-door.ts). docs/api.md is its guide, and
+ * GET /api/v1/openapi.json its description.
+ */
+import { AGENT_LIMITS, agentMay, ChangeFiles, ReadFiles, RoomCode, type RoomFilesOutput } from "@codechatter/contracts";
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
+import type { Request, Response } from "express";
+import { z } from "zod";
+
+import { Public } from "../auth/public.decorator.js";
+import { ZodPipe } from "../common/zod.pipe.js";
+import { MessagesService } from "../messages/messages.service.js";
+import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
+import { AgentDoor, PER_MINUTE, type RoomTool } from "./agent-door.js";
+import { AGENT_TOOLS, type FilesRequest } from "./agent-tools.js";
+import type { Agent } from "./agents.service.js";
+import { openApi } from "./public-api.openapi.js";
+
+export const RunCommand = z.object({ command: AGENT_TOOLS.run_command.input.shape.command, folder: AGENT_TOOLS.run_command.input.shape.folder });
+export const PostMessage = z.object({ text: AGENT_TOOLS.send_chat.input.shape.text });
+const Count = z.coerce.number().int().min(1).max(AGENT_LIMITS.messages).default(20);
+
+const STATUS = { missing: 404, conflict: 409, busy: 429 };
+
+@Controller("v1")
+@Public()
+export class PublicApiController {
+  constructor(
+    private readonly door: AgentDoor,
+    private readonly runner: RunnerClient,
+    private readonly messages: MessagesService,
+  ) {}
+
+  @Get("openapi.json")
+  @Header("Cache-Control", "public, max-age=3600")
+  description() {
+    return openApi({ RunCommand, PostMessage });
+  }
+
+  @Get("rooms")
+  @Header("Cache-Control", "no-store")
+  async rooms(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const agent = await this.agent(request, response);
+    return { rooms: (await this.door.rooms(agent)).map((room) => ({ code: room.id, name: room.name, description: room.description, may: this.door.may(agent, room.role) })) };
+  }
+
+  @Get("rooms/:room/files")
+  @Header("Cache-Control", "no-store")
+  async list(@Param("room", new ZodPipe(RoomCode)) room: string, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    return (await this.files(room, "list_files", { op: "list", details: true }, request, response)).data?.list;
+  }
+
+  @Post("rooms/:room/files/read")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  async read(@Param("room", new ZodPipe(RoomCode)) room: string, @Body(new ZodPipe(ReadFiles)) input: z.output<typeof ReadFiles>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    return (await this.files(room, "read_file", { op: "readMany", ...input }, request, response)).data?.read;
+  }
+
+  /** One file as it is, for curl. */
+  @Get("rooms/:room/file")
+  async one(@Param("room", new ZodPipe(RoomCode)) room: string, @Query(new ZodPipe(z.object({ path: z.string() }))) { path }: { path: string }, @Req() request: Request, @Res() response: Response): Promise<void> {
+    const paths = ReadFiles.safeParse({ paths: [path] });
+    if (!paths.success) throw new BadRequestException(paths.error.issues[0]?.message);
+    const answer = (await this.files(room, "read_file", { op: "readMany", ...paths.data }, request, response)).data?.read;
+    const [file] = answer?.files ?? [];
+    if (!file) throw answer?.left[0]?.why === "binary" ? new HttpException("That's a binary file, which this can't give.", 415) : new HttpException("There's no such file in this room.", 404);
+    response.set({ "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", "X-File-Version": file.version }).send(file.content);
+  }
+
+  @Post("rooms/:room/files/change")
+  @HttpCode(200)
+  async change(@Param("room", new ZodPipe(RoomCode)) room: string, @Body(new ZodPipe(ChangeFiles)) input: z.output<typeof ChangeFiles>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    return (await this.files(room, "write_file", { op: "change", ...input }, request, response, input.write.length + input.remove.length)).data?.change;
+  }
+
+  @Post("rooms/:room/commands")
+  @HttpCode(200)
+  async run(@Param("room", new ZodPipe(RoomCode)) room: string, @Body(new ZodPipe(RunCommand)) input: z.output<typeof RunCommand>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    return (await this.files(room, "run_command", { op: "command", ...input }, request, response)).data?.command;
+  }
+
+  @Get("rooms/:room/messages")
+  @Header("Cache-Control", "no-store")
+  async chat(@Param("room", new ZodPipe(RoomCode)) room: string, @Query("count", new ZodPipe(Count)) count: number, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { id } = await this.enter(room, "read_chat", request, response);
+    const messages = (await this.messages.list(id, { limit: count })).reverse();
+    return { messages: messages.map(({ id: message, createdAt, author, kind, body }) => ({ id: message, at: createdAt, from: author?.name ?? kind, text: body })) };
+  }
+
+  @Post("rooms/:room/messages")
+  @HttpCode(204)
+  async say(@Param("room", new ZodPipe(RoomCode)) room: string, @Body(new ZodPipe(PostMessage)) { text }: z.output<typeof PostMessage>, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<void> {
+    const { id, agent } = await this.enter(room, "send_chat", request, response);
+    await this.messages.post(id, "automation", `${agent.name}, for ${agent.user.name}: ${text}`);
+  }
+
+  private async agent(request: Request, response: Response): Promise<Agent> {
+    const agent = await this.door.agent(request);
+    if (!agent) {
+      response.setHeader("WWW-Authenticate", 'Bearer realm="CodeChatter"');
+      throw new HttpException("This needs a token that's still good. Make one in CodeChatter, in Settings, under Agents.", 401);
+    }
+    const seconds = await this.door.wait(agent);
+    if (seconds) {
+      response.setHeader("Retry-After", String(seconds));
+      throw new HttpException(`That's more than ${PER_MINUTE} requests in a minute. Try again in ${seconds} seconds.`, 429);
+    }
+    return agent;
+  }
+
+  private async enter(roomId: string, tool: RoomTool, request: Request, response: Response) {
+    const agent = await this.agent(request, response);
+    if (!agentMay(agent.access, AGENT_TOOLS[tool].access)) throw new HttpException(`This token may only ${agent.access === "read" ? "look" : "look and edit"}. Make another with more access in Settings, under Agents.`, 403);
+    const { room } = await this.door.enter(agent, roomId, tool);
+    return { id: room.id, orgId: room.orgId, agent };
+  }
+
+  private async files(roomId: string, tool: RoomTool, input: FilesRequest, request: Request, response: Response, files?: number): Promise<RoomFilesOutput> {
+    const { agent, ...room } = await this.enter(roomId, tool, request, response);
+    let answer: RoomFilesOutput;
+    try {
+      answer = await this.runner.files(room.id, input, agent.user);
+    } catch (error) {
+      if (error instanceof RunnerUnavailableError) throw new ServiceUnavailableException(error.message);
+      throw error;
+    }
+    // A command that failed is still an answer: its exit code says so.
+    if (!answer.ok && !answer.data?.command) {
+      if (answer.reason === "busy") response.setHeader("Retry-After", "5");
+      throw new HttpException({ message: answer.text, ...(answer.data?.conflicts && { code: "conflict", errors: answer.data.conflicts.map((path) => ({ path, message: "changed in the room since" })) }) }, answer.reason ? STATUS[answer.reason] : 400);
+    }
+    if (AGENT_TOOLS[tool].access !== "read") await this.door.record(agent, room, { tool, ...(files && { files }) }, request);
+    return answer;
+  }
+}

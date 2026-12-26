@@ -169,7 +169,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
     - **Already here in other forms, so not rebuilt:** projects and sharing (rooms and roles), SSO, two-factor, users, source control (the room's git), traces. **Not needed:** n8n's queue mode and workers, as each room has its own.
 - ⬜ **Pipelines, Jenkins-style** (the owner's idea, 2026-11-06): stages and steps in a file in the room, run in its sandbox, with live logs and a run history, started by hand, on a schedule or by a push. Our own rather than embedding Jenkins, which is heavy and hard to make safe for many rooms. Together with the terminals, ports, databases and Kubernetes panel, this is what "DevOps online" means here. The Flow tool's way of running things is there to build on: a build that carries on after the request, with its progress and history in files that any viewer's tool reads (`sandbox/image/flow.py`), and its chart.
 - ⬜ Workflow builder (n8n-style): triggers, actions, conditions, run history
-- ⬜ Public API with personal access tokens, and a `cc` CLI that syncs a folder with a room
+- ⬜ The API and `cc`, later: binary files, answers as they're printed for `cc run` (they come at the end now), and the Agents page saying where to get `cc`
 - 🟡 **MCP server.** Done: Nod and other MCP clients work in rooms with a token ([nod.md](nod.md)). **Left:** signing in through the browser (OAuth), which claude.ai's connectors need; trying it by hand with Nod's desktop app, Claude Code and Cursor
 
 ## Step 10 · Hardening and launch

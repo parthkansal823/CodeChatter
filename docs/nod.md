@@ -36,6 +36,8 @@ Then ask Nod something, such as "Run the tests in my Payments room and post what
 
 If you think someone else has a token, remove it. Changing your password doesn't.
 
+Scripts and CI can use the same kind of token, without MCP: see [the API and `cc`](api.md).
+
 ## What leaves CodeChatter
 
 What your agent reads goes to it, and from there to whichever AI model you've given it. That's your choice of model, not CodeChatter's, so check it's one your code may be sent to. Files aren't cleaned of passwords or keys first.

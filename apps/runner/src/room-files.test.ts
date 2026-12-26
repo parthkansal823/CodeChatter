@@ -2,7 +2,7 @@ import { createFileAtPath, findByPath, textOf } from "@codechatter/workspace-mod
 import { beforeEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
-import { deleteRoomFile, editRoomFile, listRoomFiles, middleCut, readRoomFile, searchRoomFiles, writeRoomFile } from "./room-files.js";
+import { changeRoomFiles, deleteRoomFile, editRoomFile, listDetails, listRoomFiles, middleCut, readRoomFile, readRoomFiles, searchRoomFiles, versionOf, writeRoomFile } from "./room-files.js";
 
 let doc: Y.Doc;
 const text = (path: string) => textOf(doc, findByPath(doc, path)!.id)!.toString();
@@ -68,4 +68,50 @@ it("keeps both ends of long output", () => {
   const cut = middleCut(`start${"x".repeat(1000)}end`, 100);
   expect(cut.startsWith("start") && cut.endsWith("end") && cut.includes("908 characters left out")).toBe(true);
   expect(middleCut("short", 100)).toBe("short");
+});
+
+describe("several files at once, for a program", () => {
+  const change = (write: { path: string; content: string; was?: string | null }[], remove: { path: string; was?: string | null }[] = []) => changeRoomFiles(doc, { op: "change", write, remove });
+  const paths = () => listDetails(doc).data!.list!.files.map((file) => file.path);
+
+  it("lists them with the version a program works out from the text", () => {
+    expect(listDetails(doc).data!.list).toEqual({ files: [{ path: "README.md", size: 10, version: versionOf("Hello Two\n") }, { path: "src/a.ts", size: 18, version: versionOf("one\ntwo\nthree\ntwo\n") }], more: 0 });
+    // As sha256sum has it.
+    expect(versionOf("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+
+  it("reads them, and says which aren't there", () => {
+    const { read } = readRoomFiles(doc, ["README.md", "gone.ts", "src"]).data!;
+    expect(read!.files).toEqual([{ path: "README.md", content: "Hello Two\n", version: versionOf("Hello Two\n") }]);
+    expect(read!.left).toEqual([{ path: "gone.ts", why: "missing" }, { path: "src", why: "missing" }]);
+  });
+
+  it("leaves for the next request what doesn't fit in one answer", () => {
+    for (const name of ["x", "y", "z"]) createFileAtPath(doc, name, name.repeat(600_000));
+    const { read } = readRoomFiles(doc, ["x", "y", "README.md"]).data!;
+    expect(read!.files.map((file) => file.path)).toEqual(["x", "README.md"]);
+    expect(read!.left).toEqual([{ path: "y", why: "next" }]);
+  });
+
+  it("changes them together", () => {
+    const answer = change([{ path: "README.md", content: "New\n", was: versionOf("Hello Two\n") }, { path: "lib/deep/b.ts", content: "b", was: null }], [{ path: "src/a.ts", was: versionOf("one\ntwo\nthree\ntwo\n") }]);
+    expect(answer).toMatchObject({ ok: true, data: { change: { versions: { "README.md": versionOf("New\n"), "lib/deep/b.ts": versionOf("b") } } } });
+    expect(paths()).toEqual(["README.md", "lib/deep/b.ts"]);
+    expect(text("README.md")).toBe("New\n");
+  });
+
+  it("changes nothing if one of them isn't as it was", () => {
+    const answer = change([{ path: "new.ts", content: "x", was: null }, { path: "README.md", content: "Mine", was: versionOf("older") }, { path: "src/a.ts", content: "Mine", was: null }]);
+    expect(answer).toMatchObject({ ok: false, reason: "conflict", data: { conflicts: ["README.md", "src/a.ts"] } });
+    expect(paths()).toEqual(["README.md", "src/a.ts"]);
+    expect(text("README.md")).toBe("Hello Two\n");
+  });
+
+  it("isn't put off by removing what's gone, nor by a file that becomes a folder", () => {
+    expect(change([], [{ path: "gone.ts", was: versionOf("x") }]).ok).toBe(true);
+    expect(change([{ path: "README.md/part.md", content: "x" }]).text).toMatch(/README\.md is a file/);
+    expect(change([{ path: "README.md/part.md", content: "x" }], [{ path: "README.md" }]).ok).toBe(true);
+    expect(change([{ path: "a", content: "1" }, { path: "a/b", content: "2" }]).ok).toBe(false);
+    expect(change([{ path: "src", content: "x" }]).text).toMatch(/is a folder/);
+  });
 });
