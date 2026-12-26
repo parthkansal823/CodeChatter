@@ -5,6 +5,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile } from "@/components/ui/icon-tile";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRelativeTime } from "@/lib/format";
@@ -73,23 +75,27 @@ export function ItemList({
             <Skeleton className="h-8 w-2/3" />
           </div>
         ) : active.length === 0 ? (
-          <div className="mx-auto flex max-w-sm flex-col items-center gap-3 px-6 py-16 text-center">
-            <Icon className="size-8 text-muted-foreground" />
-            <p className="text-sm font-medium">No {noun.many.toLowerCase()} yet</p>
-            <p className="text-sm text-muted-foreground">{description}</p>
-            {editable ? (
-              <Button size="sm" onClick={create}>
-                <Plus /> New {noun.one}
-              </Button>
-            ) : (
-              <p className="text-xs text-muted-foreground">Editors can create one, and it will show up here.</p>
-            )}
-          </div>
+          <EmptyState
+            icon={Icon}
+            tone="violet"
+            as="p"
+            title={`No ${noun.many.toLowerCase()} yet`}
+            actions={
+              editable && (
+                <Button onClick={create}>
+                  <Plus /> New {noun.one}
+                </Button>
+              )
+            }
+          >
+            <p>{description}</p>
+            {!editable && <p>Editors can create one, and it will show up here.</p>}
+          </EmptyState>
         ) : (
           <ul aria-label={noun.many} className="divide-y border-b">
             {active.map((item) => (
-              <li key={item.id} className="group flex h-11 items-center gap-2 px-3 hover:bg-accent/60">
-                <Icon className="size-4 shrink-0 text-muted-foreground" />
+              <li key={item.id} className="group flex h-12 items-center gap-2.5 px-3 hover:bg-accent">
+                <IconTile icon={Icon} tone="violet" size="sm" />
                 {renaming === item.id ? (
                   <input
                     autoFocus

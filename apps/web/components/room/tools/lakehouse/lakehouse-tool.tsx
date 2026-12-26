@@ -13,6 +13,7 @@ import { useRoom } from "@/components/room/room-context";
 import { DataRows } from "@/components/room/tools/data-rows";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -116,18 +117,23 @@ function Tables({ tables, onExample, canCreate }: { tables: LakehouseTable[]; on
   const current = tables.find((table) => table.name === selected) ?? tables[0] ?? null;
   if (!current) {
     return (
-      <div className="grid max-w-prose gap-2">
-        <h3 className="font-medium">A lakehouse, in this room</h3>
-        <p className="text-xs text-muted-foreground">Process data with Apache Spark, keep it in Delta Lake tables with every version readable, and track experiments with MLflow: the open-source tools Databricks is built on. Tables made in this room&apos;s notebooks and scripts show up here.</p>
-        <pre className="w-fit rounded-md border bg-chrome p-2 font-mono text-xs">{`from lakehouse import session\nspark = session()`}</pre>
-        {canCreate && (
-          <div>
-            <Button size="xs" onClick={onExample}>
+      <EmptyState
+        icon={Warehouse}
+        tone="teal"
+        as="h3"
+        title="A lakehouse, in this room"
+        actions={
+          canCreate && (
+            <Button onClick={onExample}>
               <Play /> Open an example notebook
             </Button>
-          </div>
-        )}
-      </div>
+          )
+        }
+      >
+        <p>Process data with Apache Spark, keep it in Delta Lake tables with every version readable, and track experiments with MLflow: the open-source tools Databricks is built on.</p>
+        <p>Tables made in this room&apos;s notebooks and scripts show up here. Start with:</p>
+        <pre className="mx-auto w-fit rounded-md border bg-chrome px-3 py-2 text-left font-mono text-xs text-foreground">{`from lakehouse import session\nspark = session()`}</pre>
+      </EmptyState>
     );
   }
   return (

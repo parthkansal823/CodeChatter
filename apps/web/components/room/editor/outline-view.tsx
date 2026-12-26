@@ -1,9 +1,10 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ListTree, X } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 
 import { useEditorInfo } from "./active-editor";
@@ -31,16 +32,17 @@ export function OutlineView() {
   const deepest = [...here].at(-1);
 
   const go = (symbol: SymbolItem) => editor && revealSymbol(editor, symbol);
-  const message = !editor || !name
-    ? "Open a file to see its outline."
+  // What to say when there's no list: a line, and what to do about it.
+  const message: [string, string?] | null = !editor || !name
+    ? ["No file open", "Open a file to see its outline: the functions, classes and headings in it."]
     : !supported
-      ? "No outline for this language yet. Python, Markdown, Go, Rust, shell, TypeScript and JavaScript have one."
+      ? ["No outline for this language yet", "Python, Markdown, Go, Rust, shell, TypeScript and JavaScript have one."]
       : symbols === null
-        ? "Reading the file…"
+        ? ["Reading the file…"]
         : symbols.length === 0
-          ? "No symbols in this file."
+          ? ["Nothing to list", "Functions, classes and headings show here as you write them."]
           : shown?.length === 0
-            ? "Nothing matches the filter."
+            ? ["Nothing matches the filter"]
             : null;
 
   return (
@@ -82,9 +84,11 @@ export function OutlineView() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
         {message ? (
-          <p role="status" className="px-3 text-xs text-muted-foreground">
-            {message}
-          </p>
+          <div role="status">
+            <EmptyState size="panel" as="p" icon={ListTree} title={message[0]}>
+              {message[1]}
+            </EmptyState>
+          </div>
         ) : (
           <ul aria-label={`Symbols in ${name ?? "the file"}`} className="flex flex-col">
             {shown!.map((symbol, i) => {

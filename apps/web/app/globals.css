@@ -1,15 +1,21 @@
 /* ============================================================================
-   CodeChatter — pure black & white, one orange (owner brief, 2026-09-24)
+   CodeChatter — ink and paper, one orange, and colour that means something
+   (docs/adr/0006-design-direction.md; owner briefs 2026-09-24 and 2026-12-26)
    ----------------------------------------------------------------------------
-   * Neutrals are true greys (zero chroma): white/black surfaces, grey hairlines.
-     Primary actions are ink: black on light, white on dark.
-   * Orange is the single accent, used sparingly: the brand mark, focus rings,
-     active indicators, the Run action, and *you* (your caret, selection and
-     avatar ring default to it via --me). Text on orange is always black —
-     white on orange fails WCAG contrast.
-   * Other collaborators get presence hues, only on their carets, name flags
-     and 2px "threads". Presence hues avoid pure red/green so a person never
-     reads as an error.
+   * Depth. The work (editor, documents, cards) is paper: the brightest surface
+     in both themes. What frames it steps back from it, a clear step each time:
+     background and card > panel > chrome. Reading pages put cards on --page.
+     What floats (menus, dialogs) is --popover, with shadow-float.
+   * Neutrals are true greys (zero chroma). Ordinary buttons are ink.
+   * Orange has one job: act here. The one main action on a screen, focus, what's
+     selected or active, and *you* (--me). Text on orange is always black: white
+     on orange fails WCAG.
+   * Tones (--tone-*) tell kinds of thing apart: tools, languages, templates.
+     Always the icon's colour, usually on its own soft tile. Never a state.
+   * Status (success, warning, destructive, info): a soft fill and a text colour
+     that reads on it, always with an icon or words.
+   * People get presence hues (--p-N) on their carets, name flags and 2px
+     "threads", and nothing else uses them.
    * Type: Mona Sans (UI; width axis for display) + Monaspace for code, whose
      styles mark authorship: Neon = people, Krypton = AI, Radon = comments.
    * No hex outside this file (eslint `no-restricted-syntax`).
@@ -23,39 +29,75 @@
 :root {
   --radius: 0.625rem;
 
-  /* Surfaces — pure neutrals */
-  --background: oklch(1 0 0); /* #FFFFFF */
+  /* Surfaces, from the work outwards. Each is a step you can see from the next. */
+  --background: oklch(1 0 0); /* the work: editor, documents, inputs */
   --foreground: oklch(0.145 0 0); /* #0A0A0A */
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --panel: oklch(0.985 0 0); /* #FAFAFA */
-  --chrome: oklch(0.975 0 0); /* #F7F7F7 */
+  --page: oklch(0.967 0 0); /* behind the cards on pages people read (dashboard, settings, sign in) */
+  --panel: oklch(0.977 0 0); /* side panels and the app's sidebar */
+  --chrome: oklch(0.945 0 0); /* bars: title, activity, tabs, status */
 
   --primary: var(--foreground); /* ink buttons */
   --primary-foreground: var(--background);
-  --secondary: oklch(0.965 0 0);
+  /* Ink at low strength, so it shows on every surface above: a solid grey vanishes on one of them. */
+  --secondary: oklch(0.145 0 0 / 0.08); /* quiet buttons and toggles that are on */
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.965 0 0);
-  --muted-foreground: oklch(0.49 0 0); /* #6B6B6B — 5.3:1 on white */
-  --accent: oklch(0.955 0 0); /* hover / selected row */
+  --muted: oklch(0.95 0 0); /* code blocks, skeletons, keys */
+  --muted-foreground: oklch(0.45 0 0); /* 4.5:1 on every surface, hovered too */
+  --accent: oklch(0.145 0 0 / 0.06); /* hover */
   --accent-foreground: var(--foreground);
-  --border: oklch(0.92 0 0); /* #E8E8E8 */
-  --input: oklch(0.885 0 0);
+  --border: oklch(0.89 0 0); /* hairlines */
+  --input: oklch(0.625 0 0); /* the edge of anything you type in or tick: 3:1 */
 
   /* The one colour: international orange */
   --brand: oklch(0.68 0.21 42); /* ≈ #FF5E1A */
-  --brand-text: oklch(0.54 0.18 42); /* the same orange, dark enough for small text on white (4.5:1) */
+  --brand-hover: oklch(0.63 0.2 42); /* an orange button under the pointer */
+  --brand-text: oklch(0.51 0.17 42); /* the same orange, dark enough for small text on white (4.5:1) */
   --brand-foreground: oklch(0.145 0 0); /* black text on orange */
   --brand-muted: oklch(0.68 0.21 42 / 0.12);
-  --ring: var(--brand);
+  --ring: oklch(0.635 0.2 42); /* the orange a shade down, so focus shows at 3:1 on the bars too */
+  --selected: oklch(0.68 0.21 42 / 0.13); /* the one you're on: a row, a view, a choice */
 
-  /* State — meaning only, always with icon + text */
-  --destructive: oklch(0.56 0.21 25);
+  /* State: meaning only, always with an icon or words. `-soft` fills banners and badges; `-text` is for words, and reads on it. */
+  --destructive: oklch(0.55 0.21 25);
+  --destructive-foreground: oklch(1 0 0);
+  --destructive-text: oklch(0.5 0.19 25);
+  --destructive-soft: oklch(0.955 0.024 20);
   --success: oklch(0.55 0.13 152);
+  --success-text: oklch(0.45 0.11 152);
+  --success-soft: oklch(0.955 0.04 155);
   --warning: oklch(0.7 0.15 75);
-  --info: oklch(0.52 0 0);
+  --warning-text: oklch(0.47 0.1 70);
+  --warning-soft: oklch(0.96 0.055 90);
+  --info: oklch(0.55 0.13 250);
+  --info-text: oklch(0.46 0.13 250);
+  --info-soft: oklch(0.955 0.025 245);
+
+  /* Tones: kinds of thing (an app, a language, a template), so they can be told apart at a glance. `--tone-N` colours the
+     icon, `-soft` the tile behind it. Orange isn't one: it means "act here". */
+  --tone-violet: oklch(0.49 0.19 288);
+  --tone-violet-soft: oklch(0.94 0.035 290);
+  --tone-blue: oklch(0.49 0.15 252);
+  --tone-blue-soft: oklch(0.94 0.035 245);
+  --tone-teal: oklch(0.47 0.085 200);
+  --tone-teal-soft: oklch(0.94 0.035 200);
+  --tone-green: oklch(0.47 0.115 150);
+  --tone-green-soft: oklch(0.94 0.045 150);
+  --tone-amber: oklch(0.49 0.105 75);
+  --tone-amber-soft: oklch(0.945 0.06 90);
+  --tone-red: oklch(0.51 0.18 27);
+  --tone-red-soft: oklch(0.94 0.032 22);
+  --tone-rose: oklch(0.5 0.18 350);
+  --tone-rose-soft: oklch(0.94 0.032 350);
+  --tone-slate: oklch(0.45 0 0);
+  --tone-slate-soft: oklch(0.925 0 0);
+
+  /* Height. A card barely lifts; what floats over the work casts a real shadow. */
+  --elev-raised: 0 1px 2px oklch(0 0 0 / 0.05);
+  --elev-float: 0 1px 2px oklch(0 0 0 / 0.06), 0 12px 32px -8px oklch(0 0 0 / 0.18);
 
   /* Other people. `--p-N` draws carets and threads (≥3:1 on background);
      `--p-N-soft` fills name flags and is always paired with black text. */
@@ -110,30 +152,71 @@
   --thread-w: 2px;
 }
 
-.dark {
-  --background: oklch(0 0 0); /* #000000 */
-  --foreground: oklch(0.97 0 0); /* #F5F5F5 */
-  --card: oklch(0.155 0 0); /* #0F0F0F */
-  --popover: oklch(0.185 0 0); /* #161616 */
-  --panel: oklch(0.12 0 0); /* #0A0A0A */
-  --chrome: oklch(0.1 0 0); /* #070707 */
+/* A finger needs more than a mouse does. */
+@media (max-width: 639.98px) {
+  :root {
+    --row-h: 36px;
+  }
+}
 
-  --secondary: oklch(0.22 0 0);
-  --muted: oklch(0.22 0 0);
-  --muted-foreground: oklch(0.7 0 0); /* #A3A3A3 */
-  --accent: oklch(0.21 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
+.dark {
+  /* The same order as in light: the work is the brightest, its frame steps back towards black. */
+  --background: oklch(0.205 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.215 0 0);
+  --popover: oklch(0.26 0 0);
+  --page: oklch(0.15 0 0);
+  --panel: oklch(0.17 0 0);
+  --chrome: oklch(0.125 0 0);
+
+  --secondary: oklch(1 0 0 / 0.12);
+  --muted: oklch(0.275 0 0);
+  --muted-foreground: oklch(0.735 0 0);
+  --accent: oklch(1 0 0 / 0.08);
+  --border: oklch(1 0 0 / 0.12);
+  --input: oklch(1 0 0 / 0.4);
 
   --brand: oklch(0.72 0.19 45); /* ≈ #FF7A33, lifted for black */
+  --brand-hover: oklch(0.78 0.16 50);
   --brand-text: var(--brand);
   --brand-foreground: oklch(0.145 0 0);
   --brand-muted: oklch(0.72 0.19 45 / 0.16);
+  --ring: var(--brand);
+  --selected: oklch(0.72 0.19 45 / 0.18);
 
   --destructive: oklch(0.68 0.19 25);
+  --destructive-foreground: oklch(0.145 0 0);
+  --destructive-text: oklch(0.76 0.14 22);
+  --destructive-soft: oklch(0.28 0.06 22);
   --success: oklch(0.72 0.14 152);
+  --success-text: oklch(0.8 0.13 152);
+  --success-soft: oklch(0.28 0.045 155);
   --warning: oklch(0.8 0.14 78);
-  --info: oklch(0.72 0 0);
+  --warning-text: oklch(0.85 0.12 85);
+  --warning-soft: oklch(0.29 0.045 80);
+  --info: oklch(0.72 0.12 245);
+  --info-text: oklch(0.81 0.09 245);
+  --info-soft: oklch(0.28 0.05 250);
+
+  --tone-violet: oklch(0.79 0.12 290);
+  --tone-violet-soft: oklch(0.31 0.07 288);
+  --tone-blue: oklch(0.79 0.1 245);
+  --tone-blue-soft: oklch(0.31 0.06 250);
+  --tone-teal: oklch(0.81 0.09 195);
+  --tone-teal-soft: oklch(0.31 0.045 200);
+  --tone-green: oklch(0.81 0.12 150);
+  --tone-green-soft: oklch(0.31 0.05 152);
+  --tone-amber: oklch(0.85 0.12 88);
+  --tone-amber-soft: oklch(0.32 0.05 82);
+  --tone-red: oklch(0.77 0.13 25);
+  --tone-red-soft: oklch(0.31 0.065 24);
+  --tone-rose: oklch(0.79 0.12 350);
+  --tone-rose-soft: oklch(0.31 0.06 350);
+  --tone-slate: oklch(0.8 0 0);
+  --tone-slate-soft: oklch(0.32 0 0);
+
+  --elev-raised: 0 1px 2px oklch(0 0 0 / 0.4);
+  --elev-float: 0 1px 2px oklch(0 0 0 / 0.5), 0 16px 40px -8px oklch(0 0 0 / 0.7);
 
   --p-2: oklch(0.72 0.15 275);
   --p-3: oklch(0.75 0.12 235);
@@ -189,6 +272,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-page: var(--page);
   --color-panel: var(--panel);
   --color-chrome: var(--chrome);
   --color-primary: var(--primary);
@@ -203,13 +287,36 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --color-brand-text: var(--brand-text);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-muted: var(--brand-muted);
+  --color-selected: var(--selected);
   --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
   --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-tone-violet: var(--tone-violet);
+  --color-tone-violet-soft: var(--tone-violet-soft);
+  --color-tone-blue: var(--tone-blue);
+  --color-tone-blue-soft: var(--tone-blue-soft);
+  --color-tone-teal: var(--tone-teal);
+  --color-tone-teal-soft: var(--tone-teal-soft);
+  --color-tone-green: var(--tone-green);
+  --color-tone-green-soft: var(--tone-green-soft);
+  --color-tone-amber: var(--tone-amber);
+  --color-tone-amber-soft: var(--tone-amber-soft);
+  --color-tone-red: var(--tone-red);
+  --color-tone-red-soft: var(--tone-red-soft);
+  --color-tone-rose: var(--tone-rose);
+  --color-tone-rose-soft: var(--tone-rose-soft);
+  --color-tone-slate: var(--tone-slate);
+  --color-tone-slate-soft: var(--tone-slate-soft);
   --color-me: var(--me);
   --color-p-1: var(--p-1);
   --color-p-2: var(--p-2);
@@ -235,6 +342,15 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Status colours as words and icons (text-warning, not bg-warning) use the shade that reads on every surface. */
+  --text-color-destructive: var(--destructive-text);
+  --text-color-success: var(--success-text);
+  --text-color-warning: var(--warning-text);
+  --text-color-info: var(--info-text);
+
+  --shadow-raised: var(--elev-raised);
+  --shadow-float: var(--elev-float);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -289,6 +405,11 @@
 }
 @utility font-narrow {
   font-stretch: 88%;
+}
+
+/* A raised card on a page people read: settings sections, lists, the dashboard's table. Add your own padding. */
+@utility surface {
+  @apply rounded-xl border bg-card text-card-foreground shadow-raised;
 }
 
 @layer base {

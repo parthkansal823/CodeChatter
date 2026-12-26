@@ -8,7 +8,7 @@ import type * as Y from "yjs";
 import { monacoOptions } from "@/components/room/editor/settings";
 import { currentSettings, useSettingsValues } from "@/components/room/editor/settings-store";
 import { bindEditorChords } from "@/components/room/editor/shortcuts";
-import { editorThemeId } from "@/components/room/editor/themes";
+import { editorThemeId } from "@/components/room/editor/theme-id";
 import { ensureMonaco, monaco, registerWorkspaceFile } from "@/components/room/monaco-setup";
 
 export type CellKeys = {

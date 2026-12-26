@@ -13,6 +13,7 @@ import { useYSnapshot } from "@/components/room/notebook/use-y";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
@@ -401,23 +402,27 @@ export default function McpTool(_props: RoomToolProps) {
           {current ? (
             <ServerView key={current.name} server={current} configText={configText ?? ""} ask={ask} editable={editable} onRemove={() => writeConfig(removeMcpServer(configText ?? "{}", current.name))} />
           ) : (
-            <div className="grid max-w-prose flex-1 content-start gap-2 overflow-auto p-4">
-              <h3 className="font-medium">Try an MCP server from here</h3>
-              <p className="text-xs text-muted-foreground">
-                MCP is how AI tools reach other programs. Add a server you&apos;re writing or using, see the tools, resources and prompts it offers, and call them to check they work. Servers are kept in <code className="font-mono">.mcp.json</code>, the file other MCP tools read too.
-              </p>
-              {editable ? (
-                <>
-                  <div>
-                    <Button size="xs" onClick={tryExample}>
+            <div className="min-h-0 flex-1 overflow-auto">
+              <EmptyState
+                icon={Plug}
+                tone="blue"
+                as="h3"
+                title="Try an MCP server from here"
+                className="pb-8"
+                actions={
+                  editable && (
+                    <Button onClick={tryExample}>
                       <Play /> Try an example
                     </Button>
-                  </div>
-                  {addForm}
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">Nobody has added one in this room yet.</p>
-              )}
+                  )
+                }
+              >
+                <p>MCP is how AI tools reach other programs. Add a server you&apos;re writing or using, see what it offers, and call it to check it works.</p>
+                <p>
+                  Servers are kept in <code className="font-mono">.mcp.json</code>, the file other MCP tools read too.{!editable && " Nobody has added one in this room yet."}
+                </p>
+              </EmptyState>
+              {editable && <div className="mx-auto max-w-md px-6 pb-8">{addForm}</div>}
             </div>
           )}
         </div>

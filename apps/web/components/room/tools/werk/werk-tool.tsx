@@ -3,7 +3,7 @@
 
 import { WERK_LIMITS, type WerkAction, type WerkMode } from "@codechatter/contracts";
 import { findByPath, flatten } from "@codechatter/workspace-model";
-import { ArrowUp, Check, CircleSlash, Eye, FileText, Loader2, PencilLine, Search, Square, SquarePen, Terminal, Wrench, X } from "lucide-react";
+import { ArrowUp, Bot, Check, CircleSlash, Eye, FileText, Loader2, PencilLine, Search, Square, SquarePen, Terminal, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useFileTree } from "@/components/room/hooks";
@@ -12,7 +12,7 @@ import { AiMarkdown } from "@/components/room/tools/ai/ai-markdown";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { useAiStatus } from "@/components/room/use-ai-status";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
@@ -101,7 +101,7 @@ function Turn({ turn, paths, openPath }: { turn: WerkTurn; paths: readonly strin
         </p>
       )}
       {files.length > 0 && (
-        <section aria-label="Files it changed" className="grid gap-1 rounded-md border bg-background p-2 text-xs">
+        <section aria-label="Files it changed" className="grid gap-1 rounded-md border bg-card p-2.5 text-xs shadow-raised">
           <p className="font-medium">{files.length === 1 ? "1 file changed" : `${files.length} files changed`}</p>
           <ul className="grid">
             {files.map((path) => (
@@ -181,22 +181,24 @@ export default function WerkTool({ openFile }: RoomToolProps) {
         aria-busy={busy}
       >
         {turns.length === 0 ? (
-          <div className="grid gap-3">
-            <div className="grid gap-1">
-              <h2 className="text-sm font-medium">Give Werk a task</h2>
-              <p className="text-sm text-muted-foreground">
-                Werk is n8n&apos;s open-source agent. It works through a task by itself in this room&apos;s sandbox: reading files, running commands and checking its work.{" "}
-                {mode === "look" ? "Now it only looks, and changes nothing." : "Now it can change files and run commands. Everyone in the room sees the changes as they happen, and History keeps a checkpoint from before."}
-              </p>
-            </div>
-            <div className="grid justify-items-start gap-1">
-              {STARTERS[mode].map((starter) => (
-                <Button key={starter} size="xs" variant="outline" className="h-auto max-w-full py-1 text-left whitespace-normal" disabled={Boolean(off)} onClick={() => send(starter)}>
-                  {starter}
-                </Button>
-              ))}
-            </div>
-          </div>
+          <EmptyState
+            size="panel"
+            icon={Bot}
+            tone="blue"
+            title="Give Werk a task"
+            actions={
+              <div className="grid w-full gap-1.5">
+                {STARTERS[mode].map((starter) => (
+                  <Button key={starter} size="sm" variant="outline" className="h-auto min-h-8 w-full justify-start py-1.5 text-left text-xs whitespace-normal" disabled={Boolean(off)} onClick={() => send(starter)}>
+                    {starter}
+                  </Button>
+                ))}
+              </div>
+            }
+          >
+            <p>Werk is n8n&apos;s open-source agent. It works through a task by itself in this room&apos;s sandbox: reading files, running commands and checking its work.</p>
+            <p>{mode === "look" ? "Now it only looks, and changes nothing." : "Now it can change files and run commands. Everyone in the room sees the changes as they happen, and History keeps a checkpoint from before."}</p>
+          </EmptyState>
         ) : (
           <div className="grid gap-4">
             {turns.map((turn) => (
@@ -218,15 +220,15 @@ export default function WerkTool({ openFile }: RoomToolProps) {
             {off}
           </p>
         )}
-        <div className="flex items-end gap-1.5">
-          <Textarea
+        <div className="flex items-end gap-1 rounded-md border border-input bg-background p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
+          <textarea
             aria-label="Task for Werk"
             value={task}
             rows={2}
             maxLength={WERK_LIMITS.taskChars}
             disabled={Boolean(off)}
             placeholder={mode === "look" ? "Ask about the code" : "Say what to build or fix"}
-            className="max-h-40 min-h-0 flex-1 resize-none text-sm"
+            className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-not-allowed"
             onChange={(event) => setTask(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;

@@ -2,7 +2,7 @@
 
 import { ROOM_CONFIG_PATH, type DevServerStatus, type SandboxStatus } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, ExternalLink, Loader2, Play, RotateCcw, Settings2, Square } from "lucide-react";
+import { Download, ExternalLink, Loader2, Play, Rocket, RotateCcw, Settings2, Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { useRoom } from "@/components/room/room-context";
 import { DevSetup } from "@/components/room/setup/dev-setup";
 import { TerminalView } from "@/components/room/terminal-view";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -167,13 +168,13 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
         ) : data?.running && manage ? (
           <TerminalView key={starts} shared="dev" />
         ) : data?.running ? (
-          <p className="px-6 py-8 text-center text-xs text-muted-foreground">
-            The dev server is running. Its terminal is for people with terminal rights in this room.
-          </p>
+          <EmptyState size="panel" as="p" icon={Rocket} tone="green" title="The dev server is running">
+            Its terminal is for people with terminal rights in this room.
+          </EmptyState>
         ) : (
-          <div className="mx-auto max-w-lg px-6 py-8 text-center text-xs text-muted-foreground">
+          <div className="h-full overflow-y-auto">
             {settings?.dev ? (
-              <>
+              <EmptyState size="panel" className="max-w-lg" as="p" icon={Rocket} tone="blue" title="The dev server is off">
                 <p>
                   Start runs this room&apos;s app, as <code className="font-mono">{ROOM_CONFIG_PATH}</code>{" "}
                   says:
@@ -190,13 +191,15 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
                     : ""}
                   .
                 </p>
-                <p className="mt-2">
+                <p>
                   Its output shows here, the same for everyone in the room.
                   {manage ? "" : " People with terminal rights can start it."}
                 </p>
-              </>
+              </EmptyState>
             ) : !data || (config && "error" in config) ? null : (
-              <p>Nobody has said how this room&apos;s app starts yet. An editor can, here.</p>
+              <EmptyState size="panel" as="p" icon={Rocket} title="No dev server yet">
+                Nobody has said how this room&apos;s app starts. An editor can, here.
+              </EmptyState>
             )}
           </div>
         )}

@@ -1,10 +1,10 @@
 "use client";
 
 import type { TreeNode } from "@codechatter/workspace-model";
-import { FileText } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 
 import { useRecentFiles } from "@/components/room/editor-store";
+import { FileIcon } from "@/components/room/file-icon";
 import { useRoom } from "@/components/room/room-context";
 import { CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
@@ -55,7 +55,7 @@ export function FilePicker({
   };
   const row = (entry: (typeof ranked)[number]) => (
     <CommandItem key={entry.file.id} value={entry.file.id} onSelect={() => pick(entry.file)}>
-      <FileText />
+      <FileIcon name={entry.file.name} type={entry.file.blob?.type} />
       <Highlighted
         text={entry.file.name}
         indices={entry.indices}

@@ -1,9 +1,10 @@
 "use client";
 
 import type { TreeNode } from "@codechatter/workspace-model";
-import { ChevronRight, FileCode, Folder } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 
+import { FileIcon, FolderIcon } from "@/components/room/file-icon";
 import { useFileTree } from "@/components/room/hooks";
 import type { monaco } from "@/components/room/monaco-setup";
 import {
@@ -69,7 +70,7 @@ export function Breadcrumbs({ editor, file, onOpen }: Props) {
           <li key={folder.id} className="flex items-center">
             <DropdownMenu>
               <Crumb label={`Folder ${folder.name}`}>
-                <Folder className="size-3.5" aria-hidden /> {folder.name}
+                <FolderIcon name={folder.name} className="size-3.5" /> {folder.name}
               </Crumb>
               <DropdownMenuContent align="start" onCloseAutoFocus={keepEditorFocus} className="max-h-80 min-w-48 overflow-y-auto">
                 <FolderItems nodes={folder.children} current={file.id} onOpen={onOpen} />
@@ -81,7 +82,7 @@ export function Breadcrumbs({ editor, file, onOpen }: Props) {
         <li className="flex items-center">
           <DropdownMenu>
             <Crumb label={`Outline of ${file.name}`} current={chain.length === 0}>
-              <FileCode className="size-3.5" aria-hidden /> {file.name}
+              <FileIcon name={file.name} type={file.blob?.type} className="size-3.5" /> {file.name}
             </Crumb>
             <DropdownMenuContent align="start" onCloseAutoFocus={keepEditorFocus} className="max-h-80 min-w-56 overflow-y-auto">
               {!supported ? (
@@ -160,7 +161,7 @@ function FolderItems({ nodes, current, onOpen }: { nodes: TreeNode[]; current: s
       {folders.map((folder) => (
         <DropdownMenuSub key={folder.id}>
           <DropdownMenuSubTrigger className="gap-1.5 py-1 text-xs">
-            <Folder className="size-3.5 text-muted-foreground" aria-hidden /> {folder.name}
+            <FolderIcon name={folder.name} /> {folder.name}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-80 min-w-48 overflow-y-auto">
             <FolderItems nodes={folder.children} current={current} onOpen={onOpen} />
@@ -174,7 +175,7 @@ function FolderItems({ nodes, current, onOpen }: { nodes: TreeNode[]; current: s
           aria-current={node.id === current ? "page" : undefined}
           className={cn("gap-1.5 py-1 text-xs", node.id === current && "bg-accent/60 font-medium")}
         >
-          <FileCode className="size-3.5 text-muted-foreground" aria-hidden /> {node.name}
+          <FileIcon name={node.name} type={node.blob?.type} /> {node.name}
         </DropdownMenuItem>
       ))}
     </>

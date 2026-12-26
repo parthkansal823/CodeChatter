@@ -1,6 +1,6 @@
 "use client";
 
-import { LogIn, Plus } from "lucide-react";
+import { LogIn, Plus, SquareCode } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { use } from "react";
 
@@ -8,8 +8,12 @@ import { PageHeader, useMe } from "@/components/app/app-shell";
 import { JoinRoomDialog } from "@/components/rooms/join-room-dialog";
 import { NewRoomDialog } from "@/components/rooms/new-room-dialog";
 import { RoomsTable } from "@/components/rooms/rooms-table";
+import { TemplateIcon } from "@/components/rooms/template-icon";
+import { TEMPLATES, type TemplateId } from "@/components/rooms/templates";
 import { useRooms } from "@/components/rooms/use-rooms";
 import { Button } from "@/components/ui/button";
+import { Banner } from "@/components/ui/banner";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** `?repo=owner/name` (from the /new?repo= link) opens New room on that repository. */
@@ -31,7 +35,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
       />
       <NewRoomDialog
         trigger={
-          <Button>
+          <Button variant="brand">
             <Plus /> New room
           </Button>
         }
@@ -44,36 +48,94 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
       <PageHeader
         title="Rooms"
         description={`Welcome back, ${firstName}. Pick up where you left off.`}
-        actions={actions}
+        // With no rooms yet, the empty list has them.
+        actions={rooms.data?.length === 0 ? undefined : actions}
       />
       {repo && <NewRoomDialog defaultOpen initialRepo={repo} onClosed={() => router.replace("/dashboard")} />}
 
-      {rooms.isPending ? (
-        <div className="grid gap-3 px-6 py-6 sm:px-8">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : rooms.isError ? (
-        <div className="px-6 py-16 text-center sm:px-8">
-          <p className="font-medium">Couldn’t load your rooms.</p>
-          <p className="mt-1 text-muted-foreground">Check your connection, then try again.</p>
-          <Button variant="outline" className="mt-5" onClick={() => rooms.refetch()}>
-            Try again
-          </Button>
-        </div>
-      ) : rooms.data.length === 0 ? (
-        <div className="mx-auto max-w-md px-6 py-20 text-center">
-          <h2 className="font-wide text-xl font-semibold tracking-[-0.015em]">No rooms yet</h2>
-          <p className="mt-2 text-muted-foreground">
-            A room is a shared workspace: files, a terminal, chat and a sandbox to run code. Start one and
-            send the link, or join a room someone shared with you.
-          </p>
-          <div className="mt-6 flex justify-center gap-2">{actions}</div>
-        </div>
-      ) : (
-        <RoomsTable rooms={rooms.data} />
-      )}
+      <div className="grid gap-8 px-5 py-6 *:min-w-0 sm:px-8">
+        {rooms.isPending ? (
+          <div role="status" aria-label="Loading your rooms" className="surface divide-y">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3 px-5 py-3.5">
+                <Skeleton className="size-9 rounded-lg" />
+                <div className="grid gap-1.5">
+                  <Skeleton className="h-3.5 w-40" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : rooms.isError ? (
+          <Banner
+            kind="destructive"
+            role="alert"
+            title="Couldn’t load your rooms."
+            action={
+              <Button variant="outline" size="sm" onClick={() => rooms.refetch()}>
+                Try again
+              </Button>
+            }
+          >
+            Check your connection, then try again.
+          </Banner>
+        ) : rooms.data.length === 0 ? (
+          <div className="surface">
+            <EmptyState
+              icon={SquareCode}
+              tone="blue"
+              title="No rooms yet"
+              actions={actions}
+            >
+              A room is a shared workspace: files, a terminal, chat, and a sandbox to run code. Start one and send
+              the link, or join a room someone shared with you.
+            </EmptyState>
+          </div>
+        ) : (
+          <RoomsTable rooms={rooms.data} />
+        )}
+        {/* Someone with a page of rooms knows where New room is. */}
+        {rooms.isSuccess && rooms.data.length < 6 && <Starters />}
+      </div>
     </>
+  );
+}
+
+/** A few ways to begin, for someone who doesn't have much here yet. Each opens New room on that template. */
+const STARTERS: Array<{ id: TemplateId; why: string }> = [
+  { id: "tour", why: "See everything a room can do" },
+  { id: "python", why: "A script and its tests, ready to run" },
+  { id: "react", why: "An app that updates as you type" },
+  { id: "dsa", why: "A problem with tests to pass" },
+];
+
+function Starters() {
+  return (
+    <section aria-labelledby="starters-heading">
+      <h2 id="starters-heading" className="text-sm font-medium text-muted-foreground">
+        Start with something that already works
+      </h2>
+      <ul className="mt-2.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        {STARTERS.map(({ id, why }) => {
+          const template = TEMPLATES.find((t) => t.id === id)!;
+          return (
+            <li key={id}>
+              <NewRoomDialog
+                initialTemplate={id}
+                trigger={
+                  <button type="button" className="surface flex size-full items-center gap-3 p-3 text-left transition-colors hover:border-foreground/30 hover:bg-accent">
+                    <TemplateIcon template={template} />
+                    <span className="min-w-0">
+                      <span className="block font-medium">{template.name}</span>
+                      <span className="block text-xs text-pretty text-muted-foreground">{why}</span>
+                    </span>
+                  </button>
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

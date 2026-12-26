@@ -11,6 +11,7 @@ import { useRoom } from "@/components/room/room-context";
 import { useAiRequests } from "@/components/room/tools/ai/ai-requests";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -235,6 +236,7 @@ export default function AnalysisTool(_: RoomToolProps) {
   return (
     <section aria-label="Analysis" className="flex h-full min-h-0 flex-col bg-background">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-chrome px-3">
+        <ScanSearch className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <h2 className="font-medium">Analysis</h2>
         {analysis.data && !busy && <span className="text-xs text-muted-foreground">at {new Date(analysis.data.at).toLocaleTimeString()}</span>}
         {analysis.data && (
@@ -261,14 +263,23 @@ export default function AnalysisTool(_: RoomToolProps) {
             <Report report={analysis.data} />
           </div>
         ) : (
-          <div className="mx-auto grid max-w-xl justify-items-start gap-3 pt-6">
-            <p className="text-muted-foreground">
-              Runs real tools over every file in this room, in its sandbox: scc to measure it, lizard for tangled functions, gitleaks for secrets, bandit for security problems in Python, and the project&apos;s own checkers for errors. Nothing leaves the sandbox but the results.
+          <EmptyState
+            icon={ScanSearch}
+            tone="green"
+            as="h3"
+            title="Find what to fix first"
+            className="max-w-lg"
+            actions={
+              <Button disabled={busy} onClick={() => void analysis.refetch()}>
+                {busy ? <Loader2 className="animate-spin" /> : <ScanSearch />} {busy ? "Analysing, which can take a minute…" : "Analyse this project"}
+              </Button>
+            }
+          >
+            <p>
+              Runs real tools over every file in this room, in its sandbox: scc to measure it, lizard for tangled functions, gitleaks for secrets, bandit for security problems in Python, and the project&apos;s own checkers for errors.
             </p>
-            <Button size="sm" disabled={busy} onClick={() => void analysis.refetch()}>
-              {busy ? <Loader2 className="animate-spin" /> : <ScanSearch />} {busy ? "Analysing, which can take a minute…" : "Analyse this project"}
-            </Button>
-          </div>
+            <p>Nothing leaves the sandbox but the results.</p>
+          </EmptyState>
         )}
       </div>
     </section>

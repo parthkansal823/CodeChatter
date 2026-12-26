@@ -123,9 +123,9 @@ export function YourData({ email }: { email: string }) {
     onError: (error) => toast.error(said(error, "Couldn't download your data. Try again.")),
   });
   return (
-    <section aria-labelledby="your-data-heading" className="grid gap-4 border-t pt-6">
+    <section aria-labelledby="your-data-heading" className="surface grid min-w-0 gap-4 p-5 sm:p-6">
       <div>
-        <h2 id="your-data-heading" className="font-medium">Your data</h2>
+        <h2 id="your-data-heading" className="text-lg font-semibold tracking-[-0.01em]">Your data</h2>
         <p className="text-muted-foreground">Your profile, rooms, messages, activity and what you asked the AI, as a JSON file. A room&apos;s files download from the room itself.</p>
       </div>
       <div className="flex flex-wrap gap-2">

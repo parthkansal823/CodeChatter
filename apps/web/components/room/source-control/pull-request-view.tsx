@@ -6,6 +6,7 @@ import { ExternalLink, MessageSquarePlus, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 
+import { FileIcon } from "@/components/room/file-icon";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -166,6 +167,7 @@ function FileDiff({
     <section aria-label={`Diff of ${file.path}`} className="border-b">
       <div className="sticky top-0 z-10 flex h-8 items-center gap-2 border-b bg-panel px-4 text-xs">
         <span className="text-muted-foreground">{file.status}</span>
+        <FileIcon name={file.path} />
         <span className="min-w-0 truncate font-mono">
           {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
         </span>

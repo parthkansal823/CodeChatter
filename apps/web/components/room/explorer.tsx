@@ -1,6 +1,5 @@
 "use client";
 
-import { blobView } from "@codechatter/contracts";
 import {
   createFile,
   createFolder,
@@ -14,16 +13,9 @@ import {
 import {
   ChevronRight,
   Download,
-  File as FileIcon,
   FileArchive,
-  FileAudio,
-  FileImage,
   FilePlus2,
-  FileText,
-  FileType,
-  FileVideo,
-  Folder,
-  FolderOpen,
+  Files,
   FolderPlus,
   FolderUp,
   MoreHorizontal,
@@ -36,6 +28,7 @@ import { toast } from "sonner";
 import type * as Y from "yjs";
 
 import { Threads, type PresenceSlot } from "@/components/presence/presence";
+import { FileIcon, FolderIcon } from "@/components/room/file-icon";
 import { downloadZip, importSummary, planImport, readUpload, uploadBinaries } from "@/components/room/files-transfer";
 import { requestCheckpoint } from "@/components/room/history/checkpoints";
 import { useFileTree, usePeers } from "@/components/room/hooks";
@@ -51,10 +44,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { ZipError } from "@/lib/zip";
 
-type Draft = { kind: "file" | "folder"; parentId: string | null } | null;
+/** The file or folder being named, before it's made. */
+export type Draft = { kind: "file" | "folder"; parentId: string | null } | null;
 
 /** Everything a row needs from the explorer, passed down instead of closed over. */
 type TreeCtx = {
@@ -76,7 +71,7 @@ type TreeCtx = {
   drop: (event: DragEvent, folderId: string | null) => void;
 };
 
-export function Explorer({ activeFileId, onOpen }: { activeFileId: string | null; onOpen: (node: TreeNode) => void }) {
+export function Explorer({ activeFileId, onOpen, draft, onDraft: setDraft }: { activeFileId: string | null; onOpen: (node: TreeNode) => void; draft: Draft; onDraft: (next: Draft) => void }) {
   const { doc, me, can, provider, room } = useRoom();
   const tree = useFileTree();
   const pickFiles = useRef<HTMLInputElement>(null);
@@ -85,7 +80,6 @@ export function Explorer({ activeFileId, onOpen }: { activeFileId: string | null
   const peers = usePeers();
   const editable = can("files.edit");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(tree.filter((n) => n.kind === "folder").map((n) => n.id)));
-  const [draft, setDraft] = useState<Draft>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | "root" | null>(null);
 
@@ -187,7 +181,7 @@ export function Explorer({ activeFileId, onOpen }: { activeFileId: string | null
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-panel">
-      <div className="flex h-9 shrink-0 items-center gap-1 px-3">
+      <div className="flex h-9 shrink-0 items-center gap-1 px-3 max-sm:h-11 max-sm:[&_button]:size-10">
         <span className="text-xs font-medium text-muted-foreground">Files</span>
         <div className="ml-auto flex">
           {editable && (
@@ -257,9 +251,26 @@ export function Explorer({ activeFileId, onOpen }: { activeFileId: string | null
         </div>
       </div>
       {tree.length === 0 && !draft && (
-        <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-          {editable ? "No files yet. Create one to start." : "This room has no files yet."}
-        </p>
+        <EmptyState
+          size="panel"
+          as="p"
+          icon={Files}
+          title="No files yet"
+          actions={
+            editable && (
+              <>
+                <Button size="sm" onClick={() => setDraft({ kind: "file", parentId: null })}>
+                  Create a file
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => pickFiles.current?.click()}>
+                  Upload some
+                </Button>
+              </>
+            )
+          }
+        >
+          {editable ? "The room's code lives here, and everyone sees it change as you type." : "When someone adds one, it shows here."}
+        </EmptyState>
       )}
       <div
         role="tree"
@@ -315,7 +326,7 @@ function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Tre
       }}
       className={cn(
         "group relative flex h-row cursor-pointer items-center gap-1.5 pr-2 text-sm select-none hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
-        active ? "bg-accent text-foreground" : "text-muted-foreground",
+        active ? "bg-selected text-foreground hover:bg-selected" : "text-muted-foreground hover:text-foreground",
         ctx.dropTarget === node.id && "bg-brand-muted",
       )}
       style={{ paddingLeft: 8 + depth * 12 }}
@@ -324,10 +335,10 @@ function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Tre
       {isFolder ? (
         <>
           <ChevronRight className={cn("size-3.5 shrink-0 transition-transform duration-150", open && "rotate-90")} />
-          {open ? <FolderOpen className="size-3.5 shrink-0" /> : <Folder className="size-3.5 shrink-0" />}
+          <FolderIcon name={node.name} open={open} />
         </>
       ) : (
-        <FileKindIcon node={node} />
+        <FileIcon name={node.name} type={node.blob?.type} className="ml-5" />
       )}
       {ctx.renaming === node.id ? (
         <InlineName initial={node.name} onDone={(name) => ctx.commitRename(node.id, name)} />
@@ -378,35 +389,23 @@ function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Tre
   );
 }
 
-/** A text file's icon, or one that says what a binary file is (image, sound, video, font, archive). */
-function FileKindIcon({ node }: { node: TreeNode }) {
-  const className = "ml-5 size-3.5 shrink-0";
-  if (!node.blob) return <FileText className={className} />;
-  const view = blobView(node.blob.type);
-  if (view === "image") return <FileImage className={className} />;
-  if (view === "audio") return <FileAudio className={className} />;
-  if (view === "video") return <FileVideo className={className} />;
-  if (view === "font") return <FileType className={className} />;
-  if (view === "pdf") return <FileText className={className} />;
-  if (/zip|gzip|tar|java-archive/.test(node.blob.type)) return <FileArchive className={className} />;
-  return <FileIcon className={className} />;
-}
-
 function DraftRow({ draft, depth, onDone }: { draft: NonNullable<Draft>; depth: number; onDone: (name: string | null) => void }) {
+  // The icon follows the name as it's typed.
+  const [name, setName] = useState("");
   return (
     <div className="flex h-row items-center gap-1.5 pr-2" style={{ paddingLeft: 8 + depth * 12 + (draft.kind === "file" ? 20 : 0) }}>
       {draft.kind === "folder" ? (
-        <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+        <FolderIcon name={name} />
       ) : (
-        <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+        <FileIcon name={name} />
       )}
-      <InlineName initial="" placeholder={draft.kind === "file" ? "name.ext" : "folder"} onDone={onDone} />
+      <InlineName initial="" placeholder={draft.kind === "file" ? "name.ext" : "folder"} onType={setName} onDone={onDone} />
     </div>
   );
 }
 
 /** Enter commits, Escape or blur-with-no-change cancels. */
-function InlineName({ initial, placeholder, onDone }: { initial: string; placeholder?: string; onDone: (name: string | null) => void }) {
+function InlineName({ initial, placeholder, onType, onDone }: { initial: string; placeholder?: string; onType?: (name: string) => void; onDone: (name: string | null) => void }) {
   const [value, setValue] = useState(initial);
   const finish = () => onDone(value.trim() && value !== initial ? value : null);
   return (
@@ -414,7 +413,10 @@ function InlineName({ initial, placeholder, onDone }: { initial: string; placeho
       autoFocus
       value={value}
       placeholder={placeholder}
-      onChange={(e) => setValue(e.target.value)}
+      onChange={(e) => {
+        setValue(e.target.value);
+        onType?.(e.target.value.trim());
+      }}
       onClick={(e) => e.stopPropagation()}
       onFocus={(e) => {
         // Select the name without its extension, like VS Code.

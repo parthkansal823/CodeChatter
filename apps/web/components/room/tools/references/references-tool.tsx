@@ -14,6 +14,7 @@ import { isTexName, rootTexOf } from "@/components/room/paper/model";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 
@@ -131,7 +132,9 @@ export default function ReferencesTool({ activeFile }: RoomToolProps) {
 
       <div className="min-h-0 flex-1 overflow-auto">
         {!entries.length ? (
-          <p className="max-w-prose p-3 text-muted-foreground">No references yet. They&apos;re kept in a .bib file in this room, which LaTeX reads when it builds the paper.{canEdit && " Add one by its DOI or arXiv id, and a file is made for it."}</p>
+          <EmptyState size="panel" as="p" icon={BookMarked} title="No references yet">
+            They&apos;re kept in a .bib file in this room, which LaTeX reads when it builds the paper.{canEdit && " Add one by its DOI or arXiv id, and a file is made for it."}
+          </EmptyState>
         ) : !shown.length ? (
           <p className="p-3 text-muted-foreground">Nothing matches that.</p>
         ) : (

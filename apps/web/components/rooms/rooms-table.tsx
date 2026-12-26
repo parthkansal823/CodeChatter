@@ -1,7 +1,7 @@
 "use client";
 
 import { chatUnreadLabel, type RoomSummary } from "@codechatter/contracts";
-import { Globe2, Lock, MoreHorizontal, Trash2 } from "lucide-react";
+import { GitBranch, Globe2, Lock, MoreHorizontal, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { PresenceAvatar, slotFor } from "@/components/presence/presence";
 import { useMe } from "@/components/app/app-shell";
 import { useChatUnread } from "@/components/room/chat-unread";
-import { templateName } from "@/components/rooms/templates";
+import { TemplateIcon } from "@/components/rooms/template-icon";
+import { templateOf } from "@/components/rooms/templates";
 import { useDeleteRoom } from "@/components/rooms/use-rooms";
 import {
   AlertDialog,
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { IconTile } from "@/components/ui/icon-tile";
 import { formatRelativeTime } from "@/lib/format";
 
 const ROLE_LABEL: Record<RoomSummary["role"], string> = {
@@ -42,36 +44,42 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
 
   return (
     <>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left sm:min-w-[640px]">
+      <div className="surface overflow-hidden">
+        <table className="w-full text-left">
           <thead>
-            <tr className="border-b text-xs text-muted-foreground">
-              <th className="py-2.5 pr-4 pl-6 font-normal sm:pl-8">Room</th>
+            <tr className="border-b bg-panel text-xs text-muted-foreground">
+              <th className="py-2.5 pr-4 pl-4 font-medium sm:pl-5">Room</th>
               {/* A phone shows these under the name instead: the columns don't fit. */}
-              <th className="hidden py-2.5 pr-4 font-normal sm:table-cell">People</th>
-              <th className="hidden py-2.5 pr-4 font-normal sm:table-cell">Access</th>
-              <th className="hidden py-2.5 pr-4 font-normal sm:table-cell">Active</th>
-              <th className="w-12 py-2.5 pr-6 sm:pr-8" aria-label="Actions" />
+              <th className="hidden py-2.5 pr-4 font-medium sm:table-cell">People</th>
+              <th className="hidden py-2.5 pr-4 font-medium sm:table-cell">Access</th>
+              <th className="hidden py-2.5 pr-4 font-medium sm:table-cell">Active</th>
+              <th className="w-12 py-2.5 pr-4" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
             {rooms.map((room) => {
+              const template = templateOf(room.templateId);
               const count = unread.find((item) => item.roomId === room.id)?.count ?? 0;
               return (
-              <tr key={room.id} className="group relative border-b transition-colors hover:bg-accent/60">
-                <td className="py-3 pr-4 pl-6 [overflow-wrap:anywhere] sm:pl-8">
-                  {/* The whole row opens the room; the link sits on the name for a11y. */}
-                  <Link href={`/rooms/${room.id}` as never} className="font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
-                    {room.name}
-                  </Link>
-                  {count > 0 && <span aria-label={`${chatUnreadLabel(count)} unread messages`} className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-brand-foreground tabular-nums">{chatUnreadLabel(count)}</span>}
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="font-mono">{room.id}</span>
-                    <span aria-hidden className="h-3 w-px bg-border" />
-                    <span className={room.repo ? "truncate font-mono" : undefined}>{room.repo ?? templateName(room.templateId)}</span>
-                  </div>
-                  <div className="mt-1 text-xs text-muted-foreground sm:hidden">
-                    {room.visibility === "private" ? "Private" : "Public"} · {ROLE_LABEL[room.role]} · {formatRelativeTime(room.lastActiveAt)}
+              <tr key={room.id} className="group relative border-b transition-colors last:border-b-0 hover:bg-accent">
+                <td className="py-3 pr-4 pl-4 [overflow-wrap:anywhere] sm:pl-5">
+                  <div className="flex items-start gap-3">
+                    {room.repo ? <IconTile icon={GitBranch} tone="slate" /> : <TemplateIcon template={template} />}
+                    <div className="min-w-0">
+                      {/* The whole row opens the room; the link sits on the name for a11y. */}
+                      <Link href={`/rooms/${room.id}` as never} className="font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+                        {room.name}
+                      </Link>
+                      {count > 0 && <span aria-label={`${chatUnreadLabel(count)} unread messages`} className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-brand-foreground tabular-nums">{chatUnreadLabel(count)}</span>}
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="font-mono">{room.id}</span>
+                        <span aria-hidden className="h-3 w-px bg-border" />
+                        <span className={room.repo ? "truncate font-mono" : undefined}>{room.repo ?? template.name}</span>
+                      </div>
+                      <div className="mt-1 text-xs text-muted-foreground sm:hidden">
+                        {room.visibility === "private" ? "Private" : "Public"}, {ROLE_LABEL[room.role].toLowerCase()}, active {formatRelativeTime(room.lastActiveAt)}
+                      </div>
+                    </div>
                   </div>
                 </td>
                 <td className="hidden py-3 pr-4 sm:table-cell">
@@ -90,7 +98,7 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
                   <div className="mt-0.5 text-xs text-muted-foreground">{ROLE_LABEL[room.role]}</div>
                 </td>
                 <td className="hidden py-3 pr-4 text-muted-foreground sm:table-cell">{formatRelativeTime(room.lastActiveAt)}</td>
-                <td className="relative z-10 py-3 pr-6 text-right sm:pr-8">
+                <td className="relative z-10 py-3 pr-4 text-right">
                   {room.role === "owner" && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -124,7 +132,7 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
           <AlertDialogFooter>
             <AlertDialogCancel>Keep room</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/88"
               onClick={() => {
                 const room = confirming!;
                 remove.mutate(room.id, {

@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronRight, FileText, ReplaceAll } from "lucide-react";
+import { ChevronRight, ReplaceAll } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import { dirOf } from "@/components/room/editor/room-files";
+import { FileIcon } from "@/components/room/file-icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -75,7 +76,7 @@ export function SearchResultsList({ files, collapsed, onToggle, onOpen, onReplac
                     open && "rotate-90",
                   )}
                 />
-                <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                <FileIcon name={name} />
                 <span className="max-w-full shrink-0 truncate">{name}</span>
                 {dir && <span className="min-w-0 truncate text-xs text-muted-foreground">{dir}</span>}
               </button>

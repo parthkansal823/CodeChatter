@@ -3,7 +3,7 @@
 
 import { WEBHOOK_EVENTS, WebhookInput, type WebhookDelivery, type WebhookDeliveryPage, type WebhookItem } from "@codechatter/contracts";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, Clock3, Copy, Plus, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Clock3, Copy, Lock, Plus, RefreshCw, Webhook, XCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { PageHeader, useMe } from "@/components/app/app-shell";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -207,19 +208,20 @@ function OrganisationWebhooks({ org }: { org: { id: string; name: string } }) {
     }
   }
   const items = hooks.data?.items ?? [];
+  const add = <Button variant="brand" disabled={busy !== null} onClick={() => { setError(null); setEditor({ webhook: null }); }}><Plus />Add webhook</Button>;
   return (
     <>
-      <PageHeader title="Webhooks" description={`Send events from ${org.name} to your services.`} actions={<Button size="sm" disabled={busy !== null} onClick={() => { setError(null); setEditor({ webhook: null }); }}><Plus />Add webhook</Button>} />
-      <div className="grid min-w-0 gap-4 px-6 py-6 sm:px-8">
+      <PageHeader back={{ href: "/settings", label: "Back to settings" }} title="Webhooks" description={`Send events from ${org.name} to your services.`} actions={hooks.isSuccess && !items.length ? undefined : add} />
+      <div className="grid min-w-0 gap-4 px-5 py-6 sm:px-8">
         <p className="text-xs text-muted-foreground">Requests are signed with a secret. Delivery is tried up to six times.</p>
         {error && !editor && <p role="alert" className="text-xs text-destructive">{error}</p>}
         {hooks.isError && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs"><span>{detail(hooks.error)}</span><Button size="xs" variant="outline" onClick={() => void hooks.refetch()}>Try again</Button></div>}
-        {hooks.isPending ? <div className="grid gap-3">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-28 w-full" />)}</div> : items.length ? items.map((webhook) => <section key={webhook.id} aria-labelledby={`webhook-${webhook.id}`} className="grid min-w-0 gap-3 rounded-md border p-4">
+        {hooks.isPending ? <div className="grid gap-3">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-28 w-full" />)}</div> : items.length ? items.map((webhook) => <section key={webhook.id} aria-labelledby={`webhook-${webhook.id}`} className="surface grid min-w-0 gap-3 p-5">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="grid min-w-0 flex-1 gap-1"><h2 id={`webhook-${webhook.id}`} className="break-all font-mono text-xs font-medium">{webhook.url}</h2>{webhook.description && <p className="break-words text-xs text-muted-foreground">{webhook.description}</p>}</div><label className="flex min-h-7 items-center gap-2 text-xs"><Switch size="sm" checked={webhook.active} disabled={busy !== null} aria-label={`Enable webhook ${webhook.url}`} onCheckedChange={(active) => void act(`active-${webhook.id}`, () => api<WebhookItem>(`${base}/${webhook.id}`, { method: "PATCH", json: { active } }), () => toast.success(active ? "Webhook enabled" : "Webhook paused"))} />{webhook.active ? "Active" : "Paused"}</label></div>
           <div className="flex flex-wrap gap-1.5">{webhook.events.map((event) => <Badge key={event} variant="secondary" className="max-w-full break-all whitespace-normal">{eventLabel(event)}</Badge>)}</div>
           <div className="flex flex-wrap items-center gap-2 text-xs"><span className="text-muted-foreground">Last delivery</span>{webhook.lastDelivery ? <><Status status={webhook.lastDelivery.status} />{webhook.lastDelivery.lastStatusCode !== null && <span>HTTP {webhook.lastDelivery.lastStatusCode}</span>}<span className="text-muted-foreground"><Time value={webhook.lastDelivery.createdAt} /></span></> : <span className="text-muted-foreground">None yet</span>}</div>
           <div className="flex flex-wrap gap-2"><Button size="xs" variant="outline" disabled={busy !== null} onClick={() => { setError(null); setEditor({ webhook }); }}>Edit</Button><Button size="xs" variant="outline" disabled={busy !== null || !webhook.active} onClick={() => void act(`test-${webhook.id}`, () => api<WebhookDelivery>(`${base}/${webhook.id}/test`, { method: "POST" }), () => toast.success("Test event queued"))}>{busy === `test-${webhook.id}` ? "Queuing..." : "Send a test"}</Button><Button size="xs" variant="outline" onClick={() => setLog(webhook)}>Delivery log</Button><Button size="xs" variant="outline" disabled={busy !== null} onClick={() => { setError(null); setConfirmation({ kind: "rotate", webhook }); }}><RefreshCw />Rotate secret</Button><Button size="xs" variant="ghost" disabled={busy !== null} onClick={() => { setError(null); setConfirmation({ kind: "delete", webhook }); }}>Delete</Button></div>
-        </section>) : !hooks.isError && <div className="rounded-md border px-4 py-10 text-center"><h2 className="font-medium">No webhooks yet</h2><p className="mt-1 text-xs text-muted-foreground">Add a receiver to get signed organisation events.</p></div>}
+        </section>) : !hooks.isError && <div className="surface"><EmptyState icon={Webhook} tone="rose" title="No webhooks yet" actions={add}>Tell another service when something happens here: a room is made, someone commits to GitHub, a policy changes. Every request is signed, so it can check it came from you.</EmptyState></div>}
       </div>
       {editor && <WebhookForm key={editor.webhook?.id ?? "new"} webhook={editor.webhook} busy={busy === "save"} error={error} onSave={save} onClose={() => { setEditor(null); setError(null); }} />}
       {secret && <SecretDialog value={secret} onClose={() => setSecret(null)} />}
@@ -238,5 +240,5 @@ export function OutgoingWebhooks() {
   const me = useMe();
   const org = me.organizations.find((item) => item.id === me.session.activeOrganizationId);
   if (org && (org.role === "owner" || org.role === "admin")) return <OrganisationWebhooks key={org.id} org={org} />;
-  return <><PageHeader title="Webhooks" description="Send organisation events to your services." /><p className="px-6 py-6 text-muted-foreground sm:px-8">{ONLY_ADMINS}</p></>;
+  return <><PageHeader back={{ href: "/settings", label: "Back to settings" }} title="Webhooks" description="Send organisation events to your services." /><EmptyState icon={Lock} title="For owners and admins">{ONLY_ADMINS}</EmptyState></>;
 }

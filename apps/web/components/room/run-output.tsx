@@ -3,7 +3,7 @@
 import type { AiStatus, RunExit, RunInfo } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
 import type { Terminal } from "@xterm/xterm";
-import { Sparkles, Wrench } from "lucide-react";
+import { Play, Sparkles, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useRoom } from "@/components/room/room-context";
@@ -13,6 +13,8 @@ import { explainRunError, fixRunError } from "@/components/room/tools/ai/ai-requ
 import { XtermView } from "@/components/room/xterm-view";
 import { useAiStatus } from "@/components/room/use-ai-status";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Kbd } from "@/components/ui/kbd";
 import { api } from "@/lib/api";
 
 const dim = (text: string) => `\x1b[2m${text}\x1b[0m`;
@@ -90,12 +92,12 @@ export function RunOutput() {
         }}
       />
       {empty && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">
-          <p>
-            Press <span className="font-medium text-foreground">Run</span> or{" "}
-            <kbd className="rounded-sm border px-1 font-mono text-2xs">Ctrl</kbd> <kbd className="rounded-sm border px-1 font-mono text-2xs">Enter</kbd> to run
-            the open file. Everyone in the room sees the output.
-          </p>
+        <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden">
+          <EmptyState size="panel" as="p" icon={Play} tone="blue" title="Nothing has run yet">
+            <p>
+              Press <span className="font-medium text-foreground">Run</span> <span className="max-sm:hidden">or <Kbd>Ctrl Enter</Kbd></span> to run the open file. Everyone in the room sees the output.
+            </p>
+          </EmptyState>
         </div>
       )}
       {failure && ai.data?.configured && can("room.chat") && !candidateAiOff && (

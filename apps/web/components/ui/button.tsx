@@ -4,19 +4,20 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 // Focus is the global 2px orange outline (globals.css); no per-component ring.
-// `default` is ink — the primary action everywhere. `brand` (orange, black
-// text) is reserved for the one action a screen exists for, e.g. Run.
+// `brand` (orange, black text) is the one main action a screen exists for: New
+// room, Run, Schedule an interview. Never two of them side by side. `default`
+// (ink) is every other confirm, `outline` and `ghost` are what's beside them.
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,scale] duration-150 active:scale-[0.98] aria-busy:cursor-progress disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/85",
-        brand: "bg-brand text-brand-foreground hover:bg-brand/88",
-        destructive: "bg-destructive text-white hover:bg-destructive/90",
-        outline: "border border-border bg-background hover:bg-accent hover:text-accent-foreground",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
-        ghost: "text-muted-foreground hover:bg-accent hover:text-foreground",
+        default: "bg-primary text-primary-foreground hover:bg-primary/85 active:bg-primary/75",
+        brand: "bg-brand text-brand-foreground shadow-raised hover:bg-brand-hover active:bg-brand-hover",
+        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/88",
+        outline: "border border-foreground/18 bg-card text-foreground shadow-raised hover:border-foreground/35 hover:bg-accent aria-pressed:border-brand aria-pressed:bg-selected",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-foreground/14",
+        ghost: "text-muted-foreground hover:bg-accent hover:text-foreground active:bg-secondary",
         link: "h-auto px-0 text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground",
       },
       size: {

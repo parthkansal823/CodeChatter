@@ -64,6 +64,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
   - an Ingress with cert-manager and the wildcard preview host;
   - CloudNativePG;
   - NetworkPolicies for the app's namespace.
+- ⬜ The look, later: the "New to rooms?" card put away on every device, not just this browser; the tools' own header icons in their group's colour
 - ⬜ The room's browser, later: click to code for Angular and Solid (they leave nothing on an element saying where its code is), slowing the network to a phone's, and breakpoints in the page's own JavaScript (the shared debugger does the server's)
 - ⬜ Scale and run: autoscaling (HPA, KEDA), images built to GHCR, Argo CD
 

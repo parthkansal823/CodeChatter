@@ -406,7 +406,7 @@ function Results({
         <ResultSet key={i} set={set} />
       ))}
       {result.error && (
-        <pre className="rounded-md border border-destructive/40 bg-destructive/5 p-2 font-mono text-xs whitespace-pre-wrap text-destructive">
+        <pre className="rounded-md border border-destructive/25 bg-destructive-soft p-2 font-mono text-xs whitespace-pre-wrap text-destructive">
           {result.error}
         </pre>
       )}

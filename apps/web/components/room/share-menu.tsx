@@ -74,7 +74,7 @@ export function ShareMenu() {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm">
-            <Link2 /> Share
+            <Link2 /> <span className="max-sm:sr-only">Share</span>
           </Button>
         </PopoverTrigger>
         {/* The editor takes focus when it finishes loading: that shouldn't close this on someone who just opened it. Clicking elsewhere still does. */}

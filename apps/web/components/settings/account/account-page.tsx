@@ -2,7 +2,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
@@ -42,8 +41,8 @@ function AccountContent() {
 
   return (
     <>
-      <PageHeader title="Account security" description="Your profile, password, two-factor sign-in, devices and data." actions={<Button size="sm" variant="outline" asChild><Link href="/settings">Back to settings</Link></Button>} />
-      <div className="grid max-w-4xl gap-6 px-6 py-6 sm:px-8">
+      <PageHeader title="Account security" description="Your profile, password, two-factor sign-in, devices and data." back={{ href: "/settings", label: "Back to settings" }} />
+      <div className="grid max-w-4xl gap-5 px-5 py-6 *:min-w-0 sm:px-8">
         {accounts.isPending ? <p role="status" className="text-muted-foreground">Loading your account…</p> : accounts.isError && (!accounts.data || accounts.error instanceof AccountIdentityError) ? (
           <div role="alert" className="grid gap-3"><p className="text-destructive">{accounts.error.message}</p><div><Button size="sm" variant="outline" onClick={() => void accounts.refetch()}>Try again</Button></div></div>
         ) : (

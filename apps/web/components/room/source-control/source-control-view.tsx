@@ -9,6 +9,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useEditorUi } from "@/components/room/editor/ui-store";
+import { FileIcon } from "@/components/room/file-icon";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -400,7 +401,7 @@ function ChangeRow({
           change.kind === "deleted" && "line-through",
         )}
       >
-        <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+        <FileIcon name={name} />
         <span className="truncate">{name}</span>
         {folder && <span className="min-w-0 truncate text-muted-foreground">{folder}</span>}
       </button>

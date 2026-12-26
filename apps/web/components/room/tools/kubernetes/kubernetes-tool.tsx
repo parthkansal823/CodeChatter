@@ -20,6 +20,7 @@ import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
@@ -340,7 +341,11 @@ export default function KubernetesTool({ activeFile, close }: RoomToolProps) {
 }
 
 function Explainer({ children }: { children: React.ReactNode }) {
-  return <p className="mx-auto max-w-xl p-6 text-sm text-muted-foreground">{children}</p>;
+  return (
+    <EmptyState icon={Boxes} tone="blue" as="h3" title="A Kubernetes cluster of your own">
+      <p>{children}</p>
+    </EmptyState>
+  );
 }
 
 function KindButton({

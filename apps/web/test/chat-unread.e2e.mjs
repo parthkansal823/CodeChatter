@@ -29,9 +29,15 @@ let stage = "sign in";
 let oldMessage;
 
 async function call(profile, suffix, options = {}) {
-  const response = await profile.context.request.fetch(`${BASE}/api/rooms/${ROOM}/messages${suffix}`, {
+  const send = () => profile.context.request.fetch(`${BASE}/api/rooms/${ROOM}/messages${suffix}`, {
     ...options, headers: { origin: new URL(BASE).origin, ...options.headers },
   });
+  let response = await send();
+  // Other suites running beside this one, as the same people, can use up the minute's requests: wait as long as the API says.
+  for (let tries = 0; response.status() === 429 && tries < 3; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, (Number(response.headers()["retry-after"]) || 20) * 1000));
+    response = await send();
+  }
   if (!response.ok()) throw new Error(`Chat request failed with ${response.status()}`);
   return response.status() === 204 ? null : response.json();
 }

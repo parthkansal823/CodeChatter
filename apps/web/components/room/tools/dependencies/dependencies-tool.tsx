@@ -3,7 +3,7 @@
 
 import { parseManifests, type DependencyCheckResponse, type DependencyPackage, type DependencyResult, type DependencySeverity, type ParsedDependency } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, RefreshCw, X } from "lucide-react";
+import { Copy, RefreshCw, ShieldAlert } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import type * as Y from "yjs";
@@ -13,6 +13,7 @@ import { useRoom } from "@/components/room/room-context";
 import { roomTexts } from "@/components/room/source-control/room-files";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
@@ -107,7 +108,7 @@ function PackageRow({ pkg, location }: { pkg: DependencyResult; location: Parsed
   </article>;
 }
 
-function DependenciesPanel({ roomId, doc, close }: { roomId: string; doc: Y.Doc; close: () => void }) {
+function DependenciesPanel({ roomId, doc }: { roomId: string; doc: Y.Doc }) {
   const store = useMemo(() => manifestStore(doc), [doc]);
   const files = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const packages = useMemo(() => parseManifests(files), [files]);
@@ -130,10 +131,10 @@ function DependenciesPanel({ roomId, doc, close }: { roomId: string; doc: Y.Doc;
   const affected = data?.results.filter((pkg) => pkg.vulns.length) ?? [];
   const clean = data?.results.filter((pkg) => !pkg.vulns.length) ?? [];
   return <section aria-label="Dependencies" aria-busy={query.isFetching} className="flex h-full min-h-0 min-w-0 flex-col bg-panel text-xs">
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b px-3"><h2 className="mr-auto min-w-0 truncate font-medium">Dependencies</h2><Button size="icon-xs" variant="ghost" className="shrink-0" aria-label="Close dependencies" onClick={close}><X /></Button></div>
+    <h2 className="sr-only">Dependencies</h2>
     <div className="flex shrink-0 flex-wrap gap-2 border-b p-3"><Button size="xs" className="h-auto min-h-6 min-w-0 max-w-full whitespace-normal" disabled={!packages.length || tooMany || query.isFetching} onClick={() => { if (timer.current) clearTimeout(timer.current); first.current = false; void refetch(); }}><RefreshCw className={cn(query.isFetching && "animate-spin motion-reduce:animate-none")} />{query.isFetching ? "Checking..." : "Check"}</Button><Button size="xs" variant="outline" className="h-auto min-h-6 min-w-0 max-w-full whitespace-normal" disabled={!data || !packages.length || tooMany} onClick={async () => { if (data && await copyText(reportOf(data, locations))) toast.success("Dependency report copied"); else toast.error("Couldn't copy the report. Try again."); }}><Copy />Copy as Markdown</Button></div>
     <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-      {!files.length ? <p className="p-3 text-muted-foreground">{EMPTY}</p> : !packages.length ? <p className="p-3 text-muted-foreground">No packages found in the dependency files. Check their format.</p> : tooMany ? <p role="alert" className="p-3">This room has {packages.length} dependencies. A check supports up to 5,000 packages.</p> : <>
+      {!files.length ? <EmptyState size="panel" as="p" icon={ShieldAlert} title="Nothing to check yet">{EMPTY}</EmptyState> : !packages.length ? <p className="p-3 text-muted-foreground">No packages found in the dependency files. Check their format.</p> : tooMany ? <p role="alert" className="p-3">This room has {packages.length} dependencies. A check supports up to 5,000 packages.</p> : <>
         {query.isError && <p role="alert" className="border-b p-3 text-destructive">{query.error instanceof ApiError ? query.error.detail : "Couldn't check dependencies. Try again."}</p>}
         <div aria-live="polite" className="grid grid-cols-1 gap-2 border-b p-3 break-words"><p className="font-medium">{data ? summaryOf(data) : query.isFetching ? "Checking the vulnerability database..." : "A dependency check will start shortly."}</p>{data && <p className="text-muted-foreground">Results from {new Date(query.dataUpdatedAt).toLocaleTimeString()}.</p>}<p className="text-muted-foreground">Lock files give exact versions. Simple manifest ranges use their lowest stated version; installed versions may differ.</p></div>
         {SEVERITIES.map((severity) => {
@@ -147,7 +148,7 @@ function DependenciesPanel({ roomId, doc, close }: { roomId: string; doc: Y.Doc;
   </section>;
 }
 
-export default function DependenciesTool({ close }: RoomToolProps) {
+export default function DependenciesTool() {
   const { room, doc } = useRoom();
-  return <DependenciesPanel key={room.id} roomId={room.id} doc={doc} close={close} />;
+  return <DependenciesPanel key={room.id} roomId={room.id} doc={doc} />;
 }

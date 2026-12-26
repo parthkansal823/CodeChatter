@@ -21,8 +21,8 @@ export function TwoFactorSettings({ hasPassword }: { hasPassword: boolean }) {
   const session = authClient.useSession();
   const router = useRouter();
   const queryClient = useQueryClient();
-  if (session.isPending && !session.data) return <section aria-labelledby="two-factor-heading"><h2 id="two-factor-heading" className="font-medium">Two-factor sign-in</h2><p role="status" className="mt-2 text-muted-foreground">Loading security settings…</p></section>;
-  if (!session.data) return <section className="grid gap-3" aria-labelledby="two-factor-heading"><h2 id="two-factor-heading" className="font-medium">Two-factor sign-in</h2><p role="alert" className="text-destructive">Couldn&apos;t load your security settings.</p><div><Button size="sm" variant="outline" onClick={() => void session.refetch({ query: { disableCookieCache: true } })}>Try again</Button></div></section>;
+  if (session.isPending && !session.data) return <section aria-labelledby="two-factor-heading" className="surface p-5 sm:p-6"><h2 id="two-factor-heading" className="text-lg font-semibold tracking-[-0.01em]">Two-factor sign-in</h2><p role="status" className="mt-2 text-muted-foreground">Loading security settings…</p></section>;
+  if (!session.data) return <section className="surface grid min-w-0 gap-3 p-5 sm:p-6" aria-labelledby="two-factor-heading"><h2 id="two-factor-heading" className="text-lg font-semibold tracking-[-0.01em]">Two-factor sign-in</h2><p role="alert" className="text-destructive">Couldn&apos;t load your security settings.</p><div><Button size="sm" variant="outline" onClick={() => void session.refetch({ query: { disableCookieCache: true } })}>Try again</Button></div></section>;
   return <TwoFactorControls key={session.data.user.id} hasPassword={hasPassword} enabled={Boolean(session.data.user.twoFactorEnabled)} changed={async () => {
     await Promise.allSettled([session.refetch({ query: { disableCookieCache: true } }), queryClient.invalidateQueries({ queryKey: ["account-sessions"] })]);
     router.refresh();
@@ -112,8 +112,8 @@ function TwoFactorControls({ hasPassword, enabled, changed }: { hasPassword: boo
   }
 
   return (
-    <section className="grid gap-3" aria-labelledby="two-factor-heading">
-      <div><h2 id="two-factor-heading" className="font-medium">Two-factor sign-in</h2><p className="mt-1 text-muted-foreground">Use your password and a code from your authenticator app when you sign in.</p></div>
+    <section className="surface grid min-w-0 gap-3 p-5 sm:p-6" aria-labelledby="two-factor-heading">
+      <div><h2 id="two-factor-heading" className="text-lg font-semibold tracking-[-0.01em]">Two-factor sign-in</h2><p className="mt-1 text-muted-foreground">Use your password and a code from your authenticator app when you sign in.</p></div>
       <p role="status" className="text-xs">Status: <span className="font-medium">{enabled ? "On" : "Off"}</span>{setup && " — confirm an authenticator code to finish setup."}</p>
       {!hasPassword ? <p className="text-muted-foreground">Set a password before managing two-factor sign-in. <Link href="/forgot-password" className="text-foreground underline underline-offset-4">Set a password</Link></p> : backupCodes ? (
         <div className="grid gap-3 rounded-md border p-4" data-account-secret>

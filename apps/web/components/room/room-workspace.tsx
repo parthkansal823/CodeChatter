@@ -19,9 +19,12 @@ import {
   SquareX,
   MessageSquare,
   MessagesSquare,
+  Loader2,
+  Plus,
   Search,
   SquareTerminal,
   Table2,
+  Users,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -29,6 +32,7 @@ import { useShallow } from "zustand/react/shallow";
 import { usePanelRef } from "react-resizable-panels";
 import { toast } from "sonner";
 
+import { ActivityButton } from "@/components/room/activity-button";
 import { BottomPanel, MAX_TERMINALS, type PanelTab, type RunningTask } from "@/components/room/bottom-panel";
 import { ChatPanel } from "@/components/room/chat-panel";
 import { CodeEditor } from "@/components/room/code-editor";
@@ -45,6 +49,7 @@ import { EditorOverlays } from "@/components/room/editor/overlays";
 import { useEditorSettings } from "@/components/room/editor/settings-store";
 import {
   closeSplits,
+  openQuickOpen,
   splitDown,
   toggleSplit,
   toggleZen,
@@ -65,7 +70,8 @@ import { buildTask, readTasks, taskInput, TASKS_PATH, type Task } from "@/compon
 import { clearRoomFiles, mirrorRoomFiles } from "@/components/room/editor/workspace-fs";
 import { useEditorShortcuts, useKeyCommands, type KeyCommand } from "@/components/room/editor/shortcuts";
 import { useInlineCompletions } from "@/components/room/editor/use-inline-completions";
-import { Explorer } from "@/components/room/explorer";
+import { keyLabel, keysFor } from "@/components/room/editor/keybindings";
+import { Explorer, type Draft } from "@/components/room/explorer";
 import { runAll } from "@/components/room/notebook/kernel";
 import { NotebookView } from "@/components/room/notebook/notebook-view";
 import { useFileTree, usePeers } from "@/components/room/hooks";
@@ -78,6 +84,7 @@ import { PaperPane } from "@/components/room/paper/paper-pane";
 import { appsFor, useRoomLayout } from "@/components/room/room-layout";
 import { parseBibtex } from "@/components/room/tools/references/bibtex";
 import { RoomProvider, useRoom } from "@/components/room/room-context";
+import { RoomWelcomeCard, RoomWelcomeDialog, useRoomWelcome } from "@/components/room/room-welcome";
 import { RunButton } from "@/components/room/run-button";
 import { RunProvider, useRun } from "@/components/room/run-context";
 import { canRunFile } from "@/components/room/setup/room-config";
@@ -100,6 +107,7 @@ import { useCandidateAiOff, useRoomInterview } from "@/components/room/tools/int
 import { CallDock } from "@/components/room/call/call-dock";
 import { requestCheckpoint } from "@/components/room/history/checkpoints";
 import { useRoomRepo } from "@/components/room/source-control/use-repo";
+import { SideTabs } from "@/components/room/side-tabs";
 import { StatusBar } from "@/components/room/status-bar";
 import { TaskPicker } from "@/components/room/task-picker";
 import { TabBar } from "@/components/room/tab-bar";
@@ -107,13 +115,17 @@ import { AppsLauncher } from "@/components/room/apps-launcher";
 import { BrowserPane } from "@/components/room/browser/browser-pane";
 import { TitleBar } from "@/components/room/title-bar";
 import { AI_TOOL_ID, useOpenAiOnRequest } from "@/components/room/tools/ai/ai-requests";
-import { ROOM_TOOLS } from "@/components/room/tools/registry";
+import { ROOM_TOOLS, toneOf } from "@/components/room/tools/registry";
 import { ToolHost } from "@/components/room/tools/tool-host";
 import { WebPreview } from "@/components/room/web-preview";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { TONE_TEXT } from "@/components/ui/icon-tile";
+import { Kbd } from "@/components/ui/kbd";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Me } from "@/lib/me";
+import { usePhone } from "@/lib/use-phone";
 import { cn } from "@/lib/utils";
 
 export default function RoomWorkspace({ room, me }: { room: RoomSummary; me: Me }) {
@@ -128,6 +140,8 @@ export default function RoomWorkspace({ room, me }: { room: RoomSummary; me: Me 
 
 /** The right panel: Chat, People, or a side tool (by id). */
 type Right = string;
+/** The left sidebar's views. */
+type Sidebar = "files" | "search" | "outline" | "scm" | "history" | "comments" | "debug";
 
 function Workspace() {
   const { room, doc, provider, synced, can } = useRoom();
@@ -154,7 +168,15 @@ function Workspace() {
   const tabs = useRoomTabs(room.id);
   const { open, close, prune } = useTabs();
   // The left sidebar: the file list, Search, the Outline or Source control, or none. Clicking the open one's icon closes it.
-  const [sidebar, setSidebar] = useState<"files" | "search" | "outline" | "scm" | "history" | "comments" | "debug" | null>("files");
+  const [sidebarChoice, setSidebarChoice] = useState<Sidebar | null>("files");
+  // On a phone there's room for one thing at a time: the sidebar or the side panel goes over the editor, and opening a file, an app or the output puts it away.
+  const phone = usePhone();
+  const [front, setFront] = useState<"sidebar" | "right" | "main">(room.kind === "interview" ? "right" : "sidebar");
+  const sidebar = phone && front !== "sidebar" ? null : sidebarChoice;
+  const setSidebar = (next: Sidebar | null) => {
+    setSidebarChoice(next);
+    setFront(next ? "sidebar" : "main");
+  };
   // Source control: for a room on GitHub, and publishing one that isn't.
   const repo = useRoomRepo();
   const [gistOpen, setGistOpen] = useState(false);
@@ -165,20 +187,20 @@ function Workspace() {
     setSidebar("search");
     startSearch(room.id, options);
   };
-  const [right, setRight] = useSidePanel(room.id);
+  const [rightChoice, setRightChoice] = useSidePanel(room.id);
+  const right = phone && front !== "right" ? null : rightChoice;
+  const setRight = (next: Right | null) => {
+    setRightChoice(next);
+    setFront(next ? "right" : "main");
+  };
   // An interview room opens on the question.
   useEffect(() => {
-    if (room.kind === "interview") setRight((current) => current ?? "interview");
-  }, [room.kind, setRight]);
-  // The side panel's tabs scroll sideways when there are many; keep the chosen one in view.
-  const sideTabs = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    sideTabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [right]);
+    if (room.kind === "interview") setRightChoice((current) => current ?? "interview");
+  }, [room.kind, setRightChoice]);
   const [unread, setUnread] = useState(0);
   const onUnread = useCallback((n: number) => setUnread(n), []);
   // Clicking the open panel's icon closes it; any other icon switches to it.
-  const toggleRight = (panel: Right) => setRight((current) => (current === panel ? null : panel));
+  const toggleRight = (panel: Right) => setRight(right === panel ? null : panel);
   // "Explain error" and "Fix" on the Run output open the AI with their question.
   useOpenAiOnRequest(() => setRight(AI_TOOL_ID));
 
@@ -195,7 +217,11 @@ function Workspace() {
     .map((tool) => (tool.id === "interview" && assessment ? { ...tool, label: "Assessment" } : tool));
   const mainTools = tools.filter((tool) => tool.placement === "main");
   const shownApps = appsFor(layout, mainTools);
-  const [mainToolId, setMainToolId] = useState<string | null>(null);
+  const [mainToolId, setMainToolChoice] = useState<string | null>(null);
+  const setMainToolId = (id: string | null) => {
+    setMainToolChoice(id);
+    setFront("main");
+  };
   // The bar keeps the apps you pinned (Research, its own), and the one open now; the rest are under Apps.
   const pinnedApps = useEditorSettings((state) => state.pinnedApps);
   const barApps = researching
@@ -272,6 +298,7 @@ function Workspace() {
   const [terminals, setTerminals] = useState<number[]>([]);
   const showPanel = (tab?: PanelTab) => {
     if (tab) setPanelTab(tab);
+    setFront("main");
     if (panel.current?.isCollapsed()) {
       panel.current.expand();
       panel.current.resize(280);
@@ -312,9 +339,10 @@ function Workspace() {
   );
   const openPane = (shows: "web" | "paper" | "browser") => {
     setPaneShows(shows);
+    setFront("main");
     if (previewPanel.current?.isCollapsed()) {
       previewPanel.current.expand();
-      previewPanel.current.resize("45%");
+      previewPanel.current.resize(phone ? "100%" : "45%");
     }
   };
   const openPreview = () => openPane("web");
@@ -336,7 +364,7 @@ function Workspace() {
     if (!researching || !synced) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- arranging panels once, on arriving at the layout, and it can only be done once the room's files are here.
     setSidebar("files");
-    setRight((current) => current ?? "references");
+    setRightChoice((current) => current ?? "references");
     const all = [...files.values()].filter((node) => node.kind === "file" && !node.blob && isTexName(node.name));
     const root = rootTexOf(all.map((node) => ({ path: node.path, text: textOf(doc, node.id)?.toString() ?? "" })), null);
     const paper = all.find((node) => node.path === root);
@@ -433,7 +461,7 @@ function Workspace() {
     : [];
   useKeyCommands("debug", debugCommands);
   const debugConsole = () => {
-    if (sidebar === "debug") showPanel("debug");
+    if (sidebarChoice === "debug") showPanel("debug");
   };
   const shortcuts = useRef({ debugConsole });
   useEffect(() => {
@@ -492,6 +520,27 @@ function Workspace() {
   const diffLeft = editorUi.diff ? files.get(editorUi.diff.leftId) : undefined;
   const diffRight = editorUi.diff ? files.get(editorUi.diff.rightId) : undefined;
   const diffFiles = diffLeft && diffRight ? ([diffLeft, diffRight] as const) : null;
+  // On a phone, a comparison or a pull request opened from the sidebar comes to the front.
+  useEffect(
+    () =>
+      useEditorUi.subscribe((state, before) => {
+        if ((["diff", "repoDiff", "gitDiff", "historyDiff", "pullRequest"] as const).some((key) => state[key] && state[key] !== before[key])) setFront("main");
+      }),
+    [],
+  );
+  // Getting started, for someone's first time in a room.
+  const [welcome, dismissWelcome] = useRoomWelcome();
+  const [lookingAround, setLookingAround] = useState(false);
+  const lookAround = () => {
+    dismissWelcome();
+    setLookingAround(true);
+  };
+  // A new file's name is typed in the explorer, wherever it was asked for.
+  const [draft, setDraft] = useState<Draft>(null);
+  const createFile = () => {
+    setSidebar("files");
+    setDraft({ kind: "file", parentId: null });
+  };
   // Leaving the room leaves its editor layout behind.
   useEffect(() => () => useEditorUi.getState().reset(), [room.id]);
 
@@ -598,6 +647,7 @@ function Workspace() {
           { id: "paper-pdf", label: "Show the paper's PDF", run: () => openPane("paper") },
         ]),
     { id: "browser", label: "Open the browser (a dev server's page, with its console and network)", run: () => openPane("browser") },
+    ...(room.kind === "interview" ? [] : [{ id: "welcome", label: "Show me around the room", run: lookAround }]),
     { id: "chat", label: "Open chat", run: () => setRight("chat") },
     { id: "people", label: "See who's here", run: () => setRight("people") },
     ...sideTools.map((tool) => ({
@@ -612,6 +662,57 @@ function Workspace() {
     })),
   ];
   const threadsFor = (id: string) => peers.filter((p) => p.activeFileId === id).map((p) => p.user.slot);
+
+  const sidebarView = !synced ? (
+    <PanelSkeleton />
+  ) : sidebarChoice === "search" ? (
+    <SearchView onOpen={openFile} />
+  ) : sidebarChoice === "outline" ? (
+    <OutlineView />
+  ) : sidebarChoice === "scm" ? (
+    <SourceControlView onOpen={openFile} />
+  ) : sidebarChoice === "history" ? (
+    <HistoryView />
+  ) : sidebarChoice === "comments" ? (
+    <CommentsView />
+  ) : sidebarChoice === "debug" ? (
+    <DebugView activeFile={activeFile} />
+  ) : (
+    <div className="flex h-full min-h-0 flex-col bg-panel">
+      <div className="min-h-0 flex-1">
+        <Explorer activeFileId={activeFile?.id ?? null} onOpen={openFile} draft={draft} onDraft={setDraft} />
+      </div>
+      {welcome && room.kind !== "interview" && <RoomWelcomeCard onLook={lookAround} onDismiss={dismissWelcome} />}
+    </div>
+  );
+
+  const rightView = right && (
+    <div className="flex h-full min-h-0 flex-col bg-panel">
+      <SideTabs
+        tabs={[{ id: "chat", label: "Chat", icon: MessageSquare }, { id: "people", label: "People", icon: Users, badge: waitingToJoin }, ...sideTools]}
+        current={right}
+        onSelect={setRight}
+        onHide={() => setRight(null)}
+      />
+      {/* Chat stays mounted (hidden) so it keeps its socket and counts unread messages. */}
+      <div className={cn("min-h-0 flex-1", right !== "chat" && "hidden")}>
+        <ChatPanel visible={right === "chat"} onUnread={onUnread} />
+      </div>
+      {right === "people" && (
+        <div className="min-h-0 flex-1">
+          <PeoplePanel tree={tree} onOpen={openFile} />
+        </div>
+      )}
+      {sideTools.map(
+        (tool) =>
+          right === tool.id && (
+            <div key={tool.id} className="min-h-0 flex-1">
+              <ToolHost tool={tool} activeFile={activeFile} openFile={openFileById} close={() => setRight(null)} />
+            </div>
+          ),
+      )}
+    </div>
+  );
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
@@ -635,7 +736,7 @@ function Workspace() {
           <nav
             aria-label="Panels"
             // With every app, it's taller than a phone: it scrolls rather than squashing its buttons below a finger's size.
-            className="flex min-h-0 w-activitybar shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r bg-chrome py-2 [scrollbar-width:none]"
+            className="flex min-h-0 w-activitybar shrink-0 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto border-r bg-chrome py-2 [scrollbar-width:none]"
           >
             <ActivityButton
               label="Files"
@@ -693,7 +794,7 @@ function Workspace() {
               </ActivityButton>
             )}
             <span aria-hidden className="my-1 h-px w-6 shrink-0 bg-border" />
-            <div role="group" aria-label="Your apps" className="flex flex-col items-center gap-1">
+            <div role="group" aria-label="Your apps" className="flex flex-col items-center gap-0.5">
               {barApps.map((tool) => {
                 const active = mainToolId === tool.id;
                 return (
@@ -703,7 +804,7 @@ function Workspace() {
                     active={active}
                     onClick={() => setMainToolId(active ? null : tool.id)}
                   >
-                    <tool.icon className="size-[18px]" />
+                    <tool.icon className={cn("size-[18px]", TONE_TEXT[toneOf(tool)])} />
                   </ActivityButton>
                 );
               })}
@@ -733,36 +834,21 @@ function Workspace() {
           </nav>
         )}
 
-        <ResizablePanelGroup orientation="horizontal" className="min-w-0 flex-1">
-          {sidebar && !zen && (
+        <div className="relative flex min-w-0 flex-1">
+        <ResizablePanelGroup orientation="horizontal" className="min-w-0 flex-1" inert={phone && !zen && Boolean(sidebar || right)}>
+          {sidebar && !phone && !zen && (
             <>
               <ResizablePanel id="explorer" defaultSize={248} minSize={180} maxSize={480}>
-                {!synced ? (
-                  <PanelSkeleton />
-                ) : sidebar === "search" ? (
-                  <SearchView onOpen={openFile} />
-                ) : sidebar === "outline" ? (
-                  <OutlineView />
-                ) : sidebar === "scm" ? (
-                  <SourceControlView onOpen={openFile} />
-                ) : sidebar === "history" ? (
-                  <HistoryView />
-                ) : sidebar === "comments" ? (
-                  <CommentsView />
-                ) : sidebar === "debug" ? (
-                  <DebugView activeFile={activeFile} />
-                ) : (
-                  <Explorer activeFileId={activeFile?.id ?? null} onOpen={openFile} />
-                )}
+                {sidebarView}
               </ResizablePanel>
               <ResizableHandle />
             </>
           )}
-          <ResizablePanel id="editor" minSize={320}>
+          <ResizablePanel id="editor" minSize={phone ? 0 : 320}>
             <ResizablePanelGroup orientation="vertical">
               <ResizablePanel id="code" minSize={120}>
                 <ResizablePanelGroup orientation="horizontal">
-                  <ResizablePanel id="source" minSize={240}>
+                  <ResizablePanel id="source" minSize={phone ? 0 : 240}>
                     {mainTool ? (
                       <div className="h-full min-h-0 bg-background">
                         <ToolHost
@@ -799,7 +885,7 @@ function Workspace() {
                                   ) : (
                                     <BookOpen />
                                   )}{" "}
-                                  {PREVIEW_LABEL[previewKind]}
+                                  <span className="max-sm:sr-only">{PREVIEW_LABEL[previewKind]}</span>
                                 </Button>
                               )}
                               {activeFile && isPaperName(activeFile.name) && room.kind !== "interview" && (
@@ -819,7 +905,7 @@ function Workspace() {
                                   aria-pressed={previewOpen && paneShows === "web"}
                                   onClick={togglePreview}
                                 >
-                                  <Globe2 /> Preview
+                                  <Globe2 /> <span className="max-sm:sr-only">Preview</span>
                                 </Button>
                               )}
                               {room.kind !== "interview" && (
@@ -830,7 +916,7 @@ function Workspace() {
                                   title="A dev server's page, with its console and network, and click to code"
                                   onClick={() => togglePane("browser")}
                                 >
-                                  <Monitor /> Browser
+                                  <Monitor /> <span className="max-sm:sr-only">Browser</span>
                                 </Button>
                               )}
                               {activeFile && (
@@ -839,6 +925,7 @@ function Workspace() {
                                   variant={splitFile ? "secondary" : "ghost"}
                                   aria-label={splitFile ? "Close the split editor" : "Split editor"}
                                   aria-pressed={Boolean(splitFile)}
+                                  className="max-sm:hidden"
                                   title="Split editor (Ctrl+\)"
                                   onClick={() => toggleSplit(activeFile.id)}
                                 >
@@ -850,6 +937,7 @@ function Workspace() {
                                   size="icon-xs"
                                   variant="ghost"
                                   aria-label="Split down"
+                                  className="max-sm:hidden"
                                   title="Split editor down: below this one, then below the right one"
                                   onClick={() => splitDown(activeFile.id)}
                                 >
@@ -902,7 +990,7 @@ function Workspace() {
                               onClose={() => editorUi.setDiff(null)}
                             />
                           ) : !activeFile ? (
-                            <EmptyEditor synced={synced} />
+                            <EmptyEditor synced={synced} empty={files.size === 0} onCreate={can("files.edit") ? createFile : null} />
                           ) : previewKind && filePreview === "full" ? (
                             <FilePreview
                               file={activeFile}
@@ -997,74 +1085,19 @@ function Workspace() {
               </ResizablePanel>
             </ResizablePanelGroup>
           </ResizablePanel>
-          {right && !zen && (
+          {rightView && !phone && !zen && (
             <>
               <ResizableHandle />
               <ResizablePanel id="right" defaultSize={300} minSize={240} maxSize={460}>
-                <div className="flex h-full min-h-0 flex-col bg-panel">
-                  <div
-                    ref={sideTabs}
-                    role="tablist"
-                    aria-label="Side panel"
-                    // With many tools the tabs scroll sideways (no bar); the chosen one scrolls into view.
-                    className="flex h-9 shrink-0 items-stretch gap-4 overflow-x-auto border-b px-3 [scrollbar-width:none]"
-                  >
-                    {([
-                      { id: "chat", label: "Chat" },
-                      { id: "people", label: "People", badge: waitingToJoin },
-                      ...sideTools.map((tool) => ({ id: tool.id, label: tool.label })),
-                    ] as Array<{ id: string; label: string; badge?: number }>).map((tab) => (
-                      <button
-                        key={tab.id}
-                        role="tab"
-                        type="button"
-                        aria-selected={right === tab.id}
-                        aria-label={tab.badge ? `${tab.label}, ${tab.badge} waiting to join` : undefined}
-                        onClick={() => setRight(tab.id)}
-                        className={cn(
-                          "relative shrink-0 text-xs font-medium whitespace-nowrap",
-                          right === tab.id
-                            ? "text-foreground"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        {tab.label}
-                        {Boolean(tab.badge) && (
-                          <span className="ml-1 rounded-full bg-brand px-1 text-[9px] leading-none font-semibold text-brand-foreground tabular-nums">{tab.badge}</span>
-                        )}
-                        {right === tab.id && (
-                          <span aria-hidden className="absolute inset-x-0 -bottom-px h-[2px] bg-brand" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                  {/* Chat stays mounted (hidden) so it keeps its socket and counts unread messages. */}
-                  <div className={cn("min-h-0 flex-1", right !== "chat" && "hidden")}>
-                    <ChatPanel visible={right === "chat"} onUnread={onUnread} />
-                  </div>
-                  {right === "people" && (
-                    <div className="min-h-0 flex-1">
-                      <PeoplePanel tree={tree} onOpen={openFile} />
-                    </div>
-                  )}
-                  {sideTools.map(
-                    (tool) =>
-                      right === tool.id && (
-                        <div key={tool.id} className="min-h-0 flex-1">
-                          <ToolHost
-                            tool={tool}
-                            activeFile={activeFile}
-                            openFile={openFileById}
-                            close={() => setRight(null)}
-                          />
-                        </div>
-                      ),
-                  )}
-                </div>
+                {rightView}
               </ResizablePanel>
             </>
           )}
         </ResizablePanelGroup>
+        {/* Hidden, not gone, while a file's in front: its open folders are still open on the way back. */}
+        {phone && !zen && sidebarChoice && <div className={cn("absolute inset-0 z-20", !sidebar && "hidden")}>{sidebarView}</div>}
+        {phone && !zen && rightView && <div className="absolute inset-0 z-20">{rightView}</div>}
+        </div>
       </div>
       {zen ? (
         <Button
@@ -1087,6 +1120,17 @@ function Workspace() {
           onClose={() => setTaskPicker(null)}
         />
       )}
+      <RoomWelcomeDialog
+        open={lookingAround}
+        onOpenChange={setLookingAround}
+        canRun={can("code.run")}
+        canEdit={can("files.edit")}
+        hasAi={sideTools.some((tool) => tool.id === AI_TOOL_ID)}
+        onAi={() => {
+          setLookingAround(false);
+          setRight(AI_TOOL_ID);
+        }}
+      />
       <GistDialog file={activeFile} open={gistOpen} onOpenChange={setGistOpen} />
     </div>
   );
@@ -1220,47 +1264,45 @@ function PanelSkeleton() {
   );
 }
 
-function EmptyEditor({ synced }: { synced: boolean }) {
+/** No file open: how to get to one. `onCreate` is null for someone who can only read. */
+function EmptyEditor({ synced, empty, onCreate }: { synced: boolean; empty: boolean; onCreate: (() => void) | null }) {
+  const findKey = useEditorSettings((state) => keysFor("quick-open", state.keybindings)[0]);
+  if (!synced) {
+    return (
+      <div className="grid h-full place-items-center p-8">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden /> Opening the room…
+        </p>
+      </div>
+    );
+  }
   return (
-    <div className="flex h-full items-center justify-center p-8 text-center">
-      {synced ? (
-        <div className="max-w-xs">
-          <p className="font-medium">No file open</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Pick a file in the explorer, or create one with the + button above the file list.
-          </p>
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">Opening the room…</p>
-      )}
+    <div className="grid h-full place-items-center overflow-y-auto">
+      <EmptyState
+        icon={FileCode2}
+        tone="blue"
+        title={empty ? "This room is empty" : "No file open"}
+        actions={
+          <>
+            {!empty && (
+              <Button onClick={openQuickOpen}>
+                <Search /> Find a file {findKey && <Kbd className="max-sm:hidden">{keyLabel(findKey)}</Kbd>}
+              </Button>
+            )}
+            {onCreate && (
+              <Button variant={empty ? "default" : "outline"} onClick={onCreate}>
+                <Plus /> Create a file
+              </Button>
+            )}
+          </>
+        }
+      >
+        {empty
+          ? onCreate
+            ? "Create the first file, or ask the AI to start a project for you. Everyone in the room sees it as it's written."
+            : "When someone adds a file, you can read it here as they write."
+          : "Pick one from the list on the left, or find it by name."}
+      </EmptyState>
     </div>
-  );
-}
-
-function ActivityButton({
-  label,
-  active,
-  onClick,
-  children,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "relative flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
-        active && "text-foreground",
-      )}
-    >
-      {active && <span aria-hidden className="absolute inset-y-2 -left-2 w-thread rounded-full bg-brand" />}
-      {children}
-    </button>
   );
 }

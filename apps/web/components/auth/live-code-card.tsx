@@ -103,7 +103,7 @@ export function LiveCodeCard() {
   const caretAt = carets(time);
 
   return (
-    <div aria-hidden="true" className="overflow-hidden rounded-xl border bg-background shadow-[0_24px_48px_-28px_color-mix(in_oklch,var(--foreground)_30%,transparent)]">
+    <div aria-hidden="true" className="overflow-hidden rounded-xl border bg-background shadow-float">
       <div className="flex h-9 items-center gap-2 border-b bg-chrome px-3 text-xs text-muted-foreground">
         <span className="font-mono text-foreground">review.ts</span>
         <div className="ml-auto flex items-center gap-1.5">

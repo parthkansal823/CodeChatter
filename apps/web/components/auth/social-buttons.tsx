@@ -71,7 +71,7 @@ export function SocialButtons({
   // OAuth comes first (the fastest path), then the email form below it.
   return (
     <div className="grid gap-5">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2 min-[420px]:grid-cols-2">
         {visible.map(({ id, label, glyph: Glyph, envVar }) =>
           enabled[id] ? (
             <Button key={id} variant="outline" className="h-10" disabled={pending !== null} onClick={() => go(id)}>
@@ -81,8 +81,8 @@ export function SocialButtons({
             <Tooltip key={id}>
               <TooltipTrigger asChild>
                 {/* A disabled button swallows pointer events; the span keeps the tooltip reachable. */}
-                <span tabIndex={0} className="grid rounded-md">
-                  <Button variant="outline" className="h-10 justify-between px-3" disabled>
+                <span tabIndex={0} className="grid min-w-0 rounded-md">
+                  <Button variant="outline" className="h-10 min-w-0 justify-between px-3" disabled>
                     <span className="flex items-center gap-2">
                       <Glyph /> {label}
                     </span>

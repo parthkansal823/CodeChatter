@@ -52,17 +52,17 @@ export function GithubToken() {
   return (
     <section aria-labelledby="github-heading" className="grid gap-3">
       <div className="grid gap-1">
-        <h2 id="github-heading" className="font-medium">
+        <h3 id="github-heading" className="font-medium">
           GitHub
-        </h2>
-        <p className="text-muted-foreground">
+        </h3>
+        <p className="text-sm text-muted-foreground">
           Public repositories import without a token. For private ones, CodeChatter needs one of yours.
         </p>
       </div>
       {connection.isPending ? (
         <Skeleton className="h-9 w-full" />
       ) : login && !replacing ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-panel px-3 py-2">
           <span className="min-w-0 flex-1">
             Connected as <span className="font-mono">{login}</span>
           </span>

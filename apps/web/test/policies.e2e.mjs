@@ -64,6 +64,12 @@ try {
   await a.getByRole("button", { name: "Discard" }).click();
   check("Discard puts it back", !(await rule("Require two-factor sign-in").isChecked()) && (await save.isDisabled()));
 
+  const chat = a.getByRole("combobox", { name: "Chat" });
+  await chat.click();
+  await a.getByRole("option", { name: "90 days" }).click();
+  await a.getByText("Older messages are deleted for good, starting a day after you save.").waitFor();
+  check("how long chat is kept can be set, saying what goes", (await chat.innerText()) === "90 days" && (await a.getByRole("combobox", { name: "Audit log" }).innerText()) === "Keep");
+
   await rule("People from outside").click();
   await a.getByText("1 person from outside will lose access to rooms they're in.").waitFor();
   await rule("AI").click();
@@ -74,7 +80,7 @@ try {
   await a.getByText("Last changed by", { exact: false }).waitFor();
   await a.reload();
   await rule("AI").waitFor();
-  check("the rules are kept", !(await rule("AI").isChecked()) && !(await rule("People from outside").isChecked()) && !(await rule("Public rooms").isChecked()));
+  check("the rules are kept", !(await rule("AI").isChecked()) && !(await rule("People from outside").isChecked()) && !(await rule("Public rooms").isChecked()) && (await chat.innerText()) === "90 days");
 
   await b.goto(`${BASE}/rooms/${room.id}`);
   await b.getByRole("heading", { name: "You can’t open this room" }).waitFor();

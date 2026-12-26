@@ -8,7 +8,7 @@ import { useTabs } from "@/components/room/editor-store";
 import type { PaneRole } from "@/components/room/editor/active-editor";
 import { BinaryView } from "@/components/room/editor/binary-view";
 import { Breadcrumbs } from "@/components/room/editor/breadcrumbs";
-import { editorThemeId } from "@/components/room/editor/themes";
+import { editorThemeId } from "@/components/room/editor/theme-id";
 import { attachEmacs } from "@/components/room/editor/emacs-mode";
 import { attachVim } from "@/components/room/editor/vim-mode";
 import { acquireModel, restoreViewState, saveViewState } from "@/components/room/editor/file-models";

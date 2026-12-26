@@ -166,7 +166,7 @@ export function CallButton() {
       onClick={() => (inThisCall ? undefined : void useCall.getState().join(room.id))}
     >
       <Phone />
-      {status === "joining" && callRoomId === room.id ? "Joining…" : inThisCall ? "In call" : others ? `Join call (${others})` : "Call"}
+      <span className="max-sm:sr-only">{status === "joining" && callRoomId === room.id ? "Joining…" : inThisCall ? "In call" : others ? `Join call (${others})` : "Call"}</span>
     </Button>
   );
 }

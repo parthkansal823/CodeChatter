@@ -148,8 +148,8 @@ export function InterviewDetail({ id }: { id: string }) {
           </div>
         }
       />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-6 py-2 sm:px-8">
-        <Badge variant={live ? "default" : "outline"}>{STATUS_LABEL[interview.status]}</Badge>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-5 py-3 sm:px-8">
+        <Badge variant={live ? "brand" : scheduled ? "info" : "secondary"}>{STATUS_LABEL[interview.status]}</Badge>
         {interview.mode === "assessment" && <span className="text-muted-foreground">{MODE_LABEL.assessment}</span>}
         {interview.paper.length > 0 && <span className="tabular-nums">{interview.score.marks} of {interview.score.max} marks</span>}
         {interview.status !== "scheduled" && <IntegrityBadge level={interview.integrity.level} />}
@@ -189,7 +189,7 @@ export function InterviewDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      <Tabs defaultValue={interview.paper.length ? "answers" : "scorecard"} className="px-6 py-4 sm:px-8">
+      <Tabs defaultValue={interview.paper.length ? "answers" : "scorecard"} className="px-5 py-5 sm:px-8">
         {/* Several tabs: on a phone they scroll sideways rather than push the page wider. */}
         <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
           {interview.paper.length > 0 && <TabsTrigger value="answers">Answers</TabsTrigger>}

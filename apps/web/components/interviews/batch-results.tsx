@@ -198,7 +198,7 @@ export function BatchResultsPage({ id }: { id: string }) {
           </div>
         }
       />
-      <div className="grid gap-4 px-6 py-4 sm:px-8">
+      <div className="grid gap-4 px-5 py-5 sm:px-8">
         {reviewing && <p role="status" className="flex items-center gap-1.5 text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> The AI has reviewed {reviewing.done} of {reviewing.total}. Each is saved as it finishes, and it points out what to check: it doesn&apos;t decide.</p>}
         {pairs && (
           <section aria-label="Code that looks alike" className="grid gap-1 rounded-md border p-3">

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 
 const subscribeToHydration = () => () => {};
 const clientReady = () => true;
@@ -50,16 +51,16 @@ export function Appearance() {
   const { theme, setTheme } = useTheme();
 
   return (
-    <section aria-labelledby="preferences-appearance" className="grid gap-4">
+    <section aria-labelledby="preferences-appearance" className="surface grid min-w-0 gap-4 p-5 sm:p-6">
       <div className="grid gap-1">
-        <h2 id="preferences-appearance" className="font-medium">Appearance</h2>
+        <h2 id="preferences-appearance" className="text-lg font-semibold tracking-[-0.01em]">Appearance</h2>
         <p className="text-muted-foreground">Choose the app theme. It applies as soon as you choose it.</p>
       </div>
       <RadioGroup aria-label="App theme" value={ready ? theme ?? "system" : ""} onValueChange={setTheme} disabled={!ready} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {APP_THEMES.map(({ value, label, icon: Icon }) => {
           const selected = ready && (theme ?? "system") === value;
           return (
-            <label key={value} htmlFor={`preferences-theme-${value}`} className="grid cursor-pointer gap-3 rounded-md border bg-card p-3 has-data-[state=checked]:border-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+            <label key={value} htmlFor={`preferences-theme-${value}`} className="grid cursor-pointer gap-3 rounded-lg border bg-card p-3 transition-colors hover:border-foreground/30 has-data-[state=checked]:border-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
               <ThemePreview mode={value} />
               <span className="flex items-center gap-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -115,7 +116,7 @@ function EditorPreferences() {
       </div>
       <div className="grid gap-x-8 sm:grid-cols-2">
         <SettingRow label="Editor theme" id="preferences-editor-theme">
-          <Choice id="preferences-editor-theme" value={editorTheme} options={themes} onChange={(value) => update({ editorTheme: value })} />
+          <Choice wide id="preferences-editor-theme" value={editorTheme} options={themes} onChange={(value) => update({ editorTheme: value })} />
         </SettingRow>
         <SettingRow label="Font size" id="preferences-font-size">
           <FontSize value={settings.fontSize} onChange={(fontSize) => update({ fontSize })} />
@@ -193,10 +194,10 @@ function SettingRow({ label, id, hint, children }: { label: string; id: string; 
   );
 }
 
-function Choice<T extends string>({ id, value, options, onChange }: { id: string; value: T; options: ReadonlyArray<readonly [T, string]>; onChange: (value: T) => void }) {
+function Choice<T extends string>({ id, value, options, onChange, wide = false }: { id: string; value: T; options: ReadonlyArray<readonly [T, string]>; onChange: (value: T) => void; wide?: boolean }) {
   return (
-    <span className="relative block w-36 shrink-0">
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)} title={options.find(([option]) => option === value)?.[1]} className="h-8 w-full appearance-none rounded-md border border-input bg-background px-2 pr-7 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50">
+    <span className={cn("relative block shrink-0", wide ? "w-44 sm:w-60" : "w-36")}>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)} title={options.find(([option]) => option === value)?.[1]} className="h-8 w-full appearance-none rounded-md border border-input bg-background px-2 pr-7 text-sm text-foreground outline-none hover:border-foreground/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50">
         {options.map(([option, label]) => <option key={option} value={option}>{label}</option>)}
       </select>
       <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />

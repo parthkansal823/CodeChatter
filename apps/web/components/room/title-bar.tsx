@@ -52,12 +52,13 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
     else toast.message(`Room code: ${room.id}`);
   }
 
+  // On a phone it's two rows: which room this is, then what you can do in it.
   return (
-    <header className="flex h-titlebar shrink-0 items-center gap-3 border-b bg-chrome px-3">
-      <Link href="/dashboard" aria-label="Back to rooms" className="rounded-sm">
+    <header className="flex h-titlebar shrink-0 items-center gap-3 border-b bg-chrome px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:px-2 max-sm:pb-1">
+      <Link href="/dashboard" aria-label="Back to rooms" className="grid size-6 shrink-0 place-items-center rounded-sm hover:bg-accent max-sm:size-10">
         <LogoMark className="size-4" />
       </Link>
-      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-1">
         <Link href="/dashboard" className="hidden text-muted-foreground hover:text-foreground sm:inline">
           Rooms
         </Link>
@@ -99,13 +100,17 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
         </button>
       </div>
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <Button variant="ghost" size="icon-sm" aria-label="Go to a file or command" title="Go to a file or command" onClick={openQuickOpen} className="ml-auto max-sm:size-10 md:hidden">
+        <Search />
+      </Button>
+
+      <div className="flex items-center gap-1.5 max-sm:w-full max-sm:justify-between max-sm:gap-0 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] md:ml-auto max-sm:[&_button]:min-h-10 max-sm:[&_button]:min-w-9">
         <PeopleButton side={side}>
           <div className="flex items-center gap-1.5" aria-label={`${peers.length + 1} people here`}>
             {peers.slice(0, 5).map((peer) => (
               <Tooltip key={peer.user.id}>
                 <TooltipTrigger asChild>
-                  <span>
+                  <span className="max-sm:hidden">
                     <PresenceAvatar
                       name={peer.user.name}
                       image={peer.user.image}
@@ -117,7 +122,7 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
                 <TooltipContent>{peer.user.name}</TooltipContent>
               </Tooltip>
             ))}
-            {peers.length > 5 && <span className="text-xs text-muted-foreground">+{peers.length - 5}</span>}
+            {peers.length > 5 && <span className="text-xs text-muted-foreground max-sm:hidden">+{peers.length - 5}</span>}
             <PresenceAvatar
               name={me.user.name}
               image={me.user.image}
@@ -126,10 +131,12 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
               className={status !== "connected" ? "opacity-50" : undefined}
             />
           </div>
+          {/* On a phone, only your own picture and how many others. */}
+          {peers.length > 0 && <span className="ml-1 text-xs text-muted-foreground tabular-nums sm:hidden">+{peers.length}</span>}
         </PeopleButton>
-        <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+        <span aria-hidden className="mx-1 h-5 w-px bg-border max-sm:hidden" />
         {side && (
-          <div role="group" aria-label="Side panel" className="flex items-center gap-0.5">
+          <div role="group" aria-label="Side panel" className="flex items-center gap-0.5 max-sm:gap-0">
             {side.items.map(({ id, label, icon: Icon, badge: suppliedBadge = 0 }) => {
               const badge = id === "chat" ? chatUnread : suppliedBadge;
               const badgeLabel = id === "chat" ? chatUnreadLabel(badge) : badge > 9 ? "9+" : String(badge);
@@ -158,7 +165,7 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
             })}
           </div>
         )}
-        <div className="ml-1 flex items-center gap-1.5">
+        <div className="ml-1 flex items-center gap-1.5 max-sm:ml-0 max-sm:contents">
           {actions}
           <CallButton />
           {/* While presenting, it says so here, and stops in one click. */}
@@ -166,7 +173,7 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="secondary" size="sm" aria-pressed onClick={() => useEditorUi.getState().setPresenting(false)}>
-                  <Presentation /> Presenting
+                  <Presentation /> <span className="max-sm:sr-only">Presenting</span>
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Stop presenting</TooltipContent>
@@ -246,7 +253,7 @@ function PeopleButton({ side, children }: { side?: SidePanel; children: ReactNod
       aria-label={waiting ? title : undefined}
       aria-pressed={side.panel === "people"}
       onClick={() => side.toggle("people")}
-      className={cn("relative rounded-full p-0.5 hover:bg-accent", side.panel === "people" && "bg-accent")}
+      className={cn("relative flex items-center justify-center rounded-full p-0.5 hover:bg-accent", side.panel === "people" && "bg-selected")}
     >
       {children}
       {waiting > 0 && (

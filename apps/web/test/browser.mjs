@@ -75,8 +75,15 @@ export async function launch({ args = [] } = {}) {
       await page.goto(`${BASE}/sign-in?returnTo=${encodeURIComponent(`/rooms/${ROOM}`)}`);
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      const inRoom = page.waitForURL(new RegExp(`/rooms/${ROOM}`), { timeout: 120_000 }).then(() => true);
+      const refused = page.getByText("Too many attempts. Wait a minute, then try again.");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
-      await page.waitForURL(new RegExp(`/rooms/${ROOM}`), { timeout: 30_000 });
+      // The API takes ten sign-ins a minute from one address, which suites side by side can use up: wait it out, as it says.
+      while (!(await Promise.race([inRoom, refused.waitFor({ timeout: 30_000 }).then(() => false)]))) {
+        await page.waitForTimeout(15_000);
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await refused.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+      }
       await page.getByRole("tree", { name: "Files" }).waitFor({ timeout: 60_000 });
       return { context, page };
     },

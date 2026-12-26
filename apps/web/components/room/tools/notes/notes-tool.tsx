@@ -170,7 +170,7 @@ function FocusTimer({ doc }: { doc: Y.Doc }) {
           )}
         </div>
       </div>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <label className="flex items-center gap-1">
           Focus
           <select
@@ -203,7 +203,7 @@ function FocusTimer({ doc }: { doc: Y.Doc }) {
             ))}
           </select>
         </label>
-        {state.by && <span className="ml-auto truncate">{state.running ? "Started" : "Set"} by {state.by}</span>}
+        {state.by && <span className="ml-auto min-w-0 truncate">{state.running ? "Started" : "Set"} by {state.by}</span>}
       </div>
     </div>
   );

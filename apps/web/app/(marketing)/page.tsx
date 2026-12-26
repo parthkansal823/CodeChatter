@@ -1,4 +1,4 @@
-import { BookOpen, Bot, CirclePlay, Code2, Database, GitBranch, ShieldCheck, TerminalSquare } from "lucide-react";
+import { BookOpen, Bot, CirclePlay, Code2, Database, GitBranch, ShieldCheck, TerminalSquare, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -12,6 +12,7 @@ import { InView } from "@/components/motion/in-view";
 import { delay, growX, growY, reveal, revealDown } from "@/components/motion/reveal";
 import { Caret, PresenceAvatar, presenceVar, type PresenceSlot } from "@/components/presence/presence";
 import { Button } from "@/components/ui/button";
+import { IconTile, type Tone } from "@/components/ui/icon-tile";
 
 export default function LandingPage() {
   return (
@@ -28,7 +29,7 @@ export default function LandingPage() {
               <ShowcaseActions />
             ) : (
               <>
-                <Button size="lg" asChild>
+                <Button size="lg" variant="brand" asChild>
                   <Link href="/sign-up">Start a room</Link>
                 </Button>
                 <TryDemoButton />
@@ -42,46 +43,53 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section id="features" aria-labelledby="features-heading" className="mx-auto max-w-6xl px-5 py-12">
+      <section id="features" aria-labelledby="features-heading" className="border-t bg-page dark:bg-panel">
+        <div className="mx-auto max-w-6xl px-5 py-8">
         <h2 id="features-heading" className="sr-only">
           What you can do
         </h2>
         <Feature
-          icon={<GitBranch className="size-4" />}
+          icon={GitBranch}
+          tone="violet"
           title="Edit with anyone, live"
           body="Everyone gets a caret and a colour. A thin thread marks the files each person is in, so you can see where the team is at a glance. Click someone to follow them."
           visual={<PresenceVisual />}
         />
         <Feature
-          icon={<TerminalSquare className="size-4" />}
+          icon={TerminalSquare}
+          tone="green"
           title="Run it in a private sandbox"
           body="Each room has its own container with a terminal, live preview and tests. It has no network unless you allow it, and your server's secrets never reach it."
           visual={<TerminalVisual />}
         />
         <Feature
-          icon={<Bot className="size-4" />}
+          icon={Bot}
+          tone="rose"
           title="Let the agent take a step"
           body="Ask for a change and the agent plans it, edits the files and runs commands in the room's sandbox, showing each step as a diff you accept or reject. Suggestions appear as you type, too."
           visual={<AgentVisual />}
         />
         <Feature
           id="services"
-          icon={<Database className="size-4" />}
+          icon={Database}
+          tone="blue"
           title="Databases and dev servers in one click"
           body="Start PostgreSQL, MySQL, MariaDB, MongoDB or Redis for the room, with a console and a table browser. Templates for React, Vue, Svelte, Express, FastAPI, Flask and Django install and start their dev server, with a live preview."
           visual={<ServicesVisual />}
         />
         <Feature
           id="security"
-          icon={<ShieldCheck className="size-4" />}
+          icon={ShieldCheck}
+          tone="amber"
           title="Safe to share a room"
           body="Every room's sandbox runs locked down on a private network: no internet, no host, no other rooms. Package installs open only while the room's owner allows them, and only to package registries. A program that runs away, a fork bomb say, resets its own sandbox and nothing else."
           visual={<NetworkVisual />}
           last
         />
+        </div>
       </section>
 
-      <InView className="border-t">
+      <InView className="border-t bg-page dark:bg-panel">
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-5 py-20 sm:flex-row sm:items-center">
           <h2 className={`font-wide text-2xl font-semibold tracking-[-0.02em] ${reveal}`}>
             {SHOWCASE ? "Run it yourself, in four commands." : "Open a room and send the link."}
@@ -93,7 +101,7 @@ export default function LandingPage() {
               </Button>
             )
           ) : (
-            <Button size="lg" asChild className={`sm:ml-auto ${reveal}`} style={delay(120)}>
+            <Button size="lg" variant="brand" asChild className={`sm:ml-auto ${reveal}`} style={delay(120)}>
               <Link href="/sign-up">Start a room</Link>
             </Button>
           )}
@@ -106,13 +114,15 @@ export default function LandingPage() {
 function Feature({
   id,
   icon,
+  tone,
   title,
   body,
   visual,
   last,
 }: {
   id?: string;
-  icon: ReactNode;
+  icon: LucideIcon;
+  tone: Tone;
   title: string;
   body: string;
   visual: ReactNode;
@@ -121,7 +131,7 @@ function Feature({
   return (
     <InView id={id} className={`grid scroll-mt-20 gap-8 py-12 md:grid-cols-[1fr_1.1fr] md:gap-16 ${last ? "" : "border-b"}`}>
       <div className={`max-w-md ${reveal}`}>
-        <span className="inline-flex size-8 items-center justify-center rounded-md border text-foreground">{icon}</span>
+        <IconTile icon={icon} tone={tone} />
         <h3 className="mt-5 font-wide text-xl font-semibold tracking-[-0.015em]">{title}</h3>
         <p className="mt-3 text-base text-muted-foreground">{body}</p>
       </div>
@@ -131,7 +141,7 @@ function Feature({
 }
 
 const Frame = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
-  <div tabIndex={0} role="group" aria-label="Example" className={`overflow-x-auto rounded-lg border bg-panel p-4 font-mono text-[12.5px] leading-[22px] whitespace-pre ${className}`}>
+  <div tabIndex={0} role="group" aria-label="Example" className={`overflow-x-auto rounded-xl border bg-card shadow-raised p-4 font-mono text-[12.5px] leading-[22px] whitespace-pre ${className}`}>
     {children}
   </div>
 );
@@ -228,7 +238,7 @@ function ServicesVisual() {
     { name: "Dev server", detail: "npm run dev", state: "Running on port 5173" },
   ];
   return (
-    <div className="overflow-hidden rounded-lg border bg-panel">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-raised">
       {rows.map((row, i) => (
         <div key={row.name} className={`flex items-center gap-3 border-t px-4 py-2.5 first:border-t-0 ${reveal}`} style={delay(150 + i * 170)}>
           <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
@@ -252,7 +262,7 @@ function NetworkVisual() {
     ["npm, PyPI, crates.io", "open for 1 hour, allowed by Parth"],
   ];
   return (
-    <div className="overflow-hidden rounded-lg border bg-panel">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-raised">
       {reach.map(([what, how], i) => (
         <div key={what} className={`flex items-center gap-3 border-t px-4 py-2.5 first:border-t-0 ${revealDown}`} style={delay(150 + i * 170)}>
           <span className="font-medium">{what}</span>

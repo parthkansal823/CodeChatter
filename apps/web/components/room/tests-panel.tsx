@@ -2,13 +2,14 @@
 
 import type { JudgeEvent, JudgeVerdict } from "@codechatter/contracts";
 import { randomId, type TreeNode } from "@codechatter/workspace-model";
-import { Download, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { Download, FlaskConical, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import * as Y from "yjs";
 
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { useCanRun } from "@/components/room/setup/room-config";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -120,9 +121,9 @@ export function TestsPanel({ file }: { file: TreeNode | null }) {
   const runnable = useCanRun(doc, file);
   if (!file || !runnable) {
     return (
-      <p className="p-4 text-sm text-muted-foreground">
+      <EmptyState size="panel" as="p" icon={FlaskConical} tone="green" title="Tests are kept with a file">
         Open a file Run can run, in any language, to add test cases for it.
-      </p>
+      </EmptyState>
     );
   }
   return <FileTests key={file.id} file={file} roomId={room.id} doc={doc} canEdit={can("files.edit")} canRun={can("code.run")} />;
@@ -262,16 +263,29 @@ function FileTests({ file, roomId, doc, canEdit, canRun }: { file: TreeNode; roo
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {compileError && (
-          <div role="alert" className="mb-3 rounded-md border border-destructive/40 bg-destructive/5 p-2">
+          <div role="alert" className="mb-3 rounded-md border border-destructive/25 bg-destructive-soft p-2">
             <p className="mb-1 text-xs font-medium text-destructive">Compile error</p>
             <pre className="max-h-40 overflow-auto font-mono text-2xs whitespace-pre-wrap">{compileError}</pre>
           </div>
         )}
 
         {cases.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No tests for this file yet. {canEdit ? "Add one, or import the samples from a problem link." : "Someone with edit access can add them."}
-          </p>
+          <EmptyState
+            size="panel"
+            as="p"
+            icon={FlaskConical}
+            tone="green"
+            title="No tests for this file yet"
+            actions={
+              canEdit && (
+                <Button size="sm" variant="outline" onClick={() => add()}>
+                  <Plus /> Add the first test
+                </Button>
+              )
+            }
+          >
+            {canEdit ? "Say what goes in and what should come out, and check them all at once. Or import the samples from a problem link." : "Someone with edit access can add them."}
+          </EmptyState>
         ) : (
           <ol className="grid gap-3">
             {cases.map((c, i) => {

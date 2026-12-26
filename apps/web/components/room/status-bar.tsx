@@ -34,21 +34,21 @@ export function StatusBar({ file, problems, onProblems, layout, onLayout }: { fi
   const s = STATUS[status];
   const show = file && info;
   return (
-    <footer className="flex h-statusbar shrink-0 items-center gap-4 border-t bg-chrome px-3 text-2xs text-muted-foreground">
+    <footer className="flex h-statusbar shrink-0 items-center gap-4 border-t bg-chrome px-3 text-2xs whitespace-nowrap text-muted-foreground max-sm:h-9 max-sm:gap-2 max-sm:overflow-hidden">
       <span className="flex items-center gap-1.5" role="status">
         <span className={cn("size-1.5 rounded-full", s.dot)} />
         {s.label}
       </span>
-      <span>{ROLE[room.role]}</span>
+      <span className="max-sm:hidden">{ROLE[room.role]}</span>
       {!can("files.edit") && (
         <span className="flex items-center gap-1">
           <Eye className="size-3" /> Read only
         </span>
       )}
-      <span>{peers.length === 0 ? "Only you" : `${peers.length + 1} people`}</span>
+      <span className="max-sm:hidden">{peers.length === 0 ? "Only you" : `${peers.length + 1} people`}</span>
       <ProblemCounts problems={problems} onClick={onProblems} />
       {room.kind !== "interview" && (
-        <button type="button" onClick={() => onLayout(layout === "research" ? "code" : "research")} aria-label={layout === "research" ? "Research layout. Switch to the code layout" : "Code layout. Switch to the research layout"} title={layout === "research" ? "Switch to the code layout" : "Switch to the research layout: paper, PDF, references, notebooks and data"} className="flex h-full items-center gap-1 px-1.5 hover:bg-accent hover:text-foreground">
+        <button type="button" onClick={() => onLayout(layout === "research" ? "code" : "research")} aria-label={layout === "research" ? "Research layout. Switch to the code layout" : "Code layout. Switch to the research layout"} title={layout === "research" ? "Switch to the code layout" : "Switch to the research layout: paper, PDF, references, notebooks and data"} className="flex h-full items-center gap-1 px-1.5 hover:bg-accent hover:text-foreground max-sm:hidden">
           {layout === "research" ? <GraduationCap className="size-3" aria-hidden /> : <Code2 className="size-3" aria-hidden />}
           {layout === "research" ? "Research" : "Code"}
         </button>
@@ -56,13 +56,13 @@ export function StatusBar({ file, problems, onProblems, layout, onLayout }: { fi
       <div className="ml-auto flex h-full items-center">
         {show && (
           <>
-            <span className="px-1.5">
+            <span className="px-1.5 max-sm:hidden">
               Ln {info.line}, Col {info.column}
             </span>
             {info.selected > 0 && <span className="px-1.5">{info.selected} selected</span>}
             {info.cursors > 1 && <span className="px-1.5">{info.cursors} cursors</span>}
             <IndentMenu insertSpaces={info.insertSpaces} tabSize={info.tabSize} />
-            <span className="px-1.5" title="Line endings">
+            <span className="px-1.5 max-sm:hidden" title="Line endings">
               {info.eol}
             </span>
             <StatusButton title="Change language mode" onClick={() => openPalette("language")}>
@@ -70,7 +70,7 @@ export function StatusBar({ file, problems, onProblems, layout, onLayout }: { fi
             </StatusButton>
           </>
         )}
-        <span className="px-1.5">UTF-8</span>
+        <span className="px-1.5 max-sm:hidden">UTF-8</span>
         <AiSuggestionsButton />
         <Tooltip>
           <TooltipTrigger asChild>
@@ -124,7 +124,7 @@ function IndentMenu({ insertSpaces, tabSize }: { insertSpaces: boolean; tabSize:
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <StatusButton title="Change indentation">
+        <StatusButton title="Change indentation" className="max-sm:hidden">
           {insertSpaces ? "Spaces" : "Tabs"}: {tabSize}
         </StatusButton>
       </DropdownMenuTrigger>

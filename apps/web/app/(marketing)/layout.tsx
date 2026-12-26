@@ -7,7 +7,7 @@ import { REPO_URL, RUN_IT_URL, SHOWCASE } from "@/lib/showcase";
 
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col bg-background dark:bg-page">
       {/* Scroll-in animations start hidden; without JavaScript, show everything. */}
       <noscript>
         <style>{".reveal{opacity:1!important;transform:none!important}"}</style>

@@ -23,7 +23,7 @@ export function SiteHeader() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-sticky border-b bg-background/80 backdrop-blur-md transition-colors duration-300 supports-[backdrop-filter]:bg-background/70",
+        "sticky top-0 z-sticky border-b bg-background/80 dark:bg-page/80 backdrop-blur-md transition-colors duration-300 supports-[backdrop-filter]:bg-background/70 dark:supports-[backdrop-filter]:bg-page/70",
         scrolled ? "border-border" : "border-transparent",
       )}
     >

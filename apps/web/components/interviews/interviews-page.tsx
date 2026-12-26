@@ -3,7 +3,7 @@
 
 import { QUESTION_DIFFICULTIES, QUESTION_KINDS, ScheduleInterviewInput, type BatchListItem, type InterviewListItem, type QuestionListItem, type ScheduledInterview } from "@codechatter/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Check, ClipboardList, Copy, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { CalendarPlus, Check, ClipboardList, Copy, Library, Pencil, Plus, Trash2, Upload, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import type { Tone } from "@/components/ui/icon-tile";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -207,7 +209,7 @@ function InterviewsTable({ interviews }: { interviews: InterviewListItem[] }) {
               </TableCell>
               <TableCell className="max-w-64 truncate">{interview.title}</TableCell>
               <TableCell>
-                <Badge variant={interview.status === "live" ? "default" : "outline"}>{STATUS_LABEL[interview.status]}</Badge>
+                <Badge variant={STATUS_BADGE[interview.status] ?? "secondary"}>{STATUS_LABEL[interview.status]}</Badge>
                 {interview.status === "scheduled" && interview.candidateJoined && <span className="ml-1.5 text-muted-foreground">Waiting</span>}
               </TableCell>
               <TableCell className="hidden max-w-40 truncate text-muted-foreground sm:table-cell">{interview.interviewer?.name ?? ""}</TableCell>
@@ -262,15 +264,16 @@ function QuestionsTable({ questions, onArchive }: { questions: QuestionListItem[
   );
 }
 
-function Empty({ title, hint, action }: { title: string; hint: string; action: React.ReactNode }) {
+function Empty({ icon, tone, title, hint, action }: { icon: LucideIcon; tone: Tone; title: string; hint: string; action: React.ReactNode }) {
   return (
-    <div className="grid justify-items-center gap-2 px-6 py-14 text-center">
-      <p className="font-medium">{title}</p>
-      <p className="max-w-md text-muted-foreground">{hint}</p>
-      {action}
+    <div className="surface">
+      <EmptyState icon={icon} tone={tone} title={title} as="p" actions={action}>{hint}</EmptyState>
     </div>
   );
 }
+
+/** An interview's status, coloured only where it asks something of someone: live now, or waiting for a decision. */
+const STATUS_BADGE: Partial<Record<InterviewListItem["status"], "brand" | "info">> = { live: "brand", scheduled: "info" };
 
 export function InterviewsPage() {
   const router = useRouter();
@@ -299,15 +302,17 @@ export function InterviewsPage() {
       (!words || question.title.toLowerCase().includes(words) || question.tags.some((tag) => tag.includes(words))),
   );
 
+  // The empty list has the Schedule button, so the header doesn't say it twice.
+  const nothingYet = tab === "interviews" && interviews.isSuccess && batches.isSuccess && singles.length === 0 && rounds.length === 0;
   const newQuestion = (
-    <Button size="sm" variant={questions.data?.length ? "outline" : "brand"} asChild>
+    <Button variant="outline" asChild>
       <Link href={"/interviews/questions/new" as never}><Plus /> New question</Link>
     </Button>
   );
-  const importButton = <Button size="sm" variant="outline" onClick={() => setImporting(true)}><Upload /> Import questions</Button>;
-  const schedule = <Button size="sm" variant="brand" onClick={() => setScheduling(true)}><CalendarPlus /> Schedule an interview</Button>;
+  const importButton = <Button variant="outline" onClick={() => setImporting(true)}><Upload /> Import questions</Button>;
+  const schedule = <Button variant="brand" onClick={() => setScheduling(true)}><CalendarPlus /> Schedule an interview</Button>;
   const newAssessment = (
-    <Button size="sm" variant="outline" asChild>
+    <Button variant="outline" asChild>
       <Link href={"/interviews/new?mode=assessment" as never}><ClipboardList /> New assessment</Link>
     </Button>
   );
@@ -326,10 +331,10 @@ export function InterviewsPage() {
     <>
       <PageHeader
         title="Interviews"
-        description="Live interviews on video, and assessments people take by themselves. Both share your question bank, a timer the server keeps, a replay and a record of anything unusual."
-        actions={<>{newQuestion}{newAssessment}{schedule}</>}
+        description="Interview someone live on video, or send an assessment they take by themselves."
+        actions={<>{newQuestion}{newAssessment}{nothingYet ? null : schedule}</>}
       />
-      <Tabs value={tab} onValueChange={setTab} className="px-6 py-4 sm:px-8">
+      <Tabs value={tab} onValueChange={setTab} className="gap-4 px-5 py-5 sm:px-8">
         <TabsList>
           <TabsTrigger value="interviews">Interviews</TabsTrigger>
           <TabsTrigger value="assessments">Assessments</TabsTrigger>
@@ -339,15 +344,15 @@ export function InterviewsPage() {
           {interviews.isPending && <Skeleton className="h-32" />}
           {interviews.isError && <p className="py-6 text-muted-foreground">Interviews couldn&apos;t load. Try again in a moment.</p>}
           {interviews.isSuccess && singles.length === 0 && rounds.length === 0 && (
-            <Empty title="No interviews yet" hint="Schedule one to get a room and a link for your candidate. You can choose the questions beforehand, or during it." action={schedule} />
+            <Empty icon={CalendarPlus} tone="rose" title="No interviews yet" hint="Schedule one to get a private room and a link for your candidate. Choose the questions beforehand, or as you go." action={schedule} />
           )}
           {rounds.length > 0 && (
-            <section aria-label="Rounds of interviews" className="grid gap-1 pb-4">
-              <h2 className="font-medium">Scheduled together</h2>
-              <BatchesTable batches={rounds} />
+            <section aria-label="Rounds of interviews" className="grid gap-2 pb-5">
+              <h2 className="text-sm font-medium text-muted-foreground">Scheduled together</h2>
+              <div className="surface overflow-hidden"><BatchesTable batches={rounds} /></div>
             </section>
           )}
-          {singles.length > 0 && <InterviewsTable interviews={singles} />}
+          {singles.length > 0 && <div className="surface overflow-hidden"><InterviewsTable interviews={singles} /></div>}
           {interviews.isSuccess && (singles.length > 0 || rounds.length > 0) && (
             <p className="pt-3"><Link className="text-muted-foreground underline" href={"/interviews/new" as never}>Schedule many at once</Link></p>
           )}
@@ -356,14 +361,14 @@ export function InterviewsPage() {
           {batches.isPending && <Skeleton className="h-32" />}
           {batches.isError && <p className="py-6 text-muted-foreground">Assessments couldn&apos;t load. Try again in a moment.</p>}
           {batches.isSuccess && assessments.length === 0 && (
-            <Empty title="No assessments yet" hint="A test people take by themselves inside a time window. Each gets their own paper drawn from your bank, and you get a results table." action={newAssessment} />
+            <Empty icon={ClipboardList} tone="violet" title="No assessments yet" hint="A test people take by themselves inside a time window. Each gets their own paper drawn from your bank, and you get a results table." action={newAssessment} />
           )}
-          {assessments.length > 0 && <BatchesTable batches={assessments} />}
+          {assessments.length > 0 && <div className="surface overflow-hidden"><BatchesTable batches={assessments} /></div>}
         </TabsContent>
         <TabsContent value="questions">
           {questions.isPending && <Skeleton className="h-32" />}
           {questions.isError && <p className="py-6 text-muted-foreground">Questions couldn&apos;t load. Try again in a moment.</p>}
-          {questions.data?.length === 0 && <Empty title="No questions yet" hint="Coding with hidden tests, multiple choice marked for you, short answers and system designs." action={<div className="flex gap-2">{newQuestion}{importButton}</div>} />}
+          {questions.data?.length === 0 && <Empty icon={Library} tone="amber" title="No questions yet" hint="Coding with hidden tests, multiple choice marked for you, short answers and system designs." action={<>{newQuestion}{importButton}</>} />}
           {Boolean(questions.data?.length) && (
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -385,7 +390,7 @@ export function InterviewsPage() {
                 <span role="status" className="text-muted-foreground">{shownQuestions.length} of {questions.data!.length}</span>
                 <div className="ml-auto">{importButton}</div>
               </div>
-              <QuestionsTable questions={shownQuestions} onArchive={setArchiving} />
+              <div className="surface overflow-hidden"><QuestionsTable questions={shownQuestions} onArchive={setArchiving} /></div>
             </div>
           )}
         </TabsContent>

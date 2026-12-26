@@ -13,6 +13,7 @@ import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -103,19 +104,25 @@ function BuildsPanel({ live, ask, canRun }: { live: FlowLive | undefined; ask: A
 
 function Empty({ canEdit, onExample }: { canEdit: boolean; onExample: () => void }) {
   return (
-    <div className="grid max-w-prose gap-2 p-3">
-      <h3 className="font-medium">See how your data is made</h3>
-      <p className="text-xs text-muted-foreground">A chart of your datasets and the recipes that make them: SQL or Python, with checks that keep the data honest and a profile of each dataset. It runs on dbt and DuckDB in this room&apos;s sandbox, so a project made here works anywhere dbt does.</p>
-      <p className="text-xs text-muted-foreground">
-        Any folder with a <span className="font-mono">dbt_project.yml</span> shows up here.
-      </p>
-      {canEdit && (
-        <div>
-          <Button size="xs" onClick={onExample}>
-            <Play /> Make an example project
-          </Button>
-        </div>
-      )}
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <EmptyState
+        icon={GitFork}
+        tone="teal"
+        as="h3"
+        title="See how your data is made"
+        actions={
+          canEdit && (
+            <Button onClick={onExample}>
+              <Play /> Make an example project
+            </Button>
+          )
+        }
+      >
+        <p>A chart of your datasets and the recipes that make them: SQL or Python, with checks that keep the data honest. It runs on dbt and DuckDB in this room&apos;s sandbox, so a project made here works anywhere dbt does.</p>
+        <p>
+          Any folder with a <span className="font-mono">dbt_project.yml</span> shows up here.
+        </p>
+      </EmptyState>
     </div>
   );
 }

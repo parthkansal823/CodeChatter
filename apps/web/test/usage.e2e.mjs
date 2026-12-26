@@ -17,13 +17,13 @@ let call;
 function busy() {
   const days = Array.from({ length: 30 }, (_, i) => {
     const runs = i === 4 ? 0 : 5 + ((i * 7) % 23);
-    return { day: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), people: runs ? 1 + (i % 6) : 0, runs, runSeconds: runs * 3, aiRequests: runs * 2, aiTokens: i === 20 ? 84_000 : runs * 1_300 };
+    return { day: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), people: runs ? 1 + (i % 6) : 0, runs, runSeconds: runs * 3, sandboxSeconds: runs * 600, aiRequests: runs * 2, aiTokens: i === 20 ? 84_000 : runs * 1_300 };
   });
   const sum = (key) => days.reduce((total, day) => total + day[key], 0);
-  const of = (id, name, share) => ({ id, name, runs: Math.round(sum("runs") * share), runSeconds: 10, aiRequests: 40, aiTokens: Math.round(sum("aiTokens") * share) });
+  const of = (id, name, share) => ({ id, name, runs: Math.round(sum("runs") * share), runSeconds: 10, sandboxSeconds: 5400, aiRequests: 40, aiTokens: Math.round(sum("aiTokens") * share) });
   return {
     days,
-    totals: { runs: sum("runs"), runSeconds: sum("runSeconds"), aiRequests: sum("aiRequests"), aiTokens: sum("aiTokens"), people: 9, rooms: 4 },
+    totals: { runs: sum("runs"), runSeconds: sum("runSeconds"), sandboxSeconds: sum("sandboxSeconds"), aiRequests: sum("aiRequests"), aiTokens: sum("aiTokens"), people: 9, rooms: 4 },
     rooms: [of("AAAAAA", "Payments service with a rather long name that has to be cut", 0.6), of("BBBBBB", null, 0.4)],
     people: [of("u1", "Asha", 0.7), of(null, null, 0.3)],
     estimated: true,
@@ -85,11 +85,12 @@ try {
   check("and with the arrow keys", await page.getByText(`${said} on`, { exact: false }).isVisible(), said);
   await page.getByRole("button", { name: "Show the days as a table" }).click();
   check("the days are in a table too, without the quiet one", (await page.getByRole("table", { name: "Usage by day" }).getByRole("row").count()) === 30);
+  check("how long sandboxes were up: in all, by day and by room, and not by person", (await page.getByText("Sandboxes up").count()) === 2 && (await page.getByRole("table", { name: "Rooms using the most" }).getByText("1.5 h").count()) === 2 && (await page.getByRole("table", { name: "People using the most" }).getByText("Sandbox up").count()) === 0);
   check("the budget says it's nearly used up", (await page.getByRole("meter").getAttribute("aria-valuenow")) === "1700000" && (await page.getByText("Nearly used up.", { exact: false }).isVisible()));
   check("code's calls and a deleted room have names", (await page.getByText("Code and automations").isVisible()) && (await page.getByText("BBBBBB (deleted)").isVisible()));
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download as CSV" }).click()]);
   const csv = (await readFile(await download.path(), "utf8")).split("\r\n");
-  check("the CSV has every day", csv.length === 31 && csv[0].startsWith("day_utc,people,runs") && csv[1].startsWith("2026-11-01,"), download.suggestedFilename());
+  check("the CSV has every day", csv.length === 31 && csv[0].startsWith("day_utc,people,runs") && csv[0].endsWith(",sandbox_seconds") && csv[1].startsWith("2026-11-01,"), download.suggestedFilename());
   await page.getByRole("button", { name: "Hide the days as a table" }).click();
   for (const [width, scheme] of [[1440, "light"], [390, "dark"]]) {
     await page.setViewportSize({ width, height: 1100 });

@@ -122,6 +122,7 @@ One private Docker container per room (ADR 0003). It has no network, no secrets,
 
 **Terminal and preview:**
 - ✅ **Terminals:** tmux sessions that survive a closed tab or a reconnect, up to 4 per person, editors only.
+  - **Ready means typing is safe** (fixed 2026-12-26): the runner said so before tmux had drawn anything, and a task's Ctrl+C, sent at once, ended the new terminal. So the first task in a room said "Terminal disconnected". It's ready once tmux has drawn. Test: `readyTerminalSurvivesCtrlC` in `apps/runner/test/runner.e2e.mjs` (0 of 6 before, 6 of 6 after).
 - ✅ **Terminals, Run and the judge stay inside the workspace:**
   - `cc-jail` confines them with Landlock, a Linux kernel feature: listing `/` or reading `/opt`, `/var` and the rest gives "Permission denied", even from Python
   - `cd ..` at the workspace root explains instead of leaving
@@ -553,6 +554,17 @@ What's left is in `docs/pending.md` under step 11.
   - **Targets:** file tree rows and the like went from 22px to 24px (`--row-h`), and small buttons to 24px.
   - **Orange text:** `--brand` is 3:1 on white, too pale for small text. `text-brand-text` is the same orange, darker in the light theme. Icons keep the bright one.
   - **Smaller:** "No files yet" and the like moved outside the tree, the New terminal button outside the tab list, and text-only scrolling areas take focus.
+- ✅ **A friendlier look** (2026-12-26). The direction, and why, is `docs/adr/0006-design-direction.md`: true greys and one orange as before, and colour where it means something.
+  - **Surfaces in layers:** what you work on is the brightest, and what frames it steps back (`--background`, `--panel`, `--chrome`; cards on `--page`). The dark theme was one flat black.
+  - **Eight tones** (`--tone-*`) tell kinds of thing apart: apps by their group, settings by their section. Orange still means one thing: act here, or this is the one you're on (`--selected`).
+  - **Shared pieces** in `components/ui`: `icon-tile`, `empty-state` (what this is, and what to do about it), `banner` and `stat`. Every status has a soft fill, a text colour that reads on it, and an icon or words.
+  - **Pages:** a header with one main action, over cards. Settings' pages are in the sidebar, so each is one click from the others.
+  - **In a room:** a "New to rooms?" card and a short guide (`room-welcome.tsx`; "Show me around the room" in the palette brings it back), a "No file open" screen that offers to find or make one, and the side panel's tabs in `side-tabs.tsx`.
+  - **On a phone** one thing shows at a time: the files or the side panel goes over the editor, and opening a file puts it away (`lib/use-phone.ts`). The title bar is two rows with every action, and rows are finger-sized.
+  - **The code editor** follows the same surfaces, and code is in colour (see "Editor themes").
+  - **The audit log's actions** are all in plain words; `components/settings/audit-actions.test.ts` fails when the API records one with no name.
+  - **Fixed on the way:** Preferences loaded the whole code editor only to list its themes, and failed on the server (`window is not defined`). The list is `editor/themes.ts` now, and what needs the editor is `editor/theme-id.ts`.
+  - **Tests:** every browser suite that can run here, after the change: 103 of them (accessibility 174/174, on every kind of screen in light, dark and phone), and the web's unit tests, 700/700. New: `apps/web/test/room-welcome.e2e.mjs` 13/13 (the guide, and the phone's one thing at a time)
 - ✅ **Lighthouse on the marketing page** (2026-11-07), on the production image without a CDN. Performance, accessibility, best practices and SEO:
   - phone, really throttled (`--throttling-method=devtools`): 92, 100, 100, 100; desktop, simulated: 98, 100, 100, 100. Lighthouse's simulated phone run says 86 for performance: it charges all the page's JavaScript to the largest text, though that text is painted first.
   - How: the headline was typed by a script, so the largest text wasn't painted until it finished (5.3 s). On a phone, CSS now shows it from the first paint, with no typing; a desktop still types it. Only Mona Sans is preloaded, and its italic file is gone (100 KB, for the browser's slant). A heading level that was skipped is back.
@@ -694,12 +706,13 @@ What's left is in `docs/pending.md` under step 11.
     - `apps/web/lib/telemetry.ts` collects them and `POST /api/telemetry` (`apps/api/src/telemetry`) turns them into metrics by page pattern (`packages/contracts/src/web-pages.ts`), with each error in the API's log. No room codes, addresses or people, and nothing leaves the server. `docs/metrics.md` lists them.
     - Grafana has a Browsers row, and an alert says when one page keeps breaking.
     - `apps/web/instrumentation.ts` logs an error on the web server as one line of JSON, with the reference people see on the error page.
-    - Tests: `web-telemetry.test.ts`, `web-metrics.test.ts`, `apps/web/lib/telemetry.test.ts` (its page list is the app's folders), `promtool` on the alert, and `apps/web/test/page-errors.e2e.mjs` 12/12, which reads the API's metrics.
+    - Tests: `web-telemetry.test.ts`, `web-metrics.test.ts`, `apps/web/lib/telemetry.test.ts` (its page list is the app's folders), `promtool` on the alert, and `apps/web/test/page-errors.e2e.mjs` 14/14, which reads the API's metrics.
   - ✅ **When a page breaks, or the server's away** (2026-12-26): a page that fails says so in plain words, with a reference that matches the server's log, "Try again" (which asks for the data afresh) and a way home. The rest of the app stays up around it.
     - When it's the API that can't be reached, the page says that instead and comes back by itself: it looks every five seconds.
+    - Someone over the limit of requests in a minute reads "Too much at once", not "our mistake", and the page comes back when the minute's gone.
     - Offline, a strip says so, and links pressed meanwhile go through once the connection is back.
     - **Where:** `apps/web/app/error.tsx`, `global-error.tsx` and one for each part of the app; `components/app/page-error.tsx`, `offline-banner.tsx`; `lib/server-api.ts` marks an unreachable API.
-    - **Tests:** `apps/web/test/page-errors.e2e.mjs` 12/12, `lib/page-error.test.ts`, and the production build run with no API behind it.
+    - **Tests:** `apps/web/test/page-errors.e2e.mjs` 14/14, `lib/page-error.test.ts`, and the production build run with no API behind it.
   - ✅ **Safer restores, and backups that try again** (2026-12-26), in `infra/backup`, with the Helm chart's copy the same:
     - `restore --into-live` used to drop the live database and then restore. It now restores into a new database beside it and swaps the names in one transaction. A failure before that leaves the live one untouched and removes the unfinished copy. The replaced database is kept as `codechatter_before_<stamp>`.
     - A scheduled backup that fails is tried again an hour later, up to three more times that day (`/backups/retry` survives a restart). It used to wait for the next day.
@@ -2361,7 +2374,8 @@ Monaco is VS Code's editor, and `monaco-vscode-api` brings VS Code's own service
 - 🟡 **Personal settings:**
   - ✅ font size and ligatures, tab size and indentation, word wrap, minimap, line numbers, whitespace, cursor style, bracket colours, sticky scroll, format on save (Ctrl+,)
   - ✅ **Vim key bindings** (2026-10-20, `monaco-vim`, loaded only for people who turn them on): Settings, Key bindings, or the palette; modes, motions, operators, registers and : commands, with the mode and the command line under the editor; `:w` does what Ctrl+S does. Browser `keys.e2e.mjs` 12/12 (with Emmet)
-  - ✅ **Editor themes** (2026-10-21): Settings, Theme: the room's own (following the app's light or dark), Visual Studio Light and Dark, and high contrast light and dark; **Import…** takes a VS Code theme's .json (comments and trailing commas fine), with its editor colours and its TextMate scopes mapped onto the highlighters' tokens (`editor/vscode-theme.ts`); imported themes stay in this browser and can be removed. Tests: `vscode-theme.test.ts` 6/6, browser `themes.e2e.mjs` 11/11
+  - ✅ **Editor themes** (2026-10-21): Settings, Theme: the room's own (following the app's light or dark), Visual Studio Light and Dark, and high contrast light and dark; **Import…** takes a VS Code theme's .json (comments and trailing commas fine), with its editor colours and its TextMate scopes mapped onto the highlighters' tokens (`editor/vscode-theme.ts`); imported themes stay in this browser and can be removed. Tests: `vscode-theme.test.ts` 6/6, browser `themes.e2e.mjs` 15/15
+    - **The room's own theme is in colour** (2026-12-26), from the app's tones, and its background, lists and hovers are the app's surfaces in light and dark (the dark one had stayed true black when the app's changed). "CodeChatter, black and white" is the look it had. `editor/cc-themes.ts`; `cc-themes.test.ts` 4/4 holds its hex to the tokens in `globals.css`, every kind of code to 4.5:1, and no kind left in Visual Studio's own blue or red
   - ✅ **settings saved to your account** (2026-10-21): the editor settings and imported themes follow you to any browser (`user_settings`, migration `0002_user_settings`; GET and PUT `/api/me/settings`; `editor/settings-sync.ts`). Loaded when a room opens, saved a moment after a change; a change this browser didn't get to save (a reload right after it) wins over the account's older copy. Browser `account-settings.e2e.mjs` 5/5
   - ✅ **Emacs key bindings** (2026-12-26, written here, with no package):
     - **Turning them on:** Settings, Preferences, or the palette. They switch with Standard and Vim with no reload.

@@ -1,16 +1,18 @@
-/** The organisation's rules for its rooms (contracts/org-policy.ts): who may open them, and what they may use. Changes apply when saved, to what's already open too. */
+/** The organisation's rules for its rooms (contracts/org-policy.ts): who may open them, what they may use, and how long things are kept. Changes apply when saved, to what's already open too. */
 "use client";
 
-import { OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
+import { OrgPolicy, RETENTION_CHOICES, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { ApiError, api } from "@/lib/api";
@@ -20,8 +22,16 @@ const ONLY_ADMINS = "Only the organisation's owners and admins can see and chang
 const detail = (error: unknown) => (error instanceof ApiError ? error.detail : "Couldn't reach the server. Try again.");
 const people = (count: number, what: string, many = `${what}s`) => `${count} ${count === 1 ? what : many}`;
 
-/** The rules that are on or off; the AI's budget is a number, below them. */
-type Switchable = Exclude<keyof OrgPolicy, "aiMonthlyTokens">;
+type Kept = "chatDays" | "auditDays";
+/** The rules that are on or off; the AI's budget and how long things are kept are below them. */
+type Switchable = Exclude<keyof OrgPolicy, "aiMonthlyTokens" | Kept>;
+
+const KEPT: Array<{ key: Kept; title: string; description: string; what: string }> = [
+  { key: "chatDays", title: "Chat", description: "Messages in every room, interviews too. An interview's replay shows only what's still kept.", what: "messages" },
+  { key: "auditDays", title: "Audit log", description: "Who did what, and when. To keep a copy elsewhere, download it or send it on with a webhook.", what: "entries" },
+];
+const FOREVER = "forever";
+const daysAs = (days: number) => (days % 365 === 0 ? people(days / 365, "year") : `${days} days`);
 
 type Rule = {
   key: Switchable;
@@ -106,8 +116,8 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
   const changed = Boolean(saved && policy && (Object.keys(saved) as Array<keyof OrgPolicy>).some((rule) => saved[rule] !== policy[rule]));
   return (
     <>
-      <PageHeader title="Policies" description={`Rules for every room in ${org.name}. They apply to rooms that are already open too.`} />
-      <div className="max-w-3xl px-6 pb-8 sm:px-8">
+      <PageHeader back={{ href: "/settings", label: "Back to settings" }} title="Policies" description={`Rules for every room in ${org.name}. They apply to rooms that are already open too.`} />
+      <div className="max-w-3xl px-5 pb-8 sm:px-8">
         {query.isPending ? (
           <div role="status" aria-label="Loading the policies" className="grid gap-3 py-6">
             <Skeleton className="h-12 w-full" />
@@ -130,8 +140,8 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
           >
             {GROUPS.map((group) => (
               <section key={group.title} aria-labelledby={`${id}-${group.title}`} className="pt-6">
-                <h2 id={`${id}-${group.title}`} className="text-xs font-medium text-muted-foreground">{group.title}</h2>
-                <div className="divide-y">
+                <h2 id={`${id}-${group.title}`} className="mb-2.5 text-sm font-medium text-muted-foreground">{group.title}</h2>
+                <div className="surface divide-y px-5">
                   {group.rules.map((rule) => {
                     const tightening = policy[rule.key] !== saved[rule.key] && strict(rule.key, policy[rule.key]);
                     const effect = tightening ? rule.effect(query.data.effect) : null;
@@ -139,7 +149,7 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
                       <div key={rule.key} className="flex items-start justify-between gap-6 py-4">
                         <div className="grid min-w-0 gap-1">
                           <label htmlFor={`${id}-${rule.key}`} className="font-medium">{rule.title}</label>
-                          <p id={`${id}-${rule.key}-about`} className="text-muted-foreground">{rule.description}</p>
+                          <p id={`${id}-${rule.key}-about`} className="text-sm text-muted-foreground">{rule.description}</p>
                           {effect && <p role="status" className="font-medium">{effect}</p>}
                         </div>
                         <Switch
@@ -159,7 +169,7 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
                 </div>
               </section>
             ))}
-            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t py-4">
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 surface mt-4 px-5 py-4">
               <div className="grid min-w-0 flex-1 basis-72 gap-1">
                 <label htmlFor={`${id}-budget`} className="font-medium">AI tokens a month</label>
                 <p id={`${id}-budget-about`} className="text-muted-foreground">
@@ -187,8 +197,41 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
                 }}
               />
             </div>
+            <section aria-labelledby={`${id}-kept`} className="pt-6">
+              <h2 id={`${id}-kept`} className="mb-2.5 text-sm font-medium text-muted-foreground">How long things are kept</h2>
+              <div className="surface divide-y px-5">
+                {KEPT.map(({ key: kept, title, description, what }) => {
+                  const days = policy[kept];
+                  const shorter = days !== null && (saved[kept] === null || days < saved[kept]);
+                  const choices = days !== null && !(RETENTION_CHOICES as readonly number[]).includes(days) ? [...RETENTION_CHOICES, days].sort((a, b) => a - b) : RETENTION_CHOICES;
+                  return (
+                    <div key={kept} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4">
+                      <div className="grid min-w-0 flex-1 basis-72 gap-1">
+                        <label htmlFor={`${id}-${kept}`} className="font-medium">{title}</label>
+                        <p id={`${id}-${kept}-about`} className="text-sm text-muted-foreground">{description}</p>
+                        {shorter && <p role="status" className="font-medium">Older {what} are deleted for good, starting a day after you save.</p>}
+                      </div>
+                      <Select
+                        value={days === null ? FOREVER : String(days)}
+                        disabled={save.isPending}
+                        onValueChange={(value) => {
+                          save.reset();
+                          setDraft((current) => ({ ...current, [kept]: value === FOREVER ? null : Number(value) }));
+                        }}
+                      >
+                        <SelectTrigger id={`${id}-${kept}`} className="w-40" aria-describedby={`${id}-${kept}-about`}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={FOREVER}>Keep</SelectItem>
+                          {choices.map((choice) => <SelectItem key={choice} value={String(choice)}>{daysAs(choice)}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
             {save.isError && <p role="alert" className="pt-2 text-destructive">{detail(save.error)}</p>}
-            <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center gap-2 pt-5">
               <Button type="submit" size="sm" disabled={!changed || save.isPending || mistake !== null}>
                 {save.isPending && <Loader2 className="animate-spin" />}
                 Save changes
@@ -214,5 +257,5 @@ export function Policies() {
   const me = useMe();
   const org = me.organizations.find((item) => item.id === me.session.activeOrganizationId);
   if (org && (org.role === "owner" || org.role === "admin")) return <OrganisationPolicies key={org.id} org={org} />;
-  return <><PageHeader title="Policies" description="Rules for your organisation's rooms." /><p className="px-6 py-6 text-muted-foreground sm:px-8">{ONLY_ADMINS}</p></>;
+  return <><PageHeader back={{ href: "/settings", label: "Back to settings" }} title="Policies" description="Rules for your organisation's rooms." /><EmptyState icon={Lock} title="For owners and admins">{ONLY_ADMINS}</EmptyState></>;
 }

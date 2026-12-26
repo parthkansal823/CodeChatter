@@ -1,4 +1,5 @@
-// Editor themes (roadmap §14 A): Settings, Theme switches every editor to a built-in theme; Import… takes a VS
+// Editor themes (roadmap §14 A): the room's own is the app's colours, with code in colour, or in black and white;
+// Settings, Theme switches every editor to a built-in theme; Import… takes a VS
 // Code theme's .json (comments and all), colours the background and the keywords from it, and keeps it after a
 // reload; a file that isn't a theme says why; removing it goes back to the room's own theme. The test's file
 // has a stamp in its name and is deleted at the end.
@@ -57,9 +58,30 @@ try {
   await a.locator(".monaco-editor .view-lines").first().click();
   await a.keyboard.insertText("const answer = 42;\n");
   const roomOwn = await background();
+  // The editor sits in the app's own surface, whichever theme the app is in, and code has colours that aren't greys.
+  const appSurface = (mode) =>
+    a.emulateMedia({ colorScheme: mode }).then(() =>
+      eventually(async () => {
+        const [editor, app] = await a.evaluate(() => {
+          const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+          const pixel = (colour) => {
+            context.fillStyle = colour;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data].join();
+          };
+          return [getComputedStyle(document.querySelector(".monaco-editor .monaco-editor-background")).backgroundColor, getComputedStyle(document.body).backgroundColor].map(pixel);
+        });
+        return editor === app;
+      }),
+    );
+  const isGrey = (colour) => new Set(colour.match(/\d+/g).slice(0, 3)).size === 1;
+  check("editorIsTheAppsSurface", (await appSurface("dark")) && (await appSurface("light")), await background());
+  check("codeIsInColour", await eventually(async () => !isGrey(await keywordColor())), await keywordColor());
 
   await openSettings();
   check("themeDefaultsToRoom", (await settings.getByLabel("Theme", { exact: true }).innerText()).includes("CodeChatter"));
+  await pickTheme("CodeChatter, black and white");
+  check("orInBlackAndWhite", (await eventually(async () => isGrey(await keywordColor()))) && (await background()) === roomOwn, await keywordColor());
   await pickTheme("Visual Studio Dark");
   check("builtInTheme", await eventually(async () => (await background()) === "rgb(30, 30, 30)"), await background());
 

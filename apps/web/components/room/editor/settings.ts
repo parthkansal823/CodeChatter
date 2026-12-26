@@ -109,7 +109,7 @@ export function sanitizeSettings(raw: unknown): EditorSettings {
     else if (key === "cursorStyle" && CURSOR_STYLES.includes(value as never)) out[key] = value;
     else if (key === "cursorBlinking" && CURSOR_BLINKING.includes(value as never)) out[key] = value;
     else if (key === "keymap" && KEYMAPS.includes(value as never)) out[key] = value;
-    else if (key === "editorTheme" && typeof value === "string" && /^(auto|vs|vs-dark|hc-black|hc-light|custom-[a-z0-9]{1,40})$/.test(value)) out[key] = value;
+    else if (key === "editorTheme" && typeof value === "string" && /^(auto|mono|vs|vs-dark|hc-black|hc-light|custom-[a-z0-9]{1,40})$/.test(value)) out[key] = value;
     else if (key === "keybindings") out[key] = sanitizeOverrides(value);
     else if (key === "pinnedApps" && Array.isArray(value))
       out[key] = [...new Set(value.filter((id): id is string => typeof id === "string" && /^[a-z0-9-]{1,40}$/.test(id)))].slice(0, 20);

@@ -16,7 +16,7 @@ import {
   type Tour,
   type TourStop,
 } from "@codechatter/workspace-model";
-import { ArrowDown, ArrowUp, GripVertical, Play, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BookMarked, GripVertical, Play, Plus, X } from "lucide-react";
 import { useId, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -26,6 +26,7 @@ import { useRoomFiles } from "@/components/room/editor/room-files";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 
 import { useDocumentVersion, useToursConnection, type ToursConnection } from "./connection";
 import { useToursPlayback } from "./local-store";
@@ -34,7 +35,7 @@ import { StopEditor, TourEditor } from "./tour-editors";
 const DRAG_TYPE = "application/x-codechatter-tour-stop";
 const MARKDOWN_PLUGINS = [remarkGfm];
 
-export default function ToursTool({ close }: RoomToolProps) {
+export default function ToursTool() {
   const { room } = useRoom();
   const connection = useToursConnection(room.id);
   return (
@@ -43,12 +44,7 @@ export default function ToursTool({ close }: RoomToolProps) {
       data-own-run-key
       className="flex h-full min-h-0 flex-col bg-panel text-[13px]"
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
-        <h1 className="mr-auto font-medium">Tours</h1>
-        <Button size="icon-xs" variant="ghost" aria-label="Close tours" onClick={close}>
-          <X />
-        </Button>
-      </header>
+      <h1 className="sr-only">Tours</h1>
       {connection?.synced ? (
         <ToursContent connection={connection} />
       ) : (
@@ -149,11 +145,11 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
           </Button>
         )}
         {!tours.length && (
-          <p className="text-muted-foreground">
+          <EmptyState size="panel" as="p" icon={BookMarked} title="No tours yet">
             {editable
-              ? "Right-click a line in the editor and choose Add this line to a tour."
-              : "There are no tours yet."}
-          </p>
+              ? "A tour walks someone new through the code, one stop at a time. Make one, or right-click a line in the editor and choose Add this line to a tour."
+              : "A tour walks you through the code, one stop at a time. When someone makes one, it shows here."}
+          </EmptyState>
         )}
         <ul aria-label="Room tours" className="grid min-w-0 gap-1">
           {tours.map((item, index) => (

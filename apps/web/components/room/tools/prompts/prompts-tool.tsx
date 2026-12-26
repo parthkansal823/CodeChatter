@@ -14,6 +14,7 @@ import { AiMarkdown } from "@/components/room/tools/ai/ai-markdown";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { useAiStatus } from "@/components/room/use-ai-status";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -552,23 +553,28 @@ function Workspace({ doc, models, problem, close }: { doc: Y.Doc; models: AiProm
       {current ? (
         <PromptView key={current} doc={doc} id={current} models={models} onDeleted={() => setSelected(null)} />
       ) : (
-        <div className="grid flex-1 content-start gap-2 overflow-auto p-4">
-          <h3 className="font-medium">Try a prompt on several models, side by side</h3>
-          <p className="max-w-prose text-xs text-muted-foreground">Write a prompt together, with variables for the parts that change. Run it, and each column shows its model&apos;s answer with the tokens it used and how fast it wrote. Every run is kept here, with the prompt it used, so you can see what made an answer better and go back to it.</p>
-          {editable ? (
-            <div>
-              <Button size="xs" disabled={!models} onClick={newPrompt}>
-                <Plus /> New prompt
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">Nobody has written one in this room yet.</p>
-          )}
-          <div>
-            <Button size="xs" variant="ghost" onClick={close}>
-              Close
-            </Button>
-          </div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <EmptyState
+            icon={FlaskConical}
+            tone="green"
+            as="h3"
+            title="Try a prompt on several models, side by side"
+            actions={
+              <>
+                {editable && (
+                  <Button disabled={!models} onClick={newPrompt}>
+                    <Plus /> New prompt
+                  </Button>
+                )}
+                <Button variant="ghost" onClick={close}>
+                  Close
+                </Button>
+              </>
+            }
+          >
+            <p>Write a prompt together, with variables for the parts that change. Run it, and each column shows its model&apos;s answer with the tokens it used and how fast it wrote.</p>
+            <p>{editable ? "Every run is kept here, so you can see what made an answer better and go back to it." : "Nobody has written one in this room yet."}</p>
+          </EmptyState>
         </div>
       )}
       {problem && <p className="sr-only">{problem}</p>}

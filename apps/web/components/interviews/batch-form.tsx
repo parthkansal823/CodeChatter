@@ -32,7 +32,7 @@ function Links({ batch, onDone }: { batch: ScheduledBatch; onDone: string }) {
   const all = batch.links.map((link) => ({ ...link, url: candidateLink(origin, link.candidateToken) }));
   const csv = [csvRow(["Name", "Email", "Link", "Emailed"]), ...all.map((link) => csvRow([link.candidateName, link.candidateEmail ?? "", link.url, link.emailed ? "yes" : "no"]))].join("\r\n");
   return (
-    <div className="grid max-w-4xl gap-3 px-6 py-6 sm:px-8">
+    <div className="grid max-w-4xl gap-3 px-5 py-6 sm:px-8">
       <h2 className="font-medium">{batch.links.length} link{batch.links.length === 1 ? "" : "s"} ready</h2>
       <p className="text-muted-foreground">Save these now: each is shown this once and works for one person. Only their hashes are kept, though you can make a new one for anyone who hasn&apos;t used theirs.</p>
       {batch.failed.length > 0 && (
@@ -135,10 +135,12 @@ export function BatchForm({ mode }: { mode: "interview" | "assessment" }) {
   return (
     <>
       <PageHeader
+        back={{ href: "/interviews", label: "Interviews" }}
         title={heading}
         description={assessment ? "A test people take by themselves, inside a time window. Everyone gets their own paper, and it marks what it can." : "A room and a link for each candidate. You start each one, on video, and can ask questions as you go."}
       />
-      <form onSubmit={(event) => void submit(event)} className="grid max-w-3xl gap-5 px-6 py-6 sm:px-8">
+      <div className="px-5 py-6 sm:px-8">
+      <form onSubmit={(event) => void submit(event)} className="surface grid max-w-3xl gap-5 p-5 sm:p-6">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-title`}>{assessment ? "Name of the assessment" : "Name of this round"}</Label>
           <Input id={`${id}-title`} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder={assessment ? "Backend screening, June" : "First round"} />
@@ -255,6 +257,7 @@ export function BatchForm({ mode }: { mode: "interview" | "assessment" }) {
           <Button type="button" size="sm" variant="ghost" asChild><Link href={"/interviews" as never}>Cancel</Link></Button>
         </div>
       </form>
+      </div>
     </>
   );
 }

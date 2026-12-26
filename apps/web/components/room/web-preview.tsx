@@ -153,7 +153,7 @@ export function WebPreview({ preferred, onClose }: { preferred: string | null; o
             <summary className="flex h-7 cursor-pointer list-none items-center gap-2 px-2 text-muted-foreground select-none">
               Console
               {logs.length > 0 && <span className="tabular-nums">{logs.length}</span>}
-              {errors > 0 && <span className="rounded-sm bg-destructive/10 px-1 text-destructive tabular-nums">{errors} error{errors > 1 ? "s" : ""}</span>}
+              {errors > 0 && <span className="rounded-sm bg-destructive-soft px-1 text-destructive tabular-nums">{errors} error{errors > 1 ? "s" : ""}</span>}
               {missing.length > 0 && <span className="text-warning">Missing: {missing.join(", ")}</span>}
             </summary>
             <ol className="max-h-40 overflow-y-auto px-2 pb-2 font-mono text-2xs">

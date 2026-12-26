@@ -1,13 +1,14 @@
 "use client";
 
 import { flatten } from "@codechatter/workspace-model";
-import { CalendarDays, Plus, X } from "lucide-react";
+import { CalendarDays, NotebookText, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 
 import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { useAwarenessPeers, useDocsConnection, usePages, type Connection } from "./connection";
@@ -158,7 +159,7 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
       <div className="flex h-full min-h-0 bg-background" onKeyDownCapture={onKeyDown}>
         {sidebar && <PageSidebar />}
         <main aria-label="Docs" className="flex min-w-0 flex-1 flex-col">
-          {view === "graph" ? <GraphView /> : currentPage ? <PageView key={currentPage.id} page={currentPage} /> : <EmptyState />}
+          {view === "graph" ? <GraphView /> : currentPage ? <PageView key={currentPage.id} page={currentPage} /> : <NoPages />}
         </main>
       </div>
       <QuickSwitcher open={switcher} onOpenChange={setSwitcher} />
@@ -166,32 +167,35 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
   );
 }
 
-function EmptyState() {
+function NoPages() {
   const { editable, openDaily } = useDocs();
   return (
     <div className="flex h-full min-h-0 flex-col">
       <DocsHeader />
-      <div className="flex flex-1 items-center justify-center p-8 text-center">
-        <div className="max-w-sm">
-          <p className="font-medium">No pages yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {editable
-              ? "Keep specs, meeting notes and runbooks next to the code. Everyone in the room edits pages together, live."
-              : "Pages that people with edit access create will show up here."}
-          </p>
-          {editable && (
-            <div className="mt-4 flex justify-center gap-2">
-              <NewPageMenu>
-                <Button size="sm">
-                  <Plus /> New page
+      <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto">
+        <EmptyState
+          icon={NotebookText}
+          tone="violet"
+          title="No pages yet"
+          actions={
+            editable && (
+              <>
+                <NewPageMenu>
+                  <Button>
+                    <Plus /> New page
+                  </Button>
+                </NewPageMenu>
+                <Button variant="outline" onClick={openDaily}>
+                  <CalendarDays /> Today&apos;s note
                 </Button>
-              </NewPageMenu>
-              <Button size="sm" variant="outline" onClick={openDaily}>
-                <CalendarDays /> Today&apos;s note
-              </Button>
-            </div>
-          )}
-        </div>
+              </>
+            )
+          }
+        >
+          {editable
+            ? "Keep specs, meeting notes and runbooks next to the code. Everyone in the room edits pages together, live."
+            : "Pages that people with edit access create will show up here."}
+        </EmptyState>
       </div>
     </div>
   );

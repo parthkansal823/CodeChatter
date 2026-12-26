@@ -89,11 +89,12 @@ export function BottomPanel({
       aria-label="Output and terminals"
       className="flex h-full min-h-0 flex-col border-t bg-background"
     >
-      <div className="flex h-8 shrink-0 items-stretch gap-2 border-b bg-chrome pr-1 pl-2">
+      <div className="flex h-8 shrink-0 items-stretch gap-1 border-b bg-chrome pr-1 pl-2 max-sm:h-11 max-sm:[&_button:not([role=tab])]:size-10">
         <div
           role="tablist"
           aria-label="Panel"
-          className="flex min-w-0 items-stretch gap-3 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+          // As the side panel's tabs do, it fades where there's more to scroll to.
+          className="flex min-w-0 items-stretch gap-3 overflow-x-auto overflow-y-hidden pr-4 [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] [scrollbar-width:none]"
         >
           <PanelTabButton selected={tab === "output"} onClick={() => onTab("output")}>
             Output
@@ -235,7 +236,7 @@ function PanelTabButton({
           if (event.key === "Delete") onClose?.();
         }}
         className={cn(
-          "flex items-center gap-1.5 text-xs font-medium whitespace-nowrap",
+          "flex h-full items-center gap-1.5 text-xs font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
         )}
       >
@@ -252,7 +253,7 @@ function PanelTabButton({
           <X className="size-3" />
         </span>
       )}
-      {selected && <span aria-hidden className="absolute inset-x-0 -bottom-px h-[2px] bg-brand" />}
+      {selected && <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-brand" />}
     </div>
   );
 }

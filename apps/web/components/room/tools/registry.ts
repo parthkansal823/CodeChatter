@@ -4,6 +4,8 @@ import type { LucideIcon } from "lucide-react";
 import { Activity, BookMarked, Bot, Boxes, ClipboardList, Database, FlaskConical, GitFork, NotebookPen, NotebookText, PenTool, Plug, Presentation, ScanSearch, Send, ShieldAlert, Sparkles, Warehouse, Workflow, Zap } from "lucide-react";
 import type { ComponentType } from "react";
 
+import type { Tone } from "@/components/ui/icon-tile";
+
 /** What every room tool receives from the workspace. */
 export type RoomToolProps = {
   /** The file open in the editor, if any (the AI uses it as context, docs can link it). */
@@ -17,6 +19,17 @@ export type RoomToolProps = {
 /** Where an app sits in the Apps list (apps-launcher.tsx). */
 export const APP_GROUPS = ["Write and plan", "Data", "Build and run", "Check and improve"] as const;
 export type AppGroup = (typeof APP_GROUPS)[number];
+
+/** Each group's colour, so an app looks the same in the bar, the Apps list and its own empty screen. */
+const GROUP_TONE: Record<AppGroup, Tone> = { "Write and plan": "violet", Data: "teal", "Build and run": "blue", "Check and improve": "green" };
+
+/** An app with no group yet is listed under Build and run. The panels beside the code have none. */
+export const groupOf = (tool: Pick<RoomTool, "group" | "placement">): AppGroup | null => (tool.placement === "side" ? null : (tool.group ?? "Build and run"));
+
+export function toneOf(tool: Pick<RoomTool, "group" | "placement">): Tone {
+  const group = groupOf(tool);
+  return group ? GROUP_TONE[group] : "slate";
+}
 
 export type RoomTool = {
   id: string;

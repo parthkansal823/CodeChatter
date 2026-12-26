@@ -1,12 +1,13 @@
 "use client";
 
 import { parseRepo, type CreatedRoom, type RepoImportSummary } from "@codechatter/contracts";
-import { Check, Copy, Lock, Globe2 } from "lucide-react";
+import { Check, Copy, Globe2, Lock, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { TemplateIcon } from "@/components/rooms/template-icon";
 import { TEMPLATES, type TemplateId } from "@/components/rooms/templates";
 import { useCreateRoom } from "@/components/rooms/use-rooms";
 import { Button } from "@/components/ui/button";
@@ -38,11 +39,14 @@ export function NewRoomDialog({
   trigger,
   defaultOpen = false,
   initialRepo = "",
+  initialTemplate = "blank",
   onClosed,
 }: {
   trigger?: ReactNode;
   defaultOpen?: boolean;
   initialRepo?: string;
+  /** The template chosen when it opens (the dashboard's shortcuts). */
+  initialTemplate?: TemplateId;
   onClosed?: () => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -60,11 +64,11 @@ export function NewRoomDialog({
       }}
     >
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         {created ? (
           <CreatedStep room={created} />
         ) : (
-          <FormStep onCreated={setCreated} initialRepo={initialRepo} />
+          <FormStep onCreated={setCreated} initialRepo={initialRepo} initialTemplate={initialTemplate} />
         )}
       </DialogContent>
     </Dialog>
@@ -74,19 +78,25 @@ export function NewRoomDialog({
 function FormStep({
   onCreated,
   initialRepo,
+  initialTemplate,
 }: {
   onCreated: (room: CreatedRoom) => void;
   initialRepo: string;
+  initialTemplate: TemplateId;
 }) {
   const create = useCreateRoom();
   const [name, setName] = useState("");
   const [source, setSource] = useState<Source>(initialRepo ? "github" : "template");
-  const [templateId, setTemplateId] = useState<TemplateId>("blank");
+  const [templateId, setTemplateId] = useState<TemplateId>(initialTemplate);
   const [repoText, setRepoText] = useState(initialRepo);
   const [visibility, setVisibility] = useState<Visibility>("private");
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("invite");
   const [error, setError] = useState<string | null>(null);
   const [repoError, setRepoError] = useState<string | null>(null);
+  const [find, setFind] = useState("");
+  const words = find.trim().toLowerCase();
+  // The chosen one stays in the list, so what you'll get is never out of sight.
+  const templates = TEMPLATES.filter((t) => !words || t.id === templateId || `${t.name} ${t.description}`.toLowerCase().includes(words));
   const importing = source === "github";
   const repo = importing ? parseRepo(repoText) : null;
 
@@ -120,7 +130,7 @@ function FormStep({
       <DialogHeader>
         <DialogTitle>New room</DialogTitle>
         <DialogDescription>
-          Start from a template or a GitHub repository. You can add files and invite people once it’s open.
+          A shared workspace with files, a terminal and a sandbox to run code. You get a link to invite people.
         </DialogDescription>
       </DialogHeader>
 
@@ -146,7 +156,7 @@ function FormStep({
             <div
               role="radiogroup"
               aria-labelledby="room-source"
-              className="grid grid-cols-2 rounded-md border p-0.5"
+              className="grid grid-cols-2 rounded-lg bg-secondary p-[3px]"
             >
               {(["template", "github"] as const).map((value) => (
                 <button
@@ -156,8 +166,8 @@ function FormStep({
                   aria-checked={source === value}
                   onClick={() => setSource(value)}
                   className={cn(
-                    "h-7 rounded-sm px-3 text-sm text-muted-foreground",
-                    source === value && "bg-primary text-primary-foreground",
+                    "h-8 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:text-foreground sm:h-7",
+                    source === value && "bg-card font-medium text-foreground shadow-raised",
                   )}
                 >
                   {value === "template" ? "A template" : "GitHub"}
@@ -199,42 +209,50 @@ function FormStep({
               </p>
             </Field>
           ) : (
-            <div
-              role="radiogroup"
-              aria-label="Template"
-              className="max-h-72 overflow-y-auto rounded-md border"
-            >
-              {TEMPLATES.map((template) => {
-                const selected = template.id === templateId;
-                return (
-                  <button
-                    key={template.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => setTemplateId(template.id)}
-                    className={cn(
-                      "relative flex w-full items-center gap-3 border-t px-3 py-2 text-left first:border-t-0 hover:bg-accent",
-                      selected && "bg-accent",
-                    )}
-                  >
-                    {selected && (
-                      <span
-                        aria-hidden
-                        className="absolute inset-y-1.5 left-0 w-thread rounded-full bg-brand"
-                      />
-                    )}
-                    <template.icon className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0">
-                      <span className="block font-medium">{template.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {template.description}
+            <div className="overflow-hidden rounded-lg border">
+              <div className="flex h-9 items-center gap-2 border-b bg-panel px-3">
+                <Search aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <input
+                  aria-label="Find a template"
+                  placeholder="Find a template: Python, React, API…"
+                  value={find}
+                  onChange={(e) => setFind(e.target.value)}
+                  // Enter here picks the only match, rather than making the room.
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    const match = templates.find((t) => t.id !== templateId) ?? templates[0];
+                    if (words && match) setTemplateId(match.id);
+                  }}
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                />
+              </div>
+              <div role="radiogroup" aria-label="Template" className="grid max-h-64 grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto p-1.5 sm:grid-cols-2">
+                {templates.map((template) => {
+                  const selected = template.id === templateId;
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      title={template.description}
+                      onClick={() => setTemplateId(template.id)}
+                      className={cn(
+                        "relative flex w-full items-center gap-2.5 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-accent focus-visible:-outline-offset-2",
+                        selected && "border-brand bg-selected hover:bg-selected",
+                      )}
+                    >
+                      <TemplateIcon template={template} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{template.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{template.description}</span>
                       </span>
-                    </span>
-                    {selected && <Check className="ml-auto size-4 shrink-0" />}
-                  </button>
-                );
-              })}
+                      {selected && <Check aria-hidden className="size-4 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -242,7 +260,7 @@ function FormStep({
         <div className="grid gap-4 sm:grid-cols-2">
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Access</legend>
-            <div role="radiogroup" className="grid grid-cols-2 rounded-md border p-0.5">
+            <div role="radiogroup" aria-label="Access" className="grid grid-cols-2 rounded-lg bg-secondary p-[3px]">
               {(["private", "public"] as const).map((value) => (
                 <button
                   key={value}
@@ -254,8 +272,8 @@ function FormStep({
                     if (value === "private") setJoinPolicy("invite");
                   }}
                   className={cn(
-                    "flex h-7 items-center justify-center gap-1.5 rounded-sm text-sm text-muted-foreground",
-                    visibility === value && "bg-primary text-primary-foreground",
+                    "flex h-8 items-center justify-center gap-1.5 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground sm:h-7",
+                    visibility === value && "bg-card font-medium text-foreground shadow-raised",
                   )}
                 >
                   {value === "private" ? <Lock className="size-3.5" /> : <Globe2 className="size-3.5" />}
@@ -285,7 +303,7 @@ function FormStep({
       </div>
 
       <DialogFooter className="mt-8">
-        <Button type="submit" disabled={create.isPending}>
+        <Button type="submit" variant="brand" disabled={create.isPending} aria-busy={create.isPending} className="max-sm:h-11">
           {create.isPending
             ? importing
               ? "Importing…"
@@ -335,7 +353,7 @@ function CreatedStep({ room }: { room: CreatedRoom }) {
       </p>
       {room.imported && <ImportedNote imported={room.imported} />}
       <DialogFooter className="mt-8">
-        <Button onClick={() => router.push(`/rooms/${room.id}` as never)}>Open room</Button>
+        <Button variant="brand" className="max-sm:h-11" onClick={() => router.push(`/rooms/${room.id}` as never)}>Open room</Button>
       </DialogFooter>
     </>
   );

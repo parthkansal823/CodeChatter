@@ -65,7 +65,7 @@ try {
   check("checksTheManifest", matched, matched ? "" : await results.innerText().catch(() => "(no results)"));
   await results.getByRole("button", { name: "Close the check" }).click();
 
-  if (!wasRunning) await a.getByRole("button", { name: "Start" }).click();
+  if (!wasRunning) await a.getByRole("button", { name: "Start", exact: true }).click();
   check("running", await ok(a.getByText("Playground running").waitFor({ timeout: 120_000 })));
 
   await a.getByRole("button", { name: `Apply ${file}` }).click();

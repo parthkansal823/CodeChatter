@@ -56,7 +56,7 @@ export function DayColumns({ title, unit, points }: { title: string; unit: [one:
           onKeyDown={onKeyDown}
           onPointerLeave={() => setAt(null)}
           onBlur={() => setAt(null)}
-          className="relative my-[5px] flex h-[118px] items-stretch rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+          className="relative my-[5px] flex h-[118px] items-stretch rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-card"
         >
           <span aria-hidden className="absolute inset-x-0 top-0 border-t" />
           <span aria-hidden className="absolute inset-x-0 top-1/2 border-t" />

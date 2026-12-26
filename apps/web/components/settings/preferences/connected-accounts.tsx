@@ -169,8 +169,8 @@ function AccountConnections() {
   }
 
   return (
-    <section aria-labelledby="preferences-accounts-heading" className="grid gap-4 border-t pt-6">
-      <div><h2 id="preferences-accounts-heading" className="font-medium">Connected accounts</h2><p className="text-muted-foreground">Choose how you sign in to CodeChatter.</p></div>
+    <section aria-labelledby="preferences-accounts-heading" className="surface grid min-w-0 gap-4 p-5 sm:p-6">
+      <div><h2 id="preferences-accounts-heading" className="text-lg font-semibold tracking-[-0.01em]">Connected accounts</h2><p className="text-muted-foreground">Choose how you sign in to CodeChatter.</p></div>
       {!dismissReturn && (callbackError ? <p role="alert" className="text-destructive">{linkError(search.get("error") ?? undefined)}</p> : returnedProvider && data && !methods.isError && (
         <p role={returnedLinked ? "status" : "alert"} className={returnedLinked ? "text-muted-foreground" : "text-destructive"}>{returnedLinked ? `${LABELS[returnedProvider]} is connected.` : "The connection didn't finish. Try again."}</p>
       ))}

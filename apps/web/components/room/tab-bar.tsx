@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { Threads, type PresenceSlot } from "@/components/presence/presence";
 import { getActiveEditor } from "@/components/room/editor/active-editor";
+import { FileIcon } from "@/components/room/file-icon";
 import { cn } from "@/lib/utils";
 
 export function TabBar({
@@ -56,11 +57,12 @@ export function TabBar({
               (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
             }}
             className={cn(
-              "group relative flex max-w-52 shrink-0 cursor-pointer items-center gap-2 border-r pr-1.5 pl-3 text-sm select-none",
-              active ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground",
+              "group relative flex max-w-52 shrink-0 cursor-pointer items-center gap-1.5 border-r pr-1.5 pl-2.5 text-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              active ? "bg-background text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
             {active && <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-brand" />}
+            <FileIcon name={tab.name} type={tab.blob?.type} />
             <span className="truncate">{tab.name}</span>
             <Threads slots={threadsFor(tab.id)} className="h-3" />
             {/* For the mouse. A tab can't hold a control, so the keyboard and screen readers close it with Delete. */}
@@ -82,7 +84,7 @@ export function TabBar({
         );
       })}
     </div>
-    {actions && <div className="flex shrink-0 items-center gap-1 border-l px-1.5">{actions}</div>}
+    {actions && <div className="flex shrink-0 items-center gap-1 border-l px-1.5 max-sm:gap-0 max-sm:px-0.5 max-sm:[&_button]:size-9">{actions}</div>}
     </div>
   );
 }

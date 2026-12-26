@@ -2,11 +2,12 @@
 
 import type { CheckpointSummary } from "@codechatter/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, FileText, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { BookmarkPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useEditorUi } from "@/components/room/editor/ui-store";
+import { FileIcon } from "@/components/room/file-icon";
 import { useRoom } from "@/components/room/room-context";
 import { changesOf, type Change } from "@/components/room/source-control/merge";
 import { putBack } from "@/components/room/source-control/room-files";
@@ -333,7 +334,7 @@ function DifferenceRow({ change, editable, onDiff, onRestore }: { change: Change
         title={`${change.path}: compare with now`}
         className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
       >
-        <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+        <FileIcon name={name} />
         <span className="truncate">{name}</span>
         {folder && <span className="min-w-0 truncate text-muted-foreground">{folder}</span>}
       </button>

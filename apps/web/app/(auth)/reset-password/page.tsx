@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { PasswordInput } from "@/components/auth/password-input";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { authClient } from "@/lib/auth-client";
@@ -66,9 +67,7 @@ function ResetPassword() {
             <FieldError errors={[errors.confirm]} />
           </Field>
           {errors.root && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/8 px-3 py-2 text-destructive">
-              {errors.root.message}
-            </p>
+            <Banner kind="destructive" role="alert">{errors.root.message}</Banner>
           )}
           <Button type="submit" className="w-full" disabled={isSubmitting}>
             {isSubmitting ? "Saving…" : "Change password"}

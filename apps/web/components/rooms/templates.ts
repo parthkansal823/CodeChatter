@@ -32,174 +32,208 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { Tone } from "@/components/ui/icon-tile";
+
 /** The API's list, so a new template can't be offered here without the server knowing it. */
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
-export const TEMPLATES: Array<{ id: TemplateId; name: string; description: string; icon: LucideIcon }> = [
-  { id: "blank", name: "Blank", description: "An empty room. Add files as you go.", icon: FileText },
+export const TEMPLATES: Array<{ id: TemplateId; name: string; description: string; icon: LucideIcon; tone: Tone }> = [
+  { id: "blank", name: "Blank", description: "An empty room. Add files as you go.", icon: FileText, tone: "slate" },
   {
     id: "python",
     name: "Python",
     description: "main.py, a test file and pytest ready to run.",
     icon: Braces,
+    tone: "blue",
   },
   {
     id: "node",
     name: "Node.js API",
     description: "A JSON API on Node's http module. Run it and open the preview.",
     icon: Server,
+    tone: "green",
   },
-  { id: "web", name: "Web page", description: "HTML, CSS and JavaScript with live preview.", icon: Globe },
+  { id: "web", name: "Web page", description: "HTML, CSS and JavaScript with live preview.", icon: Globe, tone: "red" },
   {
     id: "react",
     name: "React (Vite)",
     description: "React with Vite's dev server: Start, then the preview updates as you type.",
     icon: Atom,
+    tone: "teal",
   },
   {
     id: "vue",
     name: "Vue (Vite)",
     description: "Vue with Vite's dev server: Start, then the preview updates as you type.",
     icon: Layers,
+    tone: "green",
   },
   {
     id: "svelte",
     name: "Svelte (Vite)",
     description: "Svelte 5 with Vite's dev server: Start, then the preview updates as you type.",
     icon: Flame,
+    tone: "red",
   },
   {
     id: "nextjs",
     name: "Next.js",
     description: "The App Router with a client component: Start, then the preview updates as you save.",
     icon: Triangle,
+    tone: "slate",
   },
   {
     id: "sveltekit",
     name: "SvelteKit",
     description: "Pages in src/routes on Vite: Start, then the preview updates as you type.",
     icon: Orbit,
+    tone: "red",
   },
   {
     id: "astro",
     name: "Astro",
     description: "A content site with a page and a little script: Start, then open the preview.",
     icon: Rocket,
+    tone: "violet",
   },
   {
     id: "nuxt",
     name: "Nuxt",
     description: "Vue with file-based routing and server rendering: Start, then the preview updates as you type.",
     icon: Mountain,
+    tone: "green",
   },
   {
     id: "angular",
     name: "Angular",
     description: "A standalone component with a signal on Angular's dev server: Start, then open the preview.",
     icon: Shield,
+    tone: "rose",
   },
   {
     id: "solid",
     name: "Solid (Vite)",
     description: "SolidJS signals with Vite's dev server: Start, then the preview updates as you type.",
     icon: Hexagon,
+    tone: "blue",
   },
   {
     id: "fastify",
     name: "Fastify",
     description: "A fast Node.js JSON API that restarts on every save.",
     icon: Gauge,
+    tone: "amber",
   },
   {
     id: "hono",
     name: "Hono",
     description: "Hono on Node.js: a small, fast API that restarts on every save.",
     icon: Wind,
+    tone: "amber",
   },
   {
     id: "nestjs",
     name: "NestJS",
     description: "A NestJS API with a controller, a service and a module, recompiling on every save.",
     icon: Cat,
+    tone: "rose",
   },
   {
     id: "gin",
     name: "Gin (Go)",
     description: "A Go JSON API on Gin: Start downloads the modules, then builds and serves it.",
     icon: Rabbit,
+    tone: "teal",
   },
   {
     id: "axum",
     name: "Axum (Rust)",
     description: "A Rust API on Axum and Tokio: Start downloads the crates, then compiles and serves it.",
     icon: Cog,
+    tone: "amber",
   },
   {
     id: "spring-boot",
     name: "Spring Boot",
     description: "A Spring Boot web app on Java and Maven: Start downloads its libraries, then builds and serves it.",
     icon: Leaf,
+    tone: "green",
   },
   {
     id: "laravel",
     name: "Laravel",
     description: "A Laravel app on PHP with a page and a JSON route: Start installs it with Composer, then serves it.",
     icon: Feather,
+    tone: "red",
   },
   {
     id: "express-postgres",
     name: "Express and PostgreSQL",
     description: "A notes API kept in the room's own PostgreSQL, started with it.",
     icon: Database,
+    tone: "blue",
   },
   {
     id: "fastapi",
     name: "FastAPI",
     description: "A Python JSON API with interactive docs, reloading on every save.",
     icon: Zap,
+    tone: "teal",
   },
   {
     id: "flask",
     name: "Flask",
     description: "A Python web app and JSON API, reloading on every save.",
     icon: FlaskConical,
+    tone: "slate",
   },
   {
     id: "django",
     name: "Django",
     description: "A Django project with a pages app, ready to grow.",
     icon: Landmark,
+    tone: "green",
   },
   {
     id: "dsa",
     name: "DSA practice",
     description: "A problem, starter code in your language and tests.",
     icon: Binary,
+    tone: "violet",
   },
   {
     id: "interview",
     name: "Interview",
     description: "A timed session with hidden tests and a private rubric.",
     icon: Users,
+    tone: "rose",
   },
   {
     id: "tour",
     name: "Guided tour",
     description: "Every feature in one room: run, tests, preview, terminal, servers.",
     icon: Compass,
+    tone: "amber",
   },
   {
     id: "research",
     name: "Research paper",
     description: "A LaTeX paper with its PDF beside it, references, a notebook and data.",
     icon: GraduationCap,
+    tone: "violet",
   },
   {
     id: "kubernetes",
     name: "Kubernetes playground",
     description: "A real Kubernetes API in the sandbox: kubectl, Helm and sample manifests.",
     icon: Boxes,
+    tone: "blue",
   },
 ];
 
-export const templateName = (id: string | null) => TEMPLATES.find((t) => t.id === id)?.name ?? "Blank";
+const BLANK = TEMPLATES[0]!;
+
+/** The template a room was made from, for its name and icon. Rooms from GitHub, and old ones, have none. */
+export const templateOf = (id: string | null) => TEMPLATES.find((t) => t.id === id) ?? BLANK;
+
+export const templateName = (id: string | null) => templateOf(id).name;

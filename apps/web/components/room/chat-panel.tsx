@@ -16,13 +16,14 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, RotateCw, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, MessageSquare, RotateCw, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { presenceVar, slotFor } from "@/components/presence/presence";
 import { refreshChatUnread, useChatUnread } from "@/components/room/chat-unread";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/format";
 import { getSocket } from "@/lib/socket";
@@ -700,9 +701,9 @@ export function ChatPanel({ visible, onUnread }: { visible: boolean; onUnread: (
               </p>
             )}
             {history.isSuccess && rows.length === 0 && (
-              <p className="px-2 pt-6 text-center text-xs text-muted-foreground">
-                No messages yet. Say hello, or paste a snippet with ``` fences.
-              </p>
+              <EmptyState size="panel" as="p" icon={MessageSquare} tone="blue" title="No messages yet">
+                Say hello, or paste a snippet with ``` fences.
+              </EmptyState>
             )}
             {rows.map((row, index) => {
               const previous = rows[index - 1];

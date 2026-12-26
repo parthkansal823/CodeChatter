@@ -55,6 +55,7 @@ flowchart TD
 - ✅ NestJS API: rooms, members, invite links, audit events, Problem+JSON errors, health checks
 - ✅ Hocuspocus (Yjs) with Postgres persistence and Valkey scale-out; the room's file tree in Yjs
 - ✅ Next.js app: black, white and orange design, light and dark; landing page with a live typing demo
+- ✅ A friendlier look: layered surfaces, colours that tell kinds of thing apart, code in colour, a first-time guide in rooms, empty states that say what to do, and a room that fits a phone
 - ✅ Dashboard, rooms from templates, join by code or link; the room IDE; room chat
 - ✅ Works from a phone on the same Wi-Fi; production Docker images and compose with HTTPS, and the AI's settings
 

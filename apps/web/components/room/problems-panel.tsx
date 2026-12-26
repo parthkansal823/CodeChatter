@@ -2,14 +2,16 @@
 
 import type { RoomCheck } from "@codechatter/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronRight, CircleAlert, Info, ListChecks, Loader2, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, Filter, Info, ListChecks, Loader2, TriangleAlert, X } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { openRoomFile } from "@/components/room/editor/editor-opener";
 import { setRoomCheck, useRoomCheck, type Problem, type ProblemSeverity } from "@/components/room/editor/problems";
+import { FileIcon } from "@/components/room/file-icon";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -120,9 +122,17 @@ export function ProblemsPanel({ problems }: { problems: Problem[] }) {
       )}
       <div className="min-h-0 flex-1 overflow-y-auto py-1 text-xs">
         {groups.length === 0 ? (
-          <p role="status" className="px-3 py-1 text-muted-foreground">
-            {problems.length > 0 ? "No problem matches the filter." : lastCheck ? "No problems." : "No problems in the open files."}
-          </p>
+          <div role="status">
+            {problems.length > 0 ? (
+              <EmptyState size="panel" as="p" icon={Filter} title="No problem matches the filter.">
+                Clear it, or turn errors, warnings and info back on above.
+              </EmptyState>
+            ) : (
+              <EmptyState size="panel" as="p" icon={CircleCheck} tone="green" title={lastCheck ? "No problems." : "No problems in the open files."}>
+                {lastCheck ? "Every file was checked." : "Mistakes show here as you type. Check all files looks at the ones nobody has open, too."}
+              </EmptyState>
+            )}
+          </div>
         ) : (
           <ul aria-label="Problems">
             {groups.map(([path, list]) => {
@@ -146,6 +156,7 @@ export function ProblemsPanel({ problems }: { problems: Problem[] }) {
                     className="flex h-row w-full items-center gap-1 px-2 text-left hover:bg-accent"
                   >
                     <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-150", open && "rotate-90")} />
+                    <FileIcon name={name} />
                     <span className="truncate font-medium">{name}</span>
                     {dir && <span className="truncate text-muted-foreground">{dir}</span>}
                     <span className="ml-1 min-w-5 rounded-full bg-secondary px-1.5 text-center text-2xs text-muted-foreground tabular-nums">{list.length}</span>

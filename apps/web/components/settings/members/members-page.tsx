@@ -2,7 +2,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, RefreshCw } from "lucide-react";
+import { Copy, RefreshCw, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -197,12 +198,12 @@ function OrganisationMembers({ org }: { org: { id: string; name: string } }) {
 
   return (
     <>
-      <PageHeader title="Members" description={`People in ${org.name}. Organisation membership does not grant access to its rooms.`} actions={<Button size="sm" variant="outline" disabled={members.isFetching || Boolean(busy)} onClick={() => void refresh()}><RefreshCw className="size-3.5" /> Refresh</Button>} />
-      <div className="grid gap-8 px-6 py-6 sm:px-8">
+      <PageHeader back={{ href: "/settings", label: "Back to settings" }} title="Members" description={`People in ${org.name}. Organisation membership does not grant access to its rooms.`} actions={<Button size="sm" variant="outline" disabled={members.isFetching || Boolean(busy)} onClick={() => void refresh()}><RefreshCw className="size-3.5" /> Refresh</Button>} />
+      <div className="grid gap-8 px-5 py-6 sm:px-8">
         <section aria-label="Organisation members" className="grid min-w-0 gap-3">
           <h2 className="font-medium">Members</h2>
           {members.isError ? <p role="alert" className="text-destructive">{errorText(members.error, "Couldn't load members. Try again.")}</p> : (
-            <div className="overflow-hidden rounded-md border" aria-busy={members.isPending}>
+            <div className="surface overflow-hidden" aria-busy={members.isPending}>
               <Table className="min-w-xl text-xs">
                 <caption className="sr-only">Members of {org.name}</caption>
                 <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Joined</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
@@ -249,7 +250,7 @@ function OrganisationMembers({ org }: { org: { id: string; name: string } }) {
           <section aria-labelledby="pending-invitations-title" className="grid min-w-0 gap-3 border-t pt-6">
             <h2 id="pending-invitations-title" className="font-medium">Pending invitations</h2>
             {invitations.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-xs"><p className="text-destructive">{errorText(invitations.error, "Couldn't load invitations.")}</p><Button size="xs" variant="outline" onClick={() => void invitations.refetch()}>Try again</Button></div> : (
-              <div className="overflow-hidden rounded-md border" aria-busy={invitations.isPending}>
+              <div className="surface overflow-hidden" aria-busy={invitations.isPending}>
                 <Table className="min-w-2xl text-xs">
                   <caption className="sr-only">Pending invitations for {org.name}</caption>
                   <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Invited by</TableHead><TableHead>Expires</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
@@ -279,6 +280,6 @@ function OrganisationMembers({ org }: { org: { id: string; name: string } }) {
 export function MembersPage() {
   const me = useMe();
   const org = me.organizations.find((item) => item.id === me.session.activeOrganizationId);
-  if (!org || org.id === me.personalOrgId) return <><PageHeader title="Members" description="Your personal workspace." /><p className="px-6 py-6 text-muted-foreground sm:px-8">This is your personal workspace, just for you. <Link href="/orgs/new" className="text-foreground underline underline-offset-4">Create an organisation</Link> to work with others.</p></>;
+  if (!org || org.id === me.personalOrgId) return <><PageHeader back={{ href: "/settings", label: "Back to settings" }} title="Members" description="Your personal workspace." /><div className="surface"><EmptyState icon={UsersRound} tone="blue" title="Just you here" actions={<Button variant="brand" asChild><Link href="/orgs/new">Create an organisation</Link></Button>}><p>This is your personal workspace, just for you. An organisation gives a team its own rooms, members and rules.</p></EmptyState></div></>;
   return <OrganisationMembers key={org.id} org={org} />;
 }

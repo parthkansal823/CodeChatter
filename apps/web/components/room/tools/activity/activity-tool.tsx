@@ -2,11 +2,12 @@
 
 import type { RoomActivityItem } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Bookmark, GitBranch, GitCommitHorizontal, GitPullRequest, Pencil, Settings2, Upload, UserPlus } from "lucide-react";
+import { Activity, Bookmark, GitBranch, GitCommitHorizontal, GitPullRequest, Pencil, Settings2, Upload, UserPlus } from "lucide-react";
 
 import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/format";
 
@@ -43,7 +44,9 @@ export default function ActivityTool(_: RoomToolProps) {
         ) : !feed.data ? (
           <p className="px-3 text-xs text-muted-foreground">Reading the room&apos;s activity…</p>
         ) : feed.data.length === 0 ? (
-          <p className="px-3 text-xs text-muted-foreground">Nothing yet this week.</p>
+          <EmptyState size="panel" as="p" icon={Activity} title="Nothing yet this week">
+            Edits, commits, checkpoints and who joined show up here.
+          </EmptyState>
         ) : (
           <ol aria-label="Activity" className="grid">
             {feed.data.map((item, index) => {

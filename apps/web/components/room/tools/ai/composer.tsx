@@ -114,7 +114,7 @@ export function Composer(props: Props) {
         </div>
       )}
 
-      <div className="flex items-end gap-1 rounded-md border bg-background p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
+      <div className="flex items-end gap-1 rounded-md border border-input bg-background p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
         <textarea
           value={props.draft}
           onChange={(e) => props.onDraft(e.target.value)}

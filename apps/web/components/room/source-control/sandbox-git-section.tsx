@@ -3,11 +3,12 @@
 import type { GitChange, GitStatus } from "@codechatter/contracts";
 import { findByPath } from "@codechatter/workspace-model";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, FileText, GitBranch, GitBranchPlus, Minus, Plus, Undo2 } from "lucide-react";
+import { ChevronRight, GitBranch, GitBranchPlus, Minus, Plus, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { useEditorUi } from "@/components/room/editor/ui-store";
+import { FileIcon } from "@/components/room/file-icon";
 import { useRoom } from "@/components/room/room-context";
 import {
   AlertDialog,
@@ -421,7 +422,7 @@ function ChangeList({
                     useEditorUi.getState().setGitDiff(change.path);
                   }}
                 >
-                  <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                  <FileIcon name={change.path.slice(slash + 1)} />
                   <span className="truncate">{change.path.slice(slash + 1)}</span>
                   {slash > 0 && <span className="min-w-0 truncate text-muted-foreground">{change.path.slice(0, slash)}</span>}
                 </button>

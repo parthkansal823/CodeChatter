@@ -3,7 +3,7 @@
 import { AI_LIMITS, AI_MODES, buildProjectDigest, citationsNotShown, parseAgentReply, pathsNotInProject, type AiChatInput, type AiMode, type AiStatus, type CodebaseHits, type ExplainDataContext, type ProjectFile, type RoomAnalysis } from "@codechatter/contracts";
 import { flatten, listTree, textOf, type TreeNode } from "@codechatter/workspace-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquarePlus, RotateCw } from "lucide-react";
+import { MessageSquarePlus, RotateCw, Sparkles } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -12,6 +12,7 @@ import { useRoom } from "@/components/room/room-context";
 import { useRun } from "@/components/room/run-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { openRoomFile } from "@/components/room/editor/editor-opener";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -397,17 +398,25 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
         aria-busy={chat.busy}
       >
         {chat.entries.length === 0 ? (
-          <div className="px-1 pt-2">
-            <p className="text-sm font-medium">{MODES[mode].label}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{MODES[mode].description}</p>
-            <div className="mt-3 grid justify-items-start gap-1">
-              {MODES[mode].starters.map((starter) => (
-                <Button key={starter} size="xs" variant="outline" disabled={!canChat} onClick={() => submit(starter, mode, attach)}>
-                  {starter}
-                </Button>
-              ))}
-            </div>
-          </div>
+          <EmptyState
+            size="panel"
+            as="p"
+            icon={Sparkles}
+            tone="violet"
+            title={MODES[mode].label}
+            className="px-1"
+            actions={
+              <div className="grid w-full gap-1.5">
+                {MODES[mode].starters.map((starter) => (
+                  <Button key={starter} size="sm" variant="outline" className="h-auto min-h-8 w-full justify-start py-1.5 text-left text-xs whitespace-normal" disabled={!canChat} onClick={() => submit(starter, mode, attach)}>
+                    {starter}
+                  </Button>
+                ))}
+              </div>
+            }
+          >
+            {MODES[mode].description}
+          </EmptyState>
         ) : (
           chat.entries.map((entry, i) => (
             <Entry

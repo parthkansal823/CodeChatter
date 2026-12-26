@@ -4,7 +4,7 @@
 import { isFlowFile, type AutomationInput, type AutomationLive, type AutomationManifest } from "@codechatter/contracts";
 import { createFileAtPath, findByPath, flatten, textOf } from "@codechatter/workspace-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Braces, FileClock, FileCode, FileUp, Globe, History, KeyRound, Plus, Table2, Workflow } from "lucide-react";
+import { BarChart3, Braces, FileClock, FileCode, FileUp, Globe, History, KeyRound, Plus, Table2, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type * as Y from "yjs";
@@ -16,6 +16,7 @@ import { useRoom } from "@/components/room/room-context";
 import { useYVersion } from "@/components/room/tools/api-studio/connection";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
@@ -147,7 +148,7 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
   return (
     <section aria-label="Automations" className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1">
-        <Workflow className="size-4 text-muted-foreground" aria-hidden />
+        <Zap className="size-4 text-muted-foreground" aria-hidden />
         <h2 className="font-medium">Automations</h2>
         {allTags.length > 0 && (view === "flow" || view === "versions") && (
           <select aria-label="Show the automations tagged" className="h-7 max-w-40 rounded-md border bg-background px-2 text-xs" value={tag} onChange={(event) => setTag(event.target.value)}>
@@ -274,15 +275,11 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
           }}
         />
       ) : !current ? (
-        <div className="grid max-w-prose gap-2 p-3">
-          <h3 className="font-medium">Make things happen by themselves</h3>
-          <p className="text-xs text-muted-foreground">An automation is a chart of steps: something starts it, and each step passes on what it found. Steps can be code, or real services like GitHub and Slack, and they run in this room&apos;s sandbox, so what one room keeps stays in that room.</p>
-          <p className="text-xs text-muted-foreground">Each is a file in this room, and you can see what every step took in and gave out on every run.</p>
-          <div>
-            <Button size="xs" onClick={() => setView("examples")}>
-              See the examples
-            </Button>
-          </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <EmptyState icon={Zap} tone="blue" as="h3" title="Make things happen by themselves" actions={<Button onClick={() => setView("examples")}>See the examples</Button>}>
+            <p>An automation is a chart of steps: something starts it, and each step passes on what it found. Steps can be code, or real services like GitHub and Slack, and they run in this room&apos;s sandbox.</p>
+            <p>Each is a file in this room, and you can see what every step took in and gave out on every run.</p>
+          </EmptyState>
         </div>
       ) : pieces ? (
         <FlowFileView key={`${current.id}:${opening ?? ""}`} node={current} pieces={pieces} live={live} ask={ask} version={version} initialRun={opening} />

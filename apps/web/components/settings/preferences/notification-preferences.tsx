@@ -43,9 +43,9 @@ export function NotificationPreferences() {
   });
 
   return (
-    <section aria-labelledby="notifications-heading" className="grid gap-3 border-t pt-6">
+    <section aria-labelledby="notifications-heading" className="surface grid min-w-0 gap-3 p-5 sm:p-6">
       <div className="grid gap-1">
-        <h2 id="notifications-heading" className="font-medium">Notifications</h2>
+        <h2 id="notifications-heading" className="text-lg font-semibold tracking-[-0.01em]">Notifications</h2>
         <p id="digest-description" className="text-muted-foreground">Unread mentions, code comments, join requests and room membership changes are grouped into a digest; the server controls how often it is sent.</p>
         <p className="text-muted-foreground">Email delivery depends on this server&apos;s mail setup.</p>
       </div>

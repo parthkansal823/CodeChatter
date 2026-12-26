@@ -1,7 +1,7 @@
 "use client";
 
 import { deleteCommentThread, placeOfThread, type CommentThread } from "@codechatter/workspace-model";
-import { MessageSquare, Trash2 } from "lucide-react";
+import { MessageSquare, MessagesSquare, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { openRoomFile } from "@/components/room/editor/editor-opener";
@@ -10,6 +10,7 @@ import { useEditorSettings } from "@/components/room/editor/settings-store";
 import { useRoom } from "@/components/room/room-context";
 import { useRoomTexts } from "@/components/room/source-control/use-repo";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -71,11 +72,11 @@ export function CommentsView() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">
         {groups.length === 0 ? (
-          <p className="px-3 py-1 text-xs text-muted-foreground">
+          <EmptyState size="panel" as="p" icon={MessagesSquare} tone="violet" title={show === "open" ? "No open comments" : "No resolved comments"}>
             {show === "open"
-              ? `No open comments. Select code, then right-click and choose Add a comment${addKey ? ` (${keyLabel(addKey)})` : ""}.`
-              : "No resolved comments."}
-          </p>
+              ? `Ask about a line, or leave a note on it: select code, then right-click and choose Add a comment${addKey ? ` (${keyLabel(addKey)})` : ""}.`
+              : "Threads you resolve move here, so you can look back at them."}
+          </EmptyState>
         ) : (
           groups.map(([path, list]) => (
             <div key={path || "gone"} role="group" aria-label={path || "Deleted files"} className="mb-1">

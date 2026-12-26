@@ -65,13 +65,13 @@ export function AccountSessions({ userId }: { userId: string }) {
   const currentId = sessions.data?.currentId;
   const others = items.filter((session) => session.id !== currentId);
   return (
-    <section aria-labelledby="account-sessions-heading" className="grid gap-4 border-t pt-6">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="account-sessions-heading" className="font-medium">Where you&apos;re signed in</h2><p className="text-muted-foreground">Sign out devices you no longer use.</p></div><Button size="icon-sm" variant="outline" aria-label="Refresh sessions" disabled={sessions.isFetching || Boolean(busy)} onClick={() => void sessions.refetch()}><RefreshCw aria-hidden className="size-3.5" /></Button></div>
+    <section aria-labelledby="account-sessions-heading" className="surface grid min-w-0 gap-4 p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="account-sessions-heading" className="text-lg font-semibold tracking-[-0.01em]">Where you&apos;re signed in</h2><p className="text-muted-foreground">Sign out devices you no longer use.</p></div><Button size="icon-sm" variant="outline" aria-label="Refresh sessions" disabled={sessions.isFetching || Boolean(busy)} onClick={() => void sessions.refetch()}><RefreshCw aria-hidden className="size-3.5" /></Button></div>
       {sessions.isPending ? <p role="status" className="text-muted-foreground">Loading sessions…</p> : sessions.isError ? (
         <div role="alert" className="grid gap-2"><p className="text-destructive">{sessions.error.message}</p>{sessions.error instanceof SessionError && sessions.error.needsSignIn && <Link href="/sign-in?returnTo=%2Fsettings%2Faccount" className="text-xs underline underline-offset-4">Sign in again</Link>}</div>
       ) : (
         <>
-          <div className="rounded-md border"><Table className="min-w-2xl text-xs" aria-label="Active sessions">
+          <div className="min-w-0 overflow-hidden rounded-md border"><Table className="min-w-2xl text-xs" aria-label="Active sessions">
             <TableHeader><TableRow><TableHead>Device</TableHead><TableHead>IP address</TableHead><TableHead>Last active</TableHead><TableHead>Started</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
             <TableBody>{items.map((session) => (
               <TableRow key={session.id}>

@@ -38,9 +38,9 @@ export function AccountProfile({ user, providers }: { user: { id: string; name: 
   }
 
   return (
-    <section aria-labelledby="account-profile-heading" className="grid gap-4">
-      <div><h2 id="account-profile-heading" className="font-medium">Profile</h2><p className="text-muted-foreground">How people see you in CodeChatter.</p></div>
-      <form onSubmit={save} noValidate className="grid gap-3">
+    <section aria-labelledby="account-profile-heading" className="surface grid min-w-0 gap-4 p-5 sm:p-6">
+      <div><h2 id="account-profile-heading" className="text-lg font-semibold tracking-[-0.01em]">Profile</h2><p className="text-muted-foreground">How people see you in CodeChatter.</p></div>
+      <form onSubmit={save} noValidate className="grid max-w-md gap-4">
         <Field><FieldLabel htmlFor="account-name">Name</FieldLabel><Input id="account-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoComplete="name" disabled={busy} required /></Field>
         <Field><FieldLabel htmlFor="account-email">Email</FieldLabel><Input id="account-email" value={user.email} readOnly type="email" autoComplete="email" /><FieldDescription>Email changes are not available yet.</FieldDescription></Field>
         <p className="text-xs text-muted-foreground">You sign in with {providers.length ? providers.join(", ") : "your linked account"}.</p>
@@ -105,10 +105,10 @@ export function PasswordSettings({ userId, email, hasPassword }: { userId: strin
   }
 
   return (
-    <section aria-labelledby="account-password-heading" className="grid gap-4 border-t pt-6">
-      <div><h2 id="account-password-heading" className="font-medium">Password</h2><p className="text-muted-foreground">Choose a password you use only for CodeChatter.</p></div>
+    <section aria-labelledby="account-password-heading" className="surface grid min-w-0 gap-4 p-5 sm:p-6">
+      <div><h2 id="account-password-heading" className="text-lg font-semibold tracking-[-0.01em]">Password</h2><p className="text-muted-foreground">Choose a password you use only for CodeChatter.</p></div>
       {hasPassword ? (
-        <form onSubmit={change} noValidate className="grid gap-3">
+        <form onSubmit={change} noValidate className="grid max-w-md gap-4">
           <Field><FieldLabel htmlFor="current-password">Current password</FieldLabel><PasswordInput id="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} maxLength={128} autoComplete="current-password" disabled={busy} required /></Field>
           <Field><FieldLabel htmlFor="new-password">New password</FieldLabel><PasswordInput id="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} maxLength={128} autoComplete="new-password" disabled={busy} required /><FieldDescription>Use at least 10 characters.</FieldDescription></Field>
           <Field><FieldLabel htmlFor="confirm-new-password">Confirm new password</FieldLabel><PasswordInput id="confirm-new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} maxLength={128} autoComplete="new-password" disabled={busy} required /></Field>

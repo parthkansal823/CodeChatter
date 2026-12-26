@@ -1,21 +1,23 @@
 "use client";
 
-import { ChevronRight, FileCode2, Folder, Sparkles } from "lucide-react";
+import { ChevronRight, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { LogoMark } from "@/components/brand/logo";
 import { RunButton, RunPanel, useDemoRun } from "@/components/marketing/run-output";
 import { Caret, PresenceAvatar, Threads, type PresenceSlot } from "@/components/presence/presence";
+import { IconImage } from "@/components/room/icon-image";
 
-type Row = { name: string; depth: number; folder?: boolean; active?: boolean; threads?: PresenceSlot[] };
+/** The icons are named here, so this page doesn't carry the map of every file name's (file-icon.tsx). */
+type Row = { name: string; icon: string; depth: number; active?: boolean; threads?: PresenceSlot[] };
 
 const TREE: Row[] = [
-  { name: "src", depth: 0, folder: true },
-  { name: "orders.ts", depth: 1, active: true, threads: [1, 2] },
-  { name: "coupons.ts", depth: 1 },
-  { name: "services.ts", depth: 1 },
-  { name: "orders.test.ts", depth: 1 },
-  { name: "package.json", depth: 0 },
+  { name: "src", icon: "folder-src-open", depth: 0 },
+  { name: "orders.ts", icon: "typescript", depth: 1, active: true, threads: [1, 2] },
+  { name: "coupons.ts", icon: "typescript", depth: 1 },
+  { name: "services.ts", icon: "typescript", depth: 1 },
+  { name: "orders.test.ts", icon: "test-ts", depth: 1 },
+  { name: "package.json", icon: "nodejs", depth: 0 },
 ];
 
 // A frame of a room, drawn with the real tokens and fonts — not a screenshot —
@@ -24,7 +26,7 @@ const TREE: Row[] = [
 export function RoomPreview() {
   const { state, visible, run, close } = useDemoRun();
   return (
-    <div className="overflow-hidden rounded-xl border bg-background text-[12.5px] leading-5 shadow-[0_1px_0_var(--border),0_24px_48px_-24px_color-mix(in_oklch,var(--foreground)_22%,transparent)]">
+    <div className="overflow-hidden rounded-xl border bg-background text-[12.5px] leading-5 shadow-float">
       {/* Title bar */}
       <div className="flex h-10 items-center gap-3 border-b bg-chrome px-3">
         <LogoMark className="size-4" />
@@ -49,10 +51,10 @@ export function RoomPreview() {
           {TREE.map((row) => (
             <div
               key={row.name}
-              className={`flex h-row items-center gap-1.5 pr-2 ${row.active ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+              className={`flex h-row items-center gap-1.5 pr-2 ${row.active ? "bg-selected text-foreground" : "text-muted-foreground"}`}
               style={{ paddingLeft: 10 + row.depth * 14 }}
             >
-              {row.folder ? <Folder className="size-3.5" /> : <FileCode2 className="size-3.5" />}
+              <IconImage icon={row.icon} />
               <span className="truncate">{row.name}</span>
               <Threads slots={row.threads ?? []} className="ml-auto h-3.5" />
             </div>

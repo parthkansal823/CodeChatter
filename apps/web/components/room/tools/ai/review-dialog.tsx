@@ -50,7 +50,7 @@ function ReviewBody({ review, onClose }: { review: Review; onClose: () => void }
         </DialogDescription>
       </DialogHeader>
       {review.warning && (
-        <p role="alert" className="rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1.5 text-sm">
+        <p role="alert" className="rounded-md border border-warning/30 bg-warning-soft px-2.5 py-1.5 text-sm">
           {review.warning}
         </p>
       )}

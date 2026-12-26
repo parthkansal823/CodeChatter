@@ -3,11 +3,12 @@
 
 import type { AuditActions, AuditActors, AuditEventItem, AuditPage } from "@codechatter/contracts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ChevronDown, Download } from "lucide-react";
+import { ChevronDown, Download, Lock } from "lucide-react";
 import { useState } from "react";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,34 +17,10 @@ import { ApiError, api } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { actionLabel } from "./audit-actions";
+
 const ONLY_ADMINS = "Only the organisation's owners and admins can see its audit log.";
 const EMPTY_FILTERS = { action: "", actorId: "", room: "", from: "", to: "" };
-const ACTION_LABELS: Record<string, string> = {
-  "org.policy": "Changed the organisation's policies",
-  "account.delete": "Deleted their account",
-  "room.create": "Created a room",
-  "room.delete": "Deleted a room",
-  "room.update": "Updated a room",
-  "repo.publish": "Published to GitHub",
-  "repo.commit": "Committed to GitHub",
-  "repo.pull-request": "Opened a pull request",
-  "repo.gist": "Published a gist",
-  "checkpoint.delete": "Deleted a checkpoint",
-  "sandbox.image": "Changed the sandbox image",
-  "sandbox.installs.allow": "Allowed package installs",
-  "sandbox.installs.stop": "Stopped package installs",
-  "dev.start": "Started a dev server",
-  "dev.stop": "Stopped a dev server",
-  run: "Ran code",
-  "database.dump": "Downloaded a database backup",
-  "database.load": "Loaded a database backup",
-  "sqlite.dump": "Downloaded a SQLite backup",
-  "sqlite.load": "Loaded a SQLite backup",
-};
-
-function actionLabel(action: string): string {
-  return Object.hasOwn(ACTION_LABELS, action) ? ACTION_LABELS[action] ?? action : action;
-}
 
 function dateBound(value: string, end: boolean): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -161,14 +138,15 @@ function OrganisationAudit({ org }: { org: { id: string; name: string } }) {
   return (
     <>
       <PageHeader
+        back={{ href: "/settings", label: "Back to settings" }}
         title="Audit log"
         description={`What happened in ${org.name}: who did what, and when.`}
         actions={filterError ? <Button size="sm" variant="outline" disabled><Download /> Download CSV</Button> : (
           <Button size="sm" variant="outline" asChild><a href={`${base}/export.csv${query ? `?${query}` : ""}`} download title="Download up to 100,000 matching events"><Download /> Download CSV</a></Button>
         )}
       />
-      <div className="grid gap-4 px-6 py-6 sm:px-8">
-        <section aria-label="Audit filters" className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 px-5 py-6 sm:px-8">
+        <section aria-label="Audit filters" className="surface p-4 grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <div className="grid min-w-0 gap-1.5"><label htmlFor="audit-action" className="text-xs font-medium">Action</label>
             <Select value={filters.action ? `action:${filters.action}` : "all"} onValueChange={(value) => update("action", value === "all" ? "" : value.slice(7))}>
               <SelectTrigger id="audit-action" size="sm" className="w-full"><SelectValue placeholder="Every action" /></SelectTrigger>
@@ -190,7 +168,7 @@ function OrganisationAudit({ org }: { org: { id: string; name: string } }) {
         {(actions.isError || actors.isError) && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs"><p>{errorMessage(actions.error ?? actors.error, "Couldn't load the filter choices. Try again.")}</p><Button size="xs" variant="outline" onClick={() => { void actions.refetch(); void actors.refetch(); }}>Try again</Button></div>}
         {!filterError && events.isError && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs"><p>{errorMessage(events.error, "Couldn't load the audit log. Try again.")}</p><Button size="xs" variant="outline" onClick={() => void events.refetch()}>Try again</Button></div>}
         {!filterError && (!events.isError || items.length > 0) && (
-          <div className="overflow-hidden rounded-md border" aria-busy={events.isPending}>
+          <div className="surface overflow-hidden" aria-busy={events.isPending}>
             <Table className="min-w-3xl text-xs">
               <caption className="sr-only">Audit events in {org.name}</caption>
               <TableHeader><TableRow><TableHead className="h-8">When</TableHead><TableHead className="h-8">Who</TableHead><TableHead className="h-8">What</TableHead><TableHead className="h-8">Where</TableHead><TableHead className="h-8">Details</TableHead></TableRow></TableHeader>
@@ -210,5 +188,5 @@ export function AuditLog() {
   const me = useMe();
   const org = me.organizations.find((item) => item.id === me.session.activeOrganizationId);
   if (org && (org.role === "owner" || org.role === "admin")) return <OrganisationAudit key={org.id} org={org} />;
-  return <><PageHeader title="Audit log" description={org ? `What happened in ${org.name}: who did what, and when.` : "What happened in your organisation."} /><p className="px-6 py-6 text-muted-foreground sm:px-8">{ONLY_ADMINS}</p></>;
+  return <><PageHeader back={{ href: "/settings", label: "Back to settings" }} title="Audit log" description={org ? `What happened in ${org.name}: who did what, and when.` : "What happened in your organisation."} /><EmptyState icon={Lock} title="For owners and admins">{ONLY_ADMINS}</EmptyState></>;
 }

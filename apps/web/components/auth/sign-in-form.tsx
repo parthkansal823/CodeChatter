@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { PasswordInput } from "@/components/auth/password-input";
 import { SocialButtons } from "@/components/auth/social-buttons";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { TryDemoButton } from "@/components/marketing/try-demo-button";
@@ -98,11 +99,9 @@ export function SignInForm({
             <FieldError errors={[errors.password]} />
           </Field>
           {errors.root && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/8 px-3 py-2 text-destructive">
-              {errors.root.message}
-            </p>
+            <Banner kind="destructive" role="alert">{errors.root.message}</Banner>
           )}
-          <Button type="submit" className="mt-1 h-10 w-full" disabled={isSubmitting}>
+          <Button type="submit" variant="brand" className="mt-1 h-10 w-full max-sm:h-11" disabled={isSubmitting}>
             {isSubmitting ? "Signing in…" : "Sign in"}
           </Button>
         </FieldGroup>

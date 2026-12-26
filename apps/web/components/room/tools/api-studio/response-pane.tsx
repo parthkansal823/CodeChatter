@@ -1,11 +1,12 @@
 "use client";
 
 import { prettyJson, type HttpResponseData, type HttpSendFailure } from "@codechatter/contracts";
-import { Check, CircleAlert, Copy, Download, Loader2, Save, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Copy, Download, Loader2, Save, Send, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Kbd } from "@/components/ui/kbd";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
@@ -58,11 +59,12 @@ export function ResponsePane({ request }: { request: RequestData }) {
 
   if (!run) {
     return (
-      <section aria-label="Response" className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-        <p className="font-medium">No response yet</p>
-        <p className="text-sm text-muted-foreground">
-          Press Send, or <Kbd>Ctrl</Kbd> <Kbd>Enter</Kbd>, to see the response here.
-        </p>
+      <section aria-label="Response" className="grid h-full place-items-center overflow-y-auto">
+        <EmptyState size="panel" as="p" icon={Send} tone="blue" title="No response yet">
+          <p>
+            Press Send, or <Kbd>Ctrl</Kbd> <Kbd>Enter</Kbd>, to see the response here.
+          </p>
+        </EmptyState>
       </section>
     );
   }
