@@ -80,6 +80,8 @@ const SUITES = [
     ["api-assessment-reminders", "assessment-reminders"],
     ["api-admin", "admin"],
     ["api-prompts", "prompts"],
+    ["api-route-access", "route-access"],
+    ["api-limits", "api-limits"],
     ["api-ai-gateway", "gateway"],
     ["api-ai-traces", "traces"],
   ]),

@@ -8,6 +8,7 @@ import { toNodeHandler } from "better-auth/node";
 import { Logger } from "nestjs-pino";
 
 import { AppModule } from "./app.module.js";
+import { addressLimit } from "./common/api-limits.js";
 import type { Env } from "./config/env.js";
 import { AUTH, ENV, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./infra/tokens.js";
 import { httpMetrics, metricsHandler } from "./metrics/metrics.js";
@@ -47,6 +48,7 @@ const preview = previewProxy({
   live,
 });
 express.use(preview.http);
+express.use(addressLimit(app.get(VALKEY), env.API_ADDRESS_RATE_LIMIT));
 express.all("/api/auth/{*splat}", toNodeHandler(app.get<Auth>(AUTH)));
 
 // GitHub's webhook deliveries are checked against their exact bytes (github/webhook.controller.ts).

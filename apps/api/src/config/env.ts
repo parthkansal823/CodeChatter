@@ -9,6 +9,9 @@ const Env = z.object({
   /** Comma-separated extra browser origins to trust (e.g. a tunnel URL). */
   EXTRA_ORIGINS: z.string().optional().default(""),
   API_PORT: z.coerce.number().int().positive().default(4000),
+  /** Requests a minute from one signed-in person, and from one address (common/api-limits.ts). 0 turns either off. */
+  API_RATE_LIMIT: z.coerce.number().int().min(0).default(600),
+  API_ADDRESS_RATE_LIMIT: z.coerce.number().int().min(0).default(6000),
   /** Required for remote scrapes; unset permits only development loopback requests. */
   METRICS_TOKEN: z.string().trim().optional(),
   /** Permit private receiver fixtures only in development; the worker also checks NODE_ENV. */
