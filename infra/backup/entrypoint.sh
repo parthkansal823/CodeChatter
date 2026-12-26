@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run one-off operations or one backup per local calendar day after 03:00.
 # Rechecking the clock avoids DST drift; the persisted attempt day survives restart.
+# A backup that fails is tried again an hour later, up to three times that day.
 set -eu
 script_dir=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 case "${1:-schedule}" in
@@ -17,6 +18,21 @@ case "$BACKUP_TZ" in ''|/*|*..*|*[!a-zA-Z0-9_+/-]*) printf 'backup FAILED: inval
 export TZ="$BACKUP_TZ"
 mkdir -p "$BACKUP_DIR"
 trap 'exit 0' INT TERM
+retry_seconds=3600 poll_seconds=30
+if [ "${BACKUP_TEST_MODE:-}" = 1 ]; then retry_seconds=2 poll_seconds=1; fi
+# "day tries-left when": what is left to try, kept beside the backups so that a restart remembers it.
+attempt() {
+  if "$script_dir/backup.sh"; then
+    rm -f "$BACKUP_DIR/retry"
+  elif [ "$1" -gt 0 ]; then
+    printf '%s %s %s\n' "$today" "$1" "$(($(date +%s) + retry_seconds))" >"$BACKUP_DIR/.retry.$$"
+    mv -f "$BACKUP_DIR/.retry.$$" "$BACKUP_DIR/retry"
+    printf 'backup will be tried again in %ss (%s left today)\n' "$retry_seconds" "$1" >&2
+  else
+    rm -f "$BACKUP_DIR/retry"
+    printf 'backup given up for today; the next is tomorrow\n' >&2
+  fi
+}
 printf 'backup schedule: 03:00 in %s\n' "$BACKUP_TZ"
 while :; do
   today=$(date +%F)
@@ -25,7 +41,16 @@ while :; do
   if [ "$hour" -ge 3 ] && [ "$today" != "$last_day" ]; then
     printf '%s\n' "$today" >"$BACKUP_DIR/.last-scheduled-day.$$"
     mv -f "$BACKUP_DIR/.last-scheduled-day.$$" "$BACKUP_DIR/last-scheduled-day"
-    "$script_dir/backup.sh" || :
+    attempt 3
+  elif [ -f "$BACKUP_DIR/retry" ]; then
+    retry_day='' left='' due=''
+    read -r retry_day left due <"$BACKUP_DIR/retry" || :
+    case "$left$due" in ''|*[!0-9]*) left='' ;; esac
+    if [ "$retry_day" != "$today" ] || [ -z "$left" ] || [ -z "$due" ]; then
+      rm -f "$BACKUP_DIR/retry"
+    elif [ "$(date +%s)" -ge "$due" ]; then
+      attempt "$((left - 1))"
+    fi
   fi
-  sleep 30 & wait "$!" || :
+  sleep "$poll_seconds" & wait "$!" || :
 done

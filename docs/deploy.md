@@ -252,7 +252,9 @@ backup now`. A second run in the same UTC minute is refused instead of
 overwriting a completed archive. After fixing a failure, retry in a later minute.
 The scheduler checks the local clock every 30 seconds, catches up once after
 03:00 if it was down, and records each attempted calendar day before running.
-It keeps running after a failed attempt; alert on `last-failure` and retry manually.
+A scheduled backup that fails is tried again an hour later, up to three more times
+that day; what's left to try is kept in `/backups/retry`, so a restart doesn't lose
+it. Alert on `last-failure` all the same: it goes once a backup works.
 A skipped local hour during a time-zone change runs at the first observed time
 after 03:00; repeated hours do not duplicate that day's scheduled attempt.
 
@@ -319,7 +321,7 @@ dc stop web api collab runner backup
 if dc run --rm --no-deps -e BACKUP_APP_STOPPED=yes backup restore /backups/codechatter-YYYY-MM-DDTHHMMZ.dump --into-live; then
   printf '%s\n' 'Restore completed. Check the printed row counts before restarting writers.'
 else
-  printf '%s\n' 'Restore failed. Leave writers stopped and investigate.' >&2
+  printf '%s\n' 'Restore failed; the live database is as it was.' >&2
 fi
 ```
 
@@ -331,10 +333,21 @@ dc up -d web api collab runner backup
 ```
 
 `--into-live` requires both the stopped-app acknowledgement and typed database
-name; remaining database connections cause refusal. It replaces the live database
-and loses changes after that archive. If restoration fails after replacement,
-keep writers stopped and recover with a verified archive. Do not use `down -v`:
-it removes the database and backup volumes. After recovery, use the app's normal
+name; remaining database connections cause refusal. The archive is restored into a
+new database beside the live one, and only once that has worked are the two
+renamed, both or neither. If anything fails before then, the live database hasn't
+been touched, and the apps can be started again.
+
+The app then has the archive's data, without the changes made after it. The
+database it replaced is kept as `codechatter_before_<stamp>` (the restore prints
+its name), so you can still read those changes, or go back. Postgres needs room for
+both. Drop the old one once you're sure:
+
+```sh
+dc exec -T postgres dropdb -U codechatter codechatter_before_YYYYMMDDHHMMSS_xxxxxxxx
+```
+
+Do not use `down -v`: it removes the database and backup volumes. After recovery, use the app's normal
 migration/update procedure if the archive predates the deployed schema. Valkey
 can still contain sessions or cache entries for newer data; invalidate those
 through a separately planned cache reset before reopening access if necessary.

@@ -143,9 +143,32 @@ wait_count=0
 until [ "$(printf "SELECT count(*) FROM pg_stat_activity WHERE datname='codechatter';\n" | sql postgres)" = 0 ]; do
   wait_count=$((wait_count + 1)); [ "$wait_count" -lt 10 ]; sleep 1
 done
+# A person made after the backup tells the live database from the restored one.
+printf 'INSERT INTO public."user" VALUES (99);\n' | sql
+# An archive that lists but can't be restored: the live database stays, and the unfinished copy goes.
+tool '
+set -eu
+cp /backups/codechatter-2026-11-09T0300Z.dump /tmp/broken
+size=$(wc -c </tmp/broken)
+head -c "$((size - 40))" /tmp/broken >/backups/codechatter-2026-11-12T0300Z.dump
+cd /backups && sha256sum codechatter-2026-11-12T0300Z.dump >codechatter-2026-11-12T0300Z.dump.sha256
+'
+if broken_log=$(printf 'codechatter\n' | job -i -e BACKUP_APP_STOPPED=yes "$image" restore codechatter-2026-11-12T0300Z.dump --into-live 2>&1); then exit 1; fi
+printf '%s\n' "$broken_log" | grep -Fq 'the live database was not changed'
+[ "$(printf 'SELECT count(*) FROM public."user";\n' | sql)" = 4 ]
+[ "$(printf "SELECT count(*) FROM pg_database WHERE datname LIKE 'codechatter\\_restoring%%' OR datname LIKE 'codechatter\\_before%%';\n" | sql postgres)" = 0 ]
+tool 'rm /backups/codechatter-2026-11-12T0300Z.dump /backups/codechatter-2026-11-12T0300Z.dump.sha256'
+printf 'PASS a live restore that fails leaves the live database as it was\n'
 printf 'codechatter\n' | job -i -e BACKUP_APP_STOPPED=yes "$image" restore codechatter-2026-11-09T0300Z.dump --into-live
 [ "$(printf 'SELECT count(*) FROM public."user";\n' | sql)" = 3 ]
 printf 'PASS live replacement needs correct typed name and zero active connections\n'
+previous=$(printf "SELECT datname FROM pg_database WHERE datname LIKE 'codechatter\\_before%%';\n" | sql postgres)
+[ "$(printf 'SELECT count(*) FROM public."user";\n' | sql "$previous")" = 4 ]
+printf 'PASS the database that was replaced is kept\n'
+# On a new server there's nothing to replace.
+printf 'codechatter_new\n' | job -i -e PGDATABASE=codechatter_new -e BACKUP_APP_STOPPED=yes "$image" restore codechatter-2026-11-09T0300Z.dump --into-live
+[ "$(printf 'SELECT count(*) FROM public."user";\n' | sql codechatter_new)" = 3 ]
+printf 'PASS a live restore makes the database where there is none\n'
 tool 'printf "corrupt" >> /backups/codechatter-2026-11-09T0300Z.dump'
 if job -e BACKUP_RESTORE_DATABASE=codechatter_restore_corrupt "$image" restore codechatter-2026-11-09T0300Z.dump >/dev/null 2>&1; then exit 1; fi
 [ "$(printf "SELECT count(*) FROM pg_database WHERE datname='codechatter_restore_corrupt';\n" | sql postgres)" = 0 ]
@@ -153,6 +176,31 @@ printf 'PASS live restore guard and pre-creation checksum rejection\n'
 if job -e PGHOST=not-a-real-database -e BACKUP_TEST_MODE=1 -e BACKUP_TEST_NOW=2026-11-10T03:00:00Z "$image" now >/dev/null 2>&1; then exit 1; fi
 tool '[ -s /backups/last-failure ] && [ -s /backups/last-success ] && [ ! -e /backups/codechatter-2026-11-10T0300Z.dump ]'
 printf 'PASS failed dump is nonzero, leaves failure status and no partial archive\n'
+# The schedule: something holds the backups' lock, so the first try fails, and a later one works.
+zone=UTC
+[ "$(date -u +%H)" -ge 3 ] || zone=Asia/Kolkata
+docker run -d --name "$prefix-lock" --label "codechatter.backup-test=$prefix" -v "$backups:/backups" --entrypoint sh "$image" -c 'exec 9>/backups/.operation.lock; flock 9; sleep 4' >/dev/null
+sleep 1
+docker run -d --name "$prefix-schedule" --label "codechatter.backup-test=$prefix" --network "$network" -v "$backups:/backups" \
+  -e PGPASSWORD -e PGHOST="$pg" -e PGUSER=codechatter -e PGDATABASE=codechatter -e BACKUP_TEST_MODE=1 -e BACKUP_TZ="$zone" "$image" >/dev/null
+wait_count=0
+until docker logs "$prefix-schedule" 2>&1 | grep -Fq 'backup ok:'; do
+  wait_count=$((wait_count + 1)); [ "$wait_count" -lt 40 ]; sleep 1
+done
+docker logs "$prefix-schedule" 2>&1 | grep -Fq 'backup will be tried again'
+tool '[ ! -e /backups/retry ] && [ ! -e /backups/last-failure ]'
+docker rm -f "$prefix-schedule" >/dev/null
+# With no database at all it stops after three more tries, until the next day.
+tool 'rm -f /backups/last-scheduled-day'
+docker run -d --name "$prefix-hopeless" --label "codechatter.backup-test=$prefix" --network "$network" -v "$backups:/backups" \
+  -e PGPASSWORD -e PGHOST=not-a-real-database -e PGUSER=codechatter -e PGDATABASE=codechatter -e BACKUP_TEST_MODE=1 -e BACKUP_TZ="$zone" "$image" >/dev/null
+wait_count=0
+until docker logs "$prefix-hopeless" 2>&1 | grep -Fq 'given up for today'; do
+  wait_count=$((wait_count + 1)); [ "$wait_count" -lt 60 ]; sleep 1
+done
+sleep 3
+[ "$(docker logs "$prefix-hopeless" 2>&1 | grep -Fc 'backup FAILED')" = 4 ]
+printf 'PASS a scheduled backup that fails is tried again, and not for ever\n'
 for script in common.sh backup.sh restore.sh entrypoint.sh; do
   extracted=$(awk -v script="$script" '$0 == "  " script ": |" {inside=1;next} inside && substr($0,1,4)=="    " {print substr($0,5);next} inside {exit}' "$root_dir/infra/helm/codechatter/templates/backup.yaml")
   [ "$extracted" = "$(cat "$script_dir/$script")" ]

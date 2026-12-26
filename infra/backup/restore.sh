@@ -1,13 +1,19 @@
 #!/bin/sh
 # Restore a checksum-verified archive into an empty scratch database by default.
-# Live replacement requires stopped apps, no remaining sessions and typed consent.
+# Live replacement requires stopped apps, no remaining sessions and typed consent. It restores
+# beside the live database and swaps names at the end, so a failure leaves the live one as it was.
 set -eu
 umask 077
 failure_reason='initialisation failed'
-work_dir=''
+work_dir='' unswapped=''
 finish() {
   result=$?
   trap - 0 HUP INT TERM
+  # Only the half-made copy this run created; the live database keeps its name until the swap.
+  if [ -n "$unswapped" ]; then
+    PGDATABASE=postgres dropdb --no-password --if-exists -- "$unswapped" >/dev/null 2>&1 || printf 'could not remove the unfinished copy: %s\n' "$unswapped" >&2
+    [ "$result" -eq 0 ] || printf 'the live database was not changed\n' >&2
+  fi
   [ "$result" -eq 0 ] || printf 'restore FAILED: %s\n' "$failure_reason" >&2
   [ -z "$work_dir" ] || rm -rf "$work_dir"
   exit "$result"
@@ -55,13 +61,13 @@ if [ "$live" = true ]; then
   printf 'Type the live database name (%s) to replace it: ' "$PGDATABASE" >&2
   IFS= read -r confirmation || fail 'live restore confirmation was not provided'
   [ "$confirmation" = "$PGDATABASE" ] || fail 'live restore confirmation did not match'
-  target_database=$PGDATABASE
   live_database=$PGDATABASE
   failure_reason='cannot check live database connections'
   connections=$(PGDATABASE=postgres psql --no-password -X -qAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_stat_activity WHERE datname='$live_database' AND pid<>pg_backend_pid();" 2>"$work_dir/database-error")
   [ "$connections" = 0 ] || fail 'live database still has connections; stop app services first'
-  failure_reason='cannot replace live database; ensure app services are stopped'
-  PGDATABASE=postgres dropdb --no-password --if-exists -- "$target_database" 2>"$work_dir/database-error"
+  stamp=$(date -u +%Y%m%d%H%M%S)_$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+  target_database=codechatter_restoring_$stamp
+  previous_database=codechatter_before_$stamp
 else
   suffix=$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
   target_database=${BACKUP_RESTORE_DATABASE:-codechatter_restore_$(date -u +%Y%m%d%H%M%S)_$suffix}
@@ -72,6 +78,7 @@ else
 fi
 failure_reason='cannot create empty restore database (target must not exist)'
 PGDATABASE=postgres createdb --no-password --template=template0 -- "$target_database" 2>"$work_dir/database-error"
+if [ "$live" = true ]; then unswapped=$target_database; fi
 failure_reason='archive restore failed; incomplete target retained for inspection'
 pg_restore --no-password --exit-on-error --single-transaction --no-owner --no-privileges --dbname="$target_database" "$archive" 2>"$work_dir/database-error"
 failure_reason='restored row count query failed'
@@ -79,4 +86,18 @@ for table in user rooms doc_snapshots checkpoints audit_events; do
   count=$(PGDATABASE=$target_database psql --no-password -X -qAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM public.\"$table\";" 2>"$work_dir/database-error")
   printf '%s: %s\n' "$table" "$count"
 done
+if [ "$live" = true ]; then
+  failure_reason='cannot swap the databases; ensure app services are stopped'
+  exists=$(PGDATABASE=postgres psql --no-password -X -qAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_database WHERE datname='$live_database';" 2>"$work_dir/database-error")
+  # Both renames or neither. Postgres refuses to rename a database that something is connected to.
+  {
+    printf 'BEGIN;\n'
+    [ "$exists" = 0 ] || printf 'ALTER DATABASE "%s" RENAME TO "%s";\n' "$live_database" "$previous_database"
+    printf 'ALTER DATABASE "%s" RENAME TO "%s";\nCOMMIT;\n' "$target_database" "$live_database"
+  } >"$work_dir/swap.sql"
+  PGDATABASE=postgres psql --no-password -X -q -v ON_ERROR_STOP=1 -f "$work_dir/swap.sql" 2>"$work_dir/database-error"
+  unswapped=''
+  target_database=$live_database
+  [ "$exists" = 0 ] || printf 'the database as it was is kept as %s; drop it once you are sure\n' "$previous_database"
+fi
 printf 'restore ok: %s into %s\n' "$base" "$target_database"

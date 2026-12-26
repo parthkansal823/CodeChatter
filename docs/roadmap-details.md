@@ -683,6 +683,11 @@ What's left is in `docs/pending.md` under step 11.
 - ✅ **The docs** (2026-12-26): `docs/README.md` lists them. New: user guide, `room.json`, for companies, security, settings, architecture, developing. `scripts/check-docs.mjs`, in CI, fails on a setting that isn't documented or a broken link.
 - ⬜ **Sandbox security:** gVisor runtime.
 - 🟡 **Operations:** OpenTelemetry traces, Prometheus metrics, dashboards, and nightly backups.
+  - ✅ **Safer restores, and backups that try again** (2026-12-26), in `infra/backup`, with the Helm chart's copy the same:
+    - `restore --into-live` used to drop the live database and then restore. It now restores into a new database beside it and swaps the names in one transaction. A failure before that leaves the live one untouched and removes the unfinished copy. The replaced database is kept as `codechatter_before_<stamp>`.
+    - A scheduled backup that fails is tried again an hour later, up to three more times that day (`/backups/retry` survives a restart). It used to wait for the next day.
+    - On Kubernetes the CronJob starts the backup itself, so the retry is Compose's only.
+    - Tests: `infra/backup/test-backup.sh`, all 14 checks. New: a damaged archive leaves the live data as it was, the replaced database is kept with its data, a restore where there's no database yet, and the schedule retrying and then giving up.
   - ✅ **Metrics and dashboards** (2026-11-06), written by ChatGPT. `docs/metrics.md` covers them.
     - **What's measured:**
       - API: requests and latency by route pattern, Socket.IO connections, chat messages (`apps/api/src/metrics`);
