@@ -28,6 +28,11 @@ for (const dir of ["apps/api/src", "apps/runner/src", "apps/collab/src", "apps/w
 const compose = read("infra/compose.yaml");
 for (const [, name] of compose.matchAll(/\$\{([A-Z][A-Z0-9_]+)/g)) settings.set(name, "infra/compose.yaml");
 
+// A setting the production stack won't start without has to be in the file people copy.
+const example = read("infra/.env.production.example");
+for (const name of new Set([...compose.matchAll(/\$\{([A-Z][A-Z0-9_]+):\?/g)].map(([, name]) => name)))
+  if (!new RegExp(`^${name}=`, "m").test(example)) problems.push(`infra/.env.production.example: ${name} isn't there, and infra/compose.yaml needs it`);
+
 const page = "docs/configuration.md";
 const rows = new Map();
 for (const line of read(page).split("\n").filter((line) => line.startsWith("| `")))

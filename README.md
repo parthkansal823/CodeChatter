@@ -20,6 +20,7 @@ A collaborative IDE in the browser. People in a room edit the same files live, a
 - **AI in the room.**
   - Chat about the code, edits you review as diffs, and completions as you type.
   - An agent that runs commands in the sandbox, with your approval.
+  - [Werk](https://github.com/n8n-io/werk), n8n's open-source agent: give it a task, and it works through it in the sandbox by itself.
   - Answers from the whole codebase, diagrams from code, and a summary for whoever just joined.
   - Runs on Ollama, Claude, Gemini or any OpenAI-compatible API.
 - **Tools beside the code.**

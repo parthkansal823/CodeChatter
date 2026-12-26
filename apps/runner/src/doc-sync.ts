@@ -21,7 +21,7 @@ import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/pro
 import WebSocket from "ws";
 import * as Y from "yjs";
 
-import type { AgentChannel } from "./agent-channel.js";
+import type { AgentChannel, AgentRequest } from "./agent-channel.js";
 import { log } from "./log.js";
 
 /** Transaction origin for changes that came from the sandbox (not echoed back to it). */
@@ -61,10 +61,12 @@ export class DocSync {
   /** Changes from the sandbox, applied in the order they came (storing a binary takes a moment). */
   private incoming: Promise<void> = Promise.resolve();
   private warnedNoStore = false;
+  /** Folders being opened up now: many files can be refused at once. */
+  private opening: Promise<void> | null = null;
 
   constructor(
     private readonly roomId: string,
-    options: { collabUrl: string; secret: string; store?: ObjectStore | null },
+    private readonly options: { collabUrl: string; secret: string; store?: ObjectStore | null; openFolders?: () => Promise<void> },
   ) {
     this.store = options.store ?? null;
     const name = filesDocName(roomId);
@@ -102,19 +104,34 @@ export class DocSync {
     if (!isInitialised(this.doc)) throw new Error("the room's files are not ready yet");
   }
 
+  /**
+   * Asks the agent to change the workspace. A program can make a folder only it may write in (`mkdir -m 755`), and the agent is another
+   * user: the room's own user opens it up (openFolders), and the agent tries once more, so one folder can't stop the room's sync.
+   */
+  private async ask(agent: AgentChannel, op: AgentRequest, timeoutMs?: number): Promise<void> {
+    try {
+      await agent.request(op, timeoutMs);
+    } catch (error) {
+      if (!this.options.openFolders || !agent.alive || !(error instanceof Error) || !/\b(EACCES|EPERM)\b/.test(error.message)) throw error;
+      this.opening ??= this.options.openFolders().finally(() => (this.opening = null));
+      await this.opening;
+      await agent.request(op, timeoutMs);
+    }
+  }
+
   /** Point at a (new) sandbox agent and bring its workspace in line with the room. */
   async attach(agent: AgentChannel): Promise<void> {
     await this.synced();
     this.agent = agent;
     const { files, blobs, dirs } = this.snapshot();
-    await agent.request({ op: "reconcile", files: [...files.keys(), ...blobs.keys()], dirs: [...dirs] }, 60_000);
+    await this.ask(agent, { op: "reconcile", files: [...files.keys(), ...blobs.keys()], dirs: [...dirs] }, 60_000);
     this.written = files;
     this.writtenBlobs = new Map([...blobs].map(([path, blob]) => [path, blob.sha256]));
     this.dirs = dirs;
     // Sent back to back; the agent applies them in order.
     await Promise.all([
-      ...[...dirs].sort().map((path) => agent.request({ op: "mkdir", path })),
-      ...[...files].map(([path, content]) => agent.request({ op: "write", path, content })),
+      ...[...dirs].sort().map((path) => this.ask(agent, { op: "mkdir", path })),
+      ...[...files].map(([path, content]) => this.ask(agent, { op: "write", path, content })),
       ...[...blobs].map(([path, blob]) => this.writeBlob(agent, path, blob)),
     ]);
     this.dirtyTexts.clear();
@@ -202,7 +219,10 @@ export class DocSync {
       this.written.delete(event.path);
       this.writtenBlobs.delete(event.path);
       const node = findByPath(this.doc, event.path);
-      if (node?.kind === "file") this.doc.transact(() => trash(this.doc, node.id), FROM_SANDBOX);
+      // A folder goes too, unless someone has put a file in it since.
+      const empty = node?.kind === "folder" && !flatten(node.children).some((child) => child.kind === "file");
+      if (node && (node.kind === "file" || empty)) this.doc.transact(() => trash(this.doc, node.id), FROM_SANDBOX);
+      if (empty) this.dirs.delete(event.path);
     } else if (event.ev === "skipped") {
       log.info(`${event.path} stays in the sandbox only (${event.reason})`);
     }
@@ -253,7 +273,7 @@ export class DocSync {
       return;
     }
     if (this.writtenBlobs.get(path) !== blob.sha256 || !agent.alive) return;
-    await agent.request({ op: "write", path, content: object.body.toString("base64"), encoding: "base64" }, 60_000);
+    await this.ask(agent, { op: "write", path, content: object.body.toString("base64"), encoding: "base64" }, 60_000);
   }
 
   /** Every file of the room as bytes (binary ones from the object store), for a copy outside the sandbox. */
@@ -300,7 +320,7 @@ export class DocSync {
         const content = textOf(this.doc, id)?.toString();
         if (path === undefined || content === undefined || this.written.get(path) === content) continue;
         this.written.set(path, content);
-        ops.push(agent.request({ op: "write", path, content }));
+        ops.push(this.ask(agent, { op: "write", path, content }));
       }
       this.dirtyTexts.clear();
       await Promise.all(ops);
@@ -315,27 +335,27 @@ export class DocSync {
     for (const path of [...this.written.keys()]) {
       if (files.has(path)) continue;
       this.written.delete(path);
-      if (!blobs.has(path)) ops.push(agent.request({ op: "delete", path }));
+      if (!blobs.has(path)) ops.push(this.ask(agent, { op: "delete", path }));
     }
     for (const path of [...this.writtenBlobs.keys()]) {
       if (blobs.has(path)) continue;
       this.writtenBlobs.delete(path);
-      if (!files.has(path)) ops.push(agent.request({ op: "delete", path }));
+      if (!files.has(path)) ops.push(this.ask(agent, { op: "delete", path }));
     }
     for (const dir of [...this.dirs].sort().reverse()) {
       if (dirs.has(dir)) continue;
       this.dirs.delete(dir);
-      ops.push(agent.request({ op: "delete", path: dir }));
+      ops.push(this.ask(agent, { op: "delete", path: dir }));
     }
     for (const dir of [...dirs].sort()) {
       if (this.dirs.has(dir)) continue;
       this.dirs.add(dir);
-      ops.push(agent.request({ op: "mkdir", path: dir }));
+      ops.push(this.ask(agent, { op: "mkdir", path: dir }));
     }
     for (const [path, content] of files) {
       if (this.written.get(path) === content) continue;
       this.written.set(path, content);
-      ops.push(agent.request({ op: "write", path, content }));
+      ops.push(this.ask(agent, { op: "write", path, content }));
     }
     for (const [path, blob] of blobs) {
       if (this.writtenBlobs.get(path) === blob.sha256) continue;

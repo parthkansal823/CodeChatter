@@ -75,6 +75,8 @@ If `BETTER_AUTH_SECRET` or `SERVICE_SECRET` leaks, replace it and restart. A new
 
 Nothing, unless an AI provider is set up. Then questions go to it with the code they need: open files, and what the person attached. When a question carries the whole project, search results or table data, what looks like a secret is taken out first. **Open files aren't cleaned that way**, so don't keep real secrets in them.
 
+**Werk** (Apps → Werk) reads whichever of the room's files its task needs, and they go to the same provider. It isn't cleaned of secrets either. When it's told to make changes it runs commands without asking, with what a terminal in that room has and no more; its network and its limits are the sandbox's.
+
 For code that can't leave your server, use Ollama on your own machine, or turn the AI off in the organisation's policies.
 
 ## Records

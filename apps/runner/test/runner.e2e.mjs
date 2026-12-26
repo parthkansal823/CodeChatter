@@ -230,6 +230,25 @@ try {
     `hog exit ${JSON.stringify(hog.exit ?? hog.error)}; after: ${afterHog.error ?? afterHog.output}`,
   );
 
+  // 11c. A folder a program made for itself alone doesn't stop the room's files reaching the sandbox.
+  put("closed.sh", `mkdir -m 755 "${dir}/closed" && (umask 022; echo mine > "${dir}/closed/mine.txt")\n`);
+  await run(`${dir}/closed.sh`);
+  let mine = null;
+  for (let tries = 0; tries < 50 && !(mine = findByPath(doc, `${dir}/closed/mine.txt`)); tries += 1) await sleep(100);
+  if (mine) trash(doc, mine.id);
+  put("closed/yours.txt", "yours\n");
+  put("list.sh", `ls "${dir}/closed"\n`);
+  const listed = await run(`${dir}/list.sh`);
+  record("aProgramsOwnFolderStaysInSync", Boolean(mine) && listed.output.trim() === "yours.txt", listed.error ?? listed.output);
+
+  // 11d. Folders removed in the sandbox go from the room too; one that's only been emptied stays.
+  put("tree/deep/one.txt", "1\n");
+  put("emptied/two.txt", "2\n");
+  put("clear.sh", `rm -r "${dir}/tree"; rm "${dir}/emptied/two.txt"\n`);
+  await run(`${dir}/clear.sh`);
+  for (let tries = 0; tries < 50 && (findByPath(doc, `${dir}/tree`) || findByPath(doc, `${dir}/emptied/two.txt`)); tries += 1) await sleep(100);
+  record("aRemovedFolderGoesFromTheRoom", !findByPath(doc, `${dir}/tree`) && Boolean(findByPath(doc, `${dir}/emptied`)) && !findByPath(doc, `${dir}/emptied/two.txt`), "still there");
+
   // 12. Unsupported files get a clear message.
   put("notes.md", "# hi\n");
   const md = await run(`${dir}/notes.md`);

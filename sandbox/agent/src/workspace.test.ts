@@ -62,6 +62,20 @@ describe("Workspace.inspect", () => {
     expect(kinds((await workspace.inspect("notes.txt")).events)).toEqual(["skipped"]);
   });
 
+  it("says when something is gone, and whether it's news to the room", async () => {
+    await workspace.write("mine/a.txt", "a");
+    await workspace.write("mine/deep/b.txt", "b");
+    rmSync(join(root, "mine"), { recursive: true });
+    expect(await workspace.inspect("mine")).toEqual({ events: [{ ev: "removed", path: "mine/a.txt" }, { ev: "removed", path: "mine/deep/b.txt" }], isDir: false, gone: true });
+    expect(workspace.isNews("mine")).toBe(true);
+    // The room removed it: it knows, about what was inside too, until it makes it again.
+    await workspace.write("mine/deep/b.txt", "b");
+    await workspace.delete("mine");
+    expect([workspace.isNews("mine"), workspace.isNews("mine/deep"), workspace.isNews("mine2")]).toEqual([false, false, true]);
+    await workspace.mkdir("mine");
+    expect(workspace.isNews("mine")).toBe(true);
+  });
+
   it("forgets what it knew about a deleted file", async () => {
     writeFileSync(join(root, "gone.bin"), binary(1024));
     await workspace.inspect("gone.bin");

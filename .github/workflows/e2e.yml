@@ -48,9 +48,12 @@ jobs:
       - name: Write .env with secrets made for this run
         run: |
           cp .env.example .env
-          for name in BETTER_AUTH_SECRET SERVICE_SECRET DATA_ENCRYPTION_KEY; do
+          for name in BETTER_AUTH_SECRET SERVICE_SECRET; do
             sed -i "s|^$name=.*|$name=$(openssl rand -hex 32)|" .env
           done
+          # Werk's suites put a stand-in model on Ollama's port.
+          sed -i "s|^AI_PROVIDER=.*|AI_PROVIDER=ollama|" .env
+          echo "AI_MODEL=stand-in" >> .env
       - name: Start the infrastructure
         run: pnpm infra:up
       - name: Set up Docker Buildx

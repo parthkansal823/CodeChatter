@@ -1645,6 +1645,36 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - `apps/web/test/mcp.e2e.mjs` (25 checks in a browser, all the way to the sandbox, with nothing stood in for)
 - `a11y.e2e.mjs` includes the tool
 
+### Werk, n8n's open-source agent ✅
+
+**What:** a panel beside the code where you give a task to [Werk](https://github.com/n8n-io/werk), the agent n8n released as open source (Apache-2.0) in December 2026. It works in the room's sandbox by itself: reads files, searches, edits, runs commands, checks its work, and answers. Everyone sees its edits in their editors as they happen.
+
+- **The real thing:** its command line, 0.1.104, from its GitHub release, as it isn't on npm (`sandbox/image/werk/`: a lockfile checks it and its packages against their hashes, no install scripts, its licence beside it; in both images). The Postgres it keeps threads in is left out, as every run here is one that keeps nothing (`--ephemeral`): 56 MB instead of 100.
+- **The room's AI:** it asks the AI gateway inside the sandbox, so there's no key in the room, and the organisation's AI policy, its budget, the room's limit and traces hold for it as for any code. Its telemetry is off, and it has no more network than the room.
+- **Two ways to work** (`packages/contracts/src/werk.ts`):
+  - **Look only**, the default, is Werk's `read-only` policy: it reads and searches, and an edit is refused, as is any command that does more than read.
+  - **Make changes** is its `yolo` policy: no asking before each command, as the sandbox is what holds them in, like a terminal. The browser takes a History checkpoint first.
+- **While it works** (`apps/runner/src/werk.ts`): its own events are read line by line into steps, what each did, commands' output and the files changed. One run at a time in a room, 40 steps and 20 minutes at most. Stop, or closing the panel, ends it and what it was running.
+- **Follow-ups:** a run starts fresh, so it's told the last six tasks and answers. The conversation is kept while the page is open, for that person.
+- **Who may:** `POST /api/rooms/:id/werk` needs `code.run` and `room.chat`; making changes also needs `files.edit` and `terminal.open`. Not in interview rooms.
+- **Claude too:** agents send `tools`, which the gateway refused when the server's AI is Claude. Such requests (and ones with a JSON schema) now go to Claude's OpenAI-format address (`chatAddress` in `apps/api/src/ai/gateway.ts`). Checked with a stand-in, not yet with a real key.
+
+**Found on the way, and fixed for every program in a sandbox:**
+- **A folder a program made for itself alone** (`mkdir -m 755`) stopped the room's sync, and then its runs, once someone deleted a file in it. The room's own user now opens such folders up, and the agent tries again (`DocSync.ask`).
+- **A folder removed in the sandbox** stayed in the room, empty. It goes now; one that was only emptied stays.
+
+**Rebuilding:** both sandbox images need it.
+
+**Not included:** Werk's bots, its browser and its connections to other services, and the room's `.mcp.json` servers (it asks for a grant for each of their tools).
+
+**Tests:**
+- `packages/contracts/src/werk.test.ts` (8), `apps/runner/src/werk.test.ts` (2), `apps/web/components/room/tools/werk/turns.test.ts` (7), `gateway.test.ts`, `sandbox/agent/src/workspace.test.ts`
+- `apps/runner/test/werk.e2e.mjs` (21: the real Werk in the sandbox through the real gateway, with a stand-in model on Ollama's port, `werk-model.mjs`)
+- `apps/web/test/werk.e2e.mjs` (18: two people, a change seen live in the other's editor)
+- `apps/api/test/gateway.e2e.mjs` (33: a request with tools reaching Claude's address)
+- `apps/runner/test/runner.e2e.mjs` (25: the two folder fixes)
+- Not tried with a real model: none was running on this machine
+
 ### Ask the codebase (RAG) ✅
 
 **What:** a mode in the AI panel. A question is searched for in the room's files first, and the model answers from what's found, citing each place. A model can't hold a whole project, and answers from what it can't see are guesses.

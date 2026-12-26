@@ -18,6 +18,8 @@ import {
   LatexInput,
   LighthouseInput,
   McpInput,
+  WerkInput,
+  type WerkEvent,
   QueryInput,
   RagRunnerInput,
   RoomCode,
@@ -57,6 +59,7 @@ import { askLakehouse, LakehouseError } from "./lakehouse.js";
 import { askLatex, LatexError } from "./latex.js";
 import { askLighthouse, LighthouseError } from "./lighthouse.js";
 import { callMcp } from "./mcp.js";
+import { runWerk, WerkError } from "./werk.js";
 import { RagError, searchCodebase } from "./rag.js";
 import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade } from "./preview.js";
 import type { RoomRegistry } from "./room-session.js";
@@ -105,6 +108,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/mcp                      McpInput            McpOutput (the MCP Inspector in the sandbox)
  *   POST /rooms/:id/rag                      RagRunnerInput      CodebaseHits (a search of the room's files)
  *   POST /rooms/:id/evals                    EvalInput           NDJSON EvalEvents (promptfoo in the sandbox)
+ *   POST /rooms/:id/werk                     WerkInput           NDJSON WerkEvents (n8n's Werk in the sandbox)
  *   POST /rooms/:id/databases/:kind/preview { name, schema? } QueryResult
  *   GET  /rooms/:id/databases/:kind/dump    a backup, streamed
  *   POST /rooms/:id/databases/:kind/load    a file (the body, or ?path= one of the room's) run through its client
@@ -217,6 +221,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (rag && req.method === "POST") return handleRag(req, res, rag[1]!);
     const evals = /^\/rooms\/([A-Z0-9]{6})\/evals$/.exec(url.pathname);
     if (evals && req.method === "POST") return handleEvals(req, res, evals[1]!);
+    const werk = /^\/rooms\/([A-Z0-9]{6})\/werk$/.exec(url.pathname);
+    if (werk && req.method === "POST") return handleWerk(req, res, werk[1]!);
     const gitRoute = /^\/rooms\/([A-Z0-9]{6})\/git$/.exec(url.pathname);
     if (gitRoute && req.method === "POST") return handleGit(req, res, gitRoute[1]!);
     const duckdb = /^\/rooms\/([A-Z0-9]{6})\/duckdb(?:\/(tables|query|preview))?$/.exec(url.pathname);
@@ -682,6 +688,42 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
       if (error instanceof RagError) return json(res, 422, { error: error.message });
       throw error;
+    }
+  }
+
+  /** A task for Werk (werk.ts). It works on the room's files, so it waits for the edits this browser has seen. NDJSON: what it does, as it does it. */
+  async function handleWerk(req: IncomingMessage, res: ServerResponse, roomId: string): Promise<void> {
+    if (!authorize(req, roomId)) return json(res, 401, { error: "Not allowed." });
+    const input = WerkInput.safeParse(await readJson(req));
+    if (!input.success) return json(res, 400, { error: input.error.issues[0]?.message ?? "That isn't a task." });
+    const session = rooms.get(roomId);
+    const gone = new AbortController();
+    res.on("close", () => {
+      if (!res.writableFinished) gone.abort();
+    });
+    try {
+      session.touch();
+      await session.ready();
+      if (input.data.stateVector) await session.sync.waitFor(input.data.stateVector);
+    } catch (error) {
+      if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
+      throw error;
+    }
+    res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-cache" });
+    const send = (event: WerkEvent) => res.write(`${JSON.stringify(event)}\n`);
+    const beat = setInterval(() => {
+      // Werk at work is the room in use, and these lines keep the connections to it open while the model thinks.
+      session.touch();
+      send({ type: "beat" });
+    }, 5000);
+    try {
+      await runWerk(session, input.data, gone.signal, send);
+    } catch (error) {
+      if (!(error instanceof WerkError)) log.warn(`Werk failed in room ${roomId}: ${String(error)}`);
+      send({ type: "error", message: error instanceof WerkError ? error.message : "Werk couldn't run. Try again." });
+    } finally {
+      clearInterval(beat);
+      res.end();
     }
   }
 

@@ -32,6 +32,8 @@ const SUITES = [
     ["sandbox-git-runner", "git"],
     ["analysis-runner", "analysis"],
     ["mcp-runner", "mcp"],
+    // These two put their own model on Ollama's port: AI_PROVIDER=ollama, and Ollama itself not running.
+    ["werk-runner", "werk"],
     ["data-summary-runner", "data-summary"],
     ["flow-runner", "flow"],
     ["automations-runner", "automations"],
@@ -112,6 +114,7 @@ const SUITES = [
     "ai-setup",
     "traces",
     "mcp",
+    "werk",
     "flow",
     "api-studio",
     "api-studio-cookies",

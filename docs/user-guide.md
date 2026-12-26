@@ -68,6 +68,16 @@ The **AI** panel answers questions about the code, writes changes you accept or 
 
 If the panel says the AI is off, whoever runs your CodeChatter hasn't set it up, or your organisation has turned it off.
 
+### Werk, an agent that works by itself
+
+**Apps → Werk** gives a whole task to [Werk](https://github.com/n8n-io/werk), n8n's open-source agent. It works in the room's sandbox and shows each step as it goes.
+
+1. Choose what it may do. **Look only** reads the code and answers. **Make changes** also edits files and runs commands, without asking before each one.
+2. Write the task, and press Enter. Say what "done" looks like: "Add tests for `cart.py`, and make them pass".
+3. Watch, or carry on working. Everyone in the room sees its changes as they happen. **Stop** ends it.
+
+To undo what it did, open **History** and restore the checkpoint named "Before Werk". It uses the same AI as the rest of the room, so a small local model will manage small tasks better than big ones.
+
 ## The tools
 
 Open them from **Apps**.
@@ -78,7 +88,7 @@ Open them from **Apps**.
 | Building and running | API (send and keep requests), Automations (flows that run by themselves), MCP, Kubernetes |
 | Checking | Analysis (linters, security, secrets), Prompts, Dependencies |
 | Data | Databases, Lakehouse (Spark, Delta Lake, MLflow), Flow (dbt) |
-| Beside the code | AI, Notes, Tours, Activity, References |
+| Beside the code | AI, Werk, Notes, Tours, Activity, References |
 
 ## GitHub
 

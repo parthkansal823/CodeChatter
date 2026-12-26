@@ -184,6 +184,21 @@ RUN set -eu; \
     ln -s /usr/local/lib/codechatter/mcp-inspector/node_modules/.bin/mcp-inspector /out/bin/mcp-inspector; \
     ./node_modules/.bin/mcp-inspector --version
 
+# The Werk tool (apps/runner/src/werk.ts): n8n's open-source agent (Apache-2.0), its command line from its GitHub release, as it isn't on
+# npm, through a lockfile so that it and its packages are checked against their hashes, with no install scripts. The Postgres it keeps
+# threads in goes: every run here is one that keeps nothing (--ephemeral), and it's half the size.
+FROM node:24-slim AS werk
+COPY image/werk/package.json image/werk/package-lock.json image/werk/LICENSE /out/lib/codechatter/werk/
+RUN set -eu; \
+    cd /out/lib/codechatter/werk; \
+    npm ci --omit=dev --ignore-scripts --no-audit --no-fund; \
+    rm -rf /root/.npm node_modules/embedded-postgres node_modules/@embedded-postgres; \
+    mkdir -p /out/bin; \
+    ln -s /usr/local/lib/codechatter/werk/node_modules/@n8n-werk/cli/dist/werk.mjs /out/bin/werk; \
+    chmod 755 node_modules/@n8n-werk/cli/dist/werk.mjs; \
+    head -c 2 node_modules/@n8n-werk/cli/dist/werk.mjs | grep -q '#!'; \
+    node node_modules/@n8n-werk/cli/dist/werk.mjs --version
+
 # The Flow tool (apps/runner/src/flow.ts): dbt Core with its DuckDB adapter, pinned by hash, in a folder of their own so they don't change
 # what the room's Python imports. DuckDB and pandas are the image's. No version check and no telemetry (image/dbt). Its programs in bin go, as
 # dbt runs from image/dbt. dbt-core-experimental-parser is left out of the list: a 170 MB program for a parser that's off unless it's asked for.
@@ -270,6 +285,7 @@ COPY --from=duckdb /out/ /usr/local/lib/python3.13/dist-packages/
 COPY --from=analysis /out/ /usr/local/
 COPY --from=evals /out/ /usr/local/
 COPY --from=mcpinspector /out/ /usr/local/
+COPY --from=werk /out/ /usr/local/
 COPY --from=flow /out/ /usr/local/
 COPY --from=automl /out/ /usr/local/
 COPY --from=automl /pth/ /usr/lib/python3/dist-packages/
@@ -377,13 +393,17 @@ COPY --from=duckdb /out/ /usr/local/lib/python3.13/dist-packages/
 COPY --from=analysis /out/ /usr/local/
 COPY --from=evals /out/ /usr/local/
 COPY --from=mcpinspector /out/ /usr/local/
+COPY --from=werk /out/ /usr/local/
 COPY --from=flow /out/ /usr/local/
 COPY --from=automl /out/ /usr/local/
 COPY --from=automl /pth/ /usr/lib/python3/dist-packages/
 COPY --from=automation /out/ /usr/local/
 COPY --from=lighthouse /out/ /usr/local/
 COPY --from=lakehouse /out/ /usr/local/
-RUN echo /usr/local/lib/codechatter/lakehouse > /usr/lib/python3/dist-packages/codechatter-lakehouse.pth
+# Debian's typing_extensions is found before the lakehouse's own and is too old for its pydantic, so the newer one goes where Python looks first.
+RUN echo /usr/local/lib/codechatter/lakehouse > /usr/lib/python3/dist-packages/codechatter-lakehouse.pth; \
+    cp /usr/local/lib/codechatter/lakehouse/typing_extensions.py /usr/local/lib/python3.13/dist-packages/; \
+    python3 -c "import mlflow, pyspark"
 COPY image/gitconfig /etc/gitconfig
 COPY --from=pixi /out/ /usr/local/bin/
 COPY --chmod=755 image/cc-tool /usr/local/bin/cc-tool

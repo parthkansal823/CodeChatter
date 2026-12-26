@@ -209,6 +209,7 @@ flowchart TD
 - ✅ Evals with promptfoo: a prompt's test cases, checked on every column, with a pass rate and what changed from the last run
 - ✅ Ask the codebase: answers from a search of the room's files, by meaning and by words, citing each place and showing what it read
 - ✅ The MCP tool: an MCP server's tools, resources and prompts, listed and tried through the official MCP Inspector
+- ✅ Werk: n8n's open-source agent works through a task by itself in the room's sandbox, only looking or making changes, each step shown as it happens
 - ✅ Traces: every AI call from a room with its tokens and time, what was said for those allowed to read it, and sent on to tools like Jaeger, Langfuse or Phoenix
 - ✅ Explain this data: on a query's results or a pandas table, DuckDB works out the numbers and the AI explains them
 - ✅ A lakehouse as Databricks does it: Spark, Delta Lake and MLflow in notebooks, and a tool showing tables, every version, and runs

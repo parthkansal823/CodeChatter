@@ -41,6 +41,11 @@ export class TreeWatcher {
     }
   }
 
+  /** Whether it's a folder, or was one a moment ago. */
+  isWatching(relDir: string): boolean {
+    return this.watchers.has(relDir);
+  }
+
   unwatch(relDir: string): void {
     for (const [dir, watcher] of this.watchers) {
       if (dir === relDir || dir.startsWith(`${relDir}/`)) {

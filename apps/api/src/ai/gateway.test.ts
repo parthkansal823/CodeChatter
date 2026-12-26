@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AiSettings } from "./ai.config.js";
-import { adapterRequest, chooseModel, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan } from "./gateway.js";
+import { adapterRequest, chatAddress, chooseModel, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan } from "./gateway.js";
 
 const ollama: AiSettings = { provider: "ollama", model: "gemma", apiKey: "ollama", baseURL: "http://localhost:11434/v1", vision: false };
 const openai: AiSettings = { provider: "openai", model: "gpt-cheap", apiKey: "sk-secret-key", vision: false };
@@ -19,6 +19,20 @@ const refusal = (raw: unknown, settings = ollama) => {
   if (!("status" in planned)) throw new Error("It should have been refused.");
   return planned;
 };
+
+describe("where a chat request goes", () => {
+  it("goes to the provider that speaks OpenAI's format, wherever it is", () => {
+    expect(chatAddress(ollama, {})).toBe("http://localhost:11434/v1/chat/completions");
+    expect(chatAddress(openai, { tools: [] })).toBe("https://api.openai.com/v1/chat/completions");
+  });
+
+  it("goes to Claude through the adapter, unless it has what the adapter can't pass on", () => {
+    expect(chatAddress(claude, { messages: [] })).toBeNull();
+    expect(chatAddress(claude, { response_format: { type: "json_object" } })).toBeNull();
+    expect(chatAddress(claude, { tools: [{}] })).toBe("https://api.anthropic.com/v1/chat/completions");
+    expect(chatAddress(claude, { response_format: { type: "json_schema" } }, "http://proxy/")).toBe("http://proxy/v1/chat/completions");
+  });
+});
 
 describe("which model", () => {
   it("takes one on offer, and default for the server's own", () => {

@@ -1,0 +1,8 @@
+{
+  "name": "codechatter-werk",
+  "private": true,
+  "description": "n8n Werk's command line (Apache-2.0), for the room's Werk tool (apps/runner/src/werk.ts). It isn't on npm: this is the release from GitHub.",
+  "dependencies": {
+    "@n8n-werk/cli": "https://github.com/n8n-io/werk/releases/download/v0.1.104/werk-cli-0.1.104.tgz"
+  }
+}

@@ -62,6 +62,7 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 | `AI_PROVIDER` | `none` | `anthropic`, `openai` (or anything with OpenAI's API), `ollama`, or `none`. |
 | `AI_MODEL` | empty | The model for chat, edits and the agent. |
 | `ANTHROPIC_API_KEY` | empty | For `anthropic`. |
+| `ANTHROPIC_BASE_URL` | Anthropic's own | Another address for Claude's API, such as a company's proxy. Not passed by `infra/compose.yaml`. |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | empty | For `openai`. The address is for OpenRouter, Groq, Gemini and others. |
 | `OLLAMA_URL` | `http://localhost:11434` | For `ollama`. |
 | `AI_COMPLETE_MODEL` | `AI_MODEL` | Suggestions as you type. A small, quick one is best. |

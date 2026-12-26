@@ -162,6 +162,27 @@ try {
   await refusedIn("anArchivedRoom", ARCHIVED, /doesn't exist/, 404);
   await refusedIn("aRoomThatDoesntExist", "ZZZZZZ", /doesn't exist/, 404);
 
+  // A server whose AI is Claude: a request with tools, as agents send, goes to its OpenAI-format address as it came, and is counted.
+  {
+    const port = 4028;
+    const claude = spawn(process.execPath, ["--enable-source-maps", "--env-file-if-exists=../../.env", "dist/main.js"], {
+      env: { ...process.env, API_PORT: String(port), LOG_LEVEL: "error", NODE_ENV: "test", AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`, AI_MODEL: "claude-stand-in", AI_TASK_MODEL: "", AI_GATEWAY_RATE_LIMIT: "30" },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    try {
+      for (let tries = 0; tries < 60 && !(await fetch(`http://127.0.0.1:${port}/api/healthz`, { signal: AbortSignal.timeout(1000) }).then((res) => res.ok, () => false)); tries += 1) await sleep(500);
+      const at = asked.length;
+      const tools = [{ type: "function", function: { name: "look", parameters: { type: "object", properties: {} } } }];
+      const answer = await fetch(`http://127.0.0.1:${port}/api/internal/ai-gateway/v1/chat/completions`, { method: "POST", headers: as(NORMAL), body: JSON.stringify({ model: "default", stream: true, tools, messages: [{ role: "user", content: "Hi" }] }) });
+      const text = await answer.text();
+      const sent = asked[at];
+      check("claudeGetsToolsInItsOwnFormatsAddress", sent?.path === "/v1/chat/completions" && sent.body.model === "claude-stand-in" && sent.body.tools?.[0]?.function?.name === "look" && sent.authorization === `Bearer ${KEY}`, JSON.stringify(sent));
+      check("andItsAnswerStreamsBack", answer.status === 200 && text.includes("Hello ") && text.trimEnd().endsWith("[DONE]") && !text.includes(KEY), text);
+    } finally {
+      claude.kill();
+    }
+  }
+
   // A loop in someone's code stops, in that room only.
   let limited = null;
   for (let index = 0; index < 40 && !limited; index += 1) {

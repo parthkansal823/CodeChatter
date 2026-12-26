@@ -75,6 +75,17 @@ const contentText = (content: unknown): string | null => {
   return parts.includes(null) ? null : parts.join("");
 };
 
+/**
+ * Where a chat request goes as it came, or null for the plain text adapter. Claude's API also takes OpenAI's format; Anthropic says
+ * that's for trying things rather than for production, so it's only for requests the adapter can't pass on: ones with tools, which
+ * agents need, or a schema for the answer.
+ */
+export function chatAddress(settings: AiSettings, body: Record<string, unknown>, claude = "https://api.anthropic.com"): string | null {
+  if (settings.provider !== "anthropic") return `${settings.baseURL ?? "https://api.openai.com/v1"}/chat/completions`;
+  const schema = isObject(body.response_format) && body.response_format.type === "json_schema";
+  return body.tools !== undefined || schema ? `${claude.replace(/\/+$/, "")}/v1/chat/completions` : null;
+}
+
 /** A chat request for a provider that doesn't speak OpenAI's format: plain text only, and it says so rather than quietly dropping the rest. */
 export function adapterRequest(plan: ChatPlan): ModelRequest | GatewayFailure {
   const { body } = plan;

@@ -11,7 +11,7 @@ const sha1 = (content: string | Uint8Array) => createHash("sha1").update(content
 const slashes = (path: string) => path.replaceAll("\\", "/");
 
 /** What changed at one path, as seen on disk. */
-export type Inspection = { events: AgentEvent[]; isDir: boolean };
+export type Inspection = { events: AgentEvent[]; isDir: boolean; gone?: boolean };
 
 /**
  * The /workspace folder inside the sandbox, kept equal to the room's files.
@@ -27,6 +27,8 @@ export class Workspace {
   private reported = new Set<string>();
   /** Paths whose copy in the room came from here (a program wrote them), not from the room. */
   private fromDisk = new Set<string>();
+  /** Folders the room had removed: their going isn't news to it. */
+  private readonly removedByRoom = new Set<string>();
   private tmpCounter = 0;
   private rootReal: string | null = null;
 
@@ -69,7 +71,14 @@ export class Workspace {
   async delete(rel: string): Promise<void> {
     const abs = this.resolve(rel);
     this.forget(rel);
+    this.removedByRoom.add(rel);
     await rm(abs, { recursive: true, force: true });
+  }
+
+  /** Whether the room has to hear that a folder is gone: not when it was the room that removed it, or a folder above it. */
+  isNews(goneDir: string): boolean {
+    for (const path of this.removedByRoom) if (goneDir === path || goneDir.startsWith(`${path}/`)) return false;
+    return true;
   }
 
   /** Remove every non-ignored file and folder the room doesn't have. Returns how many entries went. */
@@ -106,7 +115,7 @@ export class Workspace {
     const abs = this.resolve(rel);
     const stat = await lstat(abs).catch(() => null);
     if (!stat) {
-      return { events: this.forget(rel).map((path) => ({ ev: "removed", path })), isDir: false };
+      return { events: this.forget(rel).map((path) => ({ ev: "removed", path })), isDir: false, gone: true };
     }
     if (stat.isDirectory()) return { events: [], isDir: true };
     if (!stat.isFile()) return { events: [], isDir: false }; // symlinks, sockets, fifos stay local
@@ -192,6 +201,7 @@ export class Workspace {
     if (!rel || rel === ".") return;
     const parts = rel.split("/");
     for (let i = 1; i <= parts.length; i++) {
+      this.removedByRoom.delete(parts.slice(0, i).join("/"));
       const abs = this.resolve(parts.slice(0, i).join("/"));
       const stat = await lstat(abs).catch(() => null);
       if (stat && !stat.isDirectory()) await rm(abs, { force: true });

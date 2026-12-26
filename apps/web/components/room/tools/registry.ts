@@ -1,7 +1,7 @@
 import type { RoomAction, RoomSummary } from "@codechatter/contracts";
 import type { TreeNode } from "@codechatter/workspace-model";
 import type { LucideIcon } from "lucide-react";
-import { Activity, BookMarked, Boxes, ClipboardList, Database, FlaskConical, GitFork, NotebookPen, NotebookText, PenTool, Plug, Presentation, ScanSearch, Send, ShieldAlert, Sparkles, Warehouse, Workflow, Zap } from "lucide-react";
+import { Activity, BookMarked, Bot, Boxes, ClipboardList, Database, FlaskConical, GitFork, NotebookPen, NotebookText, PenTool, Plug, Presentation, ScanSearch, Send, ShieldAlert, Sparkles, Warehouse, Workflow, Zap } from "lucide-react";
 import type { ComponentType } from "react";
 
 /** What every room tool receives from the workspace. */
@@ -46,6 +46,8 @@ export const ROOM_TOOLS: RoomTool[] = [
   { id: "interview", label: "Interview", icon: ClipboardList, description: "The questions, the timer and the tests", placement: "side", visible: (_can, room) => room.kind === "interview", load: () => import("./interview/interview-tool") },
   // AI help is off for a candidate unless their interviewer allows it (the API refuses it, too).
   { id: "ai", label: "AI", icon: Sparkles, description: "Ask about the code, or have it write some", placement: "side", visible: (_can, _room, { candidateAiOff }) => !candidateAiOff, load: () => import("./ai/ai-panel") },
+  // n8n's open-source agent. It works in the sandbox with the room's AI, and an interview isn't the place for it.
+  { id: "werk", label: "Werk", icon: Bot, description: "An agent that works through a task by itself, by n8n", placement: "side", visible: (can, room) => can("code.run") && can("room.chat") && room.kind !== "interview", load: () => import("./werk/werk-tool") },
   { id: "notes", label: "Notes", icon: NotebookPen, description: "Notes everyone in the room shares", placement: "side", load: () => import("./notes/notes-tool") },
   { id: "tours", label: "Tours", icon: BookMarked, description: "Walk through the room's code, one stop at a time", placement: "side", load: () => import("./tours/tours-tool") },
   { id: "activity", label: "Activity", icon: Activity, description: "What's happened in the room this week", placement: "side", load: () => import("./activity/activity-tool") },

@@ -1,6 +1,6 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
-import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, McpOutput, RoomAnalysis,
+import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
   RagRunnerInput, RoomCheck, RunnerEvent, RunSnapshot, SandboxStatus } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { Redis } from "ioredis";
@@ -328,6 +328,14 @@ export class RunnerClient {
   /** A prompt's evals; the response body streams NDJSON EvalEvents. */
   async evals(roomId: string, input: EvalInput, user: RunnerUser, signal: AbortSignal): Promise<Response> {
     const response = await this.call(`/rooms/${roomId}/evals`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input), signal });
+    if (response.status === 409) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The sandbox isn't available.");
+    if (!response.ok || !response.body) throw new RunnerUnavailableError();
+    return response;
+  }
+
+  /** A task for Werk in the room's sandbox (apps/runner/src/werk.ts); the response body streams NDJSON WerkEvents. */
+  async werk(roomId: string, input: WerkInput, user: RunnerUser, signal: AbortSignal): Promise<Response> {
+    const response = await this.call(`/rooms/${roomId}/werk`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input), signal });
     if (response.status === 409) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The sandbox isn't available.");
     if (!response.ok || !response.body) throw new RunnerUnavailableError();
     return response;

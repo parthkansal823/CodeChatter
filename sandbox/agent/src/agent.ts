@@ -29,9 +29,10 @@ function emit(event: AgentEvent): void {
 
 const watcher = new TreeWatcher(workspace.root, async (paths) => {
   for (const path of paths) {
-    const { events, isDir } = await workspace.inspect(path).catch((error: Error) => ({
+    const { events, isDir, gone } = await workspace.inspect(path).catch((error: Error) => ({
       events: [{ ev: "error", message: `${path}: ${error.message}` } satisfies AgentEvent],
       isDir: false,
+      gone: false,
     }));
     events.forEach(emit);
     if (isDir) {
@@ -39,8 +40,10 @@ const watcher = new TreeWatcher(workspace.root, async (paths) => {
       // files whose events came before the folder was watched.
       await watcher.watchTree(path);
       for (const file of await workspace.listFiles(path)) (await workspace.inspect(file)).events.forEach(emit);
-    } else if (events.some((e) => e.ev === "removed")) {
+    } else if (gone && (watcher.isWatching(path) || events.some((event) => event.ev === "removed" && event.path !== path))) {
+      // It was a folder (one being watched, or so new that only the files in it say so). Told of after the files that were in it: an empty one would stay in the room.
       watcher.unwatch(path);
+      if (workspace.isNews(path)) emit({ ev: "removed", path });
     }
   }
 });

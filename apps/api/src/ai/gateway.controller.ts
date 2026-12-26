@@ -12,7 +12,7 @@ import { ENV } from "../infra/tokens.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { OrgPoliciesService } from "../orgs/org-policies.service.js";
 import { AiService } from "./ai.service.js";
-import { adapterRequest, errorBody, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan, type GatewayFailure, type GatewayUsage } from "./gateway.js";
+import { adapterRequest, chatAddress, errorBody, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan, type GatewayFailure, type GatewayUsage } from "./gateway.js";
 import { describeAiError, type AiProvider } from "./providers.js";
 import { messagesAsText, type TraceMessage } from "./traces.js";
 import { AiTraces } from "./traces.service.js";
@@ -104,8 +104,8 @@ export class AiGatewayController {
     });
   }
 
-  private send(path: string, provider: AiProvider, body: unknown, signal: AbortSignal) {
-    return fetch(`${provider.settings.baseURL ?? OPENAI_URL}${path}`, {
+  private send(address: string, provider: AiProvider, body: unknown, signal: AbortSignal) {
+    return fetch(address, {
       method: "POST",
       headers: { authorization: `Bearer ${provider.settings.apiKey}`, "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -150,8 +150,10 @@ export class AiGatewayController {
     const started = Date.now();
     const asked = messagesAsText(plan.body.messages);
     try {
-      if (admitted.provider.settings.provider === "anthropic") await this.throughAdapter(admitted, plan, res, gone.signal, inputChars, started, asked);
-      else await this.passThrough(admitted, plan, res, gone.signal, inputChars, started, asked);
+      // ANTHROPIC_BASE_URL is also what Anthropic's own SDK, behind the adapter, reads.
+      const address = chatAddress(admitted.provider.settings, plan.body, process.env.ANTHROPIC_BASE_URL || undefined);
+      if (address) await this.passThrough(admitted, plan, address, res, gone.signal, inputChars, started, asked);
+      else await this.throughAdapter(admitted, plan, res, gone.signal, inputChars, started, asked);
     } catch (error) {
       if (gone.signal.aborted) {
         this.trace(admitted, { source: "gateway", model: plan.model, status: "stopped", usage: null, estimated: { input: inputChars, output: 0 }, started, input: asked, output: "" });
@@ -165,8 +167,8 @@ export class AiGatewayController {
     }
   }
 
-  private async passThrough(admitted: Admitted, plan: ChatPlan, res: Response, signal: AbortSignal, inputChars: number, started: number, asked: TraceMessage[]): Promise<void> {
-    const answer = await this.send("/chat/completions", admitted.provider, plan.body, signal);
+  private async passThrough(admitted: Admitted, plan: ChatPlan, address: string, res: Response, signal: AbortSignal, inputChars: number, started: number, asked: TraceMessage[]): Promise<void> {
+    const answer = await this.send(address, admitted.provider, plan.body, signal);
     if (!answer.ok) {
       const error = await this.relayFailure(res, answer, admitted.provider);
       this.trace(admitted, { source: "gateway", model: plan.model, status: "error", error, usage: null, estimated: { input: inputChars, output: 0 }, started, input: asked, output: "" });
@@ -275,7 +277,7 @@ export class AiGatewayController {
     const asked = [{ role: "user", content: `${inputs} ${inputs === 1 ? "text" : "texts"} to embed` }];
     const size = JSON.stringify(plan.body.input).length;
     try {
-      const answer = await this.send("/embeddings", admitted.provider, plan.body, gone.signal);
+      const answer = await this.send(`${admitted.provider.settings.baseURL ?? OPENAI_URL}/embeddings`, admitted.provider, plan.body, gone.signal);
       if (!answer.ok) {
         const error = await this.relayFailure(res, answer, admitted.provider);
         this.trace(admitted, { source: "embedding", model: plan.model, status: "error", error, usage: null, estimated: { input: size, output: 0 }, started, input: asked, output: "" });

@@ -1,5 +1,5 @@
 import type { AuthSession } from "@codechatter/auth";
-import { can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, RoomCode, SandboxImageInput, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
+import { can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, WerkInput, RoomCode, SandboxImageInput, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Post, Put, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
@@ -286,6 +286,36 @@ export class SandboxController {
       if (error instanceof RunnerUnavailableError) throw new ServiceUnavailableException(error.message);
       throw error;
     }
+    await this.relay(answer, res);
+  }
+
+  /**
+   * A task for Werk, n8n's open-source agent (apps/runner/src/werk.ts), in the room's sandbox: looking needs Run rights and the AI's,
+   * and changing files needs a terminal's too, as it runs what it likes in there. The AI gateway checks the organisation's AI rules
+   * on each call it makes. Streams NDJSON WerkEvents.
+   */
+  @Post("werk")
+  async werk(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string, @Body(new ZodPipe(WerkInput)) input: WerkInput, @Res() res: Response): Promise<void> {
+    const code = this.room(roomId);
+    const { room, role } = await this.rooms.require(code, session.user.id, "code.run");
+    if (!can(role, "room.chat") || room.kind === "interview") throw new ForbiddenException("Werk isn't available in this room.");
+    if (input.mode === "change" && !(can(role, "files.edit") && can(role, "terminal.open"))) throw new ForbiddenException("You can ask Werk about this room's files, but not have it change them.");
+    const gone = new AbortController();
+    res.on("close", () => {
+      if (!res.writableFinished) gone.abort();
+    });
+    let answer: globalThis.Response;
+    try {
+      answer = await this.runner.werk(code, input, session.user, gone.signal);
+    } catch (error) {
+      if (error instanceof RunnerUnavailableError) throw new ServiceUnavailableException(error.message);
+      throw error;
+    }
+    await this.relay(answer, res);
+  }
+
+  /** Passes on a stream of NDJSON from the runner as it comes. */
+  private async relay(answer: globalThis.Response, res: Response): Promise<void> {
     res.status(200);
     res.setHeader("Content-Type", "application/x-ndjson");
     res.setHeader("Cache-Control", "no-cache, no-transform");

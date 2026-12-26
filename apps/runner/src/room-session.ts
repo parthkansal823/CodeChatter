@@ -3,7 +3,7 @@ import type Docker from "dockerode";
 
 import type { JudgeCase, JudgeEvent, SandboxStatus } from "@codechatter/contracts";
 
-import { databaseEnv, databasePassword, Databases } from "./databases.js";
+import { databaseEnv, databasePassword, Databases, ended } from "./databases.js";
 import { DockerDatabases } from "./docker-databases.js";
 import { GatewayHub } from "./gateway.js";
 import { KubeDatabases } from "./kube-databases.js";
@@ -11,7 +11,7 @@ import { DocSync } from "./doc-sync.js";
 import { Egress, LABEL_UNTIL, type PackageProxy } from "./egress.js";
 import { judge } from "./judge.js";
 import { JudgeBox } from "./judge-box.js";
-import type { RunContext } from "./plans.js";
+import { JAIL, type RunContext } from "./plans.js";
 import { KubeEgress } from "./kube-egress.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
@@ -63,7 +63,7 @@ export class RoomSession {
   ) {
     // Kubernetes takes the room's settings from its Secret (kube-sandbox.ts); Docker gets them with each exec.
     this.sandbox = kube ? new KubeSandbox(kube, roomId, env, image) : new Sandbox(docker, roomId, env, databaseEnv(databasePassword(env.SERVICE_SECRET, roomId)), image);
-    this.sync = new DocSync(roomId, { collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, store: objectStoreFromEnv(env) });
+    this.sync = new DocSync(roomId, { collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, store: objectStoreFromEnv(env), openFolders: () => this.openFolders() });
     this.runs = new RunManager(this.sandbox, env.RUN_TIMEOUT_MINUTES * 60_000);
     this.notebooks = new NotebookKernels(this.sandbox, this.sync.doc, this.sync.synced(60_000).catch(() => {}));
     this.tunnels = new TunnelHub(() => this.sandbox.agent);
@@ -81,6 +81,14 @@ export class RoomSession {
       this.gateway.closeAll();
       this.ports = [];
     };
+  }
+
+  /** Lets the sync agent write in every folder of the room that a program made for itself alone. What isn't synced is left as it is. */
+  private async openFolders(): Promise<void> {
+    const script = "find /workspace \\( -name node_modules -o -name .git \\) -prune -o -type d -user \"$(id -u)\" ! -perm -2070 -exec chmod g+rwxs {} +";
+    const handle = await this.sandbox.exec([JAIL, "sh", "-c", script], { tty: false });
+    handle.stream.resume();
+    await ended(handle.stream);
   }
 
   /**
