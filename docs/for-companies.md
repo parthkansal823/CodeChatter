@@ -27,14 +27,6 @@ Interview candidates come from outside by nature, so the first and third rules d
 
 A careful starting point: require two-factor sign-in, turn off public rooms, and set an AI budget.
 
-## How long things are kept
-
-**Settings → Policies → How long things are kept** deletes rooms' chat, and the audit log, once they're older than you choose: 30 days to 7 years. Both are kept until you set it.
-
-- It starts a day after you save, then runs once a day. What's deleted can't be brought back, except from your server's own backups while those last.
-- Interviews' chat is included. An interview's report and scorecards stay.
-- Each clean-up is in the audit log, with how many messages and entries it deleted.
-
 ## Usage
 
 **Settings → Usage** shows runs, time running, how long sandboxes were up and AI tokens for each day, and the rooms and people using the most. It covers the last 7, 30 or 90 days, and downloads as CSV.
@@ -68,36 +60,19 @@ People can also download their data or delete their account themselves. An accou
 
 ## How long things are kept
 
-Rooms nobody opens any more aren't deleted by themselves yet. Chat and the audit log can be: see **How long things are kept** above.
+| What | Kept |
 |---|---|
-| Rooms, files, chat, audit log | Until they're deleted |
+| Rooms and their files | Until they're deleted |
+| Rooms' chat, the audit log | Until they're deleted, or as long as you set |
 | Interview recordings | 30 days, set with `INTERVIEW_RECORDING_RETENTION_DAYS` |
 | AI calls in a room's Traces | 14 days, set with `AI_TRACES_DAYS` |
 | Webhook delivery logs | 30 days, set with `WEBHOOK_DELIVERY_RETENTION_DAYS` |
 | Nightly backups | 7 daily, 4 weekly and 6 monthly |
 
-A retention time for rooms, chat and logs isn't available yet.
+**Settings → Policies → How long things are kept** deletes chat, and the audit log, once they're older than you choose: 30 days to 7 years.
 
-## Running the server
+- It starts a day after you save, then runs once a day. What's deleted can't be brought back, except from your server's own backups while those last.
+- Interviews' chat is included. An interview's report and scorecards stay.
+- Each clean-up is in the audit log, with how many messages and entries it deleted.
 
-An **instance admin** looks after the whole installation, across organisations. The first one is made on the server, from an account that already exists:
-
-```sh
-pnpm --filter @codechatter/api admin:grant someone@example.com
-```
-
-`admin:revoke` takes it back. The **Instance admin** page then has every person, room and organisation, whether the services are healthy, and a log of what admins did. An admin can sign someone out everywhere, or ban an account for a time or for good. There's always at least one instance admin.
-
-- [Deploying](deploy.md): one server, or Kubernetes, with backups and restoring
-- [Settings](configuration.md): every one, and its default
-- [Security](security.md): how rooms and data are kept apart
-- [Metrics](metrics.md): what to watch, with a dashboard and alerts
-
-## Not there yet
-
-Said plainly, so you can plan:
-
-- Single sign-on (SAML or OIDC) and SCIM. Today people sign in with an email and password, Google or GitHub.
-- An AI key for each organisation. One key serves the whole installation.
-- Exporting a whole organisation at once.
-- Warnings before the AI budget runs out.
+Rooms nobody opens any more aren't deleted by themselves yet.
