@@ -43,13 +43,14 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-left">
+        <table className="w-full text-left sm:min-w-[640px]">
           <thead>
             <tr className="border-b text-xs text-muted-foreground">
               <th className="py-2.5 pr-4 pl-6 font-normal sm:pl-8">Room</th>
-              <th className="py-2.5 pr-4 font-normal">People</th>
-              <th className="py-2.5 pr-4 font-normal">Access</th>
-              <th className="py-2.5 pr-4 font-normal">Active</th>
+              {/* A phone shows these under the name instead: the columns don't fit. */}
+              <th className="hidden py-2.5 pr-4 font-normal sm:table-cell">People</th>
+              <th className="hidden py-2.5 pr-4 font-normal sm:table-cell">Access</th>
+              <th className="hidden py-2.5 pr-4 font-normal sm:table-cell">Active</th>
               <th className="w-12 py-2.5 pr-6 sm:pr-8" aria-label="Actions" />
             </tr>
           </thead>
@@ -58,7 +59,7 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
               const count = unread.find((item) => item.roomId === room.id)?.count ?? 0;
               return (
               <tr key={room.id} className="group relative border-b transition-colors hover:bg-accent/60">
-                <td className="py-3 pr-4 pl-6 sm:pl-8">
+                <td className="py-3 pr-4 pl-6 [overflow-wrap:anywhere] sm:pl-8">
                   {/* The whole row opens the room; the link sits on the name for a11y. */}
                   <Link href={`/rooms/${room.id}` as never} className="font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
                     {room.name}
@@ -69,8 +70,11 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
                     <span aria-hidden className="h-3 w-px bg-border" />
                     <span className={room.repo ? "truncate font-mono" : undefined}>{room.repo ?? templateName(room.templateId)}</span>
                   </div>
+                  <div className="mt-1 text-xs text-muted-foreground sm:hidden">
+                    {room.visibility === "private" ? "Private" : "Public"} · {ROLE_LABEL[room.role]} · {formatRelativeTime(room.lastActiveAt)}
+                  </div>
                 </td>
-                <td className="py-3 pr-4">
+                <td className="hidden py-3 pr-4 sm:table-cell">
                   <div className="flex items-center gap-1">
                     {room.members.slice(0, 4).map((m) => (
                       <PresenceAvatar key={m.id} name={m.name} image={m.image} size={22} slot={slotFor(m.id)} />
@@ -78,14 +82,14 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
                     {room.memberCount > 4 && <span className="ml-1 text-xs text-muted-foreground">+{room.memberCount - 4}</span>}
                   </div>
                 </td>
-                <td className="py-3 pr-4">
+                <td className="hidden py-3 pr-4 sm:table-cell">
                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                     {room.visibility === "private" ? <Lock className="size-3.5" /> : <Globe2 className="size-3.5" />}
                     {room.visibility === "private" ? "Private" : "Public"}
                   </span>
                   <div className="mt-0.5 text-xs text-muted-foreground">{ROLE_LABEL[room.role]}</div>
                 </td>
-                <td className="py-3 pr-4 text-muted-foreground">{formatRelativeTime(room.lastActiveAt)}</td>
+                <td className="hidden py-3 pr-4 text-muted-foreground sm:table-cell">{formatRelativeTime(room.lastActiveAt)}</td>
                 <td className="relative z-10 py-3 pr-6 text-right sm:pr-8">
                   {room.role === "owner" && (
                     <DropdownMenu>

@@ -9,6 +9,7 @@ import type { PaneRole } from "@/components/room/editor/active-editor";
 import { BinaryView } from "@/components/room/editor/binary-view";
 import { Breadcrumbs } from "@/components/room/editor/breadcrumbs";
 import { editorThemeId } from "@/components/room/editor/themes";
+import { attachEmacs } from "@/components/room/editor/emacs-mode";
 import { attachVim } from "@/components/room/editor/vim-mode";
 import { acquireModel, restoreViewState, saveViewState } from "@/components/room/editor/file-models";
 import { RemoteCursorStyles } from "@/components/room/editor/remote-cursors";
@@ -144,12 +145,13 @@ function TextEditor({ file, role }: Props) {
     if (ready && model && override && model.getLanguageId() !== override) monaco.editor.setModelLanguage(model, override);
   }, [override, ready, id]);
 
-  // Vim key bindings, for people who turn them on (Settings, Key bindings).
-  const vimStatus = useRef<HTMLDivElement>(null);
-  const vim = settings.keymap === "vim";
+  // Vim or Emacs key bindings, for people who turn them on (Settings, Key bindings).
+  const keymapStatus = useRef<HTMLDivElement>(null);
+  const keymap = settings.keymap;
   useEffect(() => {
-    const status = vimStatus.current;
-    if (!editor || !vim || !status) return;
+    const status = keymapStatus.current;
+    if (!editor || keymap === "standard" || !status) return;
+    if (keymap === "emacs") return attachEmacs(editor, status);
     let live = true;
     let off: (() => void) | null = null;
     void attachVim(editor, status).then((dispose) => {
@@ -161,7 +163,7 @@ function TextEditor({ file, role }: Props) {
       off?.();
       status.replaceChildren();
     };
-  }, [editor, vim]);
+  }, [editor, keymap]);
 
   // A file picked from a breadcrumb opens in this pane: a tab in the main editor, or the split's file.
   const openHere = (fileId: string) =>
@@ -176,10 +178,13 @@ function TextEditor({ file, role }: Props) {
         {role === "primary" && <RemoteCursorStyles />}
         {!ready && <div className="absolute inset-0 animate-pulse bg-background" />}
       </div>
-      {vim && (
+      {keymap !== "standard" && (
         <div
-          ref={vimStatus}
-          aria-label="Vim"
+          // A new one for each, so neither finds what the other left in it.
+          key={keymap}
+          ref={keymapStatus}
+          role="status"
+          aria-label={keymap === "vim" ? "Vim" : "Emacs"}
           className="flex h-5 shrink-0 items-center gap-2 border-t bg-chrome px-2 font-mono text-xs text-muted-foreground [&_input]:bg-transparent [&_input]:text-foreground [&_input]:outline-none"
         />
       )}

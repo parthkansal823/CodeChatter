@@ -134,6 +134,13 @@
       "when": 1795023110435,
       "tag": "0018_foamy_firedrake",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798266322494,
+      "tag": "0019_silly_chamber",
+      "breakpoints": true
     }
   ]
 }

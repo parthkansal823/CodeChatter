@@ -14,8 +14,12 @@ export const CURSOR_STYLES = [
 ] as const;
 export const CURSOR_BLINKING = ["smooth", "blink", "phase", "expand", "solid"] as const;
 export const TAB_SIZES = [2, 3, 4, 8] as const;
-/** How keys behave in the editor: the usual way, or Vim's (modes, motions, :commands). */
-export const KEYMAPS = ["standard", "vim"] as const;
+/** How keys behave in the editor: the usual way, Vim's (modes, motions, :commands), or Emacs's (the mark, the kill ring, C-x). */
+export const KEYMAPS = ["standard", "vim", "emacs"] as const;
+/** What each needs people to know, under the choice in Settings. */
+export const KEYMAP_HINTS: Partial<Record<(typeof KEYMAPS)[number], string>> = {
+  emacs: "In the editor, these win over the room's shortcuts. Browsers keep Ctrl+N, Ctrl+T and Ctrl+W: use the arrows, and Shift+Delete to kill the region. Shift+Insert pastes from other apps.",
+};
 
 /** Per-person editor preferences, kept in this browser (see settings-store.ts). */
 export type EditorSettings = {

@@ -1,6 +1,8 @@
 "use client";
 
 import type { TreeNode } from "@codechatter/workspace-model";
+import { AiDiagramDialog } from "@/components/room/ai-diagram/ai-diagram-dialog";
+import { HowToRunDialog } from "@/components/room/setup/how-to-run-dialog";
 import { ToursBridge } from "@/components/room/tools/tours/tours-bridge";
 
 import { CommandPalette, useEditorCommands, type PaletteCommand } from "./command-palette";
@@ -57,6 +59,8 @@ export function EditorOverlays({ openFile, activeFile, commands }: Props) {
           onClose={close}
         />
       )}
+      {overlay?.kind === "aiDiagram" && <AiDiagramDialog activeFile={activeFile} onClose={close} />}
+      {overlay?.kind === "howToRun" && activeFile && <HowToRunDialog file={activeFile} onRun={() => commands.find((command) => command.id === "run")?.run()} onClose={close} />}
       {overlay?.kind === "quickOpen" && (
         <FilePicker open onOpenChange={onOpenChange} title="Open file" onPick={openFile} />
       )}

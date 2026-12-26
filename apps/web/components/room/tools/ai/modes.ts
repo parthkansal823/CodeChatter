@@ -18,6 +18,8 @@ type ModeInfo = {
   fallbackPrompt: string | null;
   starters: string[];
   attach: AiAttach;
+  /** Asked from its own dialog, so the panel's list leaves it out. */
+  notInPanel?: boolean;
 };
 
 export const MODES: Record<AiMode, ModeInfo> = {
@@ -100,6 +102,15 @@ export const MODES: Record<AiMode, ModeInfo> = {
     fallbackPrompt: null,
     starters: ["What stands out?", "What should I check next?", "Is any of this suspicious?"],
     attach: { file: false, selection: false, run: false, paths: false },
+  },
+  diagram: {
+    label: "Diagram",
+    description: "Draws a Mermaid diagram of some code or of what you describe. Start it from \"Draw a diagram with the AI\" in the command palette.",
+    placeholder: "What to draw",
+    fallbackPrompt: null,
+    starters: [],
+    attach: { file: false, selection: false, run: false, paths: false },
+    notInPanel: true,
   },
   codebase: {
     label: "Ask the codebase",

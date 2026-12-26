@@ -1549,6 +1549,25 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - `apps/web/test/task-board.e2e.mjs` (31/31, two people: two identical TODOs as two cards, one in Doing staying so with its assignee after a line above, deleting the later one, an old board's id, Undo seen by the other person, and Undo after the board was closed)
 - `a11y.e2e.mjs` (166/166), and the task board test checks the Undo toast with axe in both themes
 
+### The room summary, posted to the chat ✅ (2026-12-26)
+
+**What:** a finished Room summary has **Post to chat**: a preview to edit, then it's sent as your own message, so someone who missed a meeting can be handed it.
+
+- **The message:** "Room summary, last hour, asked by Ana", then the summary. The chat draws code and nothing else, so headings, bold, links and quotes become plain lines; lists stay, and code is kept exactly.
+- **Its length:** cut at a line's end to the chat's 4,000 characters, with "(Cut to fit the chat.)", closing any code block it cut through.
+- **Once:** the button then says it was posted. Trying again after a lost answer keeps the same id, so there's never a second message.
+- **Who:** anyone who may chat, through the chat's own `chat:send`, so its checks, mentions and unread counts apply. Every room role may chat, viewers too.
+- **Where:** `tools/ai/summary-to-chat.ts` (the message) and `post-summary.tsx`.
+- **Tests:** `summary-to-chat.test.ts` (5/5), `apps/web/test/ai-summary-chat.e2e.mjs` (14/14, two people, the model stood in for).
+
+### Screens tidied ✅ (2026-12-26)
+
+- **The dashboard on a phone:** the table was wider than the screen, which hid who can see a room, when it was last used and its menu. They're now under the room's name.
+- **When a tool can't load:** Automations, Flow, Databases, Kubernetes, the Lakehouse, Traces and Activity showed a line of red text and nothing to do about it. They now share `components/room/load-error.tsx`, with **Try again**.
+- **Settings:** every section looks the same: what it's for, the way in on the right, a line between.
+- **Code text** (room codes, `inline code`, placeholders) sat about a pixel above the middle of its line, from the font's own metrics. `app/fonts.ts` centres it, with lines as tall as before.
+- **A missing sandbox image** names the right command: `pnpm sandbox:build:full` for the full one.
+
 ### Explain this data ✅
 
 **What:** a button on a query's results and on a notebook's table. A model shown rows guesses at sums and averages and only sees a few of them, so DuckDB works out the numbers and the model explains them.
@@ -2050,7 +2069,18 @@ The **Design** tool. Tests:
     - **To watch:** each change (each step of a drag too) scans the whole canvas for groups left empty: fine at today's sizes, worth a cheaper check on very large canvases.
 - 🟡 **Components and styles:**
   - ✅ reusable components with instances and overrides
-  - ⬜ variants, shared colour and text styles
+  - ✅ **Shared colour and text styles** (ChatGPT 29, checked 2026-12-26), as Figma's:
+    - **What:** a design's own named colours and text settings (size, weight, line height). Fill, Stroke and Text each have a **Styles** button: choose one, make one from the shape's current look, or detach. The **Styles** list beside the layers renames, changes, counts the shapes using each, and deletes. The Whiteboard keeps its plain colours: quick drawing doesn't need them.
+    - **How:** a `styles` map beside `shapes` in the design's document. A shape keeps the style's id, and its look is worked out as the store reads (`resolveStyle`), so changing a style rewrites no shape.
+    - **Deleting one** writes its last value onto the shapes using it and leaves a mark (a tombstone), so someone who applied it offline gets that value too. Nothing changes look.
+    - **Elsewhere:** exports and PDFs draw the style's value; instances follow their main component's styles; copied shapes are detached with their look kept; Copy CSS gives `var(--brand-blue)` with its value, with ASCII names and a number when two are the same.
+    - **Where:** `canvas/styles.ts`, `style-controls.tsx`, `styles-panel.tsx`, `store.ts`, `editor.ts`, `export.ts`, `properties.tsx`.
+    - **Fixed when checking it:**
+      - redoing "Make a style" lost its links. The redo arrives as two changes, and between them every editor in the room still took the style for deleted and unlinked its shapes, for everyone (`isDeletedStyle`);
+      - every change resolved every shape again and measured all styled text, so each step of a drag cost more as a design grew: now only what changed;
+      - styled text is measured again when a web font finishes loading.
+    - **Tests:** `canvas/styles.test.ts` (with the rest of the engine, 122/122, one of them sending every change on its own, as the collab server does), `apps/web/test/canvas-styles.e2e.mjs` (21/21, two people), and `canvas` (13/13) and `canvas-groups` (17/17) again.
+  - ⬜ variants
 - ✅ **Auto layout** for frames.
 - ⬜ **Prototype mode:** link frames with click-through transitions and a present view.
 - 🟡 **Dev handoff:**
@@ -2200,7 +2230,14 @@ Monaco is VS Code's editor, and `monaco-vscode-api` brings VS Code's own service
   - ✅ **Vim key bindings** (2026-10-20, `monaco-vim`, loaded only for people who turn them on): Settings, Key bindings, or the palette; modes, motions, operators, registers and : commands, with the mode and the command line under the editor; `:w` does what Ctrl+S does. Browser `keys.e2e.mjs` 12/12 (with Emmet)
   - ✅ **Editor themes** (2026-10-21): Settings, Theme: the room's own (following the app's light or dark), Visual Studio Light and Dark, and high contrast light and dark; **Import…** takes a VS Code theme's .json (comments and trailing commas fine), with its editor colours and its TextMate scopes mapped onto the highlighters' tokens (`editor/vscode-theme.ts`); imported themes stay in this browser and can be removed. Tests: `vscode-theme.test.ts` 6/6, browser `themes.e2e.mjs` 11/11
   - ✅ **settings saved to your account** (2026-10-21): the editor settings and imported themes follow you to any browser (`user_settings`, migration `0002_user_settings`; GET and PUT `/api/me/settings`; `editor/settings-sync.ts`). Loaded when a room opens, saved a moment after a change; a change this browser didn't get to save (a reload right after it) wins over the account's older copy. Browser `account-settings.e2e.mjs` 5/5
-  - ⬜ Emacs key bindings (the `monaco-emacs` package hasn't been updated since 2022)
+  - ✅ **Emacs key bindings** (2026-12-26, written here, with no package):
+    - **Turning them on:** Settings, Preferences, or the palette. They switch with Standard and Vim with no reload.
+    - **What:** moving by character, line, word, page and file; the mark and region (C-Space, C-x C-x, C-x h); a kill ring of ten (C-k, C-w, M-w, M-d, M-Backspace, C-y, M-y), with kills in a row joined; C-t, C-o, M-u, M-l, M-c; C-/ and C-x u; C-x C-s, C-x b, C-x C-f and M-x; C-s and C-r in the find box; C-n and C-p in the suggestions. The status line shows a waiting C-x.
+    - **Which wins:** in the editor, Emacs's keys come before the room's (C-p is the line above, not Quick Open); everywhere else the room's stay. `onEditorKey` in `shortcuts.ts` is what asks the editor first.
+    - **What a browser won't give up:** Ctrl+N, Ctrl+T and Ctrl+W. Settings says so, and Shift+Delete, Emacs's other key for it, kills the region.
+    - **Together:** the mark and what was yanked follow the text while others type. What's killed is also copied, for other apps. In a read-only room a kill only copies.
+    - **Where:** `editor/emacs-keys.ts` (keys, prefix, kill ring, words: no editor in it) and `emacs-mode.ts`.
+    - **Tests:** `emacs-keys.test.ts` (11/11), `keys.e2e.mjs` (31/31 with Emmet and Vim, a second person typing above the mark).
 - 🟡 **Tasks and launch configs:**
   - ✅ **tasks** (2026-10-21): `.vscode/tasks.json` (shell, process and npm tasks; args, folder, environment, build and test groups; `${file}`, `${workspaceFolder}` and the rest) and every package.json's scripts. Run task… in the palette, and Ctrl+Shift+B for the default build task. A task runs in your own Task terminal (a tab beside the others), which Ctrl+C's the last one first, as VS Code reuses its task terminal; it needs terminal rights. Tests: `tasks.test.ts` 8/8, browser `tasks.e2e.mjs` 8/8
   - ✅ **`launch.json`** (2026-10-21) for the debugger: Run and debug picks a configuration (or the open file), and F5 runs the one picked. Python configurations by program or module (`-m`), C and C++ ones by source file (the room compiles it); args, cwd, env, stopOnEntry (stopAtEntry) and justMyCode, with `${file}`, `${workspaceFolder}` and the rest filled in; attach and other debuggers are listed with why they're skipped. "Add a launch.json" writes a starter file. The runner checks every path stays in the room. Tests: `launch.test.ts` 3/3, the runner's `debug.e2e.mjs` now 29/29 (arguments, environment, folder, stopping on entry, a module, C with arguments, refusals), browser `launch.e2e.mjs` 9/9

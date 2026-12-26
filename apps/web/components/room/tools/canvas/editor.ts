@@ -35,7 +35,7 @@ import {
 } from "./shape";
 import type { Guide } from "./snap";
 import { ShapeStore } from "./store";
-import { readStyle, stylePatch, validStyleName, validStyleValue, withoutStyleLinks, STYLE_SLOTS, type SharedStyle, type StyleSlot, type TextStyleValue } from "./styles";
+import { isDeletedStyle, readStyle, stylePatch, validStyleName, validStyleValue, withoutStyleLinks, STYLE_SLOTS, type SharedStyle, type StyleSlot, type TextStyleValue } from "./styles";
 import { layoutText, lineHeight, STICKY_PADDING, type Measure } from "./text-layout";
 import { ancestors, childrenIndex, descendantsOf, effectiveHidden, effectiveLocked, effectiveParent, isContainer, topLevelIds } from "./tree";
 
@@ -312,7 +312,7 @@ export class Editor {
         const link = shape.get(slot);
         if (typeof link !== "string") continue;
         const entry = this.styles.get(link);
-        if (!(entry instanceof Y.Map) || entry.get("deleted") !== true) continue;
+        if (!(entry instanceof Y.Map) || !isDeletedStyle(entry)) continue;
         const deleted = readStyle(link, entry, true);
         Object.assign(patch, deleted ? stylePatch(deleted, slot) : {}, { [slot]: null });
       }
@@ -414,6 +414,7 @@ export class Editor {
     this.change(() => {
       entry.set("deletedValue", typeof style.value === "string" ? style.value : { ...style.value });
       entry.set("deleted", true);
+      if (entry.has("hiddenByUndo")) entry.delete("hiddenByUndo");
       for (const [shapeId, shape] of this.map) for (const slot of STYLE_SLOTS) {
         if (shape.get(slot) === id) this.apply(shapeId, { ...stylePatch(style, slot), [slot]: null });
       }

@@ -1,0 +1,108 @@
+#!/bin/sh
+# cc-tool: languages and programs this sandbox's image doesn't have, from conda-forge (through pixi).
+#
+#   cc-tool add julia go=1.22      get them (room.json's "tools", or by hand in a terminal)
+#   cc-tool need Julia julia julia  a label, a program and its package: get it only when the program is missing (Run)
+#   cc-tool list                   what this room has
+#   cc-tool has julia go=1.22      whether it has them all already (the Dev server tab asks)
+#
+# Each is kept in an environment of its own in the room's home volume, so it's downloaded once, and none
+# upsets another or the image's own programs. No root, and only from the registry the room's proxy allows.
+set -u
+export PIXI_HOME="$HOME/.cc-tools" PIXI_NO_PROGRESS=true PIXI_COLOR=never
+BIN="$PIXI_HOME/bin"
+READY="$PIXI_HOME/ready"
+PATH="$BIN:$PATH"
+
+say() { printf '\033[2m%s\033[0m\n' "$*" >&2; }
+
+usage() { sed -n '4,7p' "$0" | sed 's/^# *//' >&2; exit 2; }
+
+# The file that says a package is all here: its name, as a file's.
+mark_of() { printf '%s/%s' "$READY" "$(printf %s "$1" | tr '<>*' '___')"; }
+
+# get SPEC [PROGRAM]: install a package, with PROGRAM on the PATH even when it comes from what the package needs.
+get() {
+  spec=$1
+  case "$spec" in -* | *[!A-Za-z0-9._=\<\>!*+-]* | "") printf 'cc-tool: "%s" is not a package name\n' "$spec" >&2; return 2 ;; esac
+  package=${spec%%[=<>!]*}
+  program=${2:-}
+  mark=$(mark_of "$spec")
+  # ASP.NET Core is a package of its own there, and web projects are most of what .NET is used for here.
+  case "$package" in dotnet-sdk) with="--with dotnet-aspnetcore" ;; *) with= ;; esac
+  if [ -e "$mark" ] && { [ -z "$program" ] || command -v "$program" >/dev/null 2>&1; }; then return 0; fi
+  command -v pixi >/dev/null 2>&1 || { echo "This room's sandbox image is too old to get other languages. Whoever runs this server can rebuild it (pnpm sandbox:build)." >&2; return 127; }
+  mkdir -p "$READY"
+  # One at a time: a Run and the dev server may ask for the same one together.
+  exec 9>"$PIXI_HOME/lock"
+  flock 9
+  if [ ! -e "$mark" ]; then
+    say "Getting $spec from conda-forge. This is once per room, and can take a minute or two."
+    log=$(mktemp)
+    tries=3
+    # A download that breaks halfway is common on a slow line; what did arrive is kept for the next try.
+    until pixi global install --channel conda-forge $with "$spec" >"$log" 2>&1; do
+      tries=$((tries - 1))
+      if [ $tries -gt 0 ] && grep -qiE 'stream|timed out|reset|decoding|incomplete' "$log"; then
+        say "The download broke off. Trying again."
+        continue
+      fi
+      if grep -qiE 'tunnel|proxy|connect|dns|403|timed out|error sending request' "$log"; then
+        echo "It couldn't reach conda-forge. The room's owner can allow package installs (Ports tab), and then it works." >&2
+      else
+        grep -v '^ *$' "$log" | tail -8 >&2
+        echo "It couldn't be installed. If conda-forge has no package called \"$package\", look its name up at https://conda-forge.org/packages" >&2
+      fi
+      rm -f "$log"
+      flock -u 9
+      return 127
+    done
+    rm -f "$log"
+    # Its downloads are only needed to install it, and the room's disk is better spent on the room.
+    rm -rf "$PIXI_HOME/cache" "${XDG_CACHE_HOME:-$HOME/.cache}/rattler" 2>/dev/null
+    touch "$mark"
+  fi
+  # Some packages' program belongs to one they need (dotnet-sdk's dotnet): name it.
+  [ -n "$program" ] || program=${package%%-*}
+  # Or keep it under a versioned name (tclsh9.0), or outside bin (dotnet), where it needs its package's settings to start.
+  if [ ! -e "$BIN/$program" ]; then
+    for real in "$PIXI_HOME/envs/$package/bin/$program" "$PIXI_HOME/envs/$package/bin/$program"[0-9]*; do
+      [ -x "$real" ] || continue
+      pixi global expose add --environment "$package" "$program=${real##*/}" >/dev/null 2>&1
+      break
+    done
+    real="$PIXI_HOME/envs/$package/lib/$program/$program"
+    if [ ! -e "$BIN/$program" ] && [ -x "$real" ]; then
+      cat >"$BIN/$program" <<WRAPPER
+#!/bin/bash
+export CONDA_PREFIX="$PIXI_HOME/envs/$package"
+for settings in "\$CONDA_PREFIX"/etc/conda/activate.d/*.sh; do [ -r "\$settings" ] && . "\$settings"; done
+exec "$real" "\$@"
+WRAPPER
+      chmod 755 "$BIN/$program"
+    fi
+  fi
+  flock -u 9
+  return 0
+}
+
+case "${1:-}" in
+  add)
+    shift
+    [ $# -gt 0 ] || usage
+    for one in "$@"; do get "$one" || exit $?; done
+    ;;
+  need)
+    [ $# -eq 4 ] || usage
+    command -v "$3" >/dev/null 2>&1 && exit 0
+    say "$2 isn't in this sandbox yet."
+    get "$4" "$3" || exit $?
+    command -v "$3" >/dev/null 2>&1 || { echo "$4 was installed, but it has no program called $3." >&2; exit 127; }
+    ;;
+  has)
+    shift
+    for one in "$@"; do [ -e "$(mark_of "$one")" ] || exit 1; done
+    ;;
+  list) pixi global list ;;
+  *) usage ;;
+esac

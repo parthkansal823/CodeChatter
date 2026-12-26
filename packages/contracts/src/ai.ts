@@ -10,7 +10,7 @@ import { WorkspacePath } from "./run.js";
  * and the context it chose to attach.
  */
 
-export const AI_MODES = ["assistant", "explain-error", "tutor", "interviewer", "complexity", "screenshot", "edit", "agent", "summary", "project", "codebase", "data"] as const;
+export const AI_MODES = ["assistant", "explain-error", "tutor", "interviewer", "complexity", "screenshot", "edit", "agent", "summary", "project", "codebase", "data", "diagram"] as const;
 export type AiMode = (typeof AI_MODES)[number];
 
 /**

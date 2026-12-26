@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
-import { FONT_SIZE, TAB_SIZES, type EditorSettings } from "./settings";
+import { FONT_SIZE, KEYMAP_HINTS, TAB_SIZES, type EditorSettings } from "./settings";
 import { useEditorSettings, useSettingsValues } from "./settings-store";
 import { BUILT_IN_THEMES, importVsCodeTheme, useImportedThemes } from "./themes";
 import { openShortcuts } from "./ui-store";
@@ -55,6 +55,7 @@ const CURSOR_BLINK_OPTIONS: Option<EditorSettings["cursorBlinking"]>[] = [
 const KEYMAP_OPTIONS: Option<EditorSettings["keymap"]>[] = [
   ["standard", "Standard"],
   ["vim", "Vim"],
+  ["emacs", "Emacs"],
 ];
 const INDENT_OPTIONS: Option<"spaces" | "tabs">[] = [
   ["spaces", "Spaces"],
@@ -247,7 +248,7 @@ export function SettingsDialog({
           </Section>
 
           <Section title="Keys">
-            <Row label="Key bindings" htmlFor="set-keymap">
+            <Row label="Key bindings" hint={KEYMAP_HINTS[s.keymap]} htmlFor="set-keymap">
               <Choice
                 id="set-keymap"
                 value={s.keymap}

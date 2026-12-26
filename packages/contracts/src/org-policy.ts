@@ -1,0 +1,61 @@
+/**
+ * An organisation's rules for its rooms, set by its owners and admins (Settings, Policies). The API (RoomsService) and collab (extensions/access.ts)
+ * both decide with `policyRefusal`, so a rule holds for pages, sockets and live documents alike.
+ */
+import { z } from "zod";
+
+export const OrgPolicy = z.strictObject({
+  /** Everyone who opens one of its rooms has two-factor sign-in on. */
+  requireTwoFactor: z.boolean().default(false),
+  /** Rooms may be public: listed in Explore, and open to anyone signed in. */
+  publicRooms: z.boolean().default(true),
+  /** People outside the organisation may open its rooms. */
+  guests: z.boolean().default(true),
+  /** The AI may be used in its rooms: the panel, suggestions, and calls from code and automations. */
+  ai: z.boolean().default(true),
+  /** Its rooms may be let out to the internet: package installs, and the services automations use. */
+  internet: z.boolean().default(true),
+});
+export type OrgPolicy = z.infer<typeof OrgPolicy>;
+
+/** What an organisation that hasn't set anything has. */
+export const DEFAULT_ORG_POLICY: OrgPolicy = OrgPolicy.parse({});
+
+/** GET orgs/:orgId/policy. */
+export type OrgPolicyView = { policy: OrgPolicy; updatedBy: string | null; updatedAt: string | null; effect: OrgPolicyEffect };
+
+/** Who and what the rules touch as things stand, for the page to say before anything is turned on. */
+export type OrgPolicyEffect = {
+  /** Members without two-factor sign-in. */
+  membersWithoutTwoFactor: number;
+  publicRooms: number;
+  /** People in its rooms (interviews aside) who aren't in the organisation. */
+  guests: number;
+};
+
+/** A stored policy as it applies: rules added since it was saved take their defaults, and ones that no longer exist are ignored. */
+export function readOrgPolicy(stored: unknown): OrgPolicy {
+  const kept = typeof stored === "object" && stored !== null ? (stored as Record<string, unknown>) : {};
+  const policy = { ...DEFAULT_ORG_POLICY };
+  for (const key of Object.keys(policy) as Array<keyof OrgPolicy>) if (typeof kept[key] === "boolean") policy[key] = kept[key];
+  return policy;
+}
+
+/** Whether who's asking makes any difference: when not, nobody needs looking up. */
+export const policyNeedsPerson = (policy: OrgPolicy): boolean => policy.requireTwoFactor || !policy.guests;
+
+/** The codes a refusal carries, for a page to offer the way past it. */
+export type PolicyRefusal = { code: "policy.guests" | "policy.two-factor"; message: string };
+
+/** Why this person may not open a room of an organisation with this policy, or null when they may. */
+export function policyRefusal(policy: OrgPolicy, person: { orgMember: boolean; twoFactor: boolean }, roomKind: "workspace" | "interview"): PolicyRefusal | null {
+  // A candidate comes from outside by nature, and is let in by their interview.
+  if (roomKind === "interview" && !person.orgMember) return null;
+  if (!policy.guests && !person.orgMember) return { code: "policy.guests", message: "This room's organisation only lets its own members in." };
+  if (policy.requireTwoFactor && !person.twoFactor) return { code: "policy.two-factor", message: "This room's organisation needs two-factor sign-in. Turn it on for your account, then open the room again." };
+  return null;
+}
+
+export const AI_OFF_BY_POLICY = "This room's organisation has the AI turned off.";
+export const INTERNET_OFF_BY_POLICY = "This room's organisation doesn't let its rooms reach the internet.";
+export const PUBLIC_OFF_BY_POLICY = "This organisation doesn't allow public rooms.";

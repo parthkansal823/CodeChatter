@@ -14,6 +14,7 @@ import { Copy, Database, FileText, Loader2, Play, RefreshCw, Sheet, Square, Tabl
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import { formatBytes } from "@/components/room/tools/api-studio/format";
 import type { RoomToolProps } from "@/components/room/tools/registry";
@@ -96,9 +97,7 @@ export default function DatabasesTool({ close }: RoomToolProps) {
               <Skeleton className="h-10 w-2/3" />
             </div>
           ) : list.isError ? (
-            <p className="text-sm text-destructive">
-              {list.error instanceof ApiError ? list.error.detail : "Couldn't load the databases."}
-            </p>
+            <LoadError message={list.error instanceof ApiError ? list.error.detail : "Couldn't load the databases."} retrying={list.isFetching} onRetry={() => void list.refetch()} />
           ) : (
             <ul className="divide-y rounded-md border text-sm">
               {DATABASE_KINDS.map((kind) => (

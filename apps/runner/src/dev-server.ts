@@ -3,7 +3,7 @@ import { findByPath, textOf } from "@codechatter/workspace-model";
 import type { Duplex } from "node:stream";
 
 import type { Databases } from "./databases.js";
-import { JAIL } from "./plans.js";
+import { addTools, JAIL, quote, ROOM_TOOLS_PATH, type RunContext } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
 import { MANIFESTS, warmArchive, warmFolder, type WarmIndex } from "./warm-cache.js";
 
@@ -14,6 +14,24 @@ import { MANIFESTS, warmArchive, warmFolder, type WarmIndex } from "./warm-cache
  * as the sandbox user, inside the jail, with the room's environment.
  */
 export const DEV_SESSION = "dev";
+
+/** What Run asks of a room before running a file: its room.json (one that can't be read says nothing) and the file's own text. */
+export function runContext(session: RoomSession, path: string): RunContext {
+  const config = readRoomConfig(session);
+  const node = findByPath(session.sync.doc, path);
+  const text = node?.kind === "file" ? (textOf(session.sync.doc, node.id)?.toString().slice(0, 300) ?? "") : "";
+  return { config: config && !("error" in config) ? config : null, text };
+}
+
+/** Ports already open when the room's dev server last started: a database's own tools, say. They aren't its app. */
+const openBefore = new WeakMap<RoomSession, ReadonlySet<number>>();
+const lastPort = new WeakMap<RoomSession, number>();
+
+/** The port the app answers on: room.json's, or, when it says another or none, the first that opened after Start. */
+export function appPort(configured: number | undefined, open: readonly number[], before: ReadonlySet<number>): number | null {
+  if (configured !== undefined && open.includes(configured)) return configured;
+  return open.find((port) => !before.has(port)) ?? null;
+}
 
 /** room.json's settings, why they can't be read, or null when the room has none. */
 export function readRoomConfig(session: RoomSession): RoomConfig | { error: string } | null {
@@ -41,7 +59,9 @@ export function readRoomConfig(session: RoomSession): RoomConfig | { error: stri
  */
 export function devScript(config: RoomConfig & { dev: string }, archive: string | null = null): string {
   const show = (command: string) => `printf '\\033[2m$ %s\\033[0m\\n' ${quote(command)}`;
-  const lines = ["cd /workspace || exit 1"];
+  const lines = ["cd /workspace || exit 1", ROOM_TOOLS_PATH.trim()];
+  // Languages and programs the image doesn't have. Nothing after them works without them.
+  if (config.tools?.length) lines.push(`${addTools(config.tools)} || { echo; exec bash; }`);
   const folder = warmFolder(config);
   if (config.install && config.installed && archive && folder) {
     lines.push(
@@ -74,11 +94,6 @@ function manifests(session: RoomSession): Map<string, string> {
   return found;
 }
 
-/** A word for sh, single-quoted. */
-function quote(text: string): string {
-  return `'${text.replace(/'/g, `'\\''`)}'`;
-}
-
 /**
  * Start (or restart) the dev server: the room's databases from room.json,
  * then the dev session. A dev server already running is stopped first.
@@ -91,6 +106,8 @@ export async function startDev(session: RoomSession, databases: Databases): Prom
   if (!config.dev) return { error: `${ROOM_CONFIG_PATH} has no "dev" command.` };
   for (const kind of config.databases ?? []) databases.start(session.sandbox, kind);
   await tmux(session, ["kill-session", "-t", DEV_SESSION]);
+  // What the last one listened on closes a moment after it ends, so that isn't held against this one.
+  openBefore.set(session, new Set(session.ports.filter((port) => port !== lastPort.get(session) && port !== config.port)));
   // The script travels in the session's environment, never pasted into a command line.
   const script = devScript({ ...config, dev: config.dev }, warmArchive(config, manifests(session)));
   const started = await tmux(session, ["new-session", "-d", "-s", DEV_SESSION, "-x", "160", "-y", "40", "-e", `CC_DEV_SCRIPT=${script}`, 'exec bash -c "$CC_DEV_SCRIPT"']);
@@ -118,7 +135,13 @@ export async function devStatus(session: RoomSession, warm: WarmIndex): Promise<
     // No sandbox to look in yet (a new room's first seconds), but the warm volume has its install.
     needsInstall = false;
   }
-  return { config, running, listening: running && settings?.port !== undefined && session.ports.includes(settings.port), needsInstall };
+  // Its languages and tools are downloads too. One it doesn't have yet needs installs on, whatever else is there.
+  if (settings?.tools?.length && needsInstall === false) {
+    needsInstall = up ? (await inWorkspace(session, ["cc-tool", "has", ...settings.tools])) !== 0 : null;
+  }
+  const port = running ? appPort(settings?.port, session.ports, openBefore.get(session) ?? new Set()) : null;
+  if (port !== null) lastPort.set(session, port);
+  return { config, running, listening: port !== null, port, needsInstall };
 }
 
 /** A tmux command as the sandbox user (the same server as the room's terminals); its exit code. */

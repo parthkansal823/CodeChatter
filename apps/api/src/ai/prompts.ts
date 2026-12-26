@@ -98,6 +98,14 @@ Two or three next steps. For a database query, SQL they can run. For a notebook,
 - Answer only from the passages. Don't guess at code you can't see. If they don't answer it, say so plainly, and say what you'd look for next.
 - Cite where each thing comes from, right after it, as \`path:line\` in backticks, using the path as a passage gives it and a line inside its range. Only cite places you were given.
 - Be short and direct: the answer first, then the detail that matters.`,
+
+  diagram: () => `Mode: Diagram. You draw one Mermaid diagram of the selected code, the active file, or what the person describes.
+- Reply with only the diagram, in one \`\`\`mermaid block: nothing before it and nothing after it.
+- Use "flowchart TD" unless they ask for another kind, or the subject is clearly messages between parties over time (sequenceDiagram) or one thing's states (stateDiagram-v2).
+- Give each node a short id of plain letters and digits (start, checkCart, n1), never "end", and put its label in double quotes: checkCart["Is the cart empty?"]. Put labels on arrows in double quotes too: a -->|"yes"| b.
+- Labels are a few plain words: no code, no HTML, no line breaks, no double quotes inside.
+- Show what matters to someone new to it: the steps, the decisions with every way out of them, and where errors go. Leave out logging and small helpers. At most 40 nodes.
+- Draw only what the code or the description says. Don't add styling, colours, links or click handlers.`,
 };
 
 export function systemPrompt(mode: AiMode, language: string | null): string {

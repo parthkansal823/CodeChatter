@@ -13,7 +13,9 @@ export type RunnableLanguage = { language: string; label: string };
 const lang = (language: string, label: string): RunnableLanguage => ({ language, label });
 
 // What the sandbox can run, by file extension (commands: apps/runner/src/plans.ts).
-// The base image has the first group; the full image (pnpm sandbox:build:full) has all.
+// The base image has the first group and the full image (pnpm sandbox:build:full) the second; a room gets the
+// third, and what its image lacks, from conda-forge when it first needs it. Any other file runs by its #! line or
+// the room's own command: see how-to-run.ts.
 const RUNNABLE: Record<string, RunnableLanguage> = {
   py: lang("python", "Python"),
   js: lang("javascript", "Node.js"),
@@ -57,6 +59,26 @@ const RUNNABLE: Record<string, RunnableLanguage> = {
   pro: lang("prolog", "Prolog"),
   sql: lang("sql", "SQL (SQLite)"),
   asm: lang("asm", "Assembly (NASM)"),
+
+  jl: lang("julia", "Julia"),
+  zig: lang("zig", "Zig"),
+  nim: lang("nim", "Nim"),
+  dart: lang("dart", "Dart"),
+  fsx: lang("fsharp", "F#"),
+  erl: lang("erlang", "Erlang"),
+  escript: lang("erlang", "Erlang"),
+  lisp: lang("lisp", "Common Lisp"),
+  cl: lang("lisp", "Common Lisp"),
+  scm: lang("scheme", "Scheme"),
+  janet: lang("janet", "Janet"),
+  // .m is Octave's and MATLAB's here, not Objective-C's.
+  m: lang("octave", "Octave"),
+  lean: lang("lean", "Lean"),
+  tcl: lang("tcl", "Tcl"),
+  awk: lang("awk", "AWK"),
+  ps1: lang("powershell", "PowerShell"),
+  nu: lang("nushell", "Nushell"),
+  fish: lang("fish", "fish"),
 };
 
 /** Every language Run knows, by name ("Python", "Go", …), for messages. */

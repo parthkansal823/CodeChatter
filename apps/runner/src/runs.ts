@@ -1,10 +1,10 @@
-import { runnableLabels, type RunExit, type RunExitReason, type RunInfo, type RunnerEvent, type RunSnapshot } from "@codechatter/contracts";
+import { runKeyFor, type RunExit, type RunExitReason, type RunInfo, type RunnerEvent, type RunSnapshot } from "@codechatter/contracts";
 import { randomUUID } from "node:crypto";
 import type { Duplex } from "node:stream";
 
 import { log } from "./log.js";
 import { recordRun } from "./metrics.js";
-import { commandFor, planFor } from "./plans.js";
+import { commandFor, planFor, type RunContext } from "./plans.js";
 import type { ExecHandle, RoomSandbox } from "./sandbox.js";
 
 const OUTPUT_LIMIT = 2 * 1024 * 1024; // per run; then the run is stopped
@@ -51,15 +51,16 @@ export class RunManager {
    */
   async start(
     request: { roomId: string; path: string; user: { id: string; name: string } },
-    prepare: () => Promise<{ fileExists: boolean }>,
+    prepare: () => Promise<{ fileExists: boolean; context?: RunContext }>,
     emit: (event: RunnerEvent) => void,
   ): Promise<RunExit> {
-    const plan = planFor(request.path);
-    if (!plan) throw new RunError(`CodeChatter can't run ${request.path} yet. Supported: ${runnableLabels.join(", ")}.`);
     if (this.active) await this.stop("stopped");
 
-    const { fileExists } = await prepare();
+    const { fileExists, context } = await prepare();
     if (!fileExists) throw new RunError(`${request.path} doesn't exist any more.`);
+    // Once the files are up to date: the room's own commands are in one of them.
+    const plan = planFor(request.path, context);
+    if (!plan) throw new RunError(`Nothing says how to run ${request.path} yet. Add a command for "${runKeyFor(request.path)}" under "run" in .codechatter/room.json.`);
 
     const id = randomUUID().slice(0, 8);
     const info: RunInfo = {

@@ -17,11 +17,20 @@ export function validStyleValue(kind: "colour" | "text", value: unknown): boolea
   const v = value as Record<string, unknown>;
   return [[v.fontSize, 1000], [v.fontWeight, 1000], [v.lineHeight, 10000]].every(([n, max]) => typeof n === "number" && Number.isFinite(n) && n >= 1 && n <= (max as number));
 }
+/**
+ * Whether a style is really deleted. Redoing a creation arrives as two changes: `live` comes back
+ * first, then the mark undo left is cleared. In between, everyone's editor must already treat the
+ * style as there, or it would unlink the shapes the redo has just linked again.
+ */
+export function isDeletedStyle(entry: Y.Map<unknown>): boolean {
+  return entry.get("deleted") === true && !(entry.get("hiddenByUndo") === true && entry.get("live") === true);
+}
 export function readStyle(id: string, entry: unknown, includeDeleted = false): SharedStyle | null {
   if (!(entry instanceof Y.Map)) return null;
-  const name = entry.get("name"), kind = entry.get("kind"), deleted = entry.get("deleted") === true || entry.get("live") === false;
+  const gone = isDeletedStyle(entry);
+  const name = entry.get("name"), kind = entry.get("kind"), deleted = gone || entry.get("live") === false;
   if (!validStyleName(name) || (kind !== "colour" && kind !== "text") || (deleted && !includeDeleted)) return null;
-  const value = entry.get(entry.get("deleted") === true ? "deletedValue" : entry.get("live") === false ? (entry.has("undoValue") ? "undoValue" : "deletedValue") : "value");
+  const value = entry.get(gone ? "deletedValue" : entry.get("live") === false ? (entry.has("undoValue") ? "undoValue" : "deletedValue") : "value");
   if (!validStyleValue(kind, value)) return null;
   if (kind === "colour") return { id, name: name.trim(), kind, value: value as string, ...(deleted ? { deleted: true } : {}) };
   const text = value as TextStyleValue;

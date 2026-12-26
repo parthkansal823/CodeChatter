@@ -6,7 +6,8 @@ import { clampFontSize, DEFAULT_SETTINGS, FONT_SIZE, monacoOptions, sanitizeSett
 describe("sanitizeSettings", () => {
   it("keeps a known keymap and drops anything else", () => {
     assert.equal(sanitizeSettings({ keymap: "vim" }).keymap, "vim");
-    assert.equal(sanitizeSettings({ keymap: "emacs" }).keymap, "standard");
+    assert.equal(sanitizeSettings({ keymap: "emacs" }).keymap, "emacs");
+    assert.equal(sanitizeSettings({ keymap: "ed" }).keymap, "standard");
   });
 
   it("fills everything from defaults when nothing was saved", () => {

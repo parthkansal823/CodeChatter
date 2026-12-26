@@ -94,6 +94,8 @@ export const PACKAGE_REGISTRIES = [
   { name: "NuGet", hosts: ["api.nuget.org"] },
   { name: "Hex", hosts: ["repo.hex.pm", "builds.hex.pm"] },
   { name: "CRAN", hosts: ["cloud.r-project.org"] },
+  // Languages and tools the image doesn't have (room.json's "tools", and Run), through pixi.
+  { name: "conda-forge", hosts: ["conda.anaconda.org"] },
 ] as const;
 
 /** How long one "allow installs" lasts; the proxy stops by itself after it. */

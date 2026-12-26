@@ -32,7 +32,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 ## Up next, in order
 
 
-1. **ChatGPT**, each checked before it counts: **29** (shared colour and text styles on the design canvas), **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **32** (the room summary posted to the chat), **33** (a Mermaid diagram drawn by the AI: after 32 is committed, as both may add to the mock AI), **34** (git repositories in subfolders), **35** (Node debugging with npm scripts, a runtime of its own, and child processes) and **36** (Emacs key bindings, written here). They touch different files, so they can go to ChatGPT side by side.
+1. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **33** (a Mermaid diagram drawn by the AI), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 2. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
@@ -49,7 +49,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## Step 3 · A full IDE
 
-- ⬜ Emacs key bindings (the `monaco-emacs` package hasn't been updated since 2022, so written here: **ChatGPT 36**)
+- ⬜ Emacs key bindings, later: rectangles (`C-x r`), keyboard macros, `M-%`, and `C-s` searching as you type in the status line rather than in Monaco's find box
 - ⬜ One Java language server shared by the room's editors, to save memory
 - ⬜ Node debugging: `runtimeExecutable`, npm-script configurations, processes a program starts (**ChatGPT 35**)
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
@@ -73,7 +73,6 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 - ⬜ AI diagram: a Mermaid flowchart from code or a description (the Mermaid preview is built) (**ChatGPT 33**)
 - ⬜ Agent: auto-approve safe steps, and a loop that reads errors and tries again
 - ⬜ Agent-written code in its own typeface (Monaspace Krypton)
-- ⬜ Post the room summary to chat (**ChatGPT 32**)
 - ⬜ AI quotas per organisation
 
 ## Step 5 · Workspace suite
@@ -96,7 +95,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
   - a mock server;
   - a WebSocket and SSE tester.
 - ⬜ **Design canvas:**
-  - shared colour and text styles (**ChatGPT 29**);
+  - styles, later: copied by name into another design (they're detached now), and folders for long lists;
   - variants;
   - prototype mode;
   - "turn this frame into code" with the AI;

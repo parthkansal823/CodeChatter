@@ -27,7 +27,7 @@ export type SendOptions = {
 
 class ChatError extends Error {}
 
-async function problemDetail(response: Response): Promise<string> {
+export async function problemDetail(response: Response): Promise<string> {
   if (response.status === 413) return "That's too much to send at once. Turn off some context or use a smaller image.";
   if (response.status === 401) return "Your session ended. Sign in again to use the AI.";
   try {

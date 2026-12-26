@@ -33,6 +33,7 @@ import type { PastedImage } from "./image";
 import { MODES, SUMMARY_WINDOWS } from "./modes";
 import { ReviewDialog, type Review } from "./review-dialog";
 import { SetupPanel } from "./setup-panel";
+import { PostSummary } from "./post-summary";
 import { describeChanges, ensureBaseline } from "./summary-changes";
 import { useAiChat } from "./use-ai-chat";
 import { readSelection, useSelectionRange } from "./use-editor-selection";
@@ -352,7 +353,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start">
-            {AI_MODES.filter((m) => (m !== "codebase" || (can("code.run") && room.kind !== "interview")) && (m !== "data" || mode === "data")).map((m) => (
+            {AI_MODES.filter((m) => !MODES[m].notInPanel && (m !== "codebase" || (can("code.run") && room.kind !== "interview")) && (m !== "data" || mode === "data")).map((m) => (
               <SelectItem key={m} value={m}>
                 {MODES[m].label}
               </SelectItem>
@@ -411,6 +412,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
               onStep={handleStep}
               setReview={setReview}
               patch={chat.patchEntry}
+              period={SUMMARY_WINDOWS.find(([, label]) => chat.entries[i - 1]?.context?.includes(label))?.[1]}
             />
           ))
         )}
@@ -460,6 +462,8 @@ type EntryProps = {
   onStep: (entryId: string, index: number, state: StepState) => void;
   setReview: (review: Review | null) => void;
   patch: (id: string, patch: Partial<ChatEntry>) => void;
+  /** Summary mode: the time it covers ("Last hour"). */
+  period: string | undefined;
 };
 
 const FOUND_BY = { both: "by meaning and words", meaning: "by meaning", words: "by words" } as const;
@@ -502,7 +506,7 @@ function WhatItRead({ passages, note }: { passages: NonNullable<ChatEntry["passa
   );
 }
 
-function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetry, onStep, setReview, patch }: EntryProps) {
+function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetry, onStep, setReview, patch, period }: EntryProps) {
   if (entry.role === "user") {
     const attached = [...(entry.context ?? []), ...(entry.image ? ["Image"] : [])];
     return (
@@ -557,6 +561,9 @@ function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetr
         {entry.passages && <WhatItRead passages={entry.passages} note={entry.searchNote} />}
         {entry.numbers && <NumbersItUsed summary={entry.numbers} />}
         {code !== null && <EditCard entry={entry} code={code} setReview={setReview} patch={(p) => patch(entry.id, p)} />}
+        {entry.mode === "summary" && entry.status === "done" && entry.content.trim() && (
+          <PostSummary summary={entry.content} period={period} posted={Boolean(entry.posted)} onPosted={() => patch(entry.id, { posted: true })} />
+        )}
         {ending && <p className="mt-1 text-xs text-muted-foreground">{ending}</p>}
         {entry.status === "error" && (
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

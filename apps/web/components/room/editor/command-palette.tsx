@@ -80,6 +80,7 @@ export function useEditorCommands(activeFile: ActiveFile, onCompare: () => void)
     { id: "language", label: "Change language mode…", run: () => openPalette("language") },
     { id: "snippet", label: "Insert snippet…", run: () => openPalette("snippets") },
     { id: "format", label: "Format document", run: () => void formatDocument() },
+    { id: "ai-diagram", label: "Draw a diagram with the AI…", run: () => useEditorUi.getState().open({ kind: "aiDiagram" }) },
     {
       id: "split",
       label: "Split editor",
@@ -108,6 +109,11 @@ export function useEditorCommands(activeFile: ActiveFile, onCompare: () => void)
       id: "vim",
       label: settings.keymap === "vim" ? "Turn Vim key bindings off" : "Turn Vim key bindings on",
       run: () => settings.update({ keymap: settings.keymap === "vim" ? "standard" : "vim" }),
+    },
+    {
+      id: "emacs",
+      label: settings.keymap === "emacs" ? "Turn Emacs key bindings off" : "Turn Emacs key bindings on",
+      run: () => settings.update({ keymap: settings.keymap === "emacs" ? "standard" : "emacs" }),
     },
     {
       id: "wrap",
@@ -144,8 +150,8 @@ function Commands({ editor, extra, onClose }: { editor: PaletteCommand[]; extra:
   const builtIn = useMemo(() => {
     const active = getActiveEditor();
     return (active?.getSupportedActions() ?? [])
-      // Our chords are on the editor as actions too ("<editor id>:cc.chord…", shortcuts.ts); they're listed as themselves.
-      .filter((action) => action.label && !action.id.includes(":cc.chord."))
+      // Our chords are on the editor as actions too ("<editor id>:cc.chord…", shortcuts.ts); they're listed as themselves, and so is drawing a diagram.
+      .filter((action) => action.label && !action.id.includes(":cc.chord.") && !action.id.endsWith(":cc.drawDiagram"))
       .map((action) => ({
         id: action.id,
         label: action.label,

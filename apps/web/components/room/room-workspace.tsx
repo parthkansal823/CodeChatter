@@ -1,7 +1,7 @@
 "use client";
 
 import type { RoomSummary } from "@codechatter/contracts";
-import { flatten, isNotebookName, languageFor, listTree, textOf, type TreeNode } from "@codechatter/workspace-model";
+import { findByPath, flatten, isNotebookName, languageFor, listTree, textOf, type TreeNode } from "@codechatter/workspace-model";
 import {
   BookOpen,
   FileText,
@@ -79,7 +79,8 @@ import { appsFor, useRoomLayout } from "@/components/room/room-layout";
 import { parseBibtex } from "@/components/room/tools/references/bibtex";
 import { RoomProvider, useRoom } from "@/components/room/room-context";
 import { RunButton } from "@/components/room/run-button";
-import { canRunPath, RunProvider, useRun } from "@/components/room/run-context";
+import { RunProvider, useRun } from "@/components/room/run-context";
+import { canRunFile } from "@/components/room/setup/room-config";
 import { startSearch } from "@/components/room/search/search-store";
 import { SearchView } from "@/components/room/search/search-view";
 import { PullRequestView } from "@/components/room/source-control/pull-request-view";
@@ -245,8 +246,9 @@ function Workspace() {
   const openAt = useRef<(path: string, range: RevealRange) => boolean>(() => false);
   useEffect(() => {
     openAt.current = (path, range) => {
-      const node = [...files.values()].find((n) => n.kind === "file" && n.path === path);
-      if (!node) return false;
+      // Straight from the document: a file made a moment ago isn't in the drawn tree yet.
+      const node = findByPath(doc, path);
+      if (node?.kind !== "file") return false;
       openFile(node);
       revealInFile(node, range);
       return true;
@@ -279,7 +281,11 @@ function Workspace() {
     if (!activeFile || !can("code.run")) return;
     // A notebook runs in its own kernel, cell by cell: Run is Run all.
     if (isNotebookName(activeFile.name)) return void runAll(room.id, doc, activeFile.id);
-    if (!canRunPath(activeFile.path)) return;
+    if (!canRunFile(doc, activeFile)) {
+      // Any language can run here: ask how, once.
+      if (can("files.edit") && !activeFile.blob) useEditorUi.getState().open({ kind: "howToRun" });
+      return;
+    }
     showPanel("output");
     void run.start(activeFile.path);
   };

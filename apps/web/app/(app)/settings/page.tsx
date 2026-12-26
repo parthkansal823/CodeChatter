@@ -1,11 +1,29 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import type { Route } from "next";
 import Link from "next/link";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
 import { GithubToken } from "@/components/app/github-token";
 import { Button } from "@/components/ui/button";
+
+/** One settings page: what it's for on the left, the way in on the right (under it on a phone). */
+function SettingsLink({ title, description, href, action }: { title: string; description: string; href: Route; action: string }) {
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="grid min-w-0 flex-1 basis-72 gap-1">
+        <h2 className="font-medium">{title}</h2>
+        <p className="text-muted-foreground">{description}</p>
+      </div>
+      <Button variant="outline" size="sm" asChild>
+        <Link href={href}>
+          {action} <ArrowRight />
+        </Link>
+      </Button>
+    </section>
+  );
+}
 
 /** Links to personal preferences, account security and workspace connections. */
 export default function SettingsPage() {
@@ -15,38 +33,18 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="Preferences and connections for your account." />
-      <div className="grid max-w-2xl gap-8 px-6 py-6 sm:px-8">
-        <section className="grid gap-2">
-          <h2 className="font-medium">Preferences</h2>
-          <p className="text-muted-foreground">Choose your appearance, email digest and ways to sign in.</p>
-          <div><Button variant="outline" size="sm" asChild><Link href="/settings/preferences">Open preferences <ArrowRight /></Link></Button></div>
-        </section>
-        <section className="grid gap-2">
-          <h2 className="font-medium">Account security</h2>
-          <p className="text-muted-foreground">Update your name and password, set up two-factor sign-in and manage your devices.</p>
-          <div><Button variant="outline" size="sm" asChild><Link href="/settings/account">Open account security <ArrowRight /></Link></Button></div>
-        </section>
+      <div className="max-w-3xl divide-y px-6 sm:px-8 *:py-6">
+        <SettingsLink title="Preferences" description="Choose your appearance, email digest and ways to sign in." href="/settings/preferences" action="Open preferences" />
+        <SettingsLink title="Account security" description="Update your name and password, set up two-factor sign-in and manage your devices." href="/settings/account" action="Open account security" />
         <GithubToken />
         {org && org.id !== me.personalOrgId && (
-          <section className="grid gap-2 border-t pt-6">
-            <h2 className="font-medium">Members</h2>
-            <p className="text-muted-foreground">See the people in {org.name} and manage membership and invitations.</p>
-            <div><Button variant="outline" size="sm" asChild><Link href="/settings/members">Open members <ArrowRight /></Link></Button></div>
-          </section>
+          <SettingsLink title="Members" description={`See the people in ${org.name} and manage membership and invitations.`} href="/settings/members" action="Open members" />
         )}
         {canReadAudit && (
-          <section className="grid gap-2 border-t pt-6">
-            <h2 className="font-medium">Audit log</h2>
-            <p className="text-muted-foreground">See who changed rooms, code and sandbox settings in {org?.name}.</p>
-            <div><Button variant="outline" size="sm" asChild><Link href="/settings/audit">Open audit log <ArrowRight /></Link></Button></div>
-          </section>
+          <SettingsLink title="Audit log" description={`See who changed rooms, code and sandbox settings in ${org.name}.`} href="/settings/audit" action="Open audit log" />
         )}
         {canReadAudit && (
-          <section className="grid gap-2 border-t pt-6">
-            <h2 className="font-medium">Webhooks</h2>
-            <p className="text-muted-foreground">Send signed events from {org?.name} to your services and inspect delivery attempts.</p>
-            <div><Button variant="outline" size="sm" asChild><Link href="/settings/webhooks">Open webhooks <ArrowRight /></Link></Button></div>
-          </section>
+          <SettingsLink title="Webhooks" description={`Send signed events from ${org.name} to your services and inspect delivery attempts.`} href="/settings/webhooks" action="Open webhooks" />
         )}
       </div>
     </>

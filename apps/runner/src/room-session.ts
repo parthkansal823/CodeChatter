@@ -11,6 +11,7 @@ import { DocSync } from "./doc-sync.js";
 import { Egress, LABEL_UNTIL, type PackageProxy } from "./egress.js";
 import { judge } from "./judge.js";
 import { JudgeBox } from "./judge-box.js";
+import type { RunContext } from "./plans.js";
 import { KubeEgress } from "./kube-egress.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
@@ -86,14 +87,14 @@ export class RoomSession {
    * Run tests in a throwaway container with a copy of the room's files (judge-box.ts), so
    * inputs the room mustn't see leave nothing behind. Docker only, so far.
    */
-  async *judgeIsolated(path: string, cases: JudgeCase[], timeLimitMs: number): AsyncGenerator<JudgeEvent> {
+  async *judgeIsolated(path: string, cases: JudgeCase[], timeLimitMs: number, context?: RunContext): AsyncGenerator<JudgeEvent> {
     if (this.kube) {
       yield { type: "error", message: "Hidden tests need the Docker driver for now: this server runs sandboxes on Kubernetes." };
       return;
     }
     const box = await JudgeBox.open(this.docker, this.env, this.roomId, this.image(), await this.sync.exportFiles());
     try {
-      yield* judge(box, path, cases, timeLimitMs);
+      yield* judge(box, path, cases, timeLimitMs, context);
     } finally {
       await box.close();
     }

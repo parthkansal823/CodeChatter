@@ -16,6 +16,7 @@ import { Boxes, CircleAlert, CircleCheck, ListChecks, Loader2, Play, RefreshCw, 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
@@ -244,9 +245,7 @@ export default function KubernetesTool({ activeFile, close }: RoomToolProps) {
           <Skeleton className="h-32" />
         </div>
       ) : status.isError ? (
-        <p role="alert" className="p-4 text-sm text-destructive">
-          {failure(status.error)}
-        </p>
+        <LoadError title="Couldn’t load the cluster" message={failure(status.error)} retrying={status.isFetching} onRetry={() => void status.refetch()} />
       ) : !status.data.available ? (
         <Explainer>
           The Kubernetes playground comes with the full sandbox image (

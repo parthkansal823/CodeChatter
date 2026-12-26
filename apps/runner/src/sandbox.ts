@@ -30,7 +30,7 @@ const AI_GATEWAY = "http://127.0.0.1:3129/v1";
  * without root, and their caches make repeat installs fast.
  */
 export const USER_ENV = [
-  "PATH=/usr/local/bin:/usr/bin:/bin:/home/ccuser/.local/bin:/home/ccuser/.cargo/bin:/home/ccuser/go/bin",
+  "PATH=/usr/local/bin:/usr/bin:/bin:/home/ccuser/.local/bin:/home/ccuser/.cargo/bin:/home/ccuser/go/bin:/home/ccuser/.cc-tools/bin",
   "HOME=/home/ccuser",
   "LANG=C.UTF-8",
   "TERM=xterm-256color",
@@ -241,7 +241,7 @@ export class Sandbox implements RoomSandbox {
       .getImage(imageName)
       .inspect()
       .catch(() => {
-        throw new SandboxUnavailableError(`The sandbox image ${imageName} is missing. Build it with: pnpm sandbox:build`);
+        throw new SandboxUnavailableError(`The sandbox image ${imageName} is missing. Build it with: pnpm sandbox:build${imageName.endsWith(":full") ? ":full" : ""}`);
       });
 
     const networkId = await this.ensureNetwork();

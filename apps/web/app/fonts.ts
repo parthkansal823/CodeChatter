@@ -15,11 +15,14 @@ export const mona = localFont({
   declarations: [{ prop: "font-stretch", value: "75% 125%" }],
 });
 
-// Monaspace: one metric-compatible superfamily, three voices.
+// Monaspace: one metric-compatible superfamily, three voices. Its own metrics (78% above the
+// baseline, 22% below) leave capitals about a pixel above the middle of a line, beside Mona Sans
+// which has them in it. The overrides centre them; a line is exactly as tall as before.
 export const neon = localFont({
   variable: "--font-neon",
   display: "swap",
   preload: false,
+  declarations: [{ prop: "ascent-override", value: "86%" }, { prop: "descent-override", value: "14%" }],
   src: [
     { path: "../node_modules/@fontsource/monaspace-neon/files/monaspace-neon-latin-400-normal.woff2", weight: "400" },
     { path: "../node_modules/@fontsource/monaspace-neon/files/monaspace-neon-latin-500-normal.woff2", weight: "500" },
@@ -32,6 +35,7 @@ export const krypton = localFont({
   variable: "--font-krypton",
   display: "swap",
   preload: false,
+  declarations: [{ prop: "ascent-override", value: "86%" }, { prop: "descent-override", value: "14%" }],
   src: [{ path: "../node_modules/@fontsource/monaspace-krypton/files/monaspace-krypton-latin-400-normal.woff2", weight: "400" }],
 });
 
@@ -40,5 +44,6 @@ export const radon = localFont({
   variable: "--font-radon",
   display: "swap",
   preload: false,
+  declarations: [{ prop: "ascent-override", value: "86%" }, { prop: "descent-override", value: "14%" }],
   src: [{ path: "../node_modules/@fontsource/monaspace-radon/files/monaspace-radon-latin-400-normal.woff2", weight: "400" }],
 });

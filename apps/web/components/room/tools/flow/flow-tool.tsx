@@ -8,6 +8,7 @@ import { Database, FileSpreadsheet, GitFork, Hammer, Loader2, Play, RotateCw, Sq
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Flowchart, type FlowchartNode } from "@/components/flowchart/flowchart";
+import { LoadError } from "@/components/room/load-error";
 import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
@@ -285,9 +286,7 @@ export default function FlowTool({ openFile }: RoomToolProps) {
           <Skeleton className="h-48 w-full" />
         </div>
       ) : graph.isError ? (
-        <p role="alert" className="max-w-prose p-3 text-xs text-destructive">
-          {failure(graph.error)}
-        </p>
+        <LoadError title="Couldn’t load the Flow" message={failure(graph.error)} retrying={graph.isFetching} onRetry={() => void graph.refetch()} />
       ) : !data?.project ? (
         <Empty canEdit={canEdit} onExample={() => createExampleProject(doc, me.user.id)} />
       ) : (

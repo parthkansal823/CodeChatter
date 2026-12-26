@@ -11,6 +11,7 @@ import { Plus, Table2, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -305,9 +306,7 @@ export function DataTablesView({ ask }: { ask: Ask }) {
         {list.isPending ? (
           <p className="px-1 text-muted-foreground">Reading the tables…</p>
         ) : list.isError ? (
-          <p role="alert" className="px-1 text-destructive">
-            {failure(list.error)}
-          </p>
+          <LoadError message={failure(list.error)} retrying={list.isFetching} onRetry={() => void list.refetch()} className="px-1" />
         ) : !all.length ? (
           <p className="px-1 text-muted-foreground">No tables yet.</p>
         ) : (

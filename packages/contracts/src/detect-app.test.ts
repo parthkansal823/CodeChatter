@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+
+import { detectApps, portIn } from "./detect-app.js";
+import { RoomConfig } from "./room-config.js";
+
+const project = (files: Record<string, string>) => detectApps({ paths: Object.keys(files), read: (path) => files[path] ?? "" });
+const one = (files: Record<string, string>) => project(files)[0];
+const pkg = (json: object) => JSON.stringify(json);
+
+describe("detectApps", () => {
+  it("reads JavaScript's frameworks, their scripts and lockfiles", () => {
+    expect(one({ "package.json": pkg({ scripts: { dev: "next dev -p 4000" }, dependencies: { next: "16", react: "19" } }), "pnpm-lock.yaml": "" })).toEqual({
+      name: "Next.js", folder: "", because: "package.json", config: { install: "npx --yes pnpm install", installed: "node_modules", dev: "npm run dev", port: 4000 },
+    });
+    expect(one({ "package.json": pkg({ scripts: { start: "node a.js" }, dependencies: { express: "5" } }) })?.config).toEqual({ install: "npm install", installed: "node_modules", dev: "npm run start" });
+    expect(one({ "package.json": pkg({ main: "server.js" }), "server.js": "" })?.config).toEqual({ dev: "node --watch server.js" });
+    expect(one({ "package.json": pkg({ scripts: { dev: "bun --hot index.ts" } }) })?.config.tools).toEqual(["bun"]);
+  });
+
+  it("reads Python's from the code, wherever its entry is", () => {
+    expect(one({ "requirements.txt": "fastapi\npsycopg2-binary", "app/main.py": "app = FastAPI()" })).toMatchObject({
+      name: "FastAPI", because: "app/main.py",
+      config: { install: "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt uvicorn", dev: ".venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload", port: 8000, databases: ["postgres"] },
+    });
+    expect(one({ "app.py": "import streamlit as st" })?.config).toMatchObject({ install: "python3 -m venv .venv && .venv/bin/pip install streamlit", port: 8501 });
+    expect(one({ "manage.py": "", "requirements.txt": "django" })).toMatchObject({ name: "Django", config: { port: 8000 } });
+  });
+
+  it("knows other languages, and names the tools the image doesn't have", () => {
+    const cases: Array<[Record<string, string>, string, string[] | undefined]> = [
+      [{ Gemfile: "gem 'rails'" }, "Ruby on Rails", undefined],
+      [{ "mix.exs": "{:phoenix, \"~> 1.7\"}" }, "Phoenix", undefined],
+      [{ "Api.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">' }, "ASP.NET Core", ["dotnet-sdk"]],
+      [{ "go.mod": "", "cmd/api/main.go": "" }, "Go", undefined],
+      [{ "Cargo.toml": "", "src/main.rs": "" }, "Rust", undefined],
+      [{ "build.gradle.kts": "id(\"org.springframework.boot\")" }, "Spring Boot", ["gradle"]],
+      [{ "gleam.toml": "" }, "Gleam", ["gleam", "erlang"]],
+      [{ "build.zig": "" }, "Zig", ["zig"]],
+      [{ "Project.toml": "", "server.jl": "" }, "Julia", ["julia"]],
+      [{ "pubspec.yaml": "name: x", "bin/server.dart": "" }, "Dart", ["dart-sdk"]],
+      [{ "public/index.php": "" }, "PHP", undefined],
+      [{ artisan: "", "composer.json": "{}", "package.json": pkg({ scripts: { dev: "vite" }, devDependencies: { vite: "7" } }) }, "Laravel", undefined],
+    ];
+    for (const [files, name, tools] of cases) {
+      const app = one(files);
+      expect(app?.name).toBe(name);
+      expect(app?.config.tools, name).toEqual(tools);
+      expect(RoomConfig.safeParse(app?.config).success, name).toBe(true);
+    }
+  });
+
+  it("falls back on what any project can say: a Procfile, a Makefile, a page", () => {
+    expect(one({ Procfile: "worker: x\nweb: ./serve --port $PORT\n" })?.config).toEqual({ dev: "export PORT=8000; ./serve --port $PORT", port: 8000 });
+    expect(one({ Makefile: "build:\n\tcc\nrun:\n\t./a\n" })?.config).toEqual({ dev: "make run" });
+    expect(one({ "index.html": "" })?.name).toBe("Static site");
+    expect(project({ "notes.md": "", "main.xyz": "" })).toEqual([]);
+  });
+
+  it("finds each app of a repository with several, and goes to its folder", () => {
+    const apps = project({
+      "README.md": "", "web app/package.json": pkg({ scripts: { dev: "vite" }, devDependencies: { vite: "7" } }), "web app/index.html": "",
+      "server/requirements.txt": "flask", "server/app.py": "app = Flask(__name__)", "web app/node_modules/x/package.json": pkg({ scripts: { dev: "no" } }),
+    });
+    expect(apps.map((app) => [app.name, app.folder])).toEqual([["Flask", "server"], ["Vite", "web app"]]);
+    expect(apps[1]!.config).toEqual({ install: "(cd 'web app' && npm install)", installed: "web app/node_modules", dev: "cd 'web app' && npm run dev", port: 5173 });
+  });
+
+  it("survives files that aren't what their names say", () => {
+    expect(project({ "package.json": "{ nope" })).toEqual([]);
+    expect(project({ "package.json": "[1]", "go.mod": "" })).toEqual([]);
+  });
+});
+
+describe("portIn", () => {
+  it("finds the port a command names", () => {
+    expect(["vite --port 4000", "next dev -p 3001", "PORT=5050 node a.js", "x --port=80", "serve 0.0.0.0:9000", "node a.js -p", "vite --port 99999"].map(portIn)).toEqual([4000, 3001, 5050, 80, 9000, undefined, undefined]);
+  });
+});

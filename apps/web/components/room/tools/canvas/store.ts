@@ -7,7 +7,7 @@ import { childrenIndex } from "./tree";
 
 type Listener = () => void;
 const sameIds = (a: string[] | undefined, b: string[]) => !!a && a.length === b.length && a.every((id, i) => id === b[i]);
-const sameShape = (a: Shape | undefined, b: Shape) => !!a && (Object.keys(b) as Array<keyof Shape>).every((key) => a[key] === b[key] || ((key === "overrides" || key === "points") && JSON.stringify(a[key]) === JSON.stringify(b[key])));
+const sameShape = (a: Shape | undefined, b: Shape) => a === b || !!a && (Object.keys(b) as Array<keyof Shape>).every((key) => a[key] === b[key] || ((key === "overrides" || key === "points") && JSON.stringify(a[key]) === JSON.stringify(b[key])));
 const sameCatalog = (a: ReadonlyMap<string, SharedStyle>, b: ReadonlyMap<string, SharedStyle>) => a.size === b.size && [...a].every(([id, value]) => JSON.stringify(value) === JSON.stringify(b.get(id)));
 
 /** Immutable raw and resolved snapshots: style edits derive appearance without rewriting a shape. */
@@ -15,6 +15,10 @@ export class ShapeStore {
   private raw = new Map<string, Shape>();
   private shapes = new Map<string, Shape>();
   private catalog: ReadonlyMap<string, SharedStyle> = new Map();
+  /** Every style, deleted ones too, as of the last read. */
+  private everyStyle: ReadonlyMap<string, SharedStyle> = new Map();
+  /** Each raw shape's resolved one, so a change resolves (and measures text) only where it lands. Emptied when a style changes. */
+  private resolvedFrom = new WeakMap<Shape, Shape>();
   private byId = new Map<string, Set<Listener>>();
   private structureListeners = new Set<Listener>();
   private anyListeners = new Set<Listener>();
@@ -52,8 +56,9 @@ export class ShapeStore {
     }
     const catalog = readStyles(this.styleMap);
     if (!sameCatalog(this.catalog, catalog)) this.catalog = catalog;
-    const allStyles = readStyles(this.styleMap, true);
-    const resolved = new Map([...this.raw].map(([id, shape]) => [id, resolveStyle(shape, allStyles, this.measure)]));
+    const everyStyle = readStyles(this.styleMap, true);
+    if (!sameCatalog(this.everyStyle, everyStyle)) { this.everyStyle = everyStyle; this.resolvedFrom = new WeakMap(); }
+    const resolved = new Map([...this.raw].map(([id, shape]) => [id, this.resolve(shape)]));
     const derived = normalizeGroups(resolved), next = new Map<string, Shape>(), changed = new Set<string>();
     this.autoFrames.clear();
     for (const [id, shape] of derived) {
@@ -70,6 +75,13 @@ export class ShapeStore {
     for (const id of changed) this.byId.get(id)?.forEach((listener) => listener());
     if (structure) [...this.structureListeners].forEach((listener) => listener());
     [...this.anyListeners].forEach((listener) => listener());
+  }
+  /** Text measures differently (a web font finished loading): size styled text again. */
+  remeasure = () => { this.resolvedFrom = new WeakMap(); this.refresh(new Set(), false); };
+  private resolve(raw: Shape): Shape {
+    let shape = this.resolvedFrom.get(raw);
+    if (!shape) this.resolvedFrom.set(raw, (shape = resolveStyle(raw, this.everyStyle, this.measure)));
+    return shape;
   }
   get = (id: string): Shape | undefined => this.shapes.get(id);
   has = (id: string) => this.shapes.has(id);

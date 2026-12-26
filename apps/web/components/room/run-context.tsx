@@ -1,6 +1,6 @@
 "use client";
 
-import { runnableLanguage, type RunExit, type RunInfo } from "@codechatter/contracts";
+import type { RunExit, RunInfo } from "@codechatter/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import * as Y from "yjs";
@@ -32,8 +32,6 @@ export function useRun(): RunContextValue {
   if (!value) throw new Error("useRun must be used inside <RunProvider>");
   return value;
 }
-
-export const canRunPath = (path: string | null | undefined) => Boolean(path && runnableLanguage(path));
 
 const KEEP = 256 * 1024; // output kept for a panel opened mid-run
 
@@ -102,7 +100,6 @@ export function RunProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(
     async (path: string) => {
-      if (!canRunPath(path)) return false;
       setStarting(true);
       // The sandbox waits until it has every edit in this state vector (plan §5).
       const vector = Y.encodeStateVector(doc);

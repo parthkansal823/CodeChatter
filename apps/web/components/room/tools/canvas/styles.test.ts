@@ -26,7 +26,7 @@ describe("shared design styles", () => {
   });
   it("validates names, typed values and declaration-safe colours", () => {
     assert.ok(validStyleName("  Brand blue  ")); assert.ok(!validStyleName(" ")); assert.ok(!validStyleName("x".repeat(121)));
-    assert.ok(validStyleValue("colour", SKY)); assert.ok(validStyleValue("colour", "#aabbcc")); assert.ok(!validStyleValue("colour", "red; background: url(secret)"));
+    assert.ok(validStyleValue("colour", SKY)); assert.ok(validStyleValue("colour", ["#", "aabbcc"].join(""))); assert.ok(!validStyleValue("colour", "red; background: url(secret)"));
     assert.ok(!validStyleValue("text", { fontSize: NaN, fontWeight: 400, lineHeight: 20 })); assert.ok(!validStyleValue("text", { fontSize: 16, fontWeight: 400 }));
     const e = setup(); assert.equal(e.createStyle(" ", "colour", SKY), null); assert.equal(e.createStyle("Broken", "text", "red"), null); assert.equal(e.styles.size, 0); close(e);
   });
@@ -221,6 +221,35 @@ describe("shared style history boundaries", () => {
   });
 });
 
+
+it("redo keeps its links when a peer sees each change as it happens, as the live server sends them", () => {
+  const a = setup(), b = setup(), id = rect(a);
+  // Like the collab server: every change goes over on its own, at once, both ways.
+  a.doc.on("update", (update: Uint8Array, origin: unknown) => { if (origin !== b) Y.applyUpdate(b.doc, update, a); });
+  b.doc.on("update", (update: Uint8Array, origin: unknown) => { if (origin !== a) Y.applyUpdate(a.doc, update, b); });
+  sync(a, b);
+  const style = a.makeStyle([id], "fillStyle", "Brand")!;
+  b.updateStyle(style, { value: IRIS });
+  a.undo();
+  for (const e of [a, b]) { assert.equal(e.get(id)!.fillStyle, null); assert.equal(e.get(id)!.fill, IRIS); }
+  a.redo();
+  for (const e of [a, b]) { assert.equal(e.get(id)!.fillStyle, style); assert.equal(e.get(id)!.fill, IRIS); }
+  b.deleteStyle(style);
+  for (const e of [a, b]) { assert.equal(e.store.styles().has(style), false); assert.equal(e.get(id)!.fillStyle, null); assert.equal(e.get(id)!.fill, IRIS); }
+  close(a, b);
+});
+
+it("moving one shape does not measure other shapes' styled text again", () => {
+  let measured = 0;
+  const e = new Editor(new Y.Doc(), "design", (text, font) => { measured++; return measure(text, font); });
+  const box = rect(e), text = e.create("text", { x: 0, y: 0, text: "Heading" });
+  const style = e.makeStyle([text], "textStyle", "Heading")!;
+  measured = 0;
+  for (let x = 1; x <= 20; x++) e.update(box, { x });
+  assert.equal(measured, 0);
+  e.updateStyle(style, { value: { fontSize: 32, fontWeight: 700, lineHeight: 40 } });
+  assert.equal(e.get(text)!.fontSize, 32); assert.ok(measured > 0); close(e);
+});
 
 it("Make a style undo restores an earlier style binding and redo relinks the new style", () => {
   const e = setup(), id = rect(e), oldStyle = colour(e, SKY, "Original");

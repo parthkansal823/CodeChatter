@@ -1,7 +1,8 @@
 // Emmet and Vim (roadmap §14 A): in an HTML file an Emmet abbreviation expands from the completions, and in
 // CSS a property abbreviation does too; with Vim key bindings on (from the palette), the editor starts in
 // normal mode, `i` types, Escape goes back, `dd` deletes a line, `u` undoes, `:w` says it's saved, and turning
-// them off gives the usual keys back. The test's files have a stamp in their names and are deleted at the end.
+// them off gives the usual keys back. Emacs key bindings, from Settings: killing and yanking, the mark and
+// region, M-y, undo, C-x C-s, and the mark staying put while another person types above it. The test's files have a stamp in their names and are deleted at the end.
 //   node test/keys.e2e.mjs        (from apps/web, with the dev stack running)
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ const stamp = Date.now().toString(36);
 const html = `ky_${stamp}.html`;
 const css = `ky_${stamp}.css`;
 const txt = `ky_${stamp}.txt`;
+const emacsTxt = `ky_${stamp}_emacs.txt`;
 const ok = (promise) =>
   promise.then(
     () => true,
@@ -97,6 +99,70 @@ try {
   await a.keyboard.press("Control+End");
   await a.keyboard.type("dd");
   check("standardKeysBack", await eventually(async () => (await code()).endsWith("threedd")), JSON.stringify(await code()));
+
+  // Emacs key bindings, turned on in Settings, with the second person typing in the same file.
+  await newFile(emacsTxt);
+  await a.keyboard.insertText("one\ntwo\nthree\nfour");
+  await a.keyboard.press("Control+,");
+  const dialog = a.getByRole("dialog", { name: "Settings" });
+  await dialog.getByLabel("Key bindings").click();
+  await a.getByRole("option", { name: "Emacs", exact: true }).click();
+  check("emacsHintSaysWhatBrowsersKeep", await ok(dialog.getByText(/Shift\+Delete to kill the region/).waitFor({ timeout: 5_000 })));
+  await a.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  const emacs = a.getByLabel("Emacs", { exact: true });
+  check("emacsStatusBar", await ok(emacs.waitFor({ timeout: 10_000 })));
+  await a.locator(".monaco-editor .view-lines").first().click();
+  const keys = async (...all) => {
+    for (const key of all) await a.keyboard.press(key);
+  };
+  const reads = async (name, text) => check(name, await eventually(async () => (await code()) === text), JSON.stringify(await code()));
+
+  await keys("Alt+Shift+<", "Control+k", "Control+k");
+  await reads("emacsKillsALine", "two\nthree\nfour");
+  await keys("Control+n", "Control+a", "Control+y");
+  await reads("emacsYanksItLower", "two\none\nthree\nfour");
+  await keys("Control+/");
+  await reads("emacsUndo", "two\nthree\nfour");
+
+  await keys("Control+Space");
+  check("emacsMarkSet", (await emacs.innerText()) === "Mark set", await emacs.innerText());
+  await keys("Control+n", "Shift+Delete");
+  await reads("emacsKillsTheRegion", "two\nfour");
+  await keys("Control+y", "Alt+y");
+  await reads("emacsYankPopCycles", "two\none\nfour");
+  await keys("Alt+y");
+  await reads("emacsYankPopGoesRound", "two\nthree\nfour");
+
+  await keys("Alt+Shift+<", "Alt+u", "Control+x");
+  check("emacsPrefixShown", (await emacs.innerText()) === "C-x-", await emacs.innerText());
+  await keys("Control+s");
+  check("emacsSaves", await ok(a.getByText("Saved. Changes sync as you type.").last().waitFor({ timeout: 5_000 })));
+  await reads("emacsUpcasesAWord", "TWO\nthree\nfour");
+
+  // The mark is this person's own, and follows the text while someone else types above it.
+  const { page: b } = await signIn("test2@codechatter.local");
+  await b.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: new RegExp("^" + escape(emacsTxt)) }).click();
+  await b.locator(".monaco-editor .view-lines").first().getByText("three").waitFor({ timeout: 15_000 });
+  await keys("Control+n", "Control+a", "Control+Space", "Control+g");
+  await b.locator(".monaco-editor .view-lines").first().click();
+  await b.keyboard.press("Control+Home");
+  await b.keyboard.insertText("zero\n");
+  await reads("emacsSeesTheOtherPerson", "zero\nTWO\nthree\nfour");
+  await keys("Control+e", "Shift+Delete");
+  await reads("emacsMarkFollowsTheText", "zero\nTWO\n\nfour");
+  check("standardKeysForTheOther", (await b.getByLabel("Emacs", { exact: true }).count()) === 0);
+  await b.context().close();
+
+  await keys("Alt+x");
+  check("emacsMxOpensThePalette", await ok(a.getByRole("dialog", { name: "Command palette" }).waitFor({ timeout: 5_000 })));
+  await a.keyboard.press("Escape");
+  await command("Turn Emacs key bindings off");
+  check("emacsOff", await ok(emacs.waitFor({ state: "detached", timeout: 5_000 })));
+  await a.locator(".monaco-editor .view-lines").first().click();
+  await keys("Control+p");
+  check("roomKeysBack", await ok(a.getByRole("dialog").waitFor({ timeout: 5_000 })));
+  await a.keyboard.press("Escape");
   await a.screenshot({ path: join(process.env.SHOT_DIR ?? tmpdir(), "keys.png") });
 } catch (error) {
   const shot = join(tmpdir(), "keys-failed.png");

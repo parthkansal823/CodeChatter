@@ -9,6 +9,7 @@ import type { AutomationInput, AutomationInsights } from "@codechatter/contracts
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -98,9 +99,7 @@ export function InsightsView({ ask, flowTags }: { ask: <T>(input: AutomationInpu
       {insights.isPending ? (
         <p className="text-muted-foreground">Counting…</p>
       ) : insights.isError ? (
-        <p role="alert" className="text-destructive">
-          {failure(insights.error)}
-        </p>
+        <LoadError message={failure(insights.error)} retrying={insights.isFetching} onRetry={() => void insights.refetch()} />
       ) : !data || data.totals.runs === 0 ? (
         <p className="text-muted-foreground">
           No runs in the last {days} days{tag ? ` of the flows tagged ${tag}` : ""}.

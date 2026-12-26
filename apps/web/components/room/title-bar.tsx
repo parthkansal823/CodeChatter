@@ -67,7 +67,7 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
           <TooltipTrigger asChild>
             <button
               onClick={copyCode}
-              className="hidden min-h-6 rounded-sm px-1 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground sm:block"
+              className="hidden min-h-6 items-center rounded-sm px-1 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground sm:inline-flex"
             >
               {room.id}
             </button>

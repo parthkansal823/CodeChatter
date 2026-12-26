@@ -22,6 +22,7 @@ import { attachRemoteCursors } from "./remote-cursors";
 import { applyPendingReveal } from "./reveal";
 import { bindEditorChords } from "./shortcuts";
 import { attachTourMarks } from "./tour-marks";
+import { useEditorUi } from "./ui-store";
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
 
@@ -103,6 +104,19 @@ export function wireEditor(editor: Editor, role: PaneRole, provider: HocuspocusP
 
   // Our chords (Ctrl+K Z, Ctrl+K V…), kept up with your shortcuts: Monaco owns chords in here.
   listeners.push(bindEditorChords(editor));
+  listeners.push(
+    editor.addAction({
+      id: "cc.drawDiagram",
+      label: "Draw a diagram with the AI…",
+      precondition: "editorHasSelection",
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 5,
+      run: () => {
+        setActiveEditor(editor);
+        useEditorUi.getState().open({ kind: "aiDiagram" });
+      },
+    }),
+  );
 
   return {
     refreshMarks: cursors.refresh,

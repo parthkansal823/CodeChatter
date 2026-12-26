@@ -2,12 +2,13 @@
 
 import { ROOM_CONFIG_PATH, type DevServerStatus, type SandboxStatus } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, ExternalLink, Loader2, Play, RotateCcw, Square } from "lucide-react";
+import { Download, ExternalLink, Loader2, Play, RotateCcw, Settings2, Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { openPreview } from "@/components/room/open-preview";
 import { useRoom } from "@/components/room/room-context";
+import { DevSetup } from "@/components/room/setup/dev-setup";
 import { TerminalView } from "@/components/room/terminal-view";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
@@ -38,6 +39,7 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
   });
   // A new terminal after each start: the session it showed is gone.
   const [starts, setStarts] = useState(0);
+  const [editing, setEditing] = useState(false);
   const change = useMutation({
     mutationFn: async (action: "start" | "stop" | "install") => {
       // One click for the owner: allow installs for the hour, then start.
@@ -60,16 +62,24 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
   const manage = can("terminal.open");
   // The first start installs packages, which needs installs on; the owner can switch them on with it.
   const installFirst = Boolean(
-    !data?.running && settings?.install && data?.needsInstall !== false && !sandbox.data?.installs,
+    !data?.running && (settings?.install || settings?.tools?.length) && data?.needsInstall !== false && !sandbox.data?.installs,
   );
   const canAllow = can("sandbox.network");
   const state = !data?.running
     ? "Stopped"
-    : data.listening
-      ? `Running on port ${settings?.port}`
+    : data.port
+      ? `Running on port ${data.port}`
       : settings?.port
         ? `Running, not listening on port ${settings.port} yet`
         : "Running";
+  // Anyone who may change the room's files and start things says how; for others, the text below does.
+  const canSetUp = manage && can("files.edit");
+  const settingUp = canSetUp && !data?.running && Boolean(data) && !(config && "error" in config) && (editing || !settings?.dev);
+  const saved = (start: boolean) => {
+    setEditing(false);
+    void queryClient.invalidateQueries({ queryKey: key });
+    if (start) change.mutate(can("sandbox.network") && !sandbox.data?.installs ? "install" : "start");
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -88,12 +98,17 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
         <span className="font-medium">{status.isPending ? "Checking" : state}</span>
         {settings?.dev && <code className="truncate font-mono text-muted-foreground">{settings.dev}</code>}
         <div className="ml-auto flex items-center gap-1">
-          {data?.listening && settings?.port && (
-            <Button size="xs" variant="outline" onClick={() => void openPreview(room.id, settings.port!)}>
+          {data?.port && (
+            <Button size="xs" variant="outline" onClick={() => void openPreview(room.id, data.port!)}>
               <ExternalLink /> Open preview
             </Button>
           )}
-          {manage && settings?.dev && installFirst && canAllow && (
+          {canSetUp && settings?.dev && !data?.running && !editing && (
+            <Button size="xs" variant="ghost" onClick={() => setEditing(true)}>
+              <Settings2 /> Change how it starts
+            </Button>
+          )}
+          {manage && settings?.dev && !editing && installFirst && canAllow && (
             <Button size="xs" disabled={change.isPending} onClick={() => change.mutate("install")}>
               {change.isPending && change.variables === "install" ? (
                 <Loader2 className="animate-spin" />
@@ -103,7 +118,7 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
               Allow installs and start
             </Button>
           )}
-          {manage && settings?.dev && (
+          {manage && settings?.dev && !editing && (
             <Button
               size="xs"
               variant={installFirst && canAllow ? "outline" : "default"}
@@ -132,7 +147,7 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
           )}
         </div>
       </div>
-      {manage && installFirst && !canAllow && (
+      {manage && installFirst && !canAllow && !editing && (
         <p className="shrink-0 border-b px-3 py-2 text-xs text-muted-foreground">
           The first start installs packages, which needs the room&apos;s owner to allow package installs
           (Ports tab).
@@ -144,7 +159,11 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
       <div className="relative min-h-0 flex-1">
         {/* Only while it runs: opening the shared session would otherwise start an empty one.
             And only for people with terminal rights: it's a shell, and the API lets no one else in. */}
-        {data?.running && manage ? (
+        {settingUp ? (
+          <div className="h-full overflow-y-auto">
+            <DevSetup onSaved={saved} onCancel={settings?.dev ? () => setEditing(false) : undefined} />
+          </div>
+        ) : data?.running && manage ? (
           <TerminalView key={starts} shared="dev" />
         ) : data?.running ? (
           <p className="px-6 py-8 text-center text-xs text-muted-foreground">
@@ -175,8 +194,8 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
                   {manage ? "" : " People with terminal rights can start it."}
                 </p>
               </>
-            ) : !config || "error" in config ? null : (
-              <p>{ROOM_CONFIG_PATH} has no &quot;dev&quot; command to run.</p>
+            ) : !data || (config && "error" in config) ? null : (
+              <p>Nobody has said how this room&apos;s app starts yet. An editor can, here.</p>
             )}
           </div>
         )}

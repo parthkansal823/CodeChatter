@@ -46,6 +46,8 @@ export type ChatEntry = {
   searchNote?: string;
   /** Data mode: the numbers the answer was given. */
   numbers?: DataSummary;
+  /** Summary mode: it was posted to the room's chat, so it isn't offered again. */
+  posted?: boolean;
 };
 
 type Stored = { mode: AiMode; entries: ChatEntry[] };

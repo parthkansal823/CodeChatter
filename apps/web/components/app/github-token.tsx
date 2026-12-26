@@ -51,7 +51,7 @@ export function GithubToken() {
   const login = connection.data?.login ?? null;
   return (
     <section aria-labelledby="github-heading" className="grid gap-3">
-      <div>
+      <div className="grid gap-1">
         <h2 id="github-heading" className="font-medium">
           GitHub
         </h2>

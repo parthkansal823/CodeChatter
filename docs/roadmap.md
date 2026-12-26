@@ -81,7 +81,7 @@ flowchart TD
   - ✅ file previews, including images, PDFs, fonts, audio and video
   - ✅ IntelliSense for Python, C/C++, Go, Java (TypeScript in the browser); Problems and Check all files
   - ✅ formatters; a shared debugger for Python, C/C++, Go, JavaScript/TypeScript and Java
-  - ✅ personal settings synced to your account, Vim keys, themes, tasks and `launch.json`
+  - ✅ personal settings synced to your account, Vim and Emacs keys, themes, tasks and `launch.json`
   - ⬜ Emacs keys, one shared Java language server, Node debug extras, extensions from Open VSX
 - ✅ **Every language** (§14 B): 26 languages; base or full image per room
 - ✅ **Room network** and **Docker housekeeping**: isolation, package installs, cleanup
@@ -97,7 +97,7 @@ flowchart TD
 *Goal: help that understands the room.* Details: §4.
 
 - 🟡 Provider router: Ollama (local, free), Claude, any OpenAI-compatible server; per-organisation keys ⬜
-- ✅ AI panel: streamed answers with context chips and images. Modes: assistant, explain error, tutor, mock interviewer, complexity, screenshot to code, edit, agent, room summary, project review
+- ✅ AI panel: streamed answers with context chips and images. Modes: assistant, explain error, tutor, mock interviewer, complexity, screenshot to code, edit, agent, room summary (which can be posted to the chat), project review
 - ✅ Inline completions; AI edit with review; Explain this error and Fix
 - ✅ The agent plans and proposes steps that wait for approve or skip
 - ⬜ AI diagram; agent auto-approve and retry loop; the agent's own typeface
@@ -110,7 +110,7 @@ flowchart TD
 - 🟡 **Docs** (like Notion): block editor with toggles and blocks moved by dragging or the keyboard, page tree, templates, comments, history, publish
 - 🟡 **Knowledge base** (like Obsidian): links, graph view, organising, code links
 - 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`), a cookie jar on each person's device, cURL, OpenAPI and Postman import, snippets with axios
-- 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, auto layout, export, CSS handoff
+- 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff
 - 🟡 **Diagrams** (draw.io): edited together live, in the app's look, with export. Production hosting ⬜
 - 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅; channels, threads, huddles and bots remain
 - ⬜ **Across the suite:** one command bar, one permissions model, AI everywhere

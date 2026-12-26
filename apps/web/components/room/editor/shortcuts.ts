@@ -88,6 +88,14 @@ export const setKeyRecording = (on: boolean) => {
   recording = on;
 };
 
+/** An editor's own way with keys (emacs-mode.ts), asked before the room's shortcuts: true when it used the key. */
+type EditorKeyHandler = (event: KeyboardEvent) => boolean;
+const editorKeys = new Set<EditorKeyHandler>();
+export function onEditorKey(handler: EditorKeyHandler): () => void {
+  editorKeys.add(handler);
+  return () => void editorKeys.delete(handler);
+}
+
 /** How long the second key of a chord is waited for. */
 const CHORD_MS = 1500;
 
@@ -120,6 +128,12 @@ export function useEditorShortcuts() {
   const chord = useRef<{ first: string; inEditor: boolean; until: number } | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!recording && [...editorKeys].some((handler) => handler(event))) {
+        chord.current = null;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       const key = recording ? null : eventKey(event);
       if (!key) return;
       const target = event.target as HTMLElement | null;

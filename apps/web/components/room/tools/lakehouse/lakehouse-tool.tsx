@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, Play, RotateCw, Warehouse } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { LoadError } from "@/components/room/load-error";
 import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
 import { DataRows } from "@/components/room/tools/data-rows";
@@ -259,9 +260,7 @@ export default function LakehouseTool({ openFile }: RoomToolProps) {
             <Skeleton className="h-32 w-full" />
           </div>
         ) : tables.isError ? (
-          <p role="alert" className="max-w-prose text-xs text-destructive">
-            {failure(tables.error)}
-          </p>
+          <LoadError title="Couldn’t load the lakehouse" message={failure(tables.error)} retrying={tables.isFetching} onRetry={() => void tables.refetch()} />
         ) : (
           <Tables tables={tables.data.tables} onExample={openExample} canCreate={can("files.edit")} />
         )}

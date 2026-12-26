@@ -5,7 +5,7 @@ import { Check, ChevronDown, Monitor, Moon, Sun } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTheme } from "next-themes";
 
-import { CURSOR_BLINKING, CURSOR_STYLES, FONT_SIZE, LINE_NUMBERS, WHITESPACE, type EditorSettings } from "@/components/room/editor/settings";
+import { CURSOR_BLINKING, CURSOR_STYLES, FONT_SIZE, KEYMAP_HINTS, LINE_NUMBERS, WHITESPACE, type EditorSettings } from "@/components/room/editor/settings";
 import { useSettingsSync } from "@/components/room/editor/settings-sync";
 import { useEditorSettings, useSettingsValues } from "@/components/room/editor/settings-store";
 import { BUILT_IN_THEMES, useImportedThemes } from "@/components/room/editor/themes";
@@ -138,8 +138,8 @@ function EditorPreferences() {
         <SettingRow label="Cursor blinking" id="preferences-cursor-blinking">
           <Choice id="preferences-cursor-blinking" value={settings.cursorBlinking} options={CURSOR_BLINKING.map((value) => [value, BLINK_LABELS[value]])} onChange={(value) => update({ cursorBlinking: value })} />
         </SettingRow>
-        <SettingRow label="Key bindings" id="preferences-keymap">
-          <Choice id="preferences-keymap" value={settings.keymap} options={[["standard", "Standard"], ["vim", "Vim"]]} onChange={(value) => update({ keymap: value })} />
+        <SettingRow label="Key bindings" id="preferences-keymap" hint={KEYMAP_HINTS[settings.keymap]}>
+          <Choice id="preferences-keymap" value={settings.keymap} options={[["standard", "Standard"], ["vim", "Vim"], ["emacs", "Emacs"]]} onChange={(value) => update({ keymap: value })} />
         </SettingRow>
         {TOGGLES.map(({ key, label, hint }) => (
           <SettingRow key={key} label={label} id={`preferences-${key}`} hint={hint}>

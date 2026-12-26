@@ -1,6 +1,6 @@
 "use client";
 
-import { runnableLanguage, type JudgeEvent, type JudgeVerdict } from "@codechatter/contracts";
+import type { JudgeEvent, JudgeVerdict } from "@codechatter/contracts";
 import { randomId, type TreeNode } from "@codechatter/workspace-model";
 import { Download, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -10,6 +10,7 @@ import * as Y from "yjs";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useCanRun } from "@/components/room/setup/room-config";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, ApiError } from "@/lib/api";
@@ -116,11 +117,11 @@ async function* judgeStream(roomId: string, body: unknown): AsyncGenerator<Judge
  */
 export function TestsPanel({ file }: { file: TreeNode | null }) {
   const { room, doc, can } = useRoom();
-  const runnable = file ? Boolean(runnableLanguage(file.path)) : false;
+  const runnable = useCanRun(doc, file);
   if (!file || !runnable) {
     return (
       <p className="p-4 text-sm text-muted-foreground">
-        Open a Python, JavaScript, TypeScript, C, C++, Java or Bash file to add test cases for it.
+        Open a file Run can run, in any language, to add test cases for it.
       </p>
     );
   }

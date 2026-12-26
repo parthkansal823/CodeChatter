@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, RotateCw } from "lucide-react";
 import { useState } from "react";
 
+import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -94,9 +95,7 @@ export function TracesView() {
         </div>
       )}
       {traces.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          Couldn&apos;t load the calls. Try again.
-        </p>
+        <LoadError message={"Couldn’t load the calls."} retrying={traces.isFetching} onRetry={() => void traces.refetch()} />
       )}
       {traces.isSuccess && shown.length === 0 && <p className="max-w-prose text-xs text-muted-foreground">No calls here yet. Every call to the AI from this room shows up here, with its tokens and how long it took: from the AI panel, the Playground, and code running in the sandbox. They&apos;re kept for two weeks.</p>}
       {shown.length > 0 && (

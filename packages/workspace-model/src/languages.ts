@@ -72,6 +72,22 @@ const BY_EXTENSION: Record<string, string> = {
   ml: "fsharp",
   adb: "pascal",
   groovy: "java",
+  fsx: "fsharp",
+  zig: "rust",
+  nim: "python",
+  lisp: "scheme",
+  cl: "scheme",
+  scm: "scheme",
+  janet: "clojure",
+  tcl: "tcl",
+  hs: "fsharp",
+  gleam: "rust",
+  odin: "go",
+  v: "go",
+  fish: "shell",
+  nu: "shell",
+  awk: "c",
+  erl: "elixir",
 };
 
 export function languageFor(fileName: string): string {

@@ -4,6 +4,7 @@ import type { RoomActivityItem } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Bookmark, GitBranch, GitCommitHorizontal, GitPullRequest, Pencil, Settings2, Upload, UserPlus } from "lucide-react";
 
+import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { api } from "@/lib/api";
@@ -37,8 +38,10 @@ export default function ActivityTool(_: RoomToolProps) {
       <div className="flex h-9 shrink-0 items-center px-3 text-xs font-medium text-muted-foreground">The last 7 days</div>
       {/* Nothing in here takes focus, so it does: that's how a keyboard scrolls it. */}
       <div tabIndex={0} role="group" aria-label="The last 7 days" className="min-h-0 flex-1 overflow-y-auto pb-2">
-        {!feed.data ? (
-          <p className="px-3 text-xs text-muted-foreground">{feed.isError ? "Couldn't load the activity." : "Reading the room's activity…"}</p>
+        {!feed.data && feed.isError ? (
+          <LoadError message="Couldn’t load the activity." retrying={feed.isFetching} onRetry={() => void feed.refetch()} className="px-3" />
+        ) : !feed.data ? (
+          <p className="px-3 text-xs text-muted-foreground">Reading the room&apos;s activity…</p>
         ) : feed.data.length === 0 ? (
           <p className="px-3 text-xs text-muted-foreground">Nothing yet this week.</p>
         ) : (

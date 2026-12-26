@@ -1,7 +1,7 @@
 import type { JudgeCase, JudgeEvent } from "@codechatter/contracts";
 import { PassThrough } from "node:stream";
 
-import { JAIL, judgeStepsFor } from "./plans.js";
+import { JAIL, judgeStepsFor, ROOM_TOOLS_PATH, type RunContext } from "./plans.js";
 import { exitCodeOnceEnded, type RoomSandbox } from "./sandbox.js";
 
 const MAX_OUTPUT = 64 * 1024;
@@ -14,7 +14,7 @@ const MAX_OUTPUT = 64 * 1024;
 export type JudgePlan = { build?: string; run: string };
 
 /** Same languages and commands as Run (plans.ts), with the judge's own binary. */
-export const judgePlanFor = (path: string): JudgePlan | null => judgeStepsFor(path);
+export const judgePlanFor = (path: string, context?: RunContext): JudgePlan | null => judgeStepsFor(path, context);
 
 /** Compare like online judges do: trailing spaces on each line and trailing blank lines don't matter. */
 export function normalizeOutput(text: string): string {
@@ -33,7 +33,7 @@ async function capture(sandbox: Pick<RoomSandbox, "exec">, script: string, path:
   const started = Date.now();
   // No stdin at all: ending a hijacked stdin closes the whole connection, and the
   // input already travels in $CC_INPUT.
-  const handle = await sandbox.exec([JAIL, "sh", "-c", `umask 002; ${script}`, "cc-judge", path], { tty: false, env, stdin: false });
+  const handle = await sandbox.exec([JAIL, "sh", "-c", `umask 002; ${ROOM_TOOLS_PATH}${script}`, "cc-judge", path], { tty: false, env, stdin: false });
   const { stream } = handle;
   const stdout = new PassThrough();
   const stderr = new PassThrough();
@@ -61,8 +61,8 @@ async function capture(sandbox: Pick<RoomSandbox, "exec">, script: string, path:
  * verdict as it finishes. Cases without an expected output just show what
  * the program printed ("custom input").
  */
-export async function* judge(sandbox: Pick<RoomSandbox, "exec">, path: string, cases: JudgeCase[], timeLimitMs: number): AsyncGenerator<JudgeEvent> {
-  const plan = judgePlanFor(path);
+export async function* judge(sandbox: Pick<RoomSandbox, "exec">, path: string, cases: JudgeCase[], timeLimitMs: number, context?: RunContext): AsyncGenerator<JudgeEvent> {
+  const plan = judgePlanFor(path, context);
   if (!plan) {
     yield { type: "error", message: `CodeChatter can't test ${path} yet.` };
     return;

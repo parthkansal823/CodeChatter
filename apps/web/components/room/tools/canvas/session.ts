@@ -9,7 +9,7 @@ import { Atom } from "./atom";
 import { Editor, type Camera } from "./editor";
 import type { Point } from "./geometry";
 import { Interaction } from "./interaction";
-import { measureText } from "./measure";
+import { measureAtom, measureText } from "./measure";
 import type { CanvasKind } from "./shape";
 
 export type PeerUser = { id: string; name: string; slot: PresenceSlot; image: string | null };
@@ -49,6 +49,7 @@ export class CanvasSession {
     this.key = provider.configuration.name;
     this.editor = new Editor(doc, kind, measureText, !editable);
     this.interaction = new Interaction(this.editor);
+    this.cleanups.push(measureAtom.subscribe(this.editor.store.remeasure));
     provider.setAwarenessField("user", { id: me.id, name: me.name, slot: slotFor(me.id), image: me.image });
     provider.setAwarenessField("cursor", null);
     provider.setAwarenessField("selection", []);

@@ -42,7 +42,7 @@ import { z } from "zod";
 
 import { analyseRoom } from "./analysis.js";
 import { checkRoom } from "./check.js";
-import { devStatus, startDev, stopDev } from "./dev-server.js";
+import { devStatus, runContext, startDev, stopDev } from "./dev-server.js";
 import { GitError, runGit } from "./git.js";
 import { duckdbFiles, duckdbPreview, duckdbQuery, duckdbTables } from "./duckdb.js";
 import type { Env } from "./env.js";
@@ -243,7 +243,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
         await session.sync.waitFor(body.data.stateVector);
         await session.sync.flush();
         if (findByPath(session.sync.doc, body.data.path)?.kind !== "file") emit({ type: "error", message: `${body.data.path} doesn't exist any more.` });
-        else for await (const event of body.data.isolated ? session.judgeIsolated(body.data.path, body.data.cases, body.data.timeLimitMs) : judge(session.sandbox, body.data.path, body.data.cases, body.data.timeLimitMs)) {
+        else for await (const event of body.data.isolated ? session.judgeIsolated(body.data.path, body.data.cases, body.data.timeLimitMs, runContext(session, body.data.path)) : judge(session.sandbox, body.data.path, body.data.cases, body.data.timeLimitMs, runContext(session, body.data.path))) {
           if (res.destroyed) break;
           session.touch();
           emit(event);
@@ -882,7 +882,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
           if (!upToDate) {
             emit({ type: "output", runId: "", data: "\x1b[2m[CodeChatter] Some of your latest edits hadn't reached the server; running what it has.\x1b[0m\r\n" });
           }
-          return { fileExists: findByPath(session.sync.doc, body.path)?.kind === "file" };
+          return { fileExists: findByPath(session.sync.doc, body.path)?.kind === "file", context: runContext(session, body.path) };
         },
         (event) => {
           if (event.type === "started") runId = event.run.id;

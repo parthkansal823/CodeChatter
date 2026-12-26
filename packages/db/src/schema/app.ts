@@ -205,6 +205,14 @@ export const auditEvents = pgTable(
   (t) => [index().on(t.orgId, t.createdAt.desc()), index().on(t.targetId, t.createdAt.desc())],
 );
 
+/** An organisation's rules for its rooms (contracts/org-policy.ts). No row: it has set none. */
+export const orgPolicies = pgTable("org_policies", {
+  orgId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  policy: jsonb().$type<Record<string, unknown>>().notNull(),
+  updatedBy: text().references(() => user.id, { onDelete: "set null" }),
+  ...timestamps,
+});
+
 /** Organisation-owned outgoing endpoints; signing secrets are encrypted by the API. */
 export const webhooks = pgTable(
   "webhooks",

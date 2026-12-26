@@ -39,6 +39,21 @@ ARG RUFF_VERSION=0.11.0
 ARG CLANG_FORMAT_VERSION=19.1.7
 RUN apt-get update  && apt-get install -y --no-install-recommends python3-pip shfmt  && pip install --no-cache-dir --break-system-packages --target /tmp/py "ruff==${RUFF_VERSION}" "clang-format==${CLANG_FORMAT_VERSION}"  && mkdir /out  && cp /tmp/py/bin/ruff /out/ruff  && cp "$(find /tmp/py -type f -path '*/clang_format/data/bin/clang-format' | head -n 1)" /out/clang-format  && cp /usr/bin/shfmt /out/shfmt  && /out/ruff --version && /out/clang-format --version && /out/shfmt --version
 
+# pixi gets a room the languages and programs its image doesn't have, from conda-forge
+# (image/cc-tool): one static binary, checked against the SHA-256 GitHub publishes.
+FROM debian:trixie-slim AS pixi
+ARG PIXI_VERSION=v0.87.0
+RUN set -eu; \
+    apt-get update; apt-get install -y --no-install-recommends curl ca-certificates; rm -rf /var/lib/apt/lists/*; \
+    case "$(uname -m)" in \
+      x86_64) sum=8b101f60fcd7a3792e5788f92477f9e5d77ab7aa57f30ab25e244fbf7bac6aa7 ;; \
+      aarch64) sum=d30d089b12d00802d01cb5c87a5a74b2259feee045b4fef75956249910c08f34 ;; \
+      *) echo "no pixi for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 5 --retry-all-errors -o /tmp/pixi.tgz "https://github.com/prefix-dev/pixi/releases/download/${PIXI_VERSION}/pixi-$(uname -m)-unknown-linux-musl.tar.gz"; \
+    echo "$sum  /tmp/pixi.tgz" | sha256sum -c -; \
+    mkdir -p /out; tar -xzf /tmp/pixi.tgz -C /out; chmod 755 /out/pixi
+
 # Language servers for the editor's IntelliSense (apps/runner/src/lsp.ts): Pyright for
 # Python, a Node program like the rest of Node here. Its own stage and copied late,
 # like the formatters.
@@ -261,6 +276,10 @@ COPY --from=automl /pth/ /usr/lib/python3/dist-packages/
 COPY --from=automation /out/ /usr/local/
 COPY --from=lighthouse /out/ /usr/local/
 COPY image/gitconfig /etc/gitconfig
+COPY --from=pixi /out/ /usr/local/bin/
+COPY --chmod=755 image/cc-tool /usr/local/bin/cc-tool
+# In terminals, what the room got for itself comes before the image's. Here, not in image/bashrc, so the toolchains' layers stay cached.
+RUN echo 'PATH="$HOME/.cc-tools/bin:$PATH"' >> /etc/bash.bashrc
 COPY --from=jail /cc-jail /usr/local/bin/cc-jail
 COPY --from=agent /out/ /opt/ccagent/
 # Marks it, so a rebuild can remove the copy it replaces (pnpm docker:tidy).
@@ -366,6 +385,10 @@ COPY --from=lighthouse /out/ /usr/local/
 COPY --from=lakehouse /out/ /usr/local/
 RUN echo /usr/local/lib/codechatter/lakehouse > /usr/lib/python3/dist-packages/codechatter-lakehouse.pth
 COPY image/gitconfig /etc/gitconfig
+COPY --from=pixi /out/ /usr/local/bin/
+COPY --chmod=755 image/cc-tool /usr/local/bin/cc-tool
+# In terminals, what the room got for itself comes before the image's. Here, not in image/bashrc, so the toolchains' layers stay cached.
+RUN echo 'PATH="$HOME/.cc-tools/bin:$PATH"' >> /etc/bash.bashrc
 COPY --from=jail /cc-jail /usr/local/bin/cc-jail
 COPY --from=agent /out/ /opt/ccagent/
 # Marks it, so a rebuild can remove the copy it replaces (pnpm docker:tidy).

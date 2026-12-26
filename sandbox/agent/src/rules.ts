@@ -27,6 +27,19 @@ const IGNORED_DIRS = new Set([
   "dist",
   "build",
   "target",
+  ".parcel-cache",
+  ".docusaurus",
+  // What other languages' tools build and fetch: .NET's, Dart's, Elixir's, Zig's, Ruby's, Haskell's, Nim's, Scala's.
+  "obj",
+  ".dart_tool",
+  "_build",
+  ".zig-cache",
+  "zig-cache",
+  "zig-out",
+  ".bundle",
+  ".stack-work",
+  "nimcache",
+  ".bsp",
   // Composer's packages (and Go's, vendored).
   "vendor",
 ]);

@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState } from "react";
 
+import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
@@ -132,9 +133,7 @@ export function AllRuns({ ask, flowTags, onOpen }: { ask: <T>(input: AutomationI
       {runs.isPending ? (
         <p className="text-muted-foreground">Reading the runs…</p>
       ) : runs.isError ? (
-        <p role="alert" className="text-destructive">
-          {failure(runs.error)}
-        </p>
+        <LoadError message={failure(runs.error)} retrying={runs.isFetching} onRetry={() => void runs.refetch()} />
       ) : !all.length ? (
         <p className="text-muted-foreground">No runs yet.</p>
       ) : !shown.length ? (

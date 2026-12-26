@@ -18,6 +18,8 @@ export type Overlay =
   | { kind: "settings" }
   | { kind: "shortcuts" }
   | { kind: "quickOpen" }
+  | { kind: "aiDiagram" }
+  | { kind: "howToRun" }
   | { kind: "palette"; page: PalettePage }
   | { kind: "pickFile"; title: string; exclude: string | null; onPick: (file: TreeNode) => void };
 

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type * as Y from "yjs";
 
+import { LoadError } from "@/components/room/load-error";
 import { useFileTree } from "@/components/room/hooks";
 import { useKeyCommands } from "@/components/room/editor/shortcuts";
 import { useRoom } from "@/components/room/room-context";
@@ -248,9 +249,7 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
           <Skeleton className="h-48 w-full" />
         </div>
       ) : manifest.isError ? (
-        <p role="alert" className="max-w-prose p-3 text-xs text-destructive">
-          {failure(manifest.error)}
-        </p>
+        <LoadError title="Couldn’t load automations" message={failure(manifest.error)} retrying={manifest.isFetching} onRetry={() => void manifest.refetch()} />
       ) : view === "examples" ? (
         <ExamplesView pieces={pieces ?? {}} canEdit={canEdit} onUse={addFlow} />
       ) : view === "tables" ? (
