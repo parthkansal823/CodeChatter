@@ -1,0 +1,59 @@
+// Checks the docs against the repository: `node scripts/check-docs.mjs`.
+//   - every setting a service reads is in docs/configuration.md, and "Not passed" there is true of infra/compose.yaml
+//   - every link between files, and to a heading in one, goes somewhere
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
+const problems = [];
+
+function* walk(dir, extensions) {
+  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    if (["node_modules", "dist", ".next", "test", "handoff"].includes(entry.name)) continue;
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) yield* walk(path, extensions);
+    else if (extensions.some((end) => entry.name.endsWith(end)) && !/\.test\./.test(entry.name)) yield path;
+  }
+}
+
+// The settings: the keys of each service's zod schema, and what's read straight from process.env.
+const settings = new Map();
+for (const path of ["apps/api/src/config/env.ts", "apps/runner/src/env.ts", "apps/collab/src/env.ts"])
+  for (const [, name] of read(path).matchAll(/^ {2}([A-Z][A-Z0-9_]+):/gm)) settings.set(name, path);
+for (const dir of ["apps/api/src", "apps/runner/src", "apps/collab/src", "apps/web/app", "apps/web/lib", "apps/web/components"])
+  for (const path of walk(dir, [".ts", ".tsx"]))
+    for (const [, name] of read(path).matchAll(/process\.env\.([A-Z][A-Z0-9_]+)/g)) settings.set(name, path);
+const compose = read("infra/compose.yaml");
+for (const [, name] of compose.matchAll(/\$\{([A-Z][A-Z0-9_]+)/g)) settings.set(name, "infra/compose.yaml");
+
+const page = "docs/configuration.md";
+const rows = new Map();
+for (const line of read(page).split("\n").filter((line) => line.startsWith("| `")))
+  for (const [, name] of line.split(" | ")[0].matchAll(/`([A-Z][A-Z0-9_]+)`/g)) rows.set(name, line);
+for (const [name, path] of settings) if (!rows.has(name)) problems.push(`${page}: ${name} (${path}) isn't there`);
+for (const [name, line] of rows) {
+  if (!settings.has(name)) problems.push(`${page}: nothing reads ${name}`);
+  if (/Not passed/.test(line) && compose.includes(`\${${name}`)) problems.push(`${page}: ${name} says "Not passed", but infra/compose.yaml passes it`);
+}
+
+// The links.
+const slug = (heading) => heading.trim().toLowerCase().replace(/[`*]/g, "").replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-");
+const anchors = (path) => new Set([...read(path).replace(/^```[\s\S]*?^```/gm, "").matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => slug(heading)));
+for (const path of ["README.md", "infra/helm/codechatter/README.md", ...walk("docs", [".md"])]) {
+  const text = read(path).replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
+  for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    if (/^[a-z]+:/i.test(link)) continue;
+    const [file, anchor] = link.split("#");
+    const target = file ? relative(root, resolve(root, dirname(path), decodeURIComponent(file))).replaceAll("\\", "/") : path;
+    if (!existsSync(join(root, target))) problems.push(`${path}: ${link} isn't there`);
+    else if (anchor && statSync(join(root, target)).isFile() && target.endsWith(".md") && !anchors(target).has(anchor)) problems.push(`${path}: no heading for ${link}`);
+  }
+}
+
+if (problems.length > 0) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+console.log(`The docs match: ${rows.size} settings, and every link goes somewhere.`);

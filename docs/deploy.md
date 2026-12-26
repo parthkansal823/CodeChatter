@@ -7,7 +7,9 @@ puts everything on one origin, just like `http://localhost:8080` in development.
 ```
 Internet ──443──► caddy ─┬─ /                   → web     (Next.js)
                          ├─ /api /socket.io /ws → api     (NestJS)
-                         └─ /collab             → collab  (Hocuspocus)
+                         ├─ /collab             → collab  (Hocuspocus)
+                         └─ /livekit            → livekit (calls; media goes to it directly)
+                  api ──► runner ──► a sandbox for each room
                   api, collab ──► postgres 18 · valkey 9     (private network only)
 ```
 
@@ -17,11 +19,11 @@ Files: [`infra/compose.yaml`](../infra/compose.yaml), [`infra/docker/app.Dockerf
 ## Why one server and not Vercel
 
 - Rooms keep long-lived WebSockets open (live editing, chat). Serverless platforms close them.
-- Run and the terminal (next phase) start a sandbox container per room, so the host needs Docker.
+- Run and the terminals use a sandbox container for each room, so the host needs Docker.
 - Login cookies and every socket rely on one shared origin. Splitting web and API across providers breaks that.
 
 Any VM works: Hetzner, DigitalOcean, AWS Lightsail/EC2, Azure, GCP.
-Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and runs a team comfortably.
+Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and suits a small team. Each room in use can take up to `SANDBOX_MEMORY_MB` (768 MB), so add memory for more rooms at once.
 
 ## First deploy
 
@@ -402,6 +404,23 @@ The same works as a container: build `infra/docker/app.Dockerfile` with `--targe
 
 The Helm chart [`infra/helm/codechatter`](../infra/helm/codechatter/README.md) runs the same app on a cluster, with one difference: each room's sandbox, databases and package proxy run on that cluster too, a namespace per room (`RUNNER_DRIVER=kubernetes`). Its defaults are a demo on Docker Desktop's built-in Kubernetes: `pnpm k8s:images`, `pnpm sandbox:build`, `helm install`, then http://localhost:8090. Its README lists what to change for production.
 
+## The AI
+
+Off until you choose a provider. Set these in `infra/.env.production`, then run `dc up -d`:
+
+| Provider | Settings |
+|---|---|
+| Anthropic | `AI_PROVIDER=anthropic`, `AI_MODEL`, `ANTHROPIC_API_KEY` |
+| OpenAI | `AI_PROVIDER=openai`, `AI_MODEL`, `OPENAI_API_KEY` |
+| Anything with OpenAI's API (OpenRouter, Groq, Gemini) | the same, and `OPENAI_BASE_URL` |
+| Ollama on this server | `AI_PROVIDER=ollama`, `AI_MODEL`. It has to listen on Docker's address, not only on localhost (`OLLAMA_HOST=172.17.0.1`), and never on the public one |
+
+- **What it can cost:** each person gets `AI_RATE_LIMIT` (30) questions per `AI_RATE_WINDOW_SECONDS` (600), and code in a room `AI_GATEWAY_RATE_LIMIT` (120) calls. An organisation can also set a monthly budget in Settings, Policies.
+- **Other models:** `AI_COMPLETE_MODEL` for suggestions as you type, `AI_TASK_MODEL` for automations, `AI_EMBEDDING_MODEL` for Ask the codebase. Each is optional.
+- **What's kept:** calls stay in a room's Traces for `AI_TRACES_DAYS` (14); 0 keeps none.
+
+On Kubernetes the same settings go in the chart's `ai` values.
+
 ## Binary files (images, PDFs, fonts)
 
 Text files live in the room's document. Binary files (up to 20 MB from an upload, 5 MB from a program in the sandbox) are kept in an **S3-compatible bucket**: AWS S3, Cloudflare R2, Backblaze B2, MinIO or SeaweedFS. Without one, the app works as before: uploads of binary files are refused with a message, and binaries made in a sandbox stay there.
@@ -420,5 +439,8 @@ Text files live in the room's document. Binary files (up to 20 MB from an upload
 Objects are kept under `rooms/<room code>/<sha256>`, and are never served from the bucket directly: browsers get them from the API, which checks the room first. The bucket needs no public access and no CORS. Nothing deletes objects yet when a room or file is deleted (History can still restore them); see the roadmap.
 
 ## Not in production yet
+
+- **Dev-server previews.** Compose doesn't route `PREVIEW_ORIGIN` yet, so previews are off on one server. The Helm chart has `previewOrigin`.
+- **gVisor** around the sandboxes. [Security](security.md) has the other known gaps.
 - **Several collab instances behind the load balancer.** The Valkey extension already supports this; one instance is plenty to start.
 - **Prebuilt images from CI** (GitHub Actions to GHCR), so the server pulls images instead of building them.

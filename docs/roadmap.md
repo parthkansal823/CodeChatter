@@ -56,7 +56,7 @@ flowchart TD
 - ✅ Hocuspocus (Yjs) with Postgres persistence and Valkey scale-out; the room's file tree in Yjs
 - ✅ Next.js app: black, white and orange design, light and dark; landing page with a live typing demo
 - ✅ Dashboard, rooms from templates, join by code or link; the room IDE; room chat
-- ✅ Works from a phone on the same Wi-Fi; production Docker images and compose with HTTPS
+- ✅ Works from a phone on the same Wi-Fi; production Docker images and compose with HTTPS, and the AI's settings
 
 ## Step 2 · Sandbox: run, terminal, preview ✅
 
@@ -169,6 +169,8 @@ flowchart TD
 - ✅ End-to-end tests in CI: green on GitHub, 39 suites in 15 minutes. 3 more go with the next push
 - ✅ Browser security: a nonce-based security policy, previews in a sandboxed frame, access that really ends when a room goes private or is deleted
 - ✅ Accessibility: no axe violations across the app; Lighthouse 90+ on the marketing page
+- ✅ Limits on the whole API, per person and per address; a test that tries every API route as a stranger, an outsider and a viewer
+- ✅ Documentation for using, running, securing and building it, checked against the code (`docs/README.md`)
 - ⬜ Sandbox security (gVisor)
 - ⬜ Cutover from v1; a final security review
 

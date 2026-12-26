@@ -11,19 +11,24 @@ A collaborative IDE in the browser. People in a room edit the same files live, a
   - Search and replace across files, split and diff editors, and a command palette.
   - Ghost-text AI completions as you type.
 - **Run anything.** Every room has its own sandbox: a container on Docker, or a pod on Kubernetes.
-  - Run for 31 languages, and shared terminals.
-  - A judge that checks code against test cases.
+  - Any language: over 45 are known already, and [room.json](docs/room-config.md) says how to run the rest.
+  - Any framework: common ones are recognised from the project's files, and the AI works out the others.
+  - Terminals, a debugger, notebooks, and tests against expected output.
   - A preview of the room's dev server, on an origin of its own.
-- **Start from a template.** React, Vue, Svelte, Express with Postgres, FastAPI, Flask or Django. The room's dev server installs what it needs and starts, as `.codechatter/room.json` says.
+- **Start from a template.** React, Vue, Svelte, Next.js, Nuxt, Angular, Astro, FastAPI, Flask, Django, Express, NestJS, Gin, Axum, Spring Boot, Laravel and more, or from a GitHub repository.
 - **One-click databases.** PostgreSQL, MySQL, MariaDB, MongoDB and Redis per room. Each comes with a query console, a table browser, backups, seeds and a reset.
 - **AI in the room.**
-  - Chat about the code, and edits you review as diffs.
-  - An agent that runs commands in the sandbox, and completions as you type.
+  - Chat about the code, edits you review as diffs, and completions as you type.
+  - An agent that runs commands in the sandbox, with your approval.
+  - Answers from the whole codebase, diagrams from code, and a summary for whoever just joined.
   - Runs on Ollama, Claude, Gemini or any OpenAI-compatible API.
 - **Tools beside the code.**
-  - Shared docs and a whiteboard.
-  - A design canvas with frames, layers, exports, and CSS or HTML handoff.
-  - Diagrams, and an HTTP client for the room's own server.
+  - Docs, a task board, a whiteboard, a design canvas and diagrams.
+  - An HTTP client, an MCP inspector, a prompt playground and code analysis.
+  - Automations: flows that run on a schedule, a webhook or an event in the room.
+  - For data: notebooks, dbt, Spark with Delta Lake, and MLflow.
+- **Interviews.** Question papers, a timer, hidden tests, scorecards, and a fair record of what happened.
+- **Ready for a company.** Organisations with policies, usage and AI budgets, an audit log, signed webhooks, two-factor sign-in, and people's own data to download or delete.
 
 | One-click databases | The design canvas |
 |---|---|
@@ -99,41 +104,15 @@ helm install codechatter infra/helm/codechatter --namespace codechatter --create
 
 ## Tested end to end
 
-Every feature has a test against the running app: real sandboxes, real databases and a real browser.
-
-- **Runner suites** (runs, terminals, isolation, installs, databases, every language), on both Docker and Kubernetes:
-
-  | Suite | Checks |
-  |---|---|
-  | runner | 23 |
-  | network isolation | 11 |
-  | package installs | 24 |
-  | databases | 33 |
-  | dev server | 8 |
-  | every language | 26 |
-  | judge | all pass |
-
-- **Browser suites** (Playwright and Edge), against the dev stack and the Kubernetes demo:
-
-  | Suite | Checks |
-  |---|---|
-  | templates | 8 |
-  | editor | 16 |
-  | search | 23 |
-  | databases | 15 |
-  | canvas | 12 |
-  | docs | 8 |
-  | installs | 7 |
-  | inline completions | 14 |
-  | and more | |
-
-- **Unit tests:** hundreds of them across the API, the runner, the contracts and the sandbox agent.
+Features are tested against the running app, with real sandboxes, real databases and a real browser: over 100 suites, run by `scripts/e2e-ci.mjs`. The sandbox suites run on Docker and on Kubernetes. Unit tests cover the logic underneath. [Developing](docs/development.md#test-it) says how to run them.
 
 ## Read more
 
-- [Roadmap](docs/roadmap.md): the pathway, stage by stage; [what's left](docs/pending.md); [how each piece was built](docs/roadmap-details.md)
-- [Decisions](docs/adr): why it's built this way, one decision per record
-- [Code map](docs/code-map/README.md): every file, what it does, and how the parts connect
-- [Deploying](docs/deploy.md): one server with Docker, or Kubernetes
+- **Use it:** [user guide](docs/user-guide.md), [room.json](docs/room-config.md), [for companies](docs/for-companies.md)
+- **Run it:** [deploying](docs/deploy.md), [settings](docs/configuration.md), [security](docs/security.md)
+- **Build it:** [developing](docs/development.md), [architecture](docs/architecture.md), [code map](docs/code-map/README.md), [decisions](docs/adr)
+- **Follow it:** [roadmap](docs/roadmap.md) and [what's left](docs/pending.md)
+
+[Everything else](docs/README.md) is in the docs index.
 
 `client/` and `server/` hold the first version (React and FastAPI). It is being retired.

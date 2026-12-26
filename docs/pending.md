@@ -176,8 +176,6 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 ## Step 10 · Hardening and launch
 
 - ⏸️ **Deploying: put off by the owner (2026-11-06).** He'd rather not run other people's code on his own laptop, or look after a server, for now. Nothing's on the internet. When it comes back, a rehearsal found:
-  - `infra/compose.yaml` doesn't pass the `AI_*` settings to the API, so AI stays off in production;
-  - only sign-in and the AI have rate limits: there's none on the API as a whole;
   - a Cloudflare Tunnel carries no UDP, so calls would need LiveKit Cloud, and Caddy would have to pass on `CF-Connecting-IP`, or everyone shares one sign-in limit;
   - docker: `internal` networks publish no ports, and Caddy's image won't start with every capability dropped;
   - a dev server's preview isn't routed in production (`PREVIEW_ORIGIN`, a wildcard host). The web needs `PREVIEW_ORIGIN` too: the room's browser is a frame on that host, and the app's security policy only lets it in when the web knows it.

@@ -66,5 +66,5 @@ Browsers never reach the runner. Services call each other with service tokens (`
 | A room tool | `apps/web/components/room/tools/` (`registry.ts`) |
 | An HTTP route | The controller in `apps/api/src/<area>/` |
 | Anything inside a sandbox | `apps/runner/src` and `sandbox/agent/src` |
-| Tests | The "Tests" section of each map. The commands are in CLAUDE.md. |
+| Tests | The "Tests" section of each map. The commands are in [development.md](../development.md#test-it). |
 | Plans and decisions | `docs/roadmap.md` (the pathway), `docs/pending.md` (what's left), `docs/roadmap-details.md` (how each piece was built) and `docs/adr/` |

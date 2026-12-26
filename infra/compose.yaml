@@ -39,6 +39,30 @@ x-object-store: &object-store
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
   S3_SECRET_KEY: ${S3_SECRET_KEY:-}
 
+# The AI (docs/deploy.md, "The AI"). Optional: with no AI_PROVIDER it's off, and rooms say so.
+x-ai: &ai
+  AI_PROVIDER: ${AI_PROVIDER:-none}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_COMPLETE_MODEL: ${AI_COMPLETE_MODEL:-}
+  AI_TASK_MODEL: ${AI_TASK_MODEL:-}
+  AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
+  AI_PLAYGROUND_MODELS: ${AI_PLAYGROUND_MODELS:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  AI_VISION: ${AI_VISION:-}
+  AI_MAX_TOKENS: ${AI_MAX_TOKENS:-}
+  AI_CONTEXT_CHARS: ${AI_CONTEXT_CHARS:-}
+  AI_RATE_LIMIT: ${AI_RATE_LIMIT:-30}
+  AI_RATE_WINDOW_SECONDS: ${AI_RATE_WINDOW_SECONDS:-600}
+  AI_COMPLETE_RATE_LIMIT: ${AI_COMPLETE_RATE_LIMIT:-30}
+  # These two are off at 0, which is what an empty value would mean.
+  AI_GATEWAY_RATE_LIMIT: ${AI_GATEWAY_RATE_LIMIT:-120}
+  AI_TRACES_DAYS: ${AI_TRACES_DAYS:-14}
+  AI_TRACES_OTLP_URL: ${AI_TRACES_OTLP_URL:-}
+  AI_TRACES_OTLP_CONTENT: ${AI_TRACES_OTLP_CONTENT:-}
+
 services:
   caddy:
     build: { context: .., dockerfile: infra/docker/caddy.Dockerfile }
@@ -74,8 +98,12 @@ services:
     <<: *app
     build: { <<: *build, target: api }
     environment:
-      <<: [*server-env, *object-store]
+      <<: [*server-env, *object-store, *ai]
       METRICS_TOKEN: ${METRICS_TOKEN:-}
+      API_RATE_LIMIT: ${API_RATE_LIMIT:-600}
+      API_ADDRESS_RATE_LIMIT: ${API_ADDRESS_RATE_LIMIT:-6000}
+      INTERVIEW_RECORDING_RETENTION_DAYS: ${INTERVIEW_RECORDING_RETENTION_DAYS:-30}
+      WEBHOOK_DELIVERY_RETENTION_DAYS: ${WEBHOOK_DELIVERY_RETENTION_DAYS:-30}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT:-465}
       SMTP_USER: ${SMTP_USER:-}
@@ -89,6 +117,8 @@ services:
       LIVEKIT_URL: ${LIVEKIT_URL:-wss://${DOMAIN}/livekit}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
+    # So AI_PROVIDER=ollama finds an Ollama on this server.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       valkey: { condition: service_healthy }
@@ -132,6 +162,9 @@ services:
       SANDBOX_IMAGE: codechatter-sandbox:latest
       SANDBOX_MEMORY_MB: ${SANDBOX_MEMORY_MB:-768}
       SANDBOX_CPUS: ${SANDBOX_CPUS:-1}
+      SANDBOX_PIDS: ${SANDBOX_PIDS:-256}
+      SANDBOX_IDLE_MINUTES: ${SANDBOX_IDLE_MINUTES:-15}
+      RUN_TIMEOUT_MINUTES: ${RUN_TIMEOUT_MINUTES:-30}
     volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
     depends_on:
       collab: { condition: service_healthy }

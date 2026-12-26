@@ -1,0 +1,29 @@
+# Documentation
+
+**Using CodeChatter**
+- [User guide](user-guide.md): rooms, running code, the AI, the tools
+- [room.json](room-config.md): how a project installs, starts and runs, in any language
+- [Interviews](interviews.md): assessments, recording, and what candidates are told
+
+**In a company**
+- [CodeChatter for companies](for-companies.md): people, policies, usage, the audit log
+- [Webhooks](webhooks.md): events sent to your own systems
+- [Security](security.md): how rooms and data are kept apart, and the known gaps
+
+**Running it**
+- [Deploying](deploy.md): one server with Docker, backups and restoring
+- [On Kubernetes](../infra/helm/codechatter/README.md): the Helm chart
+- [Settings](configuration.md): every environment setting
+- [Metrics](metrics.md): Prometheus, the dashboard and alerts
+- [Load testing](load-testing.md): how many people can edit at once
+
+**Building it**
+- [Developing](development.md): set up, change and test the code
+- [Architecture](architecture.md): the parts and how they work together
+- [Code map](code-map/README.md): every file, made from the code
+- [Decisions](adr/): why it's built this way
+- [Continuous integration](ci.md): what runs on GitHub
+
+**The project**
+- [Roadmap](roadmap.md), [what's left](pending.md) and [how each piece was built](roadmap-details.md)
+- [Recording the demo](demo-script.md)

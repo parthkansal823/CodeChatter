@@ -1,0 +1,103 @@
+# Security
+
+How CodeChatter keeps people, rooms and the server apart, and what it doesn't protect against yet. It's for whoever reviews or runs an installation. The reasoning is in the [decision records](adr/), and the tests named here check these claims against a running app.
+
+## The main risk
+
+Rooms run code that nobody has checked, so the design assumes a room's code is hostile. It must not reach the server, the app's data, other rooms or the internet.
+
+## The sandbox
+
+Each room runs in a container of its own (a pod, on Kubernetes) with:
+
+- an unprivileged user, no capabilities, and no way to gain more (`no-new-privileges`);
+- a read-only system. Only the project, the home folder and `/tmp` can be written;
+- limits on memory, processors and processes. A fork bomb resets the room, not the server;
+- none of the server's secrets.
+
+Only the runner can reach Docker or the cluster, and only the API can reach the runner. On Kubernetes, an admission policy also keeps the runner to its rooms' namespaces.
+
+**The limit to know about:** sandboxes share the host's kernel. A bug in the Linux kernel or the container runtime could let code out. gVisor, which would add another wall, is planned and not in place. If you let strangers run code, give CodeChatter a machine of its own.
+
+*Tests:* `isolation`, `runner` and `network`, in `apps/runner/test`.
+
+## The network
+
+A room's network reaches the room's own services, and nothing else: not the internet, the host, the app's database, cloud metadata addresses or other rooms.
+
+A room's owner can open package registries for an hour. That goes through a proxy that accepts HTTPS to a fixed list of hosts, matches names exactly, and refuses names that resolve to private addresses. An organisation can forbid it for all its rooms.
+
+A room's owner can also turn on services its automations call. They go through the same kind of proxy.
+
+*Tests:* `network` and `egress`. *Decision:* [ADR 0007](adr/0007-room-network.md).
+
+## Signing in
+
+- Passwords have at least 10 characters and are stored with argon2id. An email address has to be verified before the first sign-in.
+- Two-factor sign-in uses an authenticator app. A code works once, and an organisation can require it.
+- A session lasts 30 days, renewed as it's used. Sessions are kept on the server, so signing out ends one at once, along with the documents, chat and terminals it had open.
+- Cookies are Secure in production, and the API won't start in production without HTTPS.
+- Sign-in, sign-up, password reset, verification mails and two-factor codes all have rate limits: for example, 10 sign-in attempts a minute from one address. The API as a whole has one for each person and each address.
+
+## Who can do what
+
+Every API route needs a session unless it's marked public in the code, so a new route starts closed. A test goes through every route the API has and checks that nobody gets in without a session, from outside the room or organisation, or past what a viewer may do.
+
+Room roles give a fixed set of actions, defined once in `packages/contracts/src/permissions.ts`. The API checks them on every request, and the live-document server checks them when someone opens a document. When a role changes or someone is removed, what they had open closes.
+
+Organisation policies (two-factor, outsiders, public rooms, AI, internet) are enforced in the same places.
+
+*Tests:* `route-access`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
+
+## In the browser
+
+- Every page has a Content-Security-Policy with a new nonce for each response. Injected scripts don't run.
+- An app's preview is on another site than CodeChatter, so its pages can't read your session.
+- An HTML file's preview runs in a sandboxed frame with no access to the app.
+- Uploaded files are served so that they can't run as a page.
+
+*Decisions:* [ADR 0009](adr/0009-binary-files.md) and [ADR 0010](adr/0010-content-security-policy.md).
+
+## Secrets
+
+| Secret | How it's kept |
+|---|---|
+| GitHub tokens, automations' connections, webhook signing secrets | Encrypted with AES-256-GCM, with keys derived from `BETTER_AUTH_SECRET` |
+| Room database passwords | Never stored: worked out from `SERVICE_SECRET` and the room |
+| Tokens between services | Signed with `SERVICE_SECRET`, for one receiver, valid for about a minute |
+| Your settings | `.env` files, which Git ignores and images never contain |
+
+Before a commit goes to GitHub, the changes are checked for passwords and keys.
+
+If `BETTER_AUTH_SECRET` or `SERVICE_SECRET` leaks, replace it and restart. A new `BETTER_AUTH_SECRET` signs everyone out, and what was encrypted with the old one has to be set up again: GitHub tokens, connections and webhook secrets. A new `SERVICE_SECRET` changes room database passwords.
+
+## What goes to an AI provider
+
+Nothing, unless an AI provider is set up. Then questions go to it with the code they need: open files, and what the person attached. When a question carries the whole project, search results or table data, what looks like a secret is taken out first. **Open files aren't cleaned that way**, so don't keep real secrets in them.
+
+For code that can't leave your server, use Ollama on your own machine, or turn the AI off in the organisation's policies.
+
+## Records
+
+An organisation's audit log says who did what, when and from which address. Instance admins' actions have a log of their own. [CodeChatter for companies](for-companies.md) says how long things are kept, and how people download or delete their data.
+
+## Known gaps
+
+- Sandboxes don't use gVisor yet.
+- A room's disk use has no limit on Docker.
+- Signing out doesn't end a video call that's under way, or a preview that's already open (its own cookie lasts up to 12 hours, and stops working when the person leaves the room).
+- There's no single sign-on or SCIM.
+- An outside security review hasn't been done.
+
+## Before you open it to people
+
+1. Generate new secrets, and use none from development.
+2. Serve it over HTTPS on a domain of its own.
+3. Keep Postgres, Valkey, the runner and the Docker socket off the internet. The production Compose file does.
+4. Turn on backups away from the server, and practise a [restore](deploy.md#monthly-restore-drill).
+5. Give yourself instance admin, with two-factor sign-in.
+6. Watch the [metrics](metrics.md).
+
+## Found a problem?
+
+Tell whoever runs the installation privately, with the steps to show it. Please don't open a public issue for a security problem.

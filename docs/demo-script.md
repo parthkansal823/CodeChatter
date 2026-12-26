@@ -25,7 +25,7 @@ A shot list for the video the README and the showcase page link to. Each step sh
 | 0:00 | The landing page, then **Start a room** and the React template | "CodeChatter is a collaborative IDE. Every room gets its own sandbox." |
 | 0:10 | Both windows in `src/App.jsx`: each person's cursor and colour, then test2 clicks the faces in the top bar and **Follow** next to test1 | "Edit together, live. Follow anyone to see what they see." |
 | 0:25 | The **Dev server** tab: **Allow installs and start**, then **Open preview**. Change the heading in `App.jsx`; the preview updates | "Templates install and start their dev server, with a live preview." |
-| 0:45 | A Python file, **Run**; then the terminal: `ls`, `python3 --version` | "Run code in 31 languages, in a sandbox per room." |
+| 0:45 | A Python file, **Run**; then the terminal: `ls`, `python3 --version` | "Run code in any language, in a sandbox per room." |
 | 0:55 | **Databases**: PostgreSQL is running; **Open**, run a `select`; then in the terminal `psql "$DATABASE_URL" -c '\dt'` | "One-click databases. Your code finds them by name." |
 | 1:10 | **AI**: "add a /health route"; accept the diff. Then type in a file and press Tab on a ghost-text suggestion | "AI that edits as diffs you review, and completes as you type." |
 | 1:30 | **Design**: draw a frame, a few shapes and a heading; then **Export** | "Docs, a whiteboard and a design canvas, in the same room." |
