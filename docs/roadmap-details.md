@@ -1691,7 +1691,7 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 
 **Tests:**
 - `packages/contracts/src/agent-access.test.ts` (4), `apps/api/src/agents/mcp.test.ts` (6), `apps/runner/src/room-files.test.ts` (8)
-- `apps/api/test/agents.e2e.mjs` (50: tokens, the protocol, files, a command, the chat, and everything refused) and `route-access.e2e.mjs`
+- `apps/api/test/agents.e2e.mjs` (51: tokens, the protocol, files, a command, the chat, and everything refused) and `route-access.e2e.mjs`
 - `apps/web/test/agents.e2e.mjs` (9), and `a11y.e2e.mjs` includes the page
 - By hand, with a stand-in model: the real Nod 0.11.4 server connected with a token, was refused with a wrong one, and listed the rooms, wrote a file and ran a command. The official MCP Inspector listed the tools and called one. Nod's desktop app, and Nod with a real model, weren't tried.
 

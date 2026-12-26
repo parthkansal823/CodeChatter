@@ -10,10 +10,16 @@ export type AgentAccess = (typeof AGENT_ACCESS)[number];
 export const agentMay = (has: AgentAccess, needs: AgentAccess): boolean => AGENT_ACCESS.indexOf(has) >= AGENT_ACCESS.indexOf(needs);
 
 export const AGENT_TOKEN_PREFIX = "ccagent_";
-export const AGENT_LIMITS = { tokens: 20, nameChars: 60, rooms: 50, readChars: 60_000, writeChars: 400_000, files: 2_000, matches: 100, commandChars: 8_000, commandSeconds: 120, outputChars: 30_000, chatChars: 4_000, messages: 50 } as const;
+export const AGENT_LIMITS = { tokens: 20, nameChars: 60, rooms: 50, readChars: 60_000, writeChars: 400_000, files: 2_000, matches: 100, commandChars: 8_000, commandSeconds: 120, commandsAtOnce: 3, outputChars: 30_000, chatChars: 4_000, messages: 50 } as const;
 
 export const CreateAgentToken = z.object({
-  name: z.string().trim().min(1, "Name the agent this is for.").max(AGENT_LIMITS.nameChars),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name the agent this is for.")
+    .max(AGENT_LIMITS.nameChars)
+    // It's shown in the chat before what the agent says: one line, with nothing hidden in it.
+    .refine((name) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name), "Use only letters, numbers and ordinary signs in the name."),
   access: z.enum(AGENT_ACCESS).default("read"),
   /** Null for every room you're in, now or later. */
   rooms: z.array(z.string().regex(/^[A-Z0-9]{6}$/)).min(1, "Choose at least one room.").max(AGENT_LIMITS.rooms).nullable().default(null),

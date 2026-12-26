@@ -120,6 +120,8 @@ try {
   check("a command runs on the files as they are now", ran.ok && ran.text.startsWith("42\ntwo\n") && !ran.text.includes("root"), ran.text);
   const bad = await tool(nod, "run_command", { room, command: "echo oops >&2; exit 3", folder: "src" });
   check("one that fails says how", !bad.ok && bad.text === "Exit code 3.\noops", bad.text);
+  const together = await Promise.all(Array.from({ length: 5 }, () => tool(nod, "run_command", { room, command: "sleep 2; echo ran" })));
+  check("three run at once in a room, and more are told to wait", together.filter(({ ok, text }) => ok && text === "ran").length === 3 && together.filter(({ ok, text }) => !ok && /already running/.test(text)).length === 2, JSON.stringify(together));
   let made2 = false;
   for (let tries = 0; tries < 20 && !made2; tries += 1) {
     made2 = (await tool(looks, "read_file", { room, path: "out/x.txt" })).text === "made\n";

@@ -22,7 +22,7 @@ Then ask Nod something, such as "Run the tests in my Payments room and post what
 |---|---|
 | **Look only** | `list_rooms`, `list_files`, `read_file`, `search_files`, `read_chat` |
 | **Edit** | Those, and `write_file`, `edit_file`, `delete_file`, `send_chat` |
-| **Edit and run** | Those, and `run_command`, in the room's sandbox, for up to two minutes at a time |
+| **Edit and run** | Those, and `run_command`, in the room's sandbox, for up to two minutes each, three at once in a room |
 
 - **Never more than you.** If you're a viewer in a room, your agent only reads there. If you leave the room, so does it.
 - **Never in** interview rooms, public rooms you haven't joined, or rooms whose organisation has the AI turned off.

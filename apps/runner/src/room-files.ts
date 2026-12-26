@@ -120,7 +120,21 @@ export function deleteRoomFile(doc: Y.Doc, path: string): RoomFilesOutput {
   return yes(`Moved ${path} to the room's bin, where people can restore it.`);
 }
 
+/** How many of agents' commands are running in each room. */
+const running = new WeakMap<RoomSession, number>();
+
 async function command(session: RoomSession, input: Extract<RoomFilesInput, { op: "command" }>): Promise<RoomFilesOutput> {
+  const now = running.get(session) ?? 0;
+  if (now >= AGENT_LIMITS.commandsAtOnce) return no(`${now} commands are already running in this room for agents. Wait for one to finish.`);
+  running.set(session, now + 1);
+  try {
+    return await execute(session, input);
+  } finally {
+    running.set(session, running.get(session)! - 1);
+  }
+}
+
+async function execute(session: RoomSession, input: Extract<RoomFilesInput, { op: "command" }>): Promise<RoomFilesOutput> {
   const script = `umask 002; ${ROOM_TOOLS_PATH}cd "/workspace/$1" || exit 1; exec timeout -k 5 ${AGENT_LIMITS.commandSeconds} bash -c "$2"`;
   const handle = await session.sandbox.exec([JAIL, "sh", "-c", script, "cc-agent", input.folder ?? "", input.command], { tty: false });
   const output = new Collector(2 * 1024 * 1024);

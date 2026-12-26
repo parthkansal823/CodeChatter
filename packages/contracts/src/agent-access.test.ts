@@ -9,7 +9,7 @@ describe("what an agent may do", () => {
 
   it("only reads, for three months, unless it's told otherwise", () => {
     expect(CreateAgentToken.parse({ name: " Nod " })).toEqual({ name: "Nod", access: "read", rooms: null, days: 90 });
-    for (const bad of [{ name: " " }, { name: "Nod", access: "admin" }, { name: "Nod", days: 10_000 }, { name: "Nod", rooms: [] }, { name: "Nod", rooms: ["../etc"] }]) expect(CreateAgentToken.safeParse(bad).success).toBe(false);
+    for (const bad of [{ name: " " }, { name: "Nod\nAsha" }, { name: "Nod\u202e" }, { name: "Nod", access: "admin" }, { name: "Nod", days: 10_000 }, { name: "Nod", rooms: [] }, { name: "Nod", rooms: ["../etc"] }]) expect(CreateAgentToken.safeParse(bad).success).toBe(false);
   });
 });
 
