@@ -1,6 +1,9 @@
 // An organisation's policies on what's open and what opens next, in a throwaway organisation with a throwaway room: guests, two-factor sign-in,
 // public rooms, the AI and the internet, refused by the API and by collab, and closing the editors and terminals of whoever a new rule keeps out.
 //   node --env-file=../../.env test/policies.e2e.mjs        (from apps/collab, with the dev stack running)
+import { randomUUID } from "node:crypto";
+
+import { signServiceToken } from "@codechatter/auth/service-token";
 import { createDb, schema } from "@codechatter/db";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { eq, inArray } from "drizzle-orm";
@@ -145,6 +148,14 @@ try {
   const used = (await api(c1, `/api/orgs/${orgId}/usage?days=7`)).body;
   record("usage adds up by day, room and person, with code's calls as nobody's", used.days.length === 7 && used.days.at(-1).aiTokens === 5_000 && used.totals.aiRequests === 5 && used.totals.people === 1 && used.rooms[0].name === "Policy room" && used.people.length === 2 && used.people[1].id === null && used.estimated, JSON.stringify(used.totals));
   record("beside the budget, for this month only", used.month.aiTokens === 5_000 && used.month.budget === 5_000);
+  // How long the sandbox was up, as the runner reports it (apps/runner/src/sandbox-hours.ts), straight to the API: the proxy keeps this address shut.
+  const today = new Date().toISOString().slice(0, 10);
+  const report = (sub, body) => fetch(`${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000"}/api/internal/usage/sandboxes`, { method: "POST", headers: { authorization: `Bearer ${signServiceToken(process.env.SERVICE_SECRET, { aud: "api", sub }, 60)}`, "content-type": "application/json" }, body: JSON.stringify(body) }).then((res) => res.status);
+  const [first, second] = [300_000, 240_000].map((ms) => ({ id: randomUUID(), day: today, rooms: [{ room, ms }, { room: "ZZZZZ9", ms: 60_000 }] }));
+  const answers = [await report("runner", first), await report("runner", first), await report("runner", second), await report(room, { ...second, id: randomUUID() }), await report("runner", { ...second, rooms: [] })];
+  const up = (await api(c1, `/api/orgs/${orgId}/usage?days=7`)).body;
+  record("sandbox hours add up from the runner's reports, a repeated one once, and only from the runner", answers.join() === "204,204,204,401,400" && up.totals.sandboxSeconds === 540 && up.days.at(-1).sandboxSeconds === 540 && up.rooms[0].sandboxSeconds === 540, `${answers} ${up.totals.sandboxSeconds}`);
+  record("and change nothing about runs, the AI or who was here", up.totals.runs === used.totals.runs && up.totals.runSeconds === used.totals.runSeconds && up.totals.people === 1 && up.people.length === 2);
   record("which others can't see", (await api(c2, `/api/orgs/${orgId}/usage`)).status === 403);
 
   const events = await db.select({ data: schema.auditEvents.data }).from(schema.auditEvents).where(eq(schema.auditEvents.orgId, orgId));

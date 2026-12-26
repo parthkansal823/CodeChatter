@@ -215,8 +215,8 @@ export const orgPolicies = pgTable("org_policies", {
 });
 
 /**
- * What an organisation's rooms used in a UTC day, by kind ("run", "tests", "ai", or "ai-code" for the model called from code and automations), room and
- * person. Counts only. The room and the person are plain ids, so a month's total holds when either is deleted; `userId` is "" for nobody in particular.
+ * What an organisation's rooms used in a UTC day, by kind ("run", "tests", "ai", "ai-code" for the model called from code and automations, or "sandbox" for how long
+ * the room's sandbox was up), room and person. Counts only. The room and the person are plain ids, so a month's total holds when either is deleted; `userId` is "" for nobody in particular.
  */
 export const usageDaily = pgTable(
   "usage_daily",

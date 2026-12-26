@@ -29,7 +29,9 @@ A careful starting point: require two-factor sign-in, turn off public rooms, and
 
 ## Usage
 
-**Settings → Usage** shows runs, time running and AI tokens for each day, and the rooms and people using the most. It covers the last 7, 30 or 90 days.
+**Settings → Usage** shows runs, time running, how long sandboxes were up and AI tokens for each day, and the rooms and people using the most. It covers the last 7, 30 or 90 days, and downloads as CSV.
+
+**Sandboxes up** is what your servers spend on rooms: each room's sandbox adds the time it's on, whoever is in it. An idle one stops by itself (`SANDBOX_IDLE_MINUTES`).
 
 Some AI figures are estimates, because not every model says how many tokens it used.
 

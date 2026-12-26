@@ -20,6 +20,7 @@ import { KubeSandbox, roomNamespace, type Kube } from "./kube-sandbox.js";
 import { DebugHub } from "./debug.js";
 import { NotebookKernels } from "./notebooks.js";
 import { sendCommits } from "./room-events.js";
+import { SandboxHours, sendToApi } from "./sandbox-hours.js";
 import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandbox, type RoomSandbox } from "./sandbox.js";
 import { TunnelHub } from "./tunnel.js";
 import { WarmIndex } from "./warm-cache.js";
@@ -194,6 +195,7 @@ export class RoomRegistry {
   private readonly sessions = new Map<string, RoomSession>();
   private readonly images = new Map<string, "base" | "full">();
   private readonly sweeper: NodeJS.Timeout;
+  private readonly hours: SandboxHours;
 
   constructor(
     private readonly docker: Docker,
@@ -204,6 +206,7 @@ export class RoomRegistry {
     this.egress = kube ? new KubeEgress(kube, env) : new Egress(docker, env);
     this.databases = new Databases(kube ? new KubeDatabases(kube, env) : new DockerDatabases(docker, env), env);
     this.warm = new WarmIndex(kube ? null : () => listWarm(docker, env));
+    this.hours = new SandboxHours(sendToApi({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }));
     this.sweeper = setInterval(() => void this.sweep(), 60_000);
   }
 
@@ -303,6 +306,7 @@ export class RoomRegistry {
 
   async shutdown(): Promise<void> {
     clearInterval(this.sweeper);
+    await this.hours.flush(Date.now(), 2_000);
     // Containers keep running (a dev restart shouldn't kill terminals); the
     // next runner reconnects to them, and the sweep stops unclaimed ones.
     for (const session of this.sessions.values()) session.sync.destroy();
@@ -330,6 +334,8 @@ export class RoomRegistry {
     // Rooms whose sandbox runs (those have no role label): their databases stay up, even
     // while a restarted runner has no session for them yet.
     const sandboxUp = new Set(containers.filter((info) => !info.Labels[LABEL_ROLE] && info.State === "running").map((info) => info.Labels[LABEL_ROOM]));
+    /** For the organisation's Usage page (sandbox-hours.ts). */
+    const up = new Set([...sandboxUp].map((room) => room ?? ""));
     for (const info of containers) {
       const roomId = info.Labels[LABEL_ROOM] ?? "";
       const container = this.docker.getContainer(info.Id);
@@ -362,6 +368,7 @@ export class RoomRegistry {
         const started = pod.metadata?.creationTimestamp ? new Date(pod.metadata.creationTimestamp).getTime() : Date.now();
         if (this.sessions.has(roomId) || Date.now() - started < this.env.SANDBOX_IDLE_MINUTES * 60_000) {
           if (pod.status?.phase === "Running") running.add(roomId);
+          if (pod.status?.phase === "Running") up.add(roomId);
           continue;
         }
         log.info(`stopping unclaimed sandbox pod in ${pod.metadata?.namespace}`);
@@ -377,6 +384,8 @@ export class RoomRegistry {
       const sleepy = new Set((sets?.items ?? []).filter((set) => set.spec?.replicas).map((set) => set.metadata?.labels?.[LABEL_ROOM] ?? ""));
       for (const roomId of sleepy) if (roomId && !this.sessions.has(roomId) && !running.has(roomId)) await this.databases.pause(roomId).catch(() => {});
     }
+    this.hours.look(up);
+    await this.hours.sendDue();
     // The next start makes a room's network again.
     const networks = await this.docker.listNetworks({ filters: ours }).catch(() => []);
     for (const network of networks) {

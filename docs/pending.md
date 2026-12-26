@@ -133,7 +133,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 - ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
 - ⬜ What signing out doesn't end yet: a video call the device is in (LiveKit knows a person, not a sign-in, so removing them would drop their other devices too), and a dev server's preview, whose own cookie lasts 12 hours and is checked against the room, not the sign-in. Both end when the person loses access to the room. Worth closing in the final security review.
-- ⬜ Usage, later: how long sandboxes were up (the runner knows, the API doesn't) and limits on runs
+- ⬜ Usage, later: limits on runs and on sandbox hours, for an organisation
 
 ## Step 9 · Automations and platform
 

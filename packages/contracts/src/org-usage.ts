@@ -1,5 +1,7 @@
-/** What an organisation's rooms have used (Settings, Usage): runs, tests and the AI, by UTC day, room and person. Counts only: never what was run or asked. */
+/** What an organisation's rooms have used (Settings, Usage): runs, tests, the AI and how long sandboxes were up, by UTC day, room and person. Counts only: never what was run or asked. */
 import { z } from "zod";
+
+import { RoomCode } from "./rooms.js";
 
 export const USAGE_PERIODS = [7, 30, 90] as const;
 export const OrgUsageQuery = z.strictObject({
@@ -15,19 +17,29 @@ export type UsageCounts = {
   aiRequests: number;
   aiTokens: number;
 };
-export type OrgUsageDay = UsageCounts & { day: string; people: number };
+/** A sandbox belongs to its room, not to a person: how long it was up, whoever was in it. */
+export type RoomUsageCounts = UsageCounts & { sandboxSeconds: number };
+export type OrgUsageDay = RoomUsageCounts & { day: string; people: number };
 export type OrgUsage = {
   /** Every day of the period, oldest first, quiet ones too. */
   days: OrgUsageDay[];
-  totals: UsageCounts & { people: number; rooms: number };
+  totals: RoomUsageCounts & { people: number; rooms: number };
   /** The most used, by AI tokens then runs. `name` is null once a room or an account is gone; `id` is null for what no person did (code and automations). */
-  rooms: Array<UsageCounts & { id: string; name: string | null }>;
+  rooms: Array<RoomUsageCounts & { id: string; name: string | null }>;
   people: Array<UsageCounts & { id: string | null; name: string | null }>;
   /** Some of the tokens are our estimate, as not every model says what it used. */
   estimated: boolean;
   /** This calendar month (UTC) against the policy's budget, whatever the period. */
   month: { aiTokens: number; budget: number | null; resetsAt: string };
 };
+
+/** What the runner sends the API every few minutes: how long each room's sandbox was up since its last report. The id is the same when it's sent again. */
+export const SandboxHoursReport = z.strictObject({
+  id: z.uuid(),
+  day: z.iso.date(),
+  rooms: z.array(z.strictObject({ room: RoomCode, ms: z.number().int().positive().max(7 * 86_400_000) })).min(1).max(1000),
+});
+export type SandboxHoursReport = z.infer<typeof SandboxHoursReport>;
 
 /** "2026-12" for a UTC date's month: from its first day, to the next month's. */
 export function monthOf(now: Date): { from: string; resetsAt: string } {
