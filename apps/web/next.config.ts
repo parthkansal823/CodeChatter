@@ -39,6 +39,10 @@ const nextConfig: NextConfig = {
     // New packages need the owner's say, and CI already checks for security advisories (pnpm audit).
     agentUpgrade: false,
   },
+  headers: async () => [
+    // The files' icons (scripts/file-icons.mjs) change only with a release: a room asks for a few dozen, so don't ask again on each visit.
+    { source: "/file-icons/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
+  ],
   turbopack: {
     rules: {
       // The Monaco VS Code packages' CSS, as the text their registerCss() injects (scripts/monaco-css-loader.cjs).
