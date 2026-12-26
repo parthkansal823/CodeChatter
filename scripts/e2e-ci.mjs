@@ -5,6 +5,7 @@
  *   node scripts/e2e-ci.mjs              every suite
  *   node scripts/e2e-ci.mjs git files    only these
  *   node scripts/e2e-ci.mjs --list       their names
+ *   node scripts/e2e-ci.mjs --part=2/3   the second of three parts, for CI's three machines
  *
  * Only suites that work on the base sandbox image, with no paid AI key and without real
  * GitHub (which allows 60 requests an hour without a token). Each suite's output goes to
@@ -55,7 +56,7 @@ const SUITES = [
     ["automation-insights", "automation-insights"],
     ["automation-kept", "automation-kept"],
     ["automation-notes", "automation-notes"],
-    ["automation-tables", "automation-tables"],
+    ["automation-tables-runner", "automation-tables"],
     ["lighthouse-runner", "lighthouse"],
   ]),
   ...service("apps/collab", [
@@ -74,6 +75,11 @@ const SUITES = [
     ["api-binary-files", "blobs"],
     ["account-data-rules", "account-data"],
     ["api-audit", "audit"],
+    ["agents-rules", "agents"],
+    ["public-api", "public-api"],
+    ["retention", "retention"],
+    ["demo", "demo"],
+    ["ai-budget", "ai-budget"],
     ["api-webhooks", "webhooks-out"],
     ["api-notifications", "notifications"],
     ["api-chat-unread", "chat-unread"],
@@ -112,9 +118,13 @@ const SUITES = [
     "ai-summary-chat",
     "ai-diagram",
     "ai-setup",
+    "ask-command",
+    "file-icons",
     "traces",
     "mcp",
     "werk",
+    "agents",
+    "page-errors",
     "flow",
     "api-studio",
     "api-studio-cookies",
@@ -154,20 +164,47 @@ const SUITES = [
     "canvas-styles",
     "preview",
     "room-browser",
+    "room-welcome",
+    "themes",
+    "navigation-stability",
+    "account-settings",
+    "outline",
+    "snippets",
+    "problems",
+    "secret-scan",
+    "grid",
+    "launch",
+    "tasks",
+    "format",
+    "sqlite",
+    "duckdb",
+    "debugger",
+    "notebook",
   ].map((name) => ({ name, cwd: "apps/web", file: `test/${name}.e2e.mjs`, browser: true })),
 ];
 
+// A name is also its log's: two the same would share one, and be run together by name.
+if (new Set(SUITES.map((suite) => suite.name)).size !== SUITES.length) throw new Error("Two suites have the same name");
+
 const args = process.argv.slice(2);
-if (args.includes("--list")) {
-  for (const suite of SUITES) console.log(suite.name);
-  process.exit(0);
+const partArg = args.find((arg) => arg.startsWith("--part="));
+const names = args.filter((arg) => arg !== partArg && arg !== "--list");
+const [part, parts] = (/^--part=(\d+)\/(\d+)$/.exec(partArg ?? "--part=1/1") ?? []).slice(1).map(Number);
+if (!parts || !part || part > parts) {
+  console.error(`${partArg} isn't a part: --part=2/3 is the second of three`);
+  process.exit(2);
 }
-const unknown = args.filter((name) => !SUITES.some((suite) => suite.name === name));
+const unknown = names.filter((name) => !SUITES.some((suite) => suite.name === name));
 if (unknown.length) {
   console.error(`No such suite: ${unknown.join(", ")} (--list names them)`);
   process.exit(2);
 }
-const chosen = args.length ? SUITES.filter((suite) => args.includes(suite.name)) : SUITES;
+// Dealt out one by one, so the slow ones, which sit together in the list, end up apart.
+const chosen = (names.length ? SUITES.filter((suite) => names.includes(suite.name)) : SUITES).filter((_, index) => index % parts === part - 1);
+if (args.includes("--list")) {
+  for (const suite of chosen) console.log(suite.name);
+  process.exit(0);
+}
 mkdirSync(LOGS, { recursive: true });
 
 const onGitHub = process.env.GITHUB_ACTIONS === "true";

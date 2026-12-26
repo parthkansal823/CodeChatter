@@ -13,13 +13,14 @@ Jobs have a 30-minute limit; sandbox builds have 60 minutes. Images are built wi
 
 ## End-to-end
 
-The `End-to-end` workflow (`.github/workflows/e2e.yml`) tests the whole app on one machine. It runs on pushes to `main`, and by hand from **Actions → End-to-end → Run workflow**. It's separate from `CI`, so a slow or flaky run doesn't hold up CI's checks.
+The `End-to-end` workflow (`.github/workflows/e2e.yml`) tests the whole app, in three parts side by side, each on a machine with all of it. It runs on pushes to `main`, and by hand from **Actions → End-to-end → Run workflow**. It's separate from `CI`, so a slow or flaky run doesn't hold up CI's checks.
 
 It starts the dev infrastructure, builds the sandbox's base image (sharing a cache with the `images` job), migrates and seeds the database, starts the dev servers, compiles the pages the tests open, and then runs `scripts/e2e-ci.mjs`. It needs no repository secrets: `.env` comes from `.env.example`, with secrets made for that run.
 
 `scripts/e2e-ci.mjs` runs the suites one after another:
 - **What's in it:** runner, collab, API and browser suites that work on the base image, without a paid AI key or real GitHub.
-- **Logs:** each suite writes to `e2e-logs/<name>.log`. Logs and screenshots are kept for 7 days, under the run's artifacts.
+- **Parts:** `--part=2/3` runs the second of three. Suites are dealt out one by one, so each part gets some of the slow ones. A part that fails doesn't stop the others.
+- **Logs:** each suite writes to `e2e-logs/<name>.log`. Logs and screenshots are kept for 7 days, under the run's artifacts, one for each part.
 - **Retries:** a browser suite gets one retry, and a pass on the second try shows as a warning.
 - **Failures:** each one appears as an annotation on the run, with a table on its summary page.
 - **Sign-ins:** each suite starts by clearing the sign-in counters in the dev stack's Valkey. The limit of 10 sign-ins a minute per address stays on, and `apps/api/test/auth-flow.e2e.mjs` checks it, but suites run back to back would hit it together.
