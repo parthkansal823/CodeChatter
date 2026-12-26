@@ -10,7 +10,7 @@ import { WorkspacePath } from "./run.js";
  * and the context it chose to attach.
  */
 
-export const AI_MODES = ["assistant", "explain-error", "tutor", "interviewer", "complexity", "screenshot", "edit", "agent", "summary", "project", "codebase", "data", "diagram", "setup"] as const;
+export const AI_MODES = ["assistant", "explain-error", "tutor", "interviewer", "complexity", "screenshot", "edit", "agent", "summary", "project", "codebase", "data", "diagram", "setup", "command"] as const;
 export type AiMode = (typeof AI_MODES)[number];
 
 /**
@@ -31,6 +31,8 @@ export const AI_LIMITS = {
   extraFiles: 6,
   extraFileChars: 40_000,
   changesChars: 20_000,
+  /** Command mode: the end of what's on the terminal's screen. */
+  terminalChars: 6_000,
   /** Project review: what's sent is limited by these, then cut to the model's context by the server. */
   projectFacts: 60,
   projectFactChars: 1_500,
@@ -76,6 +78,8 @@ export const AiChatInput = z.object({
         .array(z.object({ path: WorkspacePath, text: z.string().max(AI_LIMITS.extraFileChars, "A file is too large to attach.") }))
         .max(AI_LIMITS.extraFiles)
         .optional(),
+      /** Command mode: the terminal's last lines, when the person says to send them. The server takes out secrets again. */
+      terminal: z.string().max(AI_LIMITS.terminalChars).optional(),
       /**
        * Summary mode: the server reads the room's chat and edit activity for
        * the window itself; the browser adds what it saw change in the files.

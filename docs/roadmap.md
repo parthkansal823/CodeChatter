@@ -220,7 +220,8 @@ flowchart TD
 - ✅ A layout for researchers: a paper in real LaTeX with its PDF beside it, references by DOI or arXiv id, notebooks and data
 - ⬜ Suggestion mode, room branches, live authorship, session replay, smarter calls
 - ⬜ Test explorer, profiler, package search, room secrets, deploy previews
-- ⬜ Ask the codebase, AI team, natural-language terminal, generated tests and docs, AI code review
+- ✅ A terminal command in your own words: the AI suggests one, says what it does and what it could harm, and you run it or not
+- ⬜ AI team, generated tests and docs, AI code review of a change
 - ⬜ Classroom and contest modes
 - ✅ Your data: everything kept about you as a file, and deleting your account; retention set by an organisation ⬜
 - ⬜ SSO and SCIM, billing, a plugin SDK

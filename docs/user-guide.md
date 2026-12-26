@@ -40,7 +40,7 @@ Press **Run**, or `Ctrl+Enter`. The output is shared, so everyone sees the same 
 - **Tests:** give an input and the output you expect, and run them all.
 - **Ports:** what's listening in the sandbox, its preview, and package installs.
 - **Dev server:** start your app, for everyone.
-- **Terminals:** up to four of your own.
+- **Terminals:** up to four of your own. Don't know the command? Press `Ctrl+I`, say what you want, and the AI suggests one. It runs only when you say so, and warns you when something could be lost.
 
 Common languages work straight away. When Run doesn't know a file, it asks how to run it and can remember the answer for the room. [room.json](room-config.md) has every option.
 
@@ -108,6 +108,7 @@ Start a room from a repository, then commit, push to a branch and open pull requ
 | `Ctrl+Shift+P` | Every command |
 | `Ctrl+Enter` | Run |
 | `Ctrl+\`` | The panel and terminals |
+| `Ctrl+I`, in a terminal | Ask the AI for a command |
 | `Ctrl+Shift+F` | Search every file |
 | `Ctrl+Shift+O` | Go to a function or heading |
 | `Ctrl+\` | Split the editor |

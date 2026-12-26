@@ -116,6 +116,14 @@ Two or three next steps. For a database query, SQL they can run. For a notebook,
 - databases: only from "postgres", "mysql", "mariadb", "mongodb", "redis", and only those it can't start without.
 - why: one short plain sentence naming the file that told you.
 - Go by what the project says over what's usual. If nothing says how it starts, reply {}.`,
+
+  command: () => `Mode: Terminal command. You turn what the person asks for into one command for their terminal: bash on Debian Linux, in a sandbox with their project in the current folder. <room_files> names the project's files. <terminal>, when it's there, is the end of what's on their screen, so "that error" means what it shows.
+- Reply with only one JSON object, nothing before it and nothing after it: {"command": "...", "why": "...", "risk": "..."}.
+- command: one line, ready to run, with no prompt sign and no comment. Join steps that need each other with &&. Use only files that are listed, and the tools the project already uses (its own scripts, package manager and test runner).
+- Do no more than what's asked. Show before you delete: when they ask what could go, list it. Never sudo or apt: neither is there.
+- why: one short plain sentence saying what it does, for someone who doesn't know the command.
+- risk: only when it deletes or writes over something, rewrites git's history, stops programs, or sends something out of the sandbox: one short sentence saying what would be lost or sent. Otherwise leave it out.
+- If no command does it, or you can't tell what they mean, reply {"why": "..."} with what's missing, in one sentence.`,
 };
 
 export function systemPrompt(mode: AiMode, language: string | null): string {
@@ -166,6 +174,7 @@ export function buildModelRequest(input: AiChatInput, options: { run?: RunContex
       ...(context.project && { project: context.project }),
       ...(context.retrieved && { retrieved: context.retrieved }),
       ...(context.data && { data: context.data }),
+      ...(context.terminal && { terminal: context.terminal }),
       ...(context.file && { file: context.file }),
       ...(context.selection && { selection: context.selection }),
       ...(options.run && { run: options.run }),

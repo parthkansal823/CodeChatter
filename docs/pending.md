@@ -222,9 +222,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
   - room secrets;
   - a public deploy preview.
 - ⬜ **AI:**
-  - ask the codebase (semantic search with citations);
   - an AI team (builder, reviewer, tester);
-  - a natural-language terminal;
   - generated tests and docs;
   - AI code review.
 - ⬜ **Learning:** classroom mode, contest and hackathon mode

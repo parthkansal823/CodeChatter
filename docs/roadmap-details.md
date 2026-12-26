@@ -271,6 +271,13 @@ Tests:
   - **The Dev server tab** now shows for anyone who may set it up. It used to wait for a `room.json`, so an imported project never offered the form.
   - **Where:** `apps/web/components/room/setup/ai-setup.ts` and `dev-setup.tsx`, `tools/ai/ask-once.ts` (shared with the diagrams), mode `setup` in `apps/api/src/ai/prompts.ts`.
   - **Tests:** `apps/web/test/ai-setup.e2e.mjs` 17/17, `ai-setup.test.ts` 3/3, and the prompts' unit tests.
+- ✅ **A terminal command in your own words** (2026-12-26): Ctrl+I in a terminal, or its spark button.
+  - **What:** say what you want ("find the ten largest files"), and the AI suggests one command and says what it does. You can change it, run it, or only put it in the terminal. Nothing runs by itself. It's sent the names of the room's files, and the end of the terminal only when you tick that, without what looks like a secret.
+  - **Warnings are ours, not only the model's** (`riskOf`): deleting, throwing away or rewriting git's work, piping a download into a shell, changing a database, stopping programs, sending things out, writing over a file. With one showing, Enter only puts the command in the terminal; running it takes its own button. They're a help, not a guard: no list has every way to do harm.
+  - An answer with a second line, a control character or an invisible one is refused, as it could run or read as something else.
+  - In your own terminals only, not the shared Dev server and Task ones. Interview candidates get it only where the interviewer allows the AI.
+  - **Where:** `apps/web/components/room/terminal/` (`ask-command.ts` the rules, `ask-command-box.tsx`), mode `command` in `apps/api/src/ai/prompts.ts`.
+  - **Tests:** `apps/web/test/ask-command.e2e.mjs` 16/16 (a real terminal, the model stood in for), `ask-command.test.ts` 6/6, and the prompts' unit tests. Not tried with a real model yet.
 - 🟡 Usage:
   - ✅ token counts and a per-person limit (`AI_RATE_LIMIT` per 10 minutes, shared through Valkey)
   - ✅ a monthly budget per organisation (under Enterprise, Usage)
@@ -1899,9 +1906,9 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 
 ### Advanced AI
 
-- ⬜ **Ask the codebase:** semantic search over the room's files (pgvector embeddings), answers that cite files and lines.
+- ✅ **Ask the codebase:** done in the AI panel (Step 13 in `docs/roadmap.md`): a search of the room's files by meaning and by words, answers that cite files and lines.
 - ⬜ **AI team:** agents with roles (builder, reviewer, tester) work on one task and review each other; you approve the result.
-- ⬜ **Natural-language terminal:** describe what you want, see the command it proposes, and approve it before it runs.
+- ✅ **Natural-language terminal:** done (§4, "A terminal command in your own words").
 - ⬜ **Generate tests and docs** for a file or a selection, run them in the sandbox, and keep only the ones that pass.
 - ⬜ **AI code review** of the room's changes before they become a GitHub pull request.
 

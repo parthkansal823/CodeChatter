@@ -121,6 +121,15 @@ export const MODES: Record<AiMode, ModeInfo> = {
     attach: { file: false, selection: false, run: false, paths: false },
     notInPanel: true,
   },
+  command: {
+    label: "Terminal command",
+    description: "Turns what you want to do into a command, for you to run. Start it from a terminal.",
+    placeholder: "What do you want to do?",
+    fallbackPrompt: null,
+    starters: [],
+    attach: { file: false, selection: false, run: false, paths: false },
+    notInPanel: true,
+  },
   codebase: {
     label: "Ask the codebase",
     description: "Searches the room's files for what answers your question, by meaning and by words, and answers from that, citing each place. You can see what it read. Secrets are left out.",

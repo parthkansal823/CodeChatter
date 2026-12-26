@@ -2,10 +2,14 @@
 
 import type { TerminalClientMessage, TerminalServerMessage } from "@codechatter/contracts";
 import type { Terminal } from "@xterm/xterm";
-import { RotateCw } from "lucide-react";
+import { RotateCw, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useRoom } from "@/components/room/room-context";
+import { lastLines } from "@/components/room/terminal/ask-command";
+import { AskCommand } from "@/components/room/terminal/ask-command-box";
+import { useCandidateAiOff } from "@/components/room/tools/interview/use-interview";
+import { useAiStatus } from "@/components/room/use-ai-status";
 import { XtermView } from "@/components/room/xterm-view";
 import { Button } from "@/components/ui/button";
 
@@ -22,11 +26,20 @@ type Status = "connecting" | "ready" | "closed";
  * (a task's command line) once it's connected.
  */
 export function TerminalView({ n = 1, shared, input }: { n?: number; shared?: "dev" | "task"; input?: { text: string; id: number } | null }) {
-  const { room } = useRoom();
+  const { room, can } = useRoom();
   const [status, setStatus] = useState<Status>("connecting");
   const [message, setMessage] = useState<string | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const reconnect = useRef<() => void>(() => {});
+  const terminal = useRef<Terminal | null>(null);
+  // Asking the AI for a command, in your own terminals: the shared ones belong to what's running in them.
+  const candidateAiOff = useCandidateAiOff();
+  const askable = useAiStatus().data?.configured === true && can("room.chat") && !candidateAiOff && !shared;
+  const [asking, setAsking] = useState(false);
+  const canAsk = useRef(false);
+  useEffect(() => {
+    canAsk.current = askable && status === "ready";
+  });
 
   const send = (message: TerminalClientMessage) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message));
@@ -47,6 +60,15 @@ export function TerminalView({ n = 1, shared, input }: { n?: number; shared?: "d
 
   const onReady = (term: Terminal) => {
     let disposed = false;
+    terminal.current = term;
+    term.attachCustomKeyEventHandler((event) => {
+      // Ctrl+I, as in VS Code. A terminal hears it as Tab, which has its own key.
+      const ours = canAsk.current && event.key.toLowerCase() === "i" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
+      if (!ours) return true;
+      event.preventDefault();
+      if (event.type === "keydown") setAsking(true);
+      return false;
+    });
     const connect = () => {
       setStatus("connecting");
       setMessage(null);
@@ -89,6 +111,23 @@ export function TerminalView({ n = 1, shared, input }: { n?: number; shared?: "d
     };
   };
 
+  const screen = () => {
+    const buffer = terminal.current?.buffer.active;
+    if (!buffer) return "";
+    const lines: string[] = [];
+    for (let y = Math.max(0, buffer.length - 200); y < buffer.length; y++) {
+      const line = buffer.getLine(y);
+      const text = line?.translateToString(true) ?? "";
+      if (line?.isWrapped && lines.length) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
+    return lastLines(lines);
+  };
+  const closeAsk = () => {
+    setAsking(false);
+    terminal.current?.focus();
+  };
+
   return (
     <div className="relative h-full">
       <XtermView
@@ -97,6 +136,26 @@ export function TerminalView({ n = 1, shared, input }: { n?: number; shared?: "d
         onData={(d) => send({ t: "in", d })}
         onResize={(cols, rows) => send({ t: "resize", cols, rows })}
       />
+      {askable && status === "ready" && !asking && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Ask the AI for a command"
+          title="Ask the AI for a command (Ctrl+I)"
+          className="absolute top-1 right-3 bg-background/80 text-muted-foreground"
+          onClick={() => setAsking(true)}
+        >
+          <Sparkles />
+        </Button>
+      )}
+      {askable && status === "ready" && asking && (
+        <AskCommand
+          screen={screen}
+          onClose={closeAsk}
+          // Ctrl+U first, so it doesn't join on to something half typed.
+          type={(command, run) => send({ t: "in", d: `\x15${command}${run ? "\r" : ""}` })}
+        />
+      )}
       {status !== "ready" && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/70 p-6 text-center">
           {status === "connecting" ? (

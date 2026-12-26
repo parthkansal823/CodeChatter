@@ -16,6 +16,8 @@ export type ContextParts = {
   project?: ProjectDigest;
   retrieved?: Array<{ path: string; start: number; end: number; name: string; text: string; found: string }>;
   data?: ExplainDataContext;
+  /** The end of the person's terminal, for a command. */
+  terminal?: string;
   file?: { path: string; text: string };
   selection?: { path: string; text: string; startLine: number; endLine: number };
   run?: RunContext;
@@ -190,6 +192,12 @@ export function buildContextBlock(parts: ContextParts, budget: number): string {
     const body = shown.join("\n") + (more > 0 ? `\n… and ${more} more` : "");
     sections.push(`<room_files count="${parts.paths.length}">\n${body}\n</room_files>`);
     used += body.length;
+  }
+
+  if (parts.terminal) {
+    const cut = truncateStart(redactSecrets(plainTerminalText(parts.terminal)).replace(/<(\/?)\s*terminal/gi, "<$1_terminal"), Math.floor(budget * 0.4));
+    sections.push(`<terminal>\n${cut.text}\n</terminal>`);
+    used += cut.text.length;
   }
 
   if (parts.summary) {
