@@ -1,4 +1,4 @@
-import { can, type RoomAction, type RoomRole } from "@codechatter/contracts";
+import { AI_OFF_BY_POLICY, can, type RoomAction, type RoomRole } from "@codechatter/contracts";
 import { ForbiddenException, HttpException } from "@nestjs/common";
 import { EventEmitter } from "node:events";
 import OpenAI from "openai";
@@ -20,13 +20,18 @@ type Options = {
   allowed?: boolean;
   /** What the interviewer decided, for a candidate. */
   aiAllowed?: boolean;
+  /** The organisation has the AI off (its policies). */
+  aiOff?: boolean;
 };
 
-function setup({ role = "editor", complete = async () => ({ text: "```python\nreturn a + b\n```", mode: "chat", truncated: false, usage: { inputTokens: 90, outputTokens: 7 } }), allowed = true, aiAllowed = false }: Options = {}) {
+function setup({ role = "editor", complete = async () => ({ text: "```python\nreturn a + b\n```", mode: "chat", truncated: false, usage: { inputTokens: 90, outputTokens: 7 } }), allowed = true, aiAllowed = false, aiOff = false }: Options = {}) {
   const rooms = {
     require: vi.fn(async (_roomId: string, _userId: string, action: RoomAction) => {
       if (!can(role, action)) throw new ForbiddenException("You don't have access to do that in this room.");
       return { room: {}, role };
+    }),
+    requireAi: vi.fn(async () => {
+      if (aiOff) throw new ForbiddenException(AI_OFF_BY_POLICY);
     }),
   };
   const provider = complete && { settings, complete: vi.fn((_request: unknown, signal: AbortSignal) => complete(signal)) };
@@ -68,6 +73,13 @@ describe("AiController.complete", () => {
     const { call, interviews } = setup({ role: "candidate", aiAllowed: true });
     await expect(call()).resolves.toEqual({ text: "return a + b" });
     expect(interviews.candidateMayUseAi).toHaveBeenCalledWith("E2ETST");
+  });
+
+  it("asks nothing where the room's organisation has the AI off", async () => {
+    const { ai, provider, call } = setup({ aiOff: true });
+    await expect(call()).rejects.toMatchObject({ status: 403, message: AI_OFF_BY_POLICY });
+    expect(provider!.complete).not.toHaveBeenCalled();
+    expect(ai.hitCompletion).not.toHaveBeenCalled();
   });
 
   it("says clearly when AI isn't set up", async () => {

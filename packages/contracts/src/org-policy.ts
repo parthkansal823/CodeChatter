@@ -4,22 +4,23 @@
  */
 import { z } from "zod";
 
+/** Saved whole: every rule is sent, so none goes back to its default by being left out. */
 export const OrgPolicy = z.strictObject({
   /** Everyone who opens one of its rooms has two-factor sign-in on. */
-  requireTwoFactor: z.boolean().default(false),
+  requireTwoFactor: z.boolean(),
   /** Rooms may be public: listed in Explore, and open to anyone signed in. */
-  publicRooms: z.boolean().default(true),
+  publicRooms: z.boolean(),
   /** People outside the organisation may open its rooms. */
-  guests: z.boolean().default(true),
+  guests: z.boolean(),
   /** The AI may be used in its rooms: the panel, suggestions, and calls from code and automations. */
-  ai: z.boolean().default(true),
+  ai: z.boolean(),
   /** Its rooms may be let out to the internet: package installs, and the services automations use. */
-  internet: z.boolean().default(true),
+  internet: z.boolean(),
 });
 export type OrgPolicy = z.infer<typeof OrgPolicy>;
 
 /** What an organisation that hasn't set anything has. */
-export const DEFAULT_ORG_POLICY: OrgPolicy = OrgPolicy.parse({});
+export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true };
 
 /** GET orgs/:orgId/policy. */
 export type OrgPolicyView = { policy: OrgPolicy; updatedBy: string | null; updatedAt: string | null; effect: OrgPolicyEffect };

@@ -1,0 +1,67 @@
+/** An organisation's rules for its rooms: read by whatever decides rights, and changed by its owners and admins. */
+import { DEFAULT_ORG_POLICY, policyNeedsPerson, policyRefusal, readOrgPolicy, type OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
+import { orgPersonFacts, schema, storedOrgPolicy, type DbHandle } from "@codechatter/db";
+import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { eq, inArray, sql } from "drizzle-orm";
+
+import { DB } from "../infra/tokens.js";
+
+@Injectable()
+export class OrgPoliciesService {
+  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+
+  async of(orgId: string): Promise<OrgPolicy> {
+    return readOrgPolicy(await storedOrgPolicy(this.handle.db, orgId));
+  }
+
+  async ofRoom(roomId: string): Promise<OrgPolicy> {
+    const { orgPolicies, rooms } = schema;
+    const [row] = await this.handle.db.select({ policy: orgPolicies.policy }).from(rooms).leftJoin(orgPolicies, eq(orgPolicies.orgId, rooms.orgId)).where(eq(rooms.id, roomId)).limit(1);
+    return readOrgPolicy(row?.policy);
+  }
+
+  /** Those that have set one. */
+  async ofMany(orgIds: string[]): Promise<Map<string, OrgPolicy>> {
+    if (orgIds.length === 0) return new Map();
+    const { orgPolicies } = schema;
+    const rows = await this.handle.db.select({ orgId: orgPolicies.orgId, policy: orgPolicies.policy }).from(orgPolicies).where(inArray(orgPolicies.orgId, [...new Set(orgIds)]));
+    return new Map(rows.map((row) => [row.orgId, readOrgPolicy(row.policy)]));
+  }
+
+  /** Refuse someone the rules keep out of this room, saying which rule it is. */
+  async check(policy: OrgPolicy, room: { orgId: string; kind: "workspace" | "interview" }, userId: string): Promise<void> {
+    if (!policyNeedsPerson(policy)) return;
+    const refusal = policyRefusal(policy, await orgPersonFacts(this.handle.db, room.orgId, userId), room.kind);
+    if (refusal) throw new ForbiddenException({ message: refusal.message, code: refusal.code });
+  }
+
+  async view(orgId: string): Promise<OrgPolicyView> {
+    const { orgPolicies, user } = schema;
+    const [[row], effect] = await Promise.all([
+      this.handle.db.select({ policy: orgPolicies.policy, updatedAt: orgPolicies.updatedAt, by: user.name }).from(orgPolicies).leftJoin(user, eq(orgPolicies.updatedBy, user.id)).where(eq(orgPolicies.orgId, orgId)).limit(1),
+      this.effect(orgId),
+    ]);
+    return { policy: row ? readOrgPolicy(row.policy) : DEFAULT_ORG_POLICY, updatedBy: row?.by ?? null, updatedAt: row?.updatedAt.toISOString() ?? null, effect };
+  }
+
+  async save(orgId: string, userId: string, policy: OrgPolicy): Promise<void> {
+    const values = { policy, updatedBy: userId, updatedAt: new Date() };
+    await this.handle.db.insert(schema.orgPolicies).values({ orgId, ...values }).onConflictDoUpdate({ target: schema.orgPolicies.orgId, set: values });
+  }
+
+  /** Its rooms, with the settings that say what their automations reach. */
+  rooms(orgId: string): Promise<Array<{ id: string; settings: Record<string, unknown> }>> {
+    return this.handle.db.select({ id: schema.rooms.id, settings: schema.rooms.settings }).from(schema.rooms).where(eq(schema.rooms.orgId, orgId));
+  }
+
+  private async effect(orgId: string): Promise<OrgPolicyEffect> {
+    const [row] = await this.handle.db.execute<{ without: number; public: number; guests: number }>(sql`
+      select
+        (select count(*)::int from member m join "user" u on u.id = m.user_id where m.organization_id = ${orgId} and u.two_factor_enabled is not true) as without,
+        (select count(*)::int from rooms r where r.org_id = ${orgId} and r.visibility = 'public' and r.archived_at is null) as public,
+        (select count(distinct rm.user_id)::int from room_members rm join rooms r on r.id = rm.room_id
+          where r.org_id = ${orgId} and r.kind = 'workspace' and r.archived_at is null and rm.status = 'active'
+            and not exists (select 1 from member m where m.organization_id = ${orgId} and m.user_id = rm.user_id)) as guests`);
+    return { membersWithoutTwoFactor: row?.without ?? 0, publicRooms: row?.public ?? 0, guests: row?.guests ?? 0 };
+  }
+}

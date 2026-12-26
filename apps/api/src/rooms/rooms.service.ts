@@ -2,6 +2,9 @@ import { ensurePersonalOrg, type AuthSession } from "@codechatter/auth";
 import {
   ROOM_ACCESS_CHANNEL,
   ROOM_CODE_ALPHABET,
+  AI_OFF_BY_POLICY,
+  DEFAULT_ORG_POLICY,
+  PUBLIC_OFF_BY_POLICY,
   can,
   roomAccessMessage,
   type CreateRoomInput,
@@ -9,6 +12,7 @@ import {
   type ExploreRoom,
   type ForkRoomInput,
   type JoinResult,
+  type OrgPolicy,
   type RoomAction,
   type RoomInviteLink,
   type RoomRole,
@@ -26,6 +30,7 @@ import type { Env } from "../config/env.js";
 import { GithubService } from "../github/github.service.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { OrgPoliciesService } from "../orgs/org-policies.service.js";
 import { RunnerClient } from "../runner/runner.client.js";
 import { RoomsRepository } from "./rooms.repository.js";
 
@@ -57,6 +62,7 @@ export class RoomsService {
     private readonly runner: RunnerClient,
     private readonly notifications: NotificationsService,
     @Inject(ENV) private readonly env: Env,
+    private readonly policies: OrgPoliciesService,
   ) {}
 
   /**
@@ -100,15 +106,21 @@ export class RoomsService {
     return { token };
   }
 
-  /** The caller's role in a room, or null. Private rooms 404 for outsiders. */
-  async roleIn(roomId: string, userId: string): Promise<{ room: RoomRow; role: RoomRole | null }> {
-    const room = await this.rooms.findById(roomId);
-    if (!room) throw new NotFoundException("Room not found.");
+  /**
+   * The caller's role in a room, or null. Private rooms 404 for outsiders. The organisation's rules are applied here, so everything that
+   * asks for rights is under them: a public room is private where those aren't allowed, and someone the rules keep out is told why.
+   */
+  async roleIn(roomId: string, userId: string): Promise<{ room: RoomRow; role: RoomRole | null; policy: OrgPolicy }> {
+    const found = await this.rooms.findById(roomId);
+    if (!found) throw new NotFoundException("Room not found.");
+    const policy = await this.policies.of(found.orgId);
+    const room = policy.publicRooms ? found : { ...found, visibility: "private" as const };
     const member = await this.rooms.findMember(roomId, userId);
     const role = member?.status === "active" ? member.role : null;
     // Don't confirm a private room exists to someone who isn't in it.
     if (!role && room.visibility === "private") throw new NotFoundException("Room not found.");
-    return { room, role };
+    await this.policies.check(policy, room, userId);
+    return { room, role, policy };
   }
 
   async require(roomId: string, userId: string, action: RoomAction) {
@@ -121,6 +133,11 @@ export class RoomsService {
     return { ...found, role: effective as RoomRole };
   }
 
+  /** Refuse where the room's organisation has the AI off. */
+  async requireAi(roomId: string): Promise<void> {
+    if (!(await this.policies.ofRoom(roomId)).ai) throw new ForbiddenException(AI_OFF_BY_POLICY);
+  }
+
   /** The owner picks the room's sandbox image (base or full), or goes back to the server's default. */
   async setSandboxImage(roomId: string, image: "base" | "full" | "default"): Promise<void> {
     await this.rooms.setSetting(roomId, "sandboxImage", image === "default" ? null : image);
@@ -130,8 +147,8 @@ export class RoomsService {
   async list(userId: string): Promise<RoomSummary[]> {
     const rows = await this.rooms.listForUser(userId);
     const ids = rows.map((r) => r.room.id);
-    const [members, repos] = await Promise.all([this.rooms.membersFor(ids), this.rooms.reposFor(ids)]);
-    return rows.map(({ room, role }) => this.summarize(room, role, members.filter((m) => m.roomId === room.id), repos.get(room.id) ?? null));
+    const [members, repos, policies] = await Promise.all([this.rooms.membersFor(ids), this.rooms.reposFor(ids), this.policies.ofMany(rows.map((r) => r.room.orgId))]);
+    return rows.map(({ room, role }) => this.summarize(room, role, members.filter((m) => m.roomId === room.id), repos.get(room.id) ?? null, policies.get(room.orgId)));
   }
 
   async create(session: AuthSession, input: CreateRoomInput): Promise<CreatedRoom> {
@@ -139,6 +156,9 @@ export class RoomsService {
     // A session can still name a team they've left, been removed from, or that was deleted.
     const active = session.session.activeOrganizationId;
     const orgId = active && (await this.rooms.isOrgMember(active, userId)) ? active : await ensurePersonalOrg(this.handle.db, session.user);
+
+    const policy = await this.policies.of(orgId);
+    if (input.visibility === "public" && !policy.publicRooms) throw new ForbiddenException(PUBLIC_OFF_BY_POLICY);
 
     // Download first: a repository that can't be imported leaves no empty room behind.
     const repo = input.repo ? await this.github.download(userId, input.repo) : null;
@@ -182,7 +202,7 @@ export class RoomsService {
           skipped: repo.skipped,
           truncated: repo.truncated,
         };
-        return { ...this.summarize(room, "owner", [me], imported?.repo ?? null), inviteToken, ...(imported && { imported }) };
+        return { ...this.summarize(room, "owner", [me], imported?.repo ?? null, policy), inviteToken, ...(imported && { imported }) };
       } catch (error) {
         // 31^6 ≈ 887M codes; a collision is rare, so retry a few times.
         if ((error as { code?: string }).code === "23505" && attempt < 5) continue;
@@ -193,8 +213,10 @@ export class RoomsService {
 
   async join(session: AuthSession, code: string, inviteToken?: string): Promise<JoinResult> {
     const userId = session.user.id;
-    const room = await this.rooms.findById(code);
-    if (!room) throw new NotFoundException("No room has that code. Check it and try again.");
+    const found = await this.rooms.findById(code);
+    if (!found) throw new NotFoundException("No room has that code. Check it and try again.");
+    const policy = await this.policies.of(found.orgId);
+    const room = policy.publicRooms ? found : { ...found, visibility: "private" as const };
 
     const existing = await this.rooms.findMember(room.id, userId);
     if (existing?.status === "active") return { status: "joined", room: await this.summaryFor(room, existing.role) };
@@ -211,6 +233,8 @@ export class RoomsService {
     else if (room.visibility === "public") throw new ForbiddenException("This room needs an invite link to join.");
     else throw new NotFoundException("No room has that code. Check it and try again.");
 
+    // Said now, to someone holding the link, rather than after an owner has approved them.
+    await this.policies.check(policy, room, userId);
     if (room.joinPolicy === "approval") {
       await this.rooms.addMember(room.id, userId, role, "pending");
       void this.notifications.notifyOwners(room.id, userId, "room.requested", role).catch(() => {});
@@ -223,7 +247,8 @@ export class RoomsService {
 
   /** Change the room's name, description, visibility or join policy. */
   async update(roomId: string, userId: string, input: UpdateRoomInput): Promise<RoomSummary> {
-    const { role, room: before } = await this.require(roomId, userId, "room.manage");
+    const { role, room: before, policy } = await this.require(roomId, userId, "room.manage");
+    if (input.visibility === "public" && !policy.publicRooms) throw new ForbiddenException(PUBLIC_OFF_BY_POLICY);
     const set = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
     await this.handle.db.update(schema.rooms).set({ ...set, updatedAt: new Date() }).where(eq(schema.rooms.id, roomId));
     // Visitors who aren't members were watching. Now they can't.
@@ -253,6 +278,8 @@ export class RoomsService {
         and(
           eq(rooms.visibility, "public"),
           isNull(rooms.archivedAt),
+          // Not those only their organisation may open, nor where public rooms aren't allowed.
+          sql`not exists (select 1 from ${schema.orgPolicies} p where p.org_id = ${rooms.orgId} and (p.policy->>'publicRooms' = 'false' or p.policy->>'guests' = 'false'))`,
           words ? or(ilike(rooms.name, `%${escapeLike(words)}%`), ilike(rooms.description, `%${escapeLike(words)}%`)) : undefined,
           before ? lt(rooms.lastActiveAt, new Date(before)) : undefined,
         ),
@@ -308,8 +335,8 @@ export class RoomsService {
   }
 
   private async summaryFor(room: RoomRow, role: RoomRole): Promise<RoomSummary> {
-    const [members, repos] = await Promise.all([this.rooms.membersFor([room.id]), this.rooms.reposFor([room.id])]);
-    return this.summarize(room, role, members, repos.get(room.id) ?? null);
+    const [members, repos, policy] = await Promise.all([this.rooms.membersFor([room.id]), this.rooms.reposFor([room.id]), this.policies.of(room.orgId)]);
+    return this.summarize(room, role, members, repos.get(room.id) ?? null, policy);
   }
 
   private summarize(
@@ -317,6 +344,7 @@ export class RoomsService {
     role: RoomRole,
     members: Array<{ id: string; name: string; image: string | null }>,
     repo: string | null,
+    policy: OrgPolicy = DEFAULT_ORG_POLICY,
   ): RoomSummary {
     return {
       id: room.id,
@@ -325,7 +353,7 @@ export class RoomsService {
       templateId: room.templateId,
       kind: room.kind,
       repo,
-      visibility: room.visibility,
+      visibility: policy.publicRooms ? room.visibility : "private",
       joinPolicy: room.joinPolicy,
       role,
       memberCount: members.length,
@@ -333,6 +361,7 @@ export class RoomsService {
       updatedAt: room.updatedAt.toISOString(),
       lastActiveAt: room.lastActiveAt.toISOString(),
       forkedFrom: forkedFromOf(room),
+      policy: { publicRooms: policy.publicRooms, ai: policy.ai, internet: policy.internet },
     };
   }
 }

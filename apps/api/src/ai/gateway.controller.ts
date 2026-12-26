@@ -3,6 +3,7 @@
  * the runner. The runner's token says which room; no session, and no key leaves this server.
  */
 import { verifyServiceToken } from "@codechatter/auth/service-token";
+import { AI_OFF_BY_POLICY } from "@codechatter/contracts";
 import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 
@@ -10,6 +11,7 @@ import { Public } from "../auth/public.decorator.js";
 import type { Env } from "../config/env.js";
 import { ENV } from "../infra/tokens.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
+import { OrgPoliciesService } from "../orgs/org-policies.service.js";
 import { AiService } from "./ai.service.js";
 import { adapterRequest, errorBody, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan, type GatewayFailure, type GatewayUsage } from "./gateway.js";
 import { describeAiError, type AiProvider } from "./providers.js";
@@ -34,6 +36,7 @@ export class AiGatewayController {
     private readonly ai: AiService,
     private readonly interviews: InterviewsService,
     private readonly traces: AiTraces,
+    private readonly policies: OrgPoliciesService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -54,6 +57,7 @@ export class AiGatewayController {
     if (!provider) return refuse(503, this.ai.setup.problem ?? "AI isn't set up on this server.");
     const room = await this.ai.gatewayRoom(claims.sub);
     if (!room) return refuse(404, "This room doesn't exist any more.");
+    if (!(await this.policies.of(room.orgId)).ai) return refuse(403, AI_OFF_BY_POLICY);
     if (room.guest) return refuse(403, "Demo rooms can't use the AI from code.");
     if (room.kind === "interview") {
       // Calling the model from code is using the AI: the interviewer decides, and sees it.

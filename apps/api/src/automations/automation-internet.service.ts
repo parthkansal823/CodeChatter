@@ -3,7 +3,7 @@
  * run the room's code sees what's on. The room's proxy lets those hosts through for every program in the room, so it's the owner's switch
  * (`sandbox.network`), as package installs are, and each change is in the audit log with the hosts it came to.
  */
-import { internetHostsOf, type AutomationInternet, type AutomationInternetInput } from "@codechatter/contracts";
+import { INTERNET_OFF_BY_POLICY, internetHostsOf, type AutomationInternet, type AutomationInternetInput } from "@codechatter/contracts";
 import { ForbiddenException, Injectable, Logger } from "@nestjs/common";
 
 import { RoomsRepository } from "../rooms/rooms.repository.js";
@@ -29,6 +29,7 @@ export class AutomationInternetService {
       throw error;
     });
     if (found.room.kind === "interview") throw new ForbiddenException("This isn't available in an interview.");
+    if (action === "sandbox.network" && !found.policy.internet) throw new ForbiddenException(INTERNET_OFF_BY_POLICY);
     return found.room;
   }
 

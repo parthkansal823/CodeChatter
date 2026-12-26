@@ -1,7 +1,7 @@
 import type { Auth, OriginPolicy } from "@codechatter/auth";
 import { isServiceToken, verifyServiceToken } from "@codechatter/auth/service-token";
-import { can, type RoomRole } from "@codechatter/contracts";
-import { schema, type Db } from "@codechatter/db";
+import { can, policyNeedsPerson, policyRefusal, readOrgPolicy, type RoomRole } from "@codechatter/contracts";
+import { orgPersonFacts, schema, storedOrgPolicy, type Db } from "@codechatter/db";
 import { parseDocName } from "@codechatter/workspace-model";
 import type { Extension, onAuthenticatePayload } from "@hocuspocus/server";
 import { and, eq } from "drizzle-orm";
@@ -49,7 +49,7 @@ export function accessExtension(deps: { auth: Auth; db: Db; origins: OriginPolic
       if (!session) throw new Error("not signed in");
 
       const [room, member] = await Promise.all([
-        deps.db.query.rooms.findFirst({ where: eq(schema.rooms.id, parsed.roomId), columns: { visibility: true } }),
+        deps.db.query.rooms.findFirst({ where: eq(schema.rooms.id, parsed.roomId), columns: { visibility: true, orgId: true, kind: true } }),
         deps.db.query.roomMembers.findFirst({
           where: and(eq(schema.roomMembers.roomId, parsed.roomId), eq(schema.roomMembers.userId, session.user.id)),
           columns: { role: true, status: true },
@@ -57,9 +57,12 @@ export function accessExtension(deps: { auth: Auth; db: Db; origins: OriginPolic
       ]);
       if (!room) throw new Error("room not found");
 
+      // The organisation's rules, as the API applies them (RoomsService.roleIn).
+      const policy = readOrgPolicy(await storedOrgPolicy(deps.db, room.orgId));
       const role: RoomRole | null =
-        member?.status === "active" ? member.role : room.visibility === "public" ? "viewer" : null;
+        member?.status === "active" ? member.role : room.visibility === "public" && policy.publicRooms ? "viewer" : null;
       if (!can(role, "room.view")) throw new Error("no access");
+      if (policyNeedsPerson(policy) && policyRefusal(policy, await orgPersonFacts(deps.db, room.orgId, session.user.id), room.kind)) throw new Error("no access");
 
       // Private notes are their owner's alone.
       if (parsed.kind === "mine" && parsed.id !== session.user.id) throw new Error("no access");

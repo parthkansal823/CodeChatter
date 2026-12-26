@@ -170,6 +170,7 @@ export class AiController {
   async retrieve(@CurrentSession() session: AuthSession, @Param("roomId", new ZodPipe(RoomCode)) roomId: string, @Body(new ZodPipe(AiRetrieveInput)) input: AiRetrieveInput): Promise<CodebaseHits> {
     const { room, role } = await this.rooms.require(roomId, session.user.id, "code.run");
     if (!can(role, "room.chat") || room.kind === "interview") throw new ForbiddenException("You can't search the code with the AI in this room.");
+    await this.rooms.requireAi(roomId);
     if (!this.ai.provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
     const { embedding } = await this.ai.promptModels();
     try {
@@ -183,6 +184,7 @@ export class AiController {
   /** The model to ask, if this person may ask it in this room. */
   private async mayAsk(session: AuthSession, roomId: string): Promise<{ provider: AiProvider; traced: boolean }> {
     const { room, role } = await this.rooms.require(roomId, session.user.id, "room.chat");
+    await this.rooms.requireAi(roomId);
     if (role === "candidate") {
       // The interviewer decides, and sees when they used it.
       if (!(await this.interviews.candidateMayUseAi(roomId))) throw new ForbiddenException(NO_AI_IN_INTERVIEWS);
@@ -299,6 +301,7 @@ export class AiController {
     const { role } = await this.rooms.require(roomId, session.user.id, "files.edit");
     if (role === "candidate" && !(await this.interviews.candidateMayUseAi(roomId))) throw new ForbiddenException(NO_AI_IN_INTERVIEWS);
     if (!can(role, "room.chat")) throw new ForbiddenException("You don't have access to do that in this room.");
+    await this.rooms.requireAi(roomId);
     const provider = this.ai.provider;
     if (!provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
     if (!input.prefix.trim() && !input.suffix.trim()) return { text: "" };

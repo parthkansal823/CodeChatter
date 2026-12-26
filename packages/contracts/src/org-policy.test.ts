@@ -37,7 +37,8 @@ describe("an organisation's policy", () => {
     expect(readOrgPolicy(null)).toEqual(DEFAULT_ORG_POLICY);
   });
 
-  it("refuses a rule nobody knows, when saving", () => {
+  it("refuses a rule nobody knows, or one left out, when saving", () => {
+    expect(OrgPolicy.safeParse({ ai: false }).success).toBe(false);
     expect(OrgPolicy.safeParse({ ...DEFAULT_ORG_POLICY, gone: true }).success).toBe(false);
   });
 });

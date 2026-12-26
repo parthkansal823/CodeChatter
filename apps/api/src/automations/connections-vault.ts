@@ -8,6 +8,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Env } from "../config/env.js";
 import { openToken } from "../github/token-box.js";
 import { ENV } from "../infra/tokens.js";
+import { OrgPoliciesService } from "../orgs/org-policies.service.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
 import { CONNECTION_PURPOSE, entriesOf, forRun } from "./connections.js";
 
@@ -37,15 +38,17 @@ export class ConnectionsVault {
   constructor(
     @Inject(ENV) private readonly env: Env,
     private readonly repository: RoomsRepository,
+    private readonly policies: OrgPoliciesService,
   ) {}
 
   async forRun(roomId: string): Promise<{ connections: Record<string, { piece: string; value: ConnectionValue }>; internet: string[]; variables: Record<string, string> }> {
     const room = await this.repository.findById(roomId);
     if (!room || room.kind === "interview") return { connections: {}, internet: [], variables: {} };
     const internet = internetOf(room.settings);
+    const allowed = (await this.policies.of(room.orgId)).internet;
     return {
       connections: forRun(entriesOf(room.settings), (sealed) => openToken(this.env.BETTER_AUTH_SECRET, sealed, CONNECTION_PURPOSE)),
-      internet: internetHostsOf(internet.services, internet.hosts),
+      internet: allowed ? internetHostsOf(internet.services, internet.hosts) : [],
       variables: Object.fromEntries(Object.entries(variablesOf(room.settings)).map(([name, stored]) => [name, stored.value])),
     };
   }

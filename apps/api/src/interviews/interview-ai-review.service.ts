@@ -10,6 +10,7 @@ import type { ModelRequest } from "../ai/prompts.js";
 import { describeAiError, type AiProvider } from "../ai/providers.js";
 import { estimateUsage } from "../ai/usage.js";
 import { DB } from "../infra/tokens.js";
+import { RoomsService } from "../rooms/rooms.service.js";
 import { looksLikeJpeg, parseReview, parseSheet, ReviewUnreadable, reviewRequest, sheetRequest, theirWords, type ReviewFacts } from "./ai-review.js";
 import { reviewSignals } from "./review-signals.js";
 import { InterviewsService } from "./interviews.service.js";
@@ -25,6 +26,7 @@ export class InterviewAiReviewService {
     @Inject(DB) private readonly handle: DbHandle,
     private readonly ai: AiService,
     private readonly interviews: InterviewsService,
+    private readonly rooms: RoomsService,
   ) {}
 
   private get db() {
@@ -46,6 +48,7 @@ export class InterviewAiReviewService {
   async review(id: string, session: AuthSession, input: AiReviewInput): Promise<{ interview: InterviewerInterview; orgId: string; looked: AiReview["looked"] }> {
     const row = await this.interviews.asInterviewer(id, session.user.id);
     if (!row.startedAt) throw new ConflictException("It hasn't started, so there's nothing to review.");
+    await this.rooms.requireAi(row.roomId);
     const provider = this.ai.provider;
     if (!provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
     // The candidate was told what the AI would look at, before they agreed. Nothing beyond that.

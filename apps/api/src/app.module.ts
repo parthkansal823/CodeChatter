@@ -49,6 +49,8 @@ import { RoomPeopleController } from "./rooms/room-people.controller.js";
 import { RoomPeopleService } from "./rooms/room-people.service.js";
 import { RoomsController } from "./rooms/rooms.controller.js";
 import { RoomsRepository } from "./rooms/rooms.repository.js";
+import { OrgPoliciesController } from "./orgs/org-policies.controller.js";
+import { OrgPoliciesService } from "./orgs/org-policies.service.js";
 import { RoomsService } from "./rooms/rooms.service.js";
 import { RunnerClient } from "./runner/runner.client.js";
 import { DatabasesController } from "./sandbox/databases.controller.js";
@@ -92,7 +94,7 @@ const dev = process.env.NODE_ENV !== "production";
     }),
     InfraModule,
   ],
-  controllers: [HealthController, MeController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, NotificationsController, CallsController, AiController, AiGatewayController, JudgeController, HttpStudioController, DemoController, AuditController, WebhooksController, DependenciesController, BlobsController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController],
+  controllers: [HealthController, MeController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, NotificationsController, CallsController, AiController, AiGatewayController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, WebhooksController, DependenciesController, BlobsController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController],
   providers: [
     AutomationTriggersService,
     AutomationConnectionsService,
@@ -118,6 +120,7 @@ const dev = process.env.NODE_ENV !== "production";
     HttpStudioService,
     RoomJanitor,
     RoomsRepository,
+    OrgPoliciesService,
     RoomsService,
     MessagesService,
     RunnerClient,

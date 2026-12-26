@@ -52,6 +52,8 @@ export type RoomSummary = {
   lastActiveAt: string;
   /** The room it was forked from (it may have been deleted since). */
   forkedFrom?: { id: string; name: string } | null;
+  /** What its organisation's rules leave out (contracts/org-policy.ts), for the page not to offer it. */
+  policy: { publicRooms: boolean; ai: boolean; internet: boolean };
 };
 
 /** Change a room's name, description, who can see it, or how people join (owners and managers). */

@@ -109,16 +109,16 @@ export class AiService {
   }
 
   /** What the AI gateway needs to know about a room. Null when it's gone or archived. */
-  async gatewayRoom(roomId: string): Promise<{ kind: "workspace" | "interview"; ownerId: string | null; guest: boolean } | null> {
+  async gatewayRoom(roomId: string): Promise<{ kind: "workspace" | "interview"; ownerId: string | null; orgId: string; guest: boolean } | null> {
     const { rooms, user } = schema;
     const [row] = await this.handle.db
-      .select({ kind: rooms.kind, ownerId: rooms.createdBy, email: user.email, archivedAt: rooms.archivedAt })
+      .select({ kind: rooms.kind, ownerId: rooms.createdBy, orgId: rooms.orgId, email: user.email, archivedAt: rooms.archivedAt })
       .from(rooms)
       .leftJoin(user, eq(rooms.createdBy, user.id))
       .where(eq(rooms.id, roomId))
       .limit(1);
     if (!row || row.archivedAt) return null;
-    return { kind: row.kind, ownerId: row.ownerId, guest: row.email?.endsWith(`@${GUEST_DOMAIN}`) ?? false };
+    return { kind: row.kind, ownerId: row.ownerId, orgId: row.orgId, guest: row.email?.endsWith(`@${GUEST_DOMAIN}`) ?? false };
   }
 
   record(userId: string, tokens: AiTokenCount): Promise<void> {

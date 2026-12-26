@@ -1,5 +1,5 @@
 import type { AuthSession } from "@codechatter/auth";
-import { can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, LatexInput, LakehouseInput, LighthouseInput, McpInput, RoomCode, SandboxImageInput, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
+import { can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, RoomCode, SandboxImageInput, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Post, Put, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
@@ -51,7 +51,8 @@ export class SandboxController {
    */
   @Put("sandbox/installs")
   async allowInstalls(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string, @Req() request: Request) {
-    const { room } = await this.rooms.require(this.room(roomId), session.user.id, "sandbox.network");
+    const { room, policy } = await this.rooms.require(this.room(roomId), session.user.id, "sandbox.network");
+    if (!policy.internet) throw new ForbiddenException(INTERNET_OFF_BY_POLICY);
     const installs = await this.runner.allowInstalls(room.id, session.user, INSTALLS_MINUTES);
     await this.audit.record({ orgId: room.orgId, actorId: session.user.id, action: "sandbox.installs.allow", targetType: "room", targetId: room.id, data: installs }, request);
     return installs;
