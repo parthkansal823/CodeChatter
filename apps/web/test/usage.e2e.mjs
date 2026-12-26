@@ -1,4 +1,4 @@
-/** The Usage page: a real Run counted and shown, then the charts, the table, the CSV and the month's AI budget with a busy month stood in for the API's answer. A disposable organisation and room. */
+/** The Usage page: a real Run counted and shown, then the charts, the table, the CSV and the month's AI budget and sandbox hours with a busy month stood in for the API's answer. A disposable organisation and room. */
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +27,7 @@ function busy() {
     rooms: [of("AAAAAA", "Payments service with a rather long name that has to be cut", 0.6), of("BBBBBB", null, 0.4)],
     people: [of("u1", "Asha", 0.7), of(null, null, 0.3)],
     estimated: true,
-    month: { aiTokens: 1_700_000, budget: 2_000_000, resetsAt: "2026-12-01T00:00:00.000Z" },
+    month: { aiTokens: 1_700_000, budget: 2_000_000, sandboxSeconds: 203 * 3600 + 900, sandboxHours: 200, resetsAt: "2026-12-01T00:00:00.000Z" },
   };
 }
 
@@ -49,6 +49,7 @@ try {
   await page.goto(`${BASE}/settings/usage`);
   await page.getByText("Nothing was run and the AI wasn't used in these days.", { exact: false }).waitFor();
   check("a new organisation has nothing to show, and says so", await page.getByText("0 AI tokens so far this month, with no monthly budget.", { exact: false }).isVisible());
+  check("nor its sandboxes, which have no limit either", await page.getByText("0 s of sandboxes so far this month, with no monthly limit.", { exact: false }).isVisible());
 
   await page.goto(`${BASE}/rooms/${room}`);
   await page.getByRole("button", { name: /^Run/ }).first().waitFor({ timeout: 60_000 });
@@ -86,7 +87,8 @@ try {
   await page.getByRole("button", { name: "Show the days as a table" }).click();
   check("the days are in a table too, without the quiet one", (await page.getByRole("table", { name: "Usage by day" }).getByRole("row").count()) === 30);
   check("how long sandboxes were up: in all, by day and by room, and not by person", (await page.getByText("Sandboxes up").count()) === 2 && (await page.getByRole("table", { name: "Rooms using the most" }).getByText("1.5 h").count()) === 2 && (await page.getByRole("table", { name: "People using the most" }).getByText("Sandbox up").count()) === 0);
-  check("the budget says it's nearly used up", (await page.getByRole("meter").getAttribute("aria-valuenow")) === "1700000" && (await page.getByText("Nearly used up.", { exact: false }).isVisible()));
+  check("the budget says it's nearly used up", (await page.getByRole("meter", { name: "AI tokens used of the month's budget" }).getAttribute("aria-valuenow")) === "1700000" && (await page.getByText("Nearly used up.", { exact: false }).isVisible()));
+  check("and the sandbox hours that they're all used", (await page.getByRole("meter", { name: "Sandbox hours used of the month's limit" }).getAttribute("aria-valuenow")) === "200" && (await page.getByText("203.3 h of 200 h").isVisible()) && (await page.getByText("The hours are used up, so sandboxes that have stopped can't start until", { exact: false }).isVisible()));
   check("code's calls and a deleted room have names", (await page.getByText("Code and automations").isVisible()) && (await page.getByText("BBBBBB (deleted)").isVisible()));
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download as CSV" }).click()]);
   const csv = (await readFile(await download.path(), "utf8")).split("\r\n");
@@ -109,6 +111,24 @@ try {
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.getByText("Policies saved").waitFor();
   check("and is saved", (await call("GET", `/api/orgs/${orgId}/policy`)).body.policy.aiMonthlyTokens === 2_000_000 && (await budget.inputValue()) === "2,000,000");
+  const hours = page.getByLabel("Sandbox hours a month");
+  await hours.fill("0");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  check("sandbox hours have to be at least one", await page.getByText("Set at least 1 hour of sandboxes, or leave it empty for no limit.").isVisible());
+  await hours.fill("a lot");
+  check("and a number", (await page.getByText("Write a whole number, such as 200.").isVisible()) && (await page.getByRole("button", { name: "Save changes" }).isDisabled()));
+  await hours.fill("1,500");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent === "Save changes" && button.disabled));
+  const both = (await call("GET", `/api/orgs/${orgId}/policy`)).body.policy;
+  check("and are saved, beside the AI's budget", both.sandboxMonthlyHours === 1_500 && both.aiMonthlyTokens === 2_000_000 && (await hours.inputValue()) === "1,500", JSON.stringify(both));
+  for (const [width, scheme] of [[1440, "light"], [390, "dark"]]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await sleep(300);
+    check(`the policies fit ${width}px`, !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+    await page.screenshot({ path: join(tmpdir(), `policies-${width}-${scheme}.png`), fullPage: true });
+  }
   check("no page errors", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("ran to the end", false, error.message);

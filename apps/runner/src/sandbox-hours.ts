@@ -2,13 +2,15 @@
  * How long each room's sandbox has been up, for its organisation's Usage page. The runner looks once a minute (room-session.ts), so the hours are right to
  * about a minute a start; every few minutes they go to the API (apps/api/src/orgs/usage-reports.controller.ts), which knows whose room it is. A report the
  * API couldn't take is kept and sent again under the same id, so nothing is lost while it's down and nothing is counted twice.
+ * An organisation can limit its hours a month: the API is asked before a stopped sandbox starts (askToStart).
  */
 import { randomUUID } from "node:crypto";
 
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { RoomCode, type SandboxHoursReport } from "@codechatter/contracts";
+import { RoomCode, SandboxStartAnswer, type SandboxHoursReport } from "@codechatter/contracts";
 
-import { log } from "./log.js";
+import { log, messageOf } from "./log.js";
+import { SandboxUnavailableError } from "./sandbox.js";
 
 /** A look this late means the machine slept: the sandboxes slept with it. */
 const LONGEST_GAP_MS = 5 * 60_000;
@@ -65,11 +67,30 @@ export class SandboxHours {
   }
 }
 
-export function sendToApi(settings: { apiUrl: string; secret: string }): SendReport {
+type Api = { apiUrl: string; secret: string };
+const authorization = (settings: Api) => `Bearer ${signServiceToken(settings.secret, { aud: "api", sub: "runner" }, 60)}`;
+
+/**
+ * Throws when this room's sandbox may not start now, in the API's words. An API that can't be asked stops nobody: the limit is there to
+ * keep a month's costs down, and the hours are counted all the same.
+ */
+export async function askToStart(settings: Api, roomId: string, timeoutMs = 5_000): Promise<void> {
+  let refusal: string | null = null;
+  try {
+    const answer = await fetch(`${settings.apiUrl}/api/internal/usage/sandboxes/${encodeURIComponent(roomId)}`, { headers: { authorization: authorization(settings) }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!answer.ok) throw new Error(`the API answered ${answer.status}`);
+    refusal = SandboxStartAnswer.parse(await answer.json()).refusal;
+  } catch (error) {
+    log.warn(`room ${roomId}: starting its sandbox without asking about its organisation's hours: ${messageOf(error)}`);
+  }
+  if (refusal !== null) throw new SandboxUnavailableError(refusal);
+}
+
+export function sendToApi(settings: Api): SendReport {
   return async (report, timeoutMs) => {
     const answer = await fetch(`${settings.apiUrl}/api/internal/usage/sandboxes`, {
       method: "POST",
-      headers: { authorization: `Bearer ${signServiceToken(settings.secret, { aud: "api", sub: "runner" }, 60)}`, "content-type": "application/json" },
+      headers: { authorization: authorization(settings), "content-type": "application/json" },
       body: JSON.stringify(report),
       signal: AbortSignal.timeout(timeoutMs),
     });

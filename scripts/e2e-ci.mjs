@@ -80,6 +80,7 @@ const SUITES = [
     ["retention", "retention"],
     ["demo", "demo"],
     ["ai-budget", "ai-budget"],
+    ["api-sandbox-hours", "sandbox-hours"],
     ["api-webhooks", "webhooks-out"],
     ["api-notifications", "notifications"],
     ["api-chat-unread", "chat-unread"],

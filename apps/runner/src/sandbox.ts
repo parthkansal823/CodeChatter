@@ -53,6 +53,9 @@ const ROOM_SUBNET_BITS = 26;
 
 export class SandboxUnavailableError extends Error {}
 
+/** Asked before a sandbox that isn't up starts: throws a SandboxUnavailableError when it may not, as when its organisation's hours are used up. */
+export type MayStart = () => Promise<void>;
+
 /** A room's Docker network (ADR 0007): its sandbox, databases and package proxy are on it. */
 export const roomNetwork = (namespace: string, roomId: string) => `cc-${namespace}-net-${roomId.toLowerCase()}`;
 
@@ -116,6 +119,8 @@ export type ContainerStats = {
   memory_stats?: { usage?: number; limit?: number; stats?: { inactive_file?: number } };
 };
 
+const isUp = async (container: Docker.Container) => (await container.inspect().catch(missingAsNull))?.State.Running === true;
+
 /**
  * One room's container (ADR 0003): created on first use, on the room's own
  * network (ADR 0007), read-only root, no capabilities, PID/memory/CPU limits,
@@ -133,6 +138,8 @@ export class Sandbox implements RoomSandbox {
   onAgentClosed: () => void = () => {};
   private container: Docker.Container | null = null;
   private starting: Promise<void> | null = null;
+  /** Up a moment ago and being started again (reset), which nobody has to allow. */
+  private restarting = false;
 
   constructor(
     private readonly docker: Docker,
@@ -142,6 +149,7 @@ export class Sandbox implements RoomSandbox {
     private readonly roomEnv: string[] = [],
     /** The image to run: the room's owner can pick (room-session.ts). */
     private readonly image: () => string = () => env.SANDBOX_IMAGE,
+    private readonly mayStart: MayStart = async () => {},
   ) {
     const id = roomId.toLowerCase();
     this.name = `cc-${env.SANDBOX_NAMESPACE}-room-${id}`;
@@ -200,12 +208,13 @@ export class Sandbox implements RoomSandbox {
   async reset(): Promise<void> {
     log.warn(`${this.name}: resetting the sandbox`);
     const container = this.container ?? this.docker.getContainer(this.name);
+    this.restarting = await isUp(container);
     this.agent?.close(new Error("sandbox reset"));
     this.agent = null;
     await container.kill().catch(() => {});
     await container.wait().catch(() => {});
     this.container = null;
-    await this.ensure();
+    await this.ensure().finally(() => (this.restarting = false));
   }
 
   /** Docker's stats for the container, or null if it isn't running. No exec needed. */
@@ -244,8 +253,10 @@ export class Sandbox implements RoomSandbox {
         throw new SandboxUnavailableError(`The sandbox image ${imageName} is missing. Build it with: pnpm sandbox:build${imageName.endsWith(":full") ? ":full" : ""}`);
       });
 
-    const networkId = await this.ensureNetwork();
     let container = this.docker.getContainer(this.name);
+    // One that's up (the runner restarted) is only reconnected to.
+    if (!this.restarting && !(await isUp(container))) await this.mayStart();
+    const networkId = await this.ensureNetwork();
     let info = await container.inspect().catch(missingAsNull);
     // A rebuilt image (pnpm sandbox:build), a new room network or a new
     // container shape replaces old containers (a stopped one would still point

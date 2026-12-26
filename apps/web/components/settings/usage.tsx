@@ -1,4 +1,4 @@
-/** What the organisation's rooms used over the last 7, 30 or 90 days (contracts/org-usage.ts): runs, the AI and how long sandboxes were up, by day, room and person, and the month's AI tokens against the budget. */
+/** What the organisation's rooms used over the last 7, 30 or 90 days (contracts/org-usage.ts): runs, the AI and how long sandboxes were up, by day, room and person, and the month's AI tokens and sandbox hours against their limits. */
 "use client";
 
 import { USAGE_PERIODS, type OrgUsage, type UsageCounts } from "@codechatter/contracts";
@@ -24,29 +24,70 @@ const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFracti
 const figure = (value: number) => (value < 10_000 ? inFull.format(value) : compact.format(value));
 const duration = (seconds: number) => (seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds / 360) / 10} h`);
 
-function Budget({ month }: { month: OrgUsage["month"] }) {
-  const resets = new Date(month.resetsAt).toLocaleDateString(undefined, { timeZone: "UTC", day: "numeric", month: "long" });
-  if (month.budget === null) {
+const hours = (value: number) => `${inFull.format(Math.round(value * 10) / 10)} h`;
+
+/** What the month has used of one of the policy's limits, or that there's no limit. */
+function MonthLimit({ name, title, meter, used, limit, show, none, said }: {
+  name: string;
+  title: string;
+  meter: string;
+  used: number;
+  limit: number | null;
+  show: (value: number) => string;
+  none: string;
+  said: { spent: string; nearly: string; fine: string };
+}) {
+  if (limit === null) {
     return (
       <p className="text-muted-foreground">
-        {inFull.format(month.aiTokens)} AI tokens so far this month, with no monthly budget. <Link href="/settings/policies" className="text-foreground underline underline-offset-2">Set one in Policies</Link>
+        {none} <Link href="/settings/policies" className="text-foreground underline underline-offset-2">Set one in Policies</Link>
       </p>
     );
   }
-  const share = month.aiTokens / month.budget;
+  const share = used / limit;
   return (
-    <section aria-label="The month's AI budget" className="surface grid gap-1.5 p-5">
+    <section aria-label={name} className="surface grid content-start gap-1.5 p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 className="font-medium">AI tokens this month</h2>
+        <h2 className="font-medium">{title}</h2>
         <p className="text-xs text-muted-foreground">
-          <strong className="font-medium text-foreground">{inFull.format(month.aiTokens)}</strong> of {inFull.format(month.budget)}
+          <strong className="font-medium text-foreground">{show(used)}</strong> of {show(limit)}
         </p>
       </div>
-      <div role="meter" aria-label="AI tokens used of the month's budget" aria-valuemin={0} aria-valuemax={month.budget} aria-valuenow={Math.min(month.aiTokens, month.budget)} className="h-2 overflow-hidden rounded-full bg-muted">
+      <div role="meter" aria-label={meter} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)} className="h-2 overflow-hidden rounded-full bg-muted">
         <div className={cn("h-full rounded-full", share >= 1 ? "bg-destructive" : share >= 0.8 ? "bg-warning" : "bg-foreground")} style={{ width: `${Math.min(100, share * 100)}%` }} />
       </div>
-      <p className="text-xs text-muted-foreground">{share >= 1 ? `The budget is used up, so the AI is paused in every room until ${resets}.` : share >= 0.8 ? `Nearly used up. The AI pauses at the budget, and starts again on ${resets}.` : `Starts again on ${resets}.`}</p>
+      <p className="text-xs text-muted-foreground">{share >= 1 ? said.spent : share >= 0.8 ? said.nearly : said.fine}</p>
     </section>
+  );
+}
+
+function MonthLimits({ month }: { month: OrgUsage["month"] }) {
+  const resets = new Date(month.resetsAt).toLocaleDateString(undefined, { timeZone: "UTC", day: "numeric", month: "long" });
+  const up = Math.round(month.sandboxSeconds / 360) / 10;
+  const both = month.budget !== null && month.sandboxHours !== null;
+  return (
+    <div className={cn("grid gap-3 *:min-w-0", both && "gap-5 md:grid-cols-2")}>
+      <MonthLimit
+        name="The month's AI budget"
+        title="AI tokens this month"
+        meter="AI tokens used of the month's budget"
+        used={month.aiTokens}
+        limit={month.budget}
+        show={(value) => inFull.format(value)}
+        none={`${inFull.format(month.aiTokens)} AI tokens so far this month, with no monthly budget.`}
+        said={{ spent: `The budget is used up, so the AI is paused in every room until ${resets}.`, nearly: `Nearly used up. The AI pauses at the budget, and starts again on ${resets}.`, fine: `Starts again on ${resets}.` }}
+      />
+      <MonthLimit
+        name="The month's sandbox hours"
+        title="Sandbox hours this month"
+        meter="Sandbox hours used of the month's limit"
+        used={up}
+        limit={month.sandboxHours}
+        show={hours}
+        none={`${duration(month.sandboxSeconds)} of sandboxes so far this month, with no monthly limit.`}
+        said={{ spent: `The hours are used up, so sandboxes that have stopped can't start until ${resets}.`, nearly: `Nearly used up. After the limit, sandboxes that have stopped can't start until ${resets}.`, fine: `Starts again on ${resets}.` }}
+      />
+    </div>
   );
 }
 
@@ -117,7 +158,7 @@ function OrganisationUsage({ org }: { org: { id: string; name: string; slug: str
               <Stat label="Sandboxes up" value={<span title="How long the rooms' sandboxes were on, added together. An idle one stops by itself.">{duration(usage.totals.sandboxSeconds)}</span>} />
               <Stat label="AI tokens" value={<span title={inFull.format(usage.totals.aiTokens)}>{figure(usage.totals.aiTokens)}</span>} />
             </StatRow>
-            <Budget month={usage.month} />
+            <MonthLimits month={usage.month} />
             {quiet ? (
               <p className="text-muted-foreground">Nothing was run and the AI wasn&apos;t used in these days. Runs, tests and AI requests show here as they happen.</p>
             ) : (

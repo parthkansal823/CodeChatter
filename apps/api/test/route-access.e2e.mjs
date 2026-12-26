@@ -38,6 +38,7 @@ const PUBLIC = {
   "POST /api/internal/automations/chat": "a service token",
   "POST /api/internal/automations/events": "a service token",
   "POST /api/internal/usage/sandboxes": "the runner's service token",
+  "GET /api/internal/usage/sandboxes/:room": "the runner's service token",
   "POST /api/mcp": "an agent's token",
   "ALL /api/mcp": "only says that it takes POST",
   "GET /api/v1/openapi.json": "describes the API, and nothing in it",

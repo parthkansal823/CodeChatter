@@ -165,6 +165,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
 
   const server = createServer((req, res) => {
     handle(req, res).catch((error: unknown) => {
+      if (error instanceof SandboxUnavailableError && !res.headersSent) return json(res, 409, { error: error.message });
       log.error(`${req.method} ${req.url}`, error);
       if (!res.headersSent) json(res, 500, { error: "The runner hit an unexpected error." });
       else res.end();
@@ -367,6 +368,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (route === "POST one") {
       const session = rooms.get(roomId);
       session.touch();
+      await session.mayStart();
       rooms.databases.start(session.sandbox, kind);
       return json(res, 202, await rooms.databases.list(roomId));
     }
@@ -432,6 +434,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (route === "POST reset") {
       const session = rooms.get(roomId);
       session.touch();
+      await session.mayStart();
       await rooms.databases.reset(session.sandbox, kind);
       return json(res, 202, await rooms.databases.list(roomId));
     }

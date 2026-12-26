@@ -42,6 +42,8 @@ describe("an organisation's policy", () => {
     expect(readOrgPolicy({ ai: false })).toEqual({ ...DEFAULT_ORG_POLICY, ai: false });
     expect(readOrgPolicy({ ai: "no", gone: true, aiMonthlyTokens: -5 })).toEqual(DEFAULT_ORG_POLICY);
     expect(readOrgPolicy({ aiMonthlyTokens: 50_000 }).aiMonthlyTokens).toBe(50_000);
+    expect(readOrgPolicy({ sandboxMonthlyHours: 0 }).sandboxMonthlyHours).toBeNull();
+    expect(readOrgPolicy({ sandboxMonthlyHours: 200 }).sandboxMonthlyHours).toBe(200);
     expect(readOrgPolicy(null)).toEqual(DEFAULT_ORG_POLICY);
   });
 

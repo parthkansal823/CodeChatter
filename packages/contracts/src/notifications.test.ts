@@ -28,11 +28,17 @@ describe("notificationPath", () => {
     expect(notificationPath({ type: "room.removed", room })).toBeNull();
     expect(notificationPath({ type: "mention", room: null })).toBeNull();
     expect(notificationPath({ type: "org.ai-budget", room: null })).toBe("/settings/usage");
+    expect(notificationPath({ type: "org.sandbox-hours", room: null })).toBe("/settings/usage");
   });
   it("says how far an organisation's AI budget has gone", () => {
     const say = (percent: number) => notificationText({ type: "org.ai-budget", actor: null, room: null, payload: { organisation: "Acme", percent } });
     expect(say(80)).toBe("Acme has used 80% of this month's AI tokens. The AI stops at 100%.");
     expect(say(100)).toMatch(/^Acme has used all .* has stopped/);
+  });
+  it("and its sandbox hours", () => {
+    const say = (percent: number) => notificationText({ type: "org.sandbox-hours", actor: null, room: null, payload: { organisation: "Acme", percent } });
+    expect(say(80)).toBe("Acme has used 80% of this month's sandbox hours. Stopped sandboxes can't start again after 100%.");
+    expect(say(100)).toMatch(/^Acme has used all .* can't start again\. Raise the limit/);
   });
 });
 

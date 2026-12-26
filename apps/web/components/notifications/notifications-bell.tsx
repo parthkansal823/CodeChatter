@@ -2,7 +2,7 @@
 
 import { notificationPath, notificationText, type NotificationItem, type NotificationSettings } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AtSign, Bell, Gauge, MessageSquare, UserCheck, UserCog, UserPlus, UserX } from "lucide-react";
+import { AtSign, Bell, Gauge, Hourglass, MessageSquare, UserCheck, UserCog, UserPlus, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 const KEY = ["notifications"] as const;
 const SETTINGS_KEY = ["notification-settings"] as const;
 
-const ICON = { "org.ai-budget": Gauge, mention: AtSign, "comment.reply": MessageSquare, "comment.new": MessageSquare, "room.joined": UserPlus, "room.requested": UserPlus, "room.approved": UserCheck, "room.declined": UserX, "room.removed": UserX, "room.role": UserCog };
+const ICON = { "org.ai-budget": Gauge, "org.sandbox-hours": Hourglass, mention: AtSign, "comment.reply": MessageSquare, "comment.new": MessageSquare, "room.joined": UserPlus, "room.requested": UserPlus, "room.approved": UserCheck, "room.declined": UserX, "room.removed": UserX, "room.role": UserCog };
 
 /**
  * The inbox: a bell with how many notifications are unread, and the list. New ones arrive

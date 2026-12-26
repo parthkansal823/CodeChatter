@@ -12,6 +12,7 @@ import {
   LABEL_NAMESPACE,
   LABEL_ROLE,
   LABEL_ROOM,
+  type MayStart,
   SandboxUnavailableError,
   USER_ENV,
   type ContainerStats,
@@ -97,6 +98,8 @@ export class KubeSandbox implements RoomSandbox {
   onAgentEvent: (event: AgentEvent) => void = () => {};
   onAgentClosed: () => void = () => {};
   private starting: Promise<void> | null = null;
+  /** Up a moment ago and being started again (reset), which nobody has to allow. */
+  private restarting = false;
 
   constructor(
     private readonly kube: Kube,
@@ -104,6 +107,7 @@ export class KubeSandbox implements RoomSandbox {
     private readonly env: Env,
     /** The image to run: the room's owner can pick (room-session.ts). */
     private readonly image: () => string = () => env.SANDBOX_IMAGE,
+    private readonly mayStart: MayStart = async () => {},
   ) {
     this.namespace = roomNamespace(env.SANDBOX_NAMESPACE, roomId);
   }
@@ -139,10 +143,11 @@ export class KubeSandbox implements RoomSandbox {
 
   async reset(): Promise<void> {
     log.warn(`${this.namespace}: resetting the sandbox`);
+    this.restarting = await this.isUp();
     this.agent?.close(new Error("sandbox reset"));
     this.agent = null;
     await this.deletePod(true);
-    await this.ensure();
+    await this.ensure().finally(() => (this.restarting = false));
   }
 
   async stop(): Promise<void> {
@@ -223,7 +228,14 @@ export class KubeSandbox implements RoomSandbox {
    * out is replaced; the files are on the volumes. A pod's status lags its container by
    * a moment, so a pod that turns out to have ended while we connect is replaced too, once.
    */
+  private async isUp(): Promise<boolean> {
+    const pod = await this.readPod();
+    return pod !== null && !ended(pod);
+  }
+
   private async start(): Promise<void> {
+    // One that's up (the runner restarted) is only reconnected to.
+    if (!this.restarting && !(await this.isUp())) await this.mayStart();
     const aliases = await this.prepare();
     for (let attempt = 1; ; attempt++) {
       const pod = await this.readPod();

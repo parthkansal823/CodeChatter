@@ -122,6 +122,7 @@ export class RunnerClient {
 
   async restart(roomId: string, user: RunnerUser): Promise<void> {
     const response = await this.call(`/rooms/${roomId}/sandbox/restart`, { method: "POST", headers: this.headers(roomId, user), body: "{}" });
+    if (response.status === 409) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error);
     if (!response.ok) throw new RunnerUnavailableError();
   }
 
@@ -145,6 +146,7 @@ export class RunnerClient {
   async changeDatabase(roomId: string, user: RunnerUser, kind: DatabaseKind, change: "start" | "stop" | "reset" | "delete"): Promise<DatabaseStatus[]> {
     const path = `/rooms/${roomId}/databases/${kind}${change === "stop" || change === "reset" ? `/${change}` : ""}`;
     const response = await this.call(path, { method: change === "delete" ? "DELETE" : "POST", headers: this.headers(roomId, user), ...(change !== "delete" && { body: "{}" }) });
+    if (response.status === 409) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error);
     if (!response.ok) throw new RunnerUnavailableError();
     return (await response.json()) as DatabaseStatus[];
   }

@@ -29,8 +29,8 @@ export type OrgUsage = {
   people: Array<UsageCounts & { id: string | null; name: string | null }>;
   /** Some of the tokens are our estimate, as not every model says what it used. */
   estimated: boolean;
-  /** This calendar month (UTC) against the policy's budget, whatever the period. */
-  month: { aiTokens: number; budget: number | null; resetsAt: string };
+  /** This calendar month (UTC) against the policy's limits, whatever the period. */
+  month: { aiTokens: number; budget: number | null; sandboxSeconds: number; sandboxHours: number | null; resetsAt: string };
 };
 
 /** What the runner sends the API every few minutes: how long each room's sandbox was up since its last report. The id is the same when it's sent again. */
@@ -41,19 +41,23 @@ export const SandboxHoursReport = z.strictObject({
 });
 export type SandboxHoursReport = z.infer<typeof SandboxHoursReport>;
 
+/** What the API tells the runner when a room's sandbox has to start: the month's hours may be used up. */
+export const SandboxStartAnswer = z.object({ refusal: z.string().nullable() });
+export type SandboxStartAnswer = z.infer<typeof SandboxStartAnswer>;
+
 /** "2026-12" for a UTC date's month: from its first day, to the next month's. */
 export function monthOf(now: Date): { from: string; resetsAt: string } {
   const [year, month] = [now.getUTCFullYear(), now.getUTCMonth()];
   return { from: new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10), resetsAt: new Date(Date.UTC(year, month + 1, 1)).toISOString() };
 }
 
-/** How much of a budget is used when the admins are told: nearly gone, and gone. */
-export const AI_BUDGET_WARNINGS = [80, 100] as const;
+/** How much of a month's limit is used when the admins are told: nearly gone, and gone. */
+export const BUDGET_WARNINGS = [80, 100] as const;
 
-/** The furthest of those a month's tokens have reached, or null. */
-export function budgetReached(used: number, budget: number | null): (typeof AI_BUDGET_WARNINGS)[number] | null {
+/** The furthest of those a month's use has reached, or null. */
+export function budgetReached(used: number, budget: number | null): (typeof BUDGET_WARNINGS)[number] | null {
   if (budget === null || budget <= 0) return null;
-  return [...AI_BUDGET_WARNINGS].reverse().find((percent) => used * 100 >= budget * percent) ?? null;
+  return [...BUDGET_WARNINGS].reverse().find((percent) => used * 100 >= budget * percent) ?? null;
 }
 
 /** The UTC days of a period that ends today, oldest first. */

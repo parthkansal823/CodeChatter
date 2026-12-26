@@ -153,7 +153,7 @@ try {
   check("a public room its person isn't in isn't open to it", !(await tool(theirs, "list_files", { room: elsewhere })).ok);
 
   // What's kept from agents.
-  const open = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, chatDays: null, auditDays: null };
+  const open = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null };
   await api(owner, "PUT", `/orgs/${orgId}/policy`, { ...open, ai: false });
   const off = await tool(nod, "list_files", { room });
   check("an organisation with the AI off keeps agents out", !off.ok && /AI turned off/.test(off.text) && !(await tool(nod, "list_rooms")).text.includes(room), off.text);

@@ -22,16 +22,21 @@ Being an owner or admin of the organisation is separate from being the owner of 
 | **AI** | Rooms may use the AI. When it's off, CodeChatter sends no code to a model, and [people's own agents](nod.md) can't enter. |
 | **Package installs and online services** | Room owners may let a room reach package registries for an hour, and the services its automations call. |
 | **AI tokens a month** | A budget for all rooms together. The AI stops at the limit and starts again next month (UTC). Owners and admins are told at 80%, and when it stops. |
+| **Sandbox hours a month** | A limit on how long all rooms' sandboxes are up, added together. Owners and admins are told at 80%, and when the hours are used up. |
 
 Interview candidates come from outside by nature, so the first and third rules don't stop them opening their own interview.
 
-A careful starting point: require two-factor sign-in, turn off public rooms, and set an AI budget.
+When the sandbox hours are used up, nobody's work stops half way: a sandbox that's on carries on until it's idle. One that has stopped can't start again until next month (UTC), so Run, the terminal, the dev server and databases say why instead. People can still open rooms, edit, chat and call. Interview sandboxes always start, and their hours count like any other. To let the rest start again sooner, raise the limit.
+
+The hours are counted every few minutes, so a month can end a little over its limit.
+
+A careful starting point: require two-factor sign-in, turn off public rooms, and set an AI budget and a limit on sandbox hours.
 
 ## Usage
 
 **Settings → Usage** shows runs, time running, how long sandboxes were up and AI tokens for each day, and the rooms and people using the most. It covers the last 7, 30 or 90 days, and downloads as CSV.
 
-**Sandboxes up** is what your servers spend on rooms: each room's sandbox adds the time it's on, whoever is in it. An idle one stops by itself (`SANDBOX_IDLE_MINUTES`).
+**Sandboxes up** is what your servers spend on rooms: each room's sandbox adds the time it's on, whoever is in it. An idle one stops by itself (`SANDBOX_IDLE_MINUTES`). The page shows the month's hours beside the limit, if you've set one.
 
 Some AI figures are estimates, because not every model says how many tokens it used.
 

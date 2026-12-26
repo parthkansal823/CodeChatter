@@ -54,6 +54,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 - ⬜ Node debugging: `runtimeExecutable`, npm-script configurations, processes a program starts (**ChatGPT 35**)
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
 - ⬜ Languages conda-forge doesn't have, so only a room's own command runs them: Scala 3, Swift, Odin, V, Haxe
+- ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known
 - ⬜ Databases: ClickHouse, OpenSearch, Neo4j; loading a Redis snapshot back; a table made or changed with a form instead of SQL
 - ⬜ Templates: Rails, ASP.NET Core (both run already, in a room with their files); warm Go's and Cargo's caches too
 - ⬜ Kubernetes:
@@ -134,7 +135,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 - ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
 - ⬜ What signing out doesn't end yet: a video call the device is in (LiveKit knows a person, not a sign-in, so removing them would drop their other devices too), and a dev server's preview, whose own cookie lasts 12 hours and is checked against the room, not the sign-in. Both end when the person loses access to the room. Worth closing in the final security review.
-- ⬜ Usage, later: limits on runs and on sandbox hours, for an organisation
+- ⬜ Usage, later: a limit on runs, and limits for one room or person rather than the whole organisation
 
 ## Step 9 · Automations and platform
 

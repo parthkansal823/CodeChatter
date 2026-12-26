@@ -8,8 +8,8 @@ Rotate it if it is lost or exposed, then update the receiver with the new value.
 Choose **Everything** to receive every organisation audit action, including new
 actions added later. Individual choices currently include `room.create`,
 `room.delete`, `room.update`, `repo.commit`, `repo.publish`, `repo.pull-request`,
-`sandbox.image`, `checkpoint.delete`, `org.policy`, `org.ai-budget` and `account.delete`. Events
-without an organisation are not sent. **Send a test** queues `ping` for that endpoint alone, regardless of its
+`sandbox.image`, `checkpoint.delete`, `org.policy`, `org.ai-budget`,
+`org.sandbox-hours` and `account.delete`. Events without an organisation are not sent. **Send a test** queues `ping` for that endpoint alone, regardless of its
 chosen events.
 
 ## Requests

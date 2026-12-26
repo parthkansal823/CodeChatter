@@ -60,7 +60,7 @@ export default function SettingsPage() {
             {manages && (
               <>
                 <SettingsLink icon={Scale} tone="amber" title="Policies" description="Who may open its rooms, and what those rooms may use." href="/settings/policies" action="Open policies" />
-                <SettingsLink icon={Gauge} tone="teal" title="Usage" description="Runs and AI tokens its rooms have used, and the monthly AI budget." href="/settings/usage" action="Open usage" />
+                <SettingsLink icon={Gauge} tone="teal" title="Usage" description="Runs, AI tokens and sandbox hours its rooms have used, and the month's limits." href="/settings/usage" action="Open usage" />
                 <SettingsLink icon={ScrollText} tone="slate" title="Audit log" description="Who changed rooms, code and sandbox settings, and when." href="/settings/audit" action="Open audit log" />
                 <SettingsLink icon={Webhook} tone="rose" title="Webhooks" description="Send signed events to your own services, and see each delivery." href="/settings/webhooks" action="Open webhooks" />
               </>

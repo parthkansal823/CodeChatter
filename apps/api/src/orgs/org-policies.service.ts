@@ -1,5 +1,5 @@
 /** An organisation's rules for its rooms: read by whatever decides rights, and changed by its owners and admins. */
-import { AI_BUDGET_SPENT, AI_OFF_BY_POLICY, DEFAULT_ORG_POLICY, policyNeedsPerson, policyRefusal, readOrgPolicy, type OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
+import { AI_BUDGET_SPENT, AI_OFF_BY_POLICY, DEFAULT_ORG_POLICY, policyNeedsPerson, policyRefusal, readOrgPolicy, SANDBOX_HOURS_SPENT, type OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
 import { orgPersonFacts, schema, storedOrgPolicy, type DbHandle } from "@codechatter/db";
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { eq, inArray, sql } from "drizzle-orm";
@@ -25,6 +25,18 @@ export class OrgPoliciesService {
     // An answer under way isn't cut off when it goes over, so a month can end a little past its budget.
     if (policy.aiMonthlyTokens !== null && (await this.usage.aiTokensThisMonth(orgId)) >= policy.aiMonthlyTokens) return { status: 429, message: AI_BUDGET_SPENT };
     return null;
+  }
+
+  /**
+   * Why this room's sandbox can't start now, or null: its organisation's hours for the month are used up. What's up already carries on until
+   * it's idle, so nobody's work stops half way. An interview always starts, as its candidate can't wait for next month; its hours still count.
+   */
+  async sandboxRefusal(roomId: string): Promise<string | null> {
+    const [room] = await this.handle.db.select({ orgId: schema.rooms.orgId, kind: schema.rooms.kind }).from(schema.rooms).where(eq(schema.rooms.id, roomId)).limit(1);
+    if (!room || room.kind === "interview") return null;
+    const hours = (await this.of(room.orgId)).sandboxMonthlyHours;
+    if (hours === null || (await this.usage.sandboxSecondsThisMonth(room.orgId)) < hours * 3600) return null;
+    return SANDBOX_HOURS_SPENT;
   }
 
   /** Those that have set one. */

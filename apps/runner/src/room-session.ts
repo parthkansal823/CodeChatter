@@ -20,7 +20,7 @@ import { KubeSandbox, roomNamespace, type Kube } from "./kube-sandbox.js";
 import { DebugHub } from "./debug.js";
 import { NotebookKernels } from "./notebooks.js";
 import { sendCommits } from "./room-events.js";
-import { SandboxHours, sendToApi } from "./sandbox-hours.js";
+import { askToStart, SandboxHours, sendToApi } from "./sandbox-hours.js";
 import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandbox, type RoomSandbox } from "./sandbox.js";
 import { TunnelHub } from "./tunnel.js";
 import { WarmIndex } from "./warm-cache.js";
@@ -62,8 +62,9 @@ export class RoomSession {
     /** The image this room's sandbox runs now (the owner's pick, or the server's default). */
     private readonly image: () => string = () => env.SANDBOX_IMAGE,
   ) {
+    const mayStart = () => askToStart({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
     // Kubernetes takes the room's settings from its Secret (kube-sandbox.ts); Docker gets them with each exec.
-    this.sandbox = kube ? new KubeSandbox(kube, roomId, env, image) : new Sandbox(docker, roomId, env, databaseEnv(databasePassword(env.SERVICE_SECRET, roomId)), image);
+    this.sandbox = kube ? new KubeSandbox(kube, roomId, env, image, mayStart) : new Sandbox(docker, roomId, env, databaseEnv(databasePassword(env.SERVICE_SECRET, roomId)), image, mayStart);
     this.sync = new DocSync(roomId, { collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, store: objectStoreFromEnv(env), openFolders: () => this.openFolders() });
     this.runs = new RunManager(this.sandbox, env.RUN_TIMEOUT_MINUTES * 60_000);
     this.notebooks = new NotebookKernels(this.sandbox, this.sync.doc, this.sync.synced(60_000).catch(() => {}));
@@ -134,6 +135,11 @@ export class RoomSession {
       }
     })().finally(() => (this.readying = null));
     return this.readying;
+  }
+
+  /** Before something of the room's starts beside its sandbox (a database): allowed while that's up, else when it could start itself. */
+  async mayStart(): Promise<void> {
+    if (!this.sandbox.agent?.alive) await askToStart({ apiUrl: this.env.API_INTERNAL_URL, secret: this.env.SERVICE_SECRET }, this.roomId);
   }
 
   /** Ports, CPU, memory and processes for the Ports and resources panel. */

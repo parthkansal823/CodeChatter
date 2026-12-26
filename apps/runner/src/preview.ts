@@ -3,6 +3,7 @@ import type { Duplex } from "node:stream";
 
 import { log } from "./log.js";
 import type { RoomSession } from "./room-session.js";
+import { SandboxUnavailableError } from "./sandbox.js";
 
 /** /rooms/:id/preview/:port/<path> — the API forwards preview-origin traffic here. */
 export const PREVIEW_PATH = /^\/rooms\/([A-Z0-9]{6})\/preview\/(\d{2,5})(\/.*)?$/;
@@ -19,15 +20,29 @@ function forwardHeaders(req: IncomingMessage, port: number): Record<string, stri
   return headers;
 }
 
-function notListening(res: ServerResponse, port: number, reason: string): void {
-  res.writeHead(502, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", refresh: "3" });
+function explain(res: ServerResponse, status: number, page: { title: string; heading: string; text: string; reason?: string }, headers: Record<string, string> = {}): void {
+  const plain = (text: string) => text.replace(/[<>&]/g, "");
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...headers });
   res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Waiting for port ${port}</title>
+<title>${plain(page.title)}</title>
 <body style="font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;color:#444">
-<div style="max-width:28rem;padding:2rem"><p style="font-weight:600;color:#111">Nothing is answering on port ${port} yet</p>
-<p>Start your server in the room (press Run, or use the terminal), make sure it listens on port ${port}, and this page reloads by itself.</p>
-<p style="font-size:13px;color:#888">${reason.replace(/[<>&]/g, "")}</p></div></body>`);
+<div style="max-width:28rem;padding:2rem"><p style="font-weight:600;color:#111">${plain(page.heading)}</p>
+<p>${plain(page.text)}</p>
+${page.reason ? `<p style="font-size:13px;color:#888">${plain(page.reason)}</p>` : ""}</div></body>`);
 }
+
+const notListening = (res: ServerResponse, port: number, reason: string) =>
+  explain(
+    res,
+    502,
+    {
+      title: `Waiting for port ${port}`,
+      heading: `Nothing is answering on port ${port} yet`,
+      text: `Start your server in the room (press Run, or use the terminal), make sure it listens on port ${port}, and this page reloads by itself.`,
+      reason,
+    },
+    { refresh: "3" },
+  );
 
 /**
  * The HTTP agent for one request: it hands out that request's own tunnel and never keeps
@@ -48,7 +63,12 @@ class TunnelAgent extends Agent {
 
 /** HTTP request to a dev server inside the sandbox, over the agent tunnel. */
 export async function proxyPreviewHttp(session: RoomSession, port: number, path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  await session.ready();
+  try {
+    await session.ready();
+  } catch (error) {
+    if (!(error instanceof SandboxUnavailableError)) throw error;
+    return explain(res, 503, { title: "The sandbox can't start", heading: "The room's sandbox can't start", text: error.message });
+  }
   session.touch();
   let tunnel: Duplex;
   try {

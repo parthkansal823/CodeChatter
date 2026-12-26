@@ -35,6 +35,7 @@ const LABELS: Record<string, string> = {
   "org.ai-budget": "Reached a part of the month's AI budget",
   "org.policy": "Changed the organisation's policies",
   "org.retention": "Deleted what the organisation no longer keeps",
+  "org.sandbox-hours": "Reached a part of the month's sandbox hours",
   "repo.commit": "Committed to GitHub",
   "repo.gist": "Published a gist",
   "repo.publish": "Published to GitHub",

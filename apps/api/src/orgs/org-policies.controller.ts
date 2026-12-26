@@ -32,12 +32,12 @@ export class OrgPoliciesController {
     private readonly usage: OrgUsageService,
   ) {}
 
-  /** What its rooms have used, beside its AI budget. */
+  /** What its rooms have used, beside its month's limits. */
   @Get("usage")
   @Header("Cache-Control", "private, no-store")
   async used(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string, @Query(new ZodPipe(OrgUsageQuery)) query: OrgUsageQuery): Promise<OrgUsage> {
     await this.requireAdmin(orgId, session.user.id, "see what it uses");
-    return this.usage.read(orgId, query.days, (await this.policies.of(orgId)).aiMonthlyTokens);
+    return this.usage.read(orgId, query.days, await this.policies.of(orgId));
   }
 
   @Get("policy")

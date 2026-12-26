@@ -58,7 +58,7 @@ import { RoomsController } from "./rooms/rooms.controller.js";
 import { RoomsRepository } from "./rooms/rooms.repository.js";
 import { OrgPoliciesController } from "./orgs/org-policies.controller.js";
 import { OrgPoliciesService } from "./orgs/org-policies.service.js";
-import { AiBudgetAlerts } from "./orgs/ai-budget-alerts.js";
+import { LimitAlerts } from "./orgs/limit-alerts.js";
 import { OrgUsageService } from "./orgs/org-usage.service.js";
 import { RetentionService } from "./orgs/retention.service.js";
 import { UsageReportsController } from "./orgs/usage-reports.controller.js";
@@ -134,7 +134,7 @@ const dev = process.env.NODE_ENV !== "production";
     RoomJanitor,
     RoomsRepository,
     OrgPoliciesService,
-    AiBudgetAlerts,
+    LimitAlerts,
     OrgUsageService,
     RetentionService,
     RoomsService,
