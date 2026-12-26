@@ -202,6 +202,28 @@ try {
   record("terminalSurvivesReconnect", screen2.includes("calc=42"), screen2.slice(-120));
   ws2.close();
 
+  // 9b. Ready means typing is safe: a Ctrl+C the moment it says so (what a task sends first) used to end a new terminal still opening.
+  const survived = await Promise.all(
+    Array.from({ length: 6 }, async (_, i) => {
+      const fresh = new WebSocket(`${RUNNER.replace("http", "ws")}/rooms/${ROOM}/terminal?session=e2e-fresh-${dir}-${i}&cols=100&rows=30`, { headers: { authorization: token() } });
+      let shown = "";
+      fresh.on("message", (data, isBinary) => {
+        if (isBinary) shown += data.toString();
+        else if (JSON.parse(data.toString()).state === "ready") {
+          fresh.send(JSON.stringify({ t: "in", d: "\x03" }));
+          setTimeout(() => fresh.send(JSON.stringify({ t: "in", d: 'echo "alive=$((40+2))"\r' })), 300);
+        }
+      });
+      for (let tries = 0; tries < 60 && !shown.includes("alive=42"); tries++) await sleep(250);
+      const alive = shown.includes("alive=42");
+      if (fresh.readyState === WebSocket.OPEN) fresh.send(JSON.stringify({ t: "in", d: "exit\r" })); // nobody comes back to these
+      await sleep(300);
+      fresh.close();
+      return alive;
+    }),
+  );
+  record("readyTerminalSurvivesCtrlC", survived.every(Boolean), `${survived.filter(Boolean).length} of ${survived.length}`);
+
   // 10. Stop ends a program that never finishes.
   put("forever.py", "import time\nwhile True:\n    print('tick', flush=True)\n    time.sleep(0.2)\n");
   const stopped = await run(`${dir}/forever.py`, {

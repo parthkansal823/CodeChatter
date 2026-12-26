@@ -6,6 +6,9 @@ import { log } from "./log.js";
 import { JAIL } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
 
+/** How long to wait for a terminal's first drawing before calling it ready all the same. */
+const DRAWN_WITHIN_MS = 5_000;
+
 const send = (ws: WebSocket, message: TerminalServerMessage) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(message));
 
 /**
@@ -47,12 +50,23 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
   }
 
   const { stream } = handle;
-  send(ws, { t: "status", state: "ready" });
+  // Ready once tmux has drawn something. What's typed before that reaches a terminal that isn't set up yet, where a
+  // Ctrl+C (a task sends one before its command) ends it: on a busy machine, that was most of the time.
+  let ready = false;
+  const nowReady = () => {
+    clearTimeout(slow);
+    if (ready || closed) return;
+    ready = true;
+    send(ws, { t: "status", state: "ready" });
+  };
+  const slow = setTimeout(nowReady, DRAWN_WITHIN_MS);
   stream.on("data", (chunk: Buffer) => {
     session.touch();
+    nowReady();
     if (ws.readyState === WebSocket.OPEN) ws.send(chunk, { binary: true });
   });
   const end = () => {
+    clearTimeout(slow);
     send(ws, { t: "status", state: "closed" });
     ws.close(1000);
   };
@@ -76,6 +90,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
     }
   });
   ws.on("close", () => {
+    clearTimeout(slow);
     session.terminals -= 1;
     session.touch();
     stream.destroy(); // detaches the tmux client; the session lives on
