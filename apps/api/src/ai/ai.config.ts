@@ -17,6 +17,8 @@ export type AiEnv = Pick<
   | "AI_MAX_TOKENS"
   | "AI_RATE_LIMIT"
   | "AI_RATE_WINDOW_SECONDS"
+  | "AI_COMPLETE_MODEL"
+  | "AI_TASK_MODEL"
 >;
 
 /** Everything needed to call a model. Only ever lives on the server. */
@@ -29,6 +31,10 @@ export type AiSettings = {
   vision: boolean;
   /** Required by Anthropic; for OpenAI-compatible servers only sent when set (their limits vary by model). */
   maxTokens?: number;
+  /** Inline completions' model (AI_COMPLETE_MODEL): a small, quick one that fills in the middle; `model` when unset. */
+  completeModel?: string;
+  /** The model for work nobody waits on (AI_TASK_MODEL): the gateway's "task", which automations' AI steps ask for; `model` when unset. */
+  taskModel?: string;
 };
 
 export type AiSetup = {
@@ -59,7 +65,14 @@ export const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "0
  * missing or malformed setting becomes a `problem` the setup panel shows,
  * so AI settings can't stop the API from booting.
  */
+/** The server's AI: its provider and model, and the models for completions and tasks when they're set apart. */
 export function resolveAiSetup(env: AiEnv): AiSetup {
+  const setup = resolveProvider(env);
+  if (!setup.settings) return setup;
+  return { ...setup, settings: { ...setup.settings, ...(env.AI_COMPLETE_MODEL && { completeModel: env.AI_COMPLETE_MODEL }), ...(env.AI_TASK_MODEL && { taskModel: env.AI_TASK_MODEL }) } };
+}
+
+function resolveProvider(env: AiEnv): AiSetup {
   const provider = env.AI_PROVIDER || "none";
   const vision = env.AI_VISION !== "false" && env.AI_VISION !== "0" && env.AI_VISION !== "no";
   const off = (name: AiProviderName, model: string | null, problem: string): AiSetup => ({ settings: null, provider: name, model, problem });

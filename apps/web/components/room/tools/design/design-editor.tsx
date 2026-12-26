@@ -15,6 +15,7 @@ import { renameItem, type ListItem } from "../canvas/list";
 import { useLiveDoc, type LiveDoc } from "../canvas/live-doc";
 import { PropertiesPanel } from "../canvas/properties";
 import { CanvasShell } from "../canvas/shell";
+import { StylesPanel } from "../canvas/styles-panel";
 import { shortcutMap, ToolRow } from "../canvas/tool-row";
 import type { ToolId } from "../canvas/editor";
 import { useCanvasSession } from "../canvas/use-canvas";
@@ -83,7 +84,12 @@ export function DesignEditor({ roomId, item, list, me, editable, onBack, onClose
         <ToolRow tools={TOOLS} images />
       </CanvasHeader>
       <div className="flex min-h-0 flex-1">
-        {layers && <LayersPanel />}
+        {layers && (
+          <div className="flex min-h-0 w-56 shrink-0 flex-col [&>aside:first-child]:min-h-0 [&>aside:first-child]:flex-1">
+            <LayersPanel />
+            <StylesPanel />
+          </div>
+        )}
         <div className="relative min-w-0 flex-1">
           <Canvas
             label={`Design canvas: ${item.name}`}

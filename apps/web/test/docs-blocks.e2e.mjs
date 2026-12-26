@@ -25,9 +25,10 @@ const peers = [];
 const initialPageIds = new Set();
 let a, b, index, pageId, stage = "sign in";
 const { browser, errors, signIn } = await launch();
-const content = (page) => page.locator('.cc-doc-content[contenteditable="true"]');
+const content = (page) => page.locator(".cc-doc-content[contenteditable]");
 const rootParagraph = (page, text) => content(page).locator(":scope > p").filter({ hasText: text });
-const toggle = (page) => content(page).locator(".cc-doc-toggle").filter({ has: page.getByText(summary, { exact: true }) });
+const toggle = (page) => content(page).locator(".cc-doc-toggle").filter({ has: page.locator(".cc-doc-toggle-summary").filter({ hasText: summary }) });
+const inside = (page, text) => toggle(page).locator(".cc-doc-toggle-body p").filter({ hasText: text });
 
 async function until(probe, timeout = 15_000) {
   const end = Date.now() + timeout;
@@ -59,13 +60,26 @@ async function acknowledged(peer) {
   await until(() => !peer.provider.hasUnsyncedChanges);
 }
 
+/** A hung renderer must not prevent cleanup through the independent collab connection. */
+async function boundedCleanup(run, timeout = 5_000) {
+  let timer;
+  try {
+    return await Promise.race([run(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Browser cleanup timed out")), timeout); })]);
+  } finally { clearTimeout(timer); }
+}
+
 async function openDocs(page) {
   if (!await page.getByRole("complementary", { name: "Pages", exact: true }).isVisible().catch(() => false)) await openApp(page, "Docs");
   await page.getByRole("complementary", { name: "Pages", exact: true }).waitFor();
 }
 
 async function paragraphOrder(page) {
-  return content(page).locator(":scope > p").allTextContents();
+  const text = await content(page).locator(":scope > p").evaluateAll((paragraphs) => paragraphs.map((paragraph) => {
+    const copy = paragraph.cloneNode(true);
+    copy.querySelectorAll(".cc-doc-caret").forEach((caret) => caret.remove());
+    return copy.textContent;
+  }));
+  return text.filter((value) => value === firstText || value === secondText);
 }
 
 try {
@@ -107,7 +121,7 @@ try {
   const listed = b.page.getByRole("navigation", { name: "Page list", exact: true }).getByText(title, { exact: true });
   await listed.waitFor();
   await listed.click();
-  await toggle(b.page).getByText(insideTwo, { exact: true }).waitFor();
+  await inside(b.page, insideTwo).waitFor();
   check("a slash toggle contains two shared paragraphs", await toggle(b.page).locator(".cc-doc-toggle-body p").count() === 2);
   await a.page.evaluate(axe);
   const violations = await a.page.evaluate(async () => (await window.axe.run({ include: [[".cc-doc-block-host"]] }, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }, resultTypes: ["violations"] })).violations.map((rule) => rule.id));
@@ -117,8 +131,8 @@ try {
   const arrowA = toggle(a.page).getByRole("button", { name: /toggle/i }).first();
   const arrowB = toggle(b.page).getByRole("button", { name: /toggle/i }).first();
   await arrowA.click();
-  await toggle(a.page).getByText(insideOne, { exact: true }).waitFor({ state: "hidden" });
-  check("closing a toggle leaves the other person's toggle open", await arrowB.getAttribute("aria-expanded") === "true" && await toggle(b.page).getByText(insideOne, { exact: true }).isVisible());
+  await inside(a.page, insideOne).waitFor({ state: "hidden" });
+  check("closing a toggle leaves the other person's toggle open", await arrowB.getAttribute("aria-expanded") === "true" && await inside(b.page, insideOne).isVisible());
   await arrowB.click();
   check("the second person can close their own toggle", await arrowB.getAttribute("aria-expanded") === "false");
   await a.page.reload();
@@ -129,7 +143,7 @@ try {
   const keyboardArrow = toggle(a.page).getByRole("button", { name: /toggle/i }).first();
   await keyboardArrow.focus();
   await keyboardArrow.press("Space");
-  await toggle(a.page).getByText(insideOne, { exact: true }).waitFor();
+  await inside(a.page, insideOne).waitFor();
   check("the toggle arrow works from the keyboard", await keyboardArrow.getAttribute("aria-expanded") === "true");
 
   stage = "drag and keyboard block moves";
@@ -151,6 +165,12 @@ try {
   await a.page.mouse.up();
   await until(async () => (await paragraphOrder(b.page))[0] === secondText);
   check("drag moves a whole paragraph live for the other person", (await paragraphOrder(b.page)).slice(0, 2).join("|") === `${secondText}|${firstText}`);
+  stage = "follow moved block handle";
+  await until(async () => {
+    const handleBox = await handle.boundingBox(), paragraphBox = await rootParagraph(a.page, secondText).boundingBox();
+    return handleBox && paragraphBox && Math.abs(handleBox.y - paragraphBox.y) < 2;
+  });
+  stage = "keyboard block move";
   await rootParagraph(a.page, firstText).click();
   await a.page.keyboard.press("Alt+Shift+ArrowUp");
   await until(async () => (await paragraphOrder(b.page))[0] === firstText);
@@ -169,7 +189,7 @@ try {
   check("typing greater-than space inserts a toggle", true);
   await a.page.keyboard.press("Enter");
   await a.page.keyboard.type(retained);
-  const extra = content(a.page).locator(".cc-doc-toggle").filter({ has: a.page.getByText(retained, { exact: true }) });
+  const extra = content(a.page).locator(".cc-doc-toggle").filter({ has: a.page.locator(".cc-doc-toggle-body p").filter({ hasText: retained }) });
   await extra.locator(".cc-doc-toggle-summary").click();
   await a.page.keyboard.press("Home");
   await a.page.keyboard.press("Backspace");
@@ -185,7 +205,7 @@ try {
     clipboardData.setData("text/html", "<details><summary>Imported outer</summary><p>Imported body</p><details><summary>Imported inner</summary><p>Nested body</p></details></details>");
     element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
   });
-  await content(b.page).getByText("Nested body", { exact: true }).waitFor();
+  await content(b.page).locator(".cc-doc-toggle-body p").filter({ hasText: "Nested body" }).waitFor();
   check("HTML details paste preserves nested toggle blocks", await content(b.page).locator(".cc-doc-toggle").count() === 3);
 
   stage = "Markdown export";
@@ -200,46 +220,62 @@ try {
   await until(() => published.doc.getMap("public").size === 0);
 } catch (error) {
   check("Docs blocks completes", false, `${stage}: ${error?.name ?? "Error"}: ${String(error?.message ?? "").split("\n")[0]}`);
-  const frame = String(error?.stack ?? "").split("\n").find((line) => line.includes("docs-blocks.e2e.mjs:"));
+  const frame = String(error?.stack ?? "").split("\n").filter((line) => line.includes("docs-blocks.e2e.mjs:")).at(-1);
   if (frame) console.error(frame.trim());
-  if (a && !a.page.isClosed()) await a.page.screenshot({ path: `${process.env.TEMP ?? "/tmp"}/docs-blocks-failure.png`, timeout: 5_000 }).catch(() => {});
+  for (const [number, user] of [a, b].entries()) if (user && !user.page.isClosed()) await user.page.screenshot({ path: `${process.env.TEMP ?? "/tmp"}/docs-blocks-failure-${number + 1}.png`, timeout: 5_000 }).catch(() => {});
 } finally {
-  try {
-    if (index && !pageId && a && !a.page.isClosed()) {
-      const current = await a.page.evaluate((room) => JSON.parse(localStorage.getItem("cc-docs") ?? "null")?.state?.byRoom?.[room]?.current, ROOM).catch(() => null);
-      if (typeof current === "string" && !initialPageIds.has(current)) pageId = current;
-    }
-    // Unmount editors first so their delayed summaries/snapshots cannot recreate fixture state after cleanup.
-    for (const user of [a, b]) if (user && !user.page.isClosed()) await user.page.getByRole("button", { name: "Close docs", exact: true }).click().catch(() => {});
-    await sleep(1_000);
-    for (const user of [a, b]) if (user && !user.page.isClosed()) await user.page.goto("about:blank");
-    if (a) {
-      const freshIndex = await connect("pages");
-      const owned = [];
-      for (const [id, entry] of freshIndex.doc.getMap("pages")) if (id === pageId || entry instanceof Y.Map && entry.get("title") === title) owned.push(id);
+  if (index && !pageId && a && !a.page.isClosed()) {
+    const current = await boundedCleanup(() => a.page.evaluate((room) => JSON.parse(localStorage.getItem("cc-docs") ?? "null")?.state?.byRoom?.[room]?.current, ROOM)).catch(() => null);
+    if (typeof current === "string" && !initialPageIds.has(current)) pageId = current;
+  }
+  // Closing the pages aborts pending browser writes without depending on a responsive editor.
+  // Keep their contexts alive: the independent cleanup peers still need their authentication cookies.
+  for (const [number, user] of [a, b].entries()) if (user && !user.page.isClosed()) {
+    await boundedCleanup(() => user.page.close({ runBeforeUnload: false })).catch((error) => check(`fixture browser page ${number + 1} closes`, false, error?.name ?? "Error"));
+  }
+  if (a) {
+    let cleanupIndex = index;
+    try { cleanupIndex = await connect("pages"); }
+    catch (error) { check("a fresh cleanup index opens", false, error?.name ?? "Error"); }
+    if (cleanupIndex) {
+      const owned = new Set();
+      if (pageId && !initialPageIds.has(pageId)) owned.add(pageId);
+      for (const [id, entry] of cleanupIndex.doc.getMap("pages")) if (entry instanceof Y.Map && entry.get("title") === title) owned.add(id);
       for (const id of owned) {
-        const body = await connect(`page:${id}`);
-        body.doc.transact(() => {
-          const fragment = body.doc.getXmlFragment("content");
-          if (fragment.length) fragment.delete(0, fragment.length);
-        });
-        await acknowledged(body);
-        const history = await connect(`page:${id}-history`);
-        const versions = history.doc.getArray("snapshots");
-        if (versions.length) versions.delete(0, versions.length);
-        await acknowledged(history);
-        const published = await connect(`page:${id}-pub`);
-        published.doc.getMap("public").clear();
-        await acknowledged(published);
-        freshIndex.doc.getMap("pages").delete(id);
+        try {
+          for (const kind of [`page:${id}`, `page:${id}-history`, `page:${id}-pub`]) {
+            try {
+              const peer = await connect(kind);
+              peer.doc.transact(() => {
+                if (kind.endsWith("-history")) {
+                  const versions = peer.doc.getArray("snapshots");
+                  if (versions.length) versions.delete(0, versions.length);
+                } else if (kind.endsWith("-pub")) peer.doc.getMap("public").clear();
+                else {
+                  const fragment = peer.doc.getXmlFragment("content");
+                  if (fragment.length) fragment.delete(0, fragment.length);
+                }
+              });
+              await acknowledged(peer);
+            } catch (error) { check("an owned page document is cleared", false, error?.name ?? "Error"); }
+          }
+        } finally {
+          // A failed body/history/public connection must never leave the fixture listed or published.
+          cleanupIndex.doc.getMap("pages").delete(id);
+          await acknowledged(cleanupIndex).catch((error) => check("the owned page deletion is acknowledged", false, error?.name ?? "Error"));
+        }
       }
-      await acknowledged(freshIndex);
-      const confirm = await connect("pages");
-      check("the owned page is removed even after a failure", owned.every((id) => !confirm.doc.getMap("pages").has(id)));
+      try {
+        const confirm = await connect("pages");
+        await until(() => [...owned].every((id) => !confirm.doc.getMap("pages").has(id)));
+        check("the owned page is removed even after a failure", true);
+      } catch (error) { check("the owned page is removed even after a failure", false, error?.name ?? "Error"); }
     }
-  } catch (error) { check("Docs blocks fixture cleanup completes", false, error?.name ?? "Error"); }
-  for (const peer of peers.reverse()) peer.close();
-  await browser.close();
+  }
+  for (const peer of peers.reverse()) {
+    try { peer.close(); } catch (error) { check("a fixture collab peer closes", false, error?.name ?? "Error"); }
+  }
+  await browser.close().catch((error) => check("the test browser closes", false, error?.name ?? "Error"));
   check("no page errors", errors.length === 0, errors.join(" | "));
 }
 finish();

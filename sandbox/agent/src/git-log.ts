@@ -1,5 +1,5 @@
 import { statSync, unwatchFile, watchFile, type Stats } from "node:fs";
-import { open, readFile } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import { posix } from "node:path";
 
 import type { AgentEvent, SandboxCommit } from "@codechatter/contracts";
@@ -62,6 +62,7 @@ export class ReflogWatcher {
   private offset = 0;
   private ino = 0;
   private reading: Promise<void> = Promise.resolve();
+  private first: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly root: string,
@@ -83,9 +84,20 @@ export class ReflogWatcher {
     watchFile(this.file, { interval: this.intervalMs, persistent: false }, (now) => {
       this.reading = this.reading.then(() => this.changed(now)).catch(() => {});
     });
+    // The poller takes its own first look later (libuv stats the file in the background), so a line added before that look is in its
+    // starting point and would wait for the next change: one look of our own, after a poll's time, reads it.
+    this.first = setTimeout(() => {
+      this.first = null;
+      this.reading = this.reading
+        .then(async () => this.changed(await stat(this.file).catch(() => ({ ino: 0, size: 0 }) as Stats)))
+        .catch(() => {});
+    }, this.intervalMs);
+    this.first.unref?.();
   }
 
   stop(): void {
+    if (this.first) clearTimeout(this.first);
+    this.first = null;
     unwatchFile(this.file);
   }
 

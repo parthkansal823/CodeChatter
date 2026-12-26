@@ -1,5 +1,6 @@
 import type { AgentEvent } from "@codechatter/contracts";
 import type Docker from "dockerode";
+import { createHash } from "node:crypto";
 import { PassThrough, type Duplex, type Writable } from "node:stream";
 
 import { AgentChannel } from "./agent-channel.js";
@@ -382,9 +383,10 @@ export class Sandbox implements RoomSandbox {
     });
   }
 
-  /** The container's shape: with the repo's scripts mounted (development) it's another, so turning them on or off makes it again. */
+  /** The container's shape: with the repo's scripts mounted (development) it's another, for each list of them, so a script added makes it again. */
   private config(): string {
-    return devScriptMounts(this.env).length ? `${CONTAINER_CONFIG}-dev` : CONTAINER_CONFIG;
+    const mounts = devScriptMounts(this.env);
+    return mounts.length ? `${CONTAINER_CONFIG}-dev-${createHash("sha256").update(mounts.map((mount) => mount.Target).join(",")).digest("hex").slice(0, 8)}` : CONTAINER_CONFIG;
   }
 }
 

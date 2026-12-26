@@ -11,6 +11,8 @@ import { request as httpRequest } from "node:http";
 import { isAbsolute, posix } from "node:path";
 
 import { filesMatching, MOST_FILE_BYTES, roomPathOf, typeOf } from "./files.mjs";
+import { classify, extract, sentiment, summarize } from "./ai-steps.mjs";
+import { MOST_READ, Tables } from "./tables.mjs";
 
 /** The room's files, where a command runs. */
 export const workspaceRoot = () => process.env.CC_WORKSPACE ?? "/workspace";
@@ -40,6 +42,12 @@ async function askDoor(path, body, seconds) {
   if (!answer.ok) throw new Error(json?.error?.message ?? json?.detail ?? json?.message ?? `CodeChatter said ${answer.status}.`);
   return json;
 }
+
+/** The room's AI as the AI chains (ai-steps.mjs) ask it: the gateway's chat, kept steady (temperature 0), its answer's text and model. */
+const roomChat = (inputs) => async (messages) => {
+  const answer = await askDoor("/v1/chat/completions", { model: String(inputs.model ?? "").trim() || "task", messages, temperature: 0 }, 300);
+  return { text: String(answer?.choices?.[0]?.message?.content ?? ""), model: answer?.model ?? null };
+};
 
 /** A folder in the room, for a command to run in: inside the workspace, or the workspace itself. */
 export function folderOf(folder) {
@@ -516,7 +524,7 @@ export const BUILTINS = {
     const instructions = String(inputs.instructions ?? "").trim();
     if (instructions || asJson) messages.push({ role: "system", content: [instructions, asJson ? "Answer with JSON only, no other words." : ""].filter(Boolean).join("\n\n") });
     messages.push({ role: "user", content: prompt.slice(0, 100_000) });
-    const answer = await askDoor("/v1/chat/completions", { model: String(inputs.model ?? "").trim() || "default", messages, ...(inputs.temperature !== undefined && inputs.temperature !== "" && { temperature: Number(inputs.temperature) }) }, 300);
+    const answer = await askDoor("/v1/chat/completions", { model: String(inputs.model ?? "").trim() || "task", messages, ...(inputs.temperature !== undefined && inputs.temperature !== "" && { temperature: Number(inputs.temperature) }) }, 300);
     const text = String(answer?.choices?.[0]?.message?.content ?? "").trim();
     const usage = answer?.usage ? { inputTokens: answer.usage.prompt_tokens ?? null, outputTokens: answer.usage.completion_tokens ?? null } : null;
     if (!asJson) return { text, model: answer?.model ?? null, usage };
@@ -526,6 +534,26 @@ export const BUILTINS = {
     } catch {
       throw new Error(`The AI's answer isn't JSON: ${text.slice(0, 200)}`);
     }
+  },
+
+  /** Information Extractor (n8n's): the attributes asked for, found in the text, each as its type has it. */
+  ai_extract(inputs) {
+    return extract(roomChat(inputs), inputs);
+  },
+
+  /** Text Classifier (n8n's): which of the categories the text is, or several, or the fallback; for a Router after it. */
+  ai_classify(inputs) {
+    return classify(roomChat(inputs), inputs);
+  },
+
+  /** Sentiment Analysis (n8n's): positive, neutral or negative (or the sentiments given), and how strongly and how sure when asked. */
+  ai_sentiment(inputs) {
+    return sentiment(roomChat(inputs), inputs);
+  },
+
+  /** Summarization (n8n's): the text in brief; long text in parts, then the parts together. */
+  ai_summarize(inputs) {
+    return summarize(roomChat(inputs), inputs);
   },
 
   /** Post to the room's chat: a message everyone in the room sees, marked as the automations', never as a person's. 20 a minute at most. */
@@ -615,6 +643,45 @@ export const BUILTINS = {
     const fileName = (String(inputs.file_name ?? "").trim() || "event.ics").replace(/[\\/]/g, "-").replace(/(\.ics)?$/i, ".ics");
     const { url } = await askWorker("/v1/codechatter/files", { name: fileName, data: Buffer.from(text, "utf8").toString("base64") });
     return { fileName, mimeType: "text/calendar", size: Buffer.byteLength(text), file: url, uid, ics: text };
+  },
+
+  /**
+   * Data table (n8n's Data Tables): the room's own tables, kept between runs (tables.mjs). Add rows, get them, change them, add or change them matched
+   * on a column, or remove them; Get, Change and Remove work on the rows whose column passes a test (as Filter's), or every row when no column is named.
+   */
+  data_table(inputs) {
+    const tables = new Tables();
+    try {
+      const table = tables.find(inputs.table);
+      const column = String(inputs.column ?? "").trim();
+      if (column && !table.columns.some((each) => each.name === column)) throw new Error(`${table.name} has no column called ${column}.`);
+      const test = TESTS[inputs.test] ?? TESTS.equals;
+      const match = column ? (row) => test(row[column], inputs.value) : null;
+      const rowsOf = () => {
+        const rows = typeof inputs.rows === "string" ? JSON.parse(inputs.rows || "[]") : inputs.rows;
+        if (rows === undefined || rows === null) throw new Error("Give the rows: a list of items, or one, with fields named as the table's columns.");
+        return rows;
+      };
+      switch (inputs.operation ?? "get") {
+        case "insert":
+          return tables.insert(table.id, rowsOf());
+        case "update": {
+          const values = typeof inputs.values === "string" ? JSON.parse(inputs.values || "{}") : inputs.values;
+          return tables.update(table.id, match, values ?? {});
+        }
+        case "upsert":
+          return tables.upsert(table.id, String(inputs.key ?? "").trim(), rowsOf());
+        case "delete":
+          if (!match && inputs.all !== true && inputs.all !== "true") throw new Error("Say which rows to remove: a column and its test, or Every row.");
+          return tables.delete(table.id, match);
+        case "get":
+          return tables.rows(table.id, { match, limit: Math.min(Math.floor(numberOf(inputs.limit ?? 100)) || 100, MOST_READ) }).rows;
+        default:
+          throw new Error("Choose what to do with the table.");
+      }
+    } finally {
+      tables.close();
+    }
   },
 
   /** Stop and Error: stops the run, with this message, so an error flow or a person sees why. */

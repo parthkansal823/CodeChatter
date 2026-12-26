@@ -37,6 +37,9 @@ export type Shape = {
   /** A colour: a design token ("var(--p-2)"), a custom "#rrggbb" the user picked, or "none". */
   fill: string;
   stroke: string;
+  fillStyle: string | null;
+  strokeStyle: string | null;
+  textStyle: string | null;
   strokeWidth: number;
   radius: number;
   /** 0–1. */
@@ -44,6 +47,8 @@ export type Shape = {
   text: string;
   fontSize: number;
   fontWeight: number;
+  /** Explicit leading in pixels; old shapes default to 1.3 times their size. */
+  lineHeight: number;
   textAlign: TextAlign;
   /** Text wraps at `w`; otherwise the box grows to fit its longest line. */
   wrap: boolean;
@@ -119,12 +124,16 @@ const BASE: ShapeProps = {
   rotation: 0,
   fill: "var(--input)",
   stroke: "none",
+  fillStyle: null,
+  strokeStyle: null,
+  textStyle: null,
   strokeWidth: 1,
   radius: 0,
   opacity: 1,
   text: "",
   fontSize: 16,
   fontWeight: 400,
+  lineHeight: 21,
   textAlign: "left",
   wrap: false,
   points: [],
@@ -169,11 +178,11 @@ export function defaultsFor(type: ShapeType, kind: CanvasKind): ShapeProps {
     case "path":
       return { ...BASE, type, fill: "none", stroke: "var(--foreground)", strokeWidth: board ? 4 : 2 };
     case "text":
-      return { ...BASE, type, fill: "var(--foreground)", fontSize: board ? 20 : 16, h: 21 };
+      return { ...BASE, type, fill: "var(--foreground)", fontSize: board ? 20 : 16, lineHeight: board ? 26 : 21, h: board ? 26 : 21 };
     case "image":
       return { ...BASE, type, fill: "none" };
     case "sticky":
-      return { ...BASE, type, w: 200, h: 200, fill: "var(--p-8-soft)", fontSize: 18, wrap: true };
+      return { ...BASE, type, w: 200, h: 200, fill: "var(--p-8-soft)", fontSize: 18, lineHeight: 23, wrap: true };
     case "instance":
       return { ...BASE, type, fill: "none" };
   }
@@ -230,12 +239,16 @@ export function parseShape(id: string, data: Record<string, unknown>, kind: Canv
     rotation: num(data.rotation, d.rotation),
     fill: str(data.fill, d.fill),
     stroke: str(data.stroke, d.stroke),
+    fillStyle: idOrNull(data.fillStyle),
+    strokeStyle: idOrNull(data.strokeStyle),
+    textStyle: idOrNull(data.textStyle),
     strokeWidth: Math.max(0, num(data.strokeWidth, d.strokeWidth)),
     radius: Math.max(0, num(data.radius, d.radius)),
     opacity: Math.min(1, Math.max(0, num(data.opacity, d.opacity))),
     text: str(data.text, d.text),
     fontSize: Math.max(1, num(data.fontSize, d.fontSize)),
     fontWeight: num(data.fontWeight, d.fontWeight),
+    lineHeight: Math.max(1, num(data.lineHeight, Math.round(Math.max(1, num(data.fontSize, d.fontSize)) * 1.3))),
     textAlign: oneOf(ALIGNS, data.textAlign, d.textAlign),
     wrap: bool(data.wrap, d.wrap),
     points,
@@ -279,6 +292,10 @@ export function shapeData(shape: Shape): ShapeProps {
 
 /** Properties only some shapes use: a new shape stores them only when they differ from the default. */
 const OPTIONAL_KEYS = new Set<string>([
+  "fillStyle",
+  "strokeStyle",
+  "textStyle",
+  "lineHeight",
   "component",
   "instanceOf",
   "layout",

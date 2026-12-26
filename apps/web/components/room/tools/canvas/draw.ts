@@ -98,6 +98,7 @@ export function linearPaths(shape: Shape, lookup: Lookup): { line: string; head:
 export const fontOf = (shape: Shape): Font => ({
   size: shape.fontSize,
   weight: shape.fontWeight,
+  lineHeight: shape.lineHeight,
   family: shape.type === "sticky" ? "note" : "sans",
 });
 

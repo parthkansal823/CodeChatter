@@ -79,6 +79,10 @@ const Env = z.object({
   AI_PLAYGROUND_MODELS: z.string().trim().optional().default(""),
   // The model that makes embeddings, for Ask the codebase. With Ollama, one with "embed" in its name is found by itself.
   AI_EMBEDDING_MODEL: z.string().trim().optional().default(""),
+  // A model for each job, AI_MODEL when empty. Inline completions want a small, quick one that fills in the middle (with Ollama, qwen2.5-coder:1.5b);
+  // work nobody waits on (automations' AI steps, which ask for "task") can have a larger, better, slower one.
+  AI_COMPLETE_MODEL: z.string().trim().optional().default(""),
+  AI_TASK_MODEL: z.string().trim().optional().default(""),
   ANTHROPIC_API_KEY: z.string().trim().optional().default(""),
   OPENAI_API_KEY: z.string().trim().optional().default(""),
   /** Any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Gemini, a local Ollama… */

@@ -17,6 +17,7 @@ export function exportContext(editor: Editor): ExportContext {
   return {
     // Instances become plain frames with their component's content, so export never meets one.
     shapes: expandInstances(editor.store.all()),
+    styles: editor.store.styles(),
     resolve: (color) => {
       if (!color || color === "none") return "none";
       let resolved = cache.get(color);

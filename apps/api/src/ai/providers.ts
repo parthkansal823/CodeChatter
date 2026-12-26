@@ -35,7 +35,7 @@ export class AnthropicProvider implements AiProvider {
     const send = (effort: boolean) =>
       this.client.messages.create(
         {
-          model: this.settings.model,
+          model: this.settings.completeModel ?? this.settings.model,
           max_tokens: COMPLETION.claudeMaxTokens,
           system: request.chat.system,
           messages: request.chat.messages.map((turn) => ({ role: turn.role, content: turn.content })),
@@ -118,7 +118,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const send = (tuned: boolean) =>
       this.client.chat.completions.create(
         {
-          model: this.settings.model,
+          model: this.settings.completeModel ?? this.settings.model,
           messages: [
             { role: "system", content: request.chat.system },
             ...request.chat.messages.map((turn): OpenAI.Chat.ChatCompletionMessageParam => ({ role: turn.role, content: turn.content })),
@@ -158,7 +158,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       const response = await fetch(`${this.ollamaBase}/api/show`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: this.settings.model }),
+        body: JSON.stringify({ model: this.settings.completeModel ?? this.settings.model }),
         signal: AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
       });
       if (!response.ok) return false;
@@ -174,7 +174,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
   private async fill(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer> {
     const completion = await this.client.completions.create(
       {
-        model: this.settings.model,
+        model: this.settings.completeModel ?? this.settings.model,
         prompt: request.prefix,
         // Ollama uses the model's fill-in-the-middle template only when there is a suffix.
         suffix: request.suffix || "\n",

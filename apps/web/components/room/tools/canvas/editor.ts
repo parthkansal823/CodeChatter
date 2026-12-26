@@ -2,6 +2,7 @@ import { randomId } from "@codechatter/workspace-model";
 import * as Y from "yjs";
 
 import { Atom } from "./atom";
+import { expandInstances } from "./components";
 import { fontOf, linearEnds, shapeBounds, textFrame } from "./draw";
 import {
   alignRects,
@@ -34,7 +35,8 @@ import {
 } from "./shape";
 import type { Guide } from "./snap";
 import { ShapeStore } from "./store";
-import { layoutText, STICKY_PADDING, type Measure } from "./text-layout";
+import { readStyle, stylePatch, validStyleName, validStyleValue, withoutStyleLinks, STYLE_SLOTS, type SharedStyle, type StyleSlot, type TextStyleValue } from "./styles";
+import { layoutText, lineHeight, STICKY_PADDING, type Measure } from "./text-layout";
 import { ancestors, childrenIndex, descendantsOf, effectiveHidden, effectiveLocked, effectiveParent, isContainer, topLevelIds } from "./tree";
 
 export type ToolId = "select" | "hand" | "frame" | "rect" | "ellipse" | "line" | "arrow" | "text" | "pen" | "sticky" | "eraser";
@@ -44,12 +46,12 @@ export type Camera = { x: number; y: number; zoom: number };
 export const MIN_ZOOM = 0.05;
 export const MAX_ZOOM = 8;
 
-export type ClipboardPayload = { type: "codechatter/shapes"; version: 1; shapes: Shape[] };
+export type ClipboardPayload = { type: "codechatter/shapes"; version: 1; shapes: Shape[]; sourceDocument?: string; detachedShapes?: Shape[] };
 export type Draft = { points: number[]; stroke: string; strokeWidth: number };
 export type LayerDrop = "above" | "below" | "inside";
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
-const TEXT_KEYS = ["text", "fontSize", "fontWeight", "w", "wrap", "type"] as const;
+const TEXT_KEYS = ["text", "fontSize", "fontWeight", "lineHeight", "w", "wrap", "type", "textStyle"] as const;
 
 function toYMap(data: ShapeProps): Y.Map<unknown> {
   const entry = new Y.Map<unknown>();
@@ -66,6 +68,8 @@ function toYMap(data: ShapeProps): Y.Map<unknown> {
  */
 export class Editor {
   readonly map: Y.Map<Y.Map<unknown>>;
+  /** Live records and hidden deletion tombstones belong to this canvas document. */
+  readonly styles: Y.Map<Y.Map<unknown>>;
   readonly store: ShapeStore;
   readonly undoManager: Y.UndoManager;
 
@@ -99,16 +103,19 @@ export class Editor {
   private writeDepth = 0;
   private populatedGroups = new Set<string>();
   private readonly maintenanceOrigin = {};
+  private readonly styleMaintenanceOrigin = {};
 
-  constructor(doc: Y.Doc, kind: CanvasKind, measure: Measure) {
+  constructor(doc: Y.Doc, kind: CanvasKind, measure: Measure, readOnly = false) {
     this.doc = doc;
     this.kind = kind;
     this.measure = measure;
+    this.readOnly.set(readOnly);
     this.map = doc.getMap<Y.Map<unknown>>("shapes");
-    this.store = new ShapeStore(this.map, kind);
+    this.styles = doc.getMap<Y.Map<unknown>>("styles");
+    this.store = new ShapeStore(this.map, kind, this.styles, measure);
     // An infinite capture window: steps are cut explicitly at the start and
     // end of every command and gesture, so a slow drag is still one step.
-    this.undoManager = new Y.UndoManager(this.map, { trackedOrigins: new Set([this]), captureTimeout: Number.POSITIVE_INFINITY });
+    this.undoManager = new Y.UndoManager([this.map, this.styles], { trackedOrigins: new Set([this]), captureTimeout: Number.POSITIVE_INFINITY });
     const syncHistory = () =>
       this.history.set({ canUndo: this.undoManager.undoStack.length > 0, canRedo: this.undoManager.redoStack.length > 0 });
     this.undoManager.on("stack-item-added", syncHistory);
@@ -117,10 +124,13 @@ export class Editor {
     this.unsubscribe = this.store.subscribeAny(this.prune);
     this.populatedGroups = this.groupParents();
     this.doc.on("afterTransaction", this.maintainGroups);
+    this.doc.on("afterTransaction", this.maintainStyles);
+    this.maintainStyles();
   }
 
   destroy() {
     this.doc.off("afterTransaction", this.maintainGroups);
+    this.doc.off("afterTransaction", this.maintainStyles);
     this.unsubscribe();
     this.undoManager.destroy();
     this.store.destroy();
@@ -292,6 +302,25 @@ export class Editor {
     this.populatedGroups = this.groupParents();
   };
 
+  /** A late/offline apply cannot revive a deleted style. Unknown ids wait for their catalog update. */
+  private maintainStyles = (transaction?: Y.Transaction) => {
+    if (this.readOnly.get() || transaction?.origin === this.styleMaintenanceOrigin) return;
+    const pending: Array<[string, ShapePatch]> = [];
+    for (const [id, shape] of this.map) {
+      const patch: ShapePatch = {};
+      for (const slot of STYLE_SLOTS) {
+        const link = shape.get(slot);
+        if (typeof link !== "string") continue;
+        const entry = this.styles.get(link);
+        if (!(entry instanceof Y.Map) || entry.get("deleted") !== true) continue;
+        const deleted = readStyle(link, entry, true);
+        Object.assign(patch, deleted ? stylePatch(deleted, slot) : {}, { [slot]: null });
+      }
+      if (Object.keys(patch).length) pending.push([id, patch]);
+    }
+    if (pending.length) this.doc.transact(() => pending.forEach(([id, patch]) => this.apply(id, patch)), this.styleMaintenanceOrigin);
+  };
+
   /** A discrete command: its own undo step. */
   change(fn: () => void) {
     this.beginGesture();
@@ -299,12 +328,111 @@ export class Editor {
     this.endGesture();
   }
 
+  private insertStyle(name: string, kind: SharedStyle["kind"], value: string | TextStyleValue): string {
+    const id = randomId();
+    const initial = typeof value === "string" ? value : { ...value };
+    // The durable record is outside undo. Only its visible flag belongs to creation's undo step.
+    this.doc.transact(() => this.styles.set(id, new Y.Map<unknown>(Object.entries({ id, name: name.trim(), kind, value: initial, deletedValue: initial, live: false, deleted: false }))), this.styleMaintenanceOrigin);
+    return id;
+  }
+
+  createStyle(name: string, kind: SharedStyle["kind"], value: string | TextStyleValue): string | null {
+    if (this.readOnly.get() || !validStyleName(name) || !validStyleValue(kind, value)) return null;
+    const id = this.insertStyle(name, kind, value);
+    this.change(() => { this.styles.get(id)!.set("live", true); });
+    return id;
+  }
+
+  private styleTargets(ids: readonly string[], slot: StyleSlot): Shape[] {
+    return [...new Set(ids)].map(this.get).filter((shape): shape is Shape =>
+      !!shape && !effectiveLocked(this.store.all(), shape.id) && (slot !== "textStyle" || hasText(shape.type)),
+    );
+  }
+
+  /** The shape's effective appearance is the fallback captured on apply/detach. */
+  private styleValue(shape: Shape, slot: StyleSlot): string | TextStyleValue {
+    if (slot === "fillStyle") return shape.fill;
+    if (slot === "strokeStyle") return shape.stroke;
+    return { fontSize: shape.fontSize, fontWeight: shape.fontWeight, lineHeight: shape.lineHeight };
+  }
+
+  makeStyle(ids: readonly string[], slot: StyleSlot, name: string): string | null {
+    if (this.readOnly.get() || !validStyleName(name)) return null;
+    const targets = this.styleTargets(ids, slot);
+    const first = targets[0];
+    if (!first) return null;
+    const kind = slot === "textStyle" ? "text" : "colour";
+    const value = this.styleValue(first, slot);
+    if (!validStyleValue(kind, value)) return null;
+    const id = this.insertStyle(name, kind, value);
+    this.change(() => {
+      this.styles.get(id)!.set("live", true);
+      const style = readStyle(id, this.styles.get(id)!);
+      if (style) for (const shape of targets) this.apply(shape.id, { ...stylePatch(style, slot), [slot]: id });
+    });
+    return id;
+  }
+
+  applyStyle(ids: readonly string[], slot: StyleSlot, id: string) {
+    if (this.readOnly.get()) return;
+    const entry = this.styles.get(id);
+    const style = entry instanceof Y.Map ? readStyle(id, entry) : null;
+    const values = style ? stylePatch(style, slot) : null;
+    if (!values) return;
+    this.change(() => this.styleTargets(ids, slot).forEach((shape) => this.apply(shape.id, { ...values, [slot]: id })));
+  }
+
+  detachStyle(ids: readonly string[], slot: StyleSlot) {
+    if (this.readOnly.get()) return;
+    this.change(() => {
+      for (const shape of this.styleTargets(ids, slot)) {
+        if (!this.map.get(shape.id)?.get(slot)) continue;
+        const value = this.styleValue(shape, slot);
+        const values = slot === "fillStyle" ? { fill: value as string } : slot === "strokeStyle" ? { stroke: value as string } : value as TextStyleValue;
+        this.apply(shape.id, { ...values, [slot]: null });
+      }
+    });
+  }
+
+  updateStyle(id: string, patch: { name?: string; value?: string | TextStyleValue }) {
+    if (this.readOnly.get()) return;
+    const entry = this.styles.get(id);
+    const style = entry instanceof Y.Map ? readStyle(id, entry) : null;
+    if (!style || !entry || (patch.name !== undefined && !validStyleName(patch.name)) || (patch.value !== undefined && !validStyleValue(style.kind, patch.value))) return;
+    this.change(() => {
+      if (patch.name !== undefined && patch.name.trim() !== style.name) entry.set("name", patch.name.trim());
+      if (patch.value !== undefined && JSON.stringify(patch.value) !== JSON.stringify(style.value)) entry.set("value", typeof patch.value === "string" ? patch.value : { ...patch.value });
+    });
+  }
+
+  /** Keep a tombstone's frozen deletion value for peers applying the old style offline. */
+  deleteStyle(id: string) {
+    if (this.readOnly.get()) return;
+    const entry = this.styles.get(id);
+    const style = entry instanceof Y.Map ? readStyle(id, entry) : null;
+    if (!style || !entry) return;
+    this.change(() => {
+      entry.set("deletedValue", typeof style.value === "string" ? style.value : { ...style.value });
+      entry.set("deleted", true);
+      for (const [shapeId, shape] of this.map) for (const slot of STYLE_SLOTS) {
+        if (shape.get(slot) === id) this.apply(shapeId, { ...stylePatch(style, slot), [slot]: null });
+      }
+    });
+  }
+
   /** Set only the keys that differ; text shapes re-measure when their text or box changes. */
   apply(id: string, patch: ShapePatch) {
     const entry = this.map.get(id);
     const shape = this.store.get(id);
     if (!entry || !shape) return;
-    const next = { ...patch, ...this.relayout(shape, patch) };
+    let direct = { ...patch };
+    if ("fill" in patch && !("fillStyle" in patch)) direct.fillStyle = null;
+    if ("stroke" in patch && !("strokeStyle" in patch)) direct.strokeStyle = null;
+    if (["fontSize", "fontWeight", "lineHeight"].some((key) => key in patch) && !("textStyle" in patch)) {
+      direct = { fontSize: shape.fontSize, fontWeight: shape.fontWeight, lineHeight: shape.lineHeight, ...direct, textStyle: null };
+    }
+    if ("fontSize" in patch && !("lineHeight" in patch) && !shape.textStyle && (!entry.has("lineHeight") || shape.lineHeight === lineHeight(shape.fontSize))) direct.lineHeight = lineHeight(patch.fontSize ?? shape.fontSize);
+    const next = { ...direct, ...this.relayout(shape, direct) };
     if (shape.type === "group") {
       delete next.x; delete next.y; delete next.w; delete next.h; delete next.rotation;
     }
@@ -399,7 +527,7 @@ export class Editor {
       const needed = layout.height + STICKY_PADDING * 2;
       return needed > merged.h ? { h: needed } : {};
     }
-    const h = Math.max(layout.height, Math.round(merged.fontSize * 1.3));
+    const h = Math.max(layout.height, lineHeight(merged.fontSize, merged.lineHeight));
     return merged.wrap ? { h } : { w: Math.max(2, layout.width + 2), h };
   }
 
@@ -426,7 +554,18 @@ export class Editor {
     const id = randomId();
     if (this.readOnly.get()) return id;
     const parentId = props.parentId === undefined ? this.activeGroup.get() : props.parentId;
-    const base = { ...defaultsFor(type, this.kind), name: this.nextName(type), ...props, type, parentId };
+    const captured = { ...props };
+    if (props.fontSize !== undefined && props.lineHeight === undefined) captured.lineHeight = lineHeight(props.fontSize);
+    for (const slot of STYLE_SLOTS) {
+      const link = props[slot];
+      if (!link) continue;
+      const entry = this.styles.get(link);
+      const style = entry instanceof Y.Map ? readStyle(link, entry) : null;
+      const values = style ? stylePatch(style, slot) : null;
+      if (values) Object.assign(captured, values);
+      else captured[slot] = null;
+    }
+    const base = { ...defaultsFor(type, this.kind), name: this.nextName(type), ...captured, type, parentId };
     const data = { ...base, z: props.z ?? this.topKey(parentId) };
     const draft = parseShape(id, data, this.kind);
     const sized = { ...data, ...this.relayout(draft, { text: draft.text }) };
@@ -515,8 +654,16 @@ export class Editor {
     const top = new Set(this.topSelection(ids));
     if (top.size === 0) return null;
     const carried = new Set(this.carried([...top]).map((s) => s.id));
-    const shapes = this.paintOrder().filter((s) => carried.has(s.id));
-    return { type: "codechatter/shapes", version: 1, shapes };
+    const shapes = this.paintOrder().filter((s) => carried.has(s.id)).map(withoutStyleLinks);
+    // A cross-design paste cannot reference a main component outside the payload.
+    // Keep expanded content as a fallback; same-editor duplicates remain live instances.
+    const expanded = expandInstances(this.store.all());
+    const index = childrenIndex(expanded);
+    const detachedShapes = [...top].flatMap((id) => {
+      const root = expanded.get(id);
+      return root ? [root, ...descendantsOf(index, id)].map(withoutStyleLinks) : [];
+    });
+    return { type: "codechatter/shapes", version: 1, sourceDocument: this.doc.guid, shapes, detachedShapes };
   }
 
   /**
@@ -527,7 +674,9 @@ export class Editor {
    */
   paste(payload: ClipboardPayload, place: { x: number; y: number; at?: boolean }): string[] {
     if (this.readOnly.get() || payload.shapes.length === 0) return [];
-    const source = new Map(payload.shapes.map((s) => [s.id, parseShape(s.id, s as unknown as Record<string, unknown>, this.kind)]));
+    const copied = payload.sourceDocument === this.doc.guid || !Array.isArray(payload.detachedShapes) ? payload.shapes : payload.detachedShapes;
+    const source = new Map(copied.filter((s) => s && typeof s === "object" && typeof s.id === "string" && s.id.length > 0).map((s) => [s.id, withoutStyleLinks(parseShape(s.id, s as unknown as Record<string, unknown>, this.kind))]));
+    if (source.size === 0) return [];
     const ids = new Map([...source.keys()].map((id) => [id, randomId()]));
     const lookup = (id: string) => source.get(id) ?? this.store.get(id);
     let dx = place.x;
@@ -575,6 +724,7 @@ export class Editor {
           z: isRoot ? zFor.get(s.id)! : isValidKey(s.z) ? s.z : "a0",
           startId: shape.startId ? (ids.get(shape.startId) ?? null) : null,
           endId: shape.endId ? (ids.get(shape.endId) ?? null) : null,
+          instanceOf: shape.instanceOf ? (ids.get(shape.instanceOf) ?? shape.instanceOf) : null,
         };
         this.map.set(newId, toYMap(data));
         if (isRoot) created.push(newId);
@@ -812,15 +962,67 @@ export class Editor {
 
   // ---------------------------------------------------------------- history
 
+  /** Snapshot live values before undo can hide creation; a peer's later edit must not be lost. */
+  private prepareStyleUndo(): ReadonlyMap<string, SharedStyle> {
+    const before = new Map(this.store.styles());
+    this.doc.transact(() => {
+      for (const [id, style] of before) {
+        const entry = this.styles.get(id);
+        if (entry && JSON.stringify(entry.get("undoValue")) !== JSON.stringify(style.value)) entry.set("undoValue", typeof style.value === "string" ? style.value : { ...style.value });
+      }
+    }, this.styleMaintenanceOrigin);
+    return before;
+  }
+
+  private styleBindings(styles: ReadonlyMap<string, SharedStyle>): Array<[string, StyleSlot, string]> {
+    const bindings: Array<[string, StyleSlot, string]> = [];
+    for (const [id, entry] of this.map) for (const slot of STYLE_SLOTS) {
+      const link = entry.get(slot);
+      if (typeof link === "string" && styles.has(link)) bindings.push([id, slot, link]);
+    }
+    return bindings;
+  }
+
+  /** History can hide a style after restoring old raw fields: preserve the appearance seen just before it. */
+  private finishStyleHistory(before: ReadonlyMap<string, SharedStyle>, bindings: Array<[string, StyleSlot, string]>) {
+    const hidden = new Set<string>();
+    this.doc.transact(() => {
+      for (const [id, style] of before) {
+        const entry = this.styles.get(id);
+        if (!(entry instanceof Y.Map) || (entry.get("live") !== false && entry.get("deleted") !== true)) continue;
+        hidden.add(id);
+        entry.set("deletedValue", typeof style.value === "string" ? style.value : { ...style.value });
+        if (entry.get("live") === false) { entry.set("deleted", true); entry.set("hiddenByUndo", true); }
+      }
+      for (const [id, slot, styleId] of bindings) if (hidden.has(styleId) && this.map.has(id)) {
+        const restored = this.map.get(id)!.get(slot);
+        // Undo may restore a different style. Keep it, and never manufacture a new null
+        // assignment over an absent key: that would block Yjs from redoing the original link.
+        if (typeof restored === "string" && restored !== styleId) continue;
+        this.apply(id, { ...stylePatch(before.get(styleId)!, slot), [slot]: restored === styleId ? null : undefined });
+      }
+    }, this.styleMaintenanceOrigin);
+    this.maintainStyles();
+  }
+
   undo() {
+    if (this.readOnly.get()) return;
     this.stopEditing();
+    const before = this.prepareStyleUndo(), bindings = this.styleBindings(before);
     this.undoManager.undo();
+    this.finishStyleHistory(before, bindings);
     this.prune();
   }
 
   redo() {
+    if (this.readOnly.get()) return;
     this.stopEditing();
+    const before = this.prepareStyleUndo(), bindings = this.styleBindings(before);
     this.undoManager.redo();
+    this.doc.transact(() => {
+      for (const entry of this.styles.values()) if (entry instanceof Y.Map && entry.get("hiddenByUndo") === true && entry.get("live") === true) { entry.set("deleted", false); entry.delete("hiddenByUndo"); }
+    }, this.styleMaintenanceOrigin);
+    this.finishStyleHistory(before, bindings);
     this.prune();
   }
 

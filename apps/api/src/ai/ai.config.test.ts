@@ -15,10 +15,20 @@ const env = (overrides: Partial<AiEnv> = {}): AiEnv => ({
   AI_MAX_TOKENS: undefined,
   AI_RATE_LIMIT: 30,
   AI_RATE_WINDOW_SECONDS: 600,
+  AI_COMPLETE_MODEL: "",
+  AI_TASK_MODEL: "",
   ...overrides,
 });
 
 describe("resolveAiSetup", () => {
+  it("keeps a model for completions and one for tasks when they're set apart, and none when they aren't", () => {
+    const apart = resolveAiSetup(env({ AI_PROVIDER: "ollama", AI_MODEL: "gemma4:e4b", AI_COMPLETE_MODEL: "qwen2.5-coder:1.5b", AI_TASK_MODEL: "gemma4:12b" }));
+    expect(apart.settings).toMatchObject({ model: "gemma4:e4b", completeModel: "qwen2.5-coder:1.5b", taskModel: "gemma4:12b" });
+    const one = resolveAiSetup(env({ AI_PROVIDER: "ollama", AI_MODEL: "gemma4:e4b" }));
+    expect(one.settings && ("completeModel" in one.settings || "taskModel" in one.settings)).toBe(false);
+    expect(resolveAiSetup(env({ AI_COMPLETE_MODEL: "x" })).settings).toBeNull();
+  });
+
   it("runs Ollama locally with no key, text only, through its OpenAI-compatible API", () => {
     const setup = resolveAiSetup(env({ AI_PROVIDER: "ollama", AI_MODEL: "qwen3:4b" }));
     expect(setup.problem).toBeNull();

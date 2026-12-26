@@ -32,7 +32,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 ## Up next, in order
 
 
-1. **ChatGPT**, each checked before it counts: **28** (toggles and moving blocks in Docs), **29** (shared colour and text styles on the design canvas), **30** (each person's status, with Do not disturb: the only one with a migration), and **26** (cookies in API Studio: commit API Studio's scripts first, as it builds on them). They touch different files, so they can go to ChatGPT side by side.
+1. **ChatGPT**, each checked before it counts: **29** (shared colour and text styles on the design canvas), **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **32** (the room summary posted to the chat), **33** (a Mermaid diagram drawn by the AI: after 32 is committed, as both may add to the mock AI), **34** (git repositories in subfolders), **35** (Node debugging with npm scripts, a runtime of its own, and child processes) and **36** (Emacs key bindings, written here). They touch different files, so they can go to ChatGPT side by side.
 2. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
@@ -49,9 +49,9 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## Step 3 · A full IDE
 
-- ⬜ Emacs key bindings (the `monaco-emacs` package hasn't been updated since 2022)
+- ⬜ Emacs key bindings (the `monaco-emacs` package hasn't been updated since 2022, so written here: **ChatGPT 36**)
 - ⬜ One Java language server shared by the room's editors, to save memory
-- ⬜ Node debugging: `runtimeExecutable`, npm-script configurations, processes a program starts
+- ⬜ Node debugging: `runtimeExecutable`, npm-script configurations, processes a program starts (**ChatGPT 35**)
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
 - ⬜ Languages from official releases: Zig, Nim, Julia, Dart, Swift, Scala 3, F#
 - ⬜ Databases: ClickHouse, OpenSearch, Neo4j; DuckDB backups
@@ -70,17 +70,17 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 ## Step 4 · AI copilot and agent
 
 - ⬜ Per-organisation AI keys, encrypted at rest
-- ⬜ AI diagram: a Mermaid flowchart from code or a description (the Mermaid preview is built)
+- ⬜ AI diagram: a Mermaid flowchart from code or a description (the Mermaid preview is built) (**ChatGPT 33**)
 - ⬜ Agent: auto-approve safe steps, and a loop that reads errors and tries again
 - ⬜ Agent-written code in its own typeface (Monaspace Krypton)
-- ⬜ Post the room summary to chat
+- ⬜ Post the room summary to chat (**ChatGPT 32**)
 - ⬜ AI quotas per organisation
 
 ## Step 5 · Workspace suite
 
 - ⬜ **Docs:**
-  - toggles and drag to reorder (**ChatGPT 28**);
   - runnable code blocks, images, math, Mermaid;
+  - typing in a block while someone else moves it can lose the typing (the moved block is a new copy in the shared document);
   - organisation-wide pages, covers, recent pages;
   - the database view UI;
   - embeds;
@@ -91,9 +91,8 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
   - line anchors (`#L10`) and hover previews in code links;
   - offline first.
 - ⬜ **API studio:**
-  - scripts, later: `pm.sendRequest` (scripts have no network now), `require` of Postman's libraries (lodash, moment, CryptoJS), and a folder's or the collection's own scripts (imported ones are copied into each request);
+  - scripts, later: `pm.sendRequest` (scripts have no network now; **ChatGPT 31**), `require` of Postman's libraries (lodash, moment, CryptoJS), and a folder's or the collection's own scripts (imported ones are copied into each request);
   - multipart and OAuth 2.0;
-  - a cookies tab, and a cookie jar (**ChatGPT 26**);
   - a mock server;
   - a WebSocket and SSE tester.
 - ⬜ **Design canvas:**
@@ -132,7 +131,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 - ⬜ Git in the sandbox, later:
   - push and pull to a remote (through the API, since the sandbox can't reach GitHub);
   - merges and conflicts in the panel;
-  - repositories in subfolders.
+  - repositories in subfolders (**ChatGPT 34**).
 
 ## Step 8 · Teams and admin
 
@@ -164,12 +163,12 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
   - **Every n8n feature, or better** (the owner's request, 2026-11-07: "n8n ke saare features", our own UI). This list comes from n8n's own source, read for what it does. Its code isn't copied: its licence allows only internal, personal or non-commercial use, its `.ee` files need a paid licence, and either limit would land on CodeChatter. Only its permissively licensed packages may be used directly: `@n8n/tournament` (expressions, Apache-2.0), `@n8n/codemirror-lang`, `-html`, `-sql` (MIT), `@n8n/json-schema-to-zod` (ISC), `@n8n/rules-engine` (MIT). In order:
     1. 🟡 **The editor.** Done (roadmap-details, "Automations, part two"): a + on arrows and wherever nothing comes next, branch names on the chart, the right-click menu and keys (copy, cut, paste, duplicate, turn off, rename, add, remove, the arrows between boxes, Ctrl+Enter), undo and redo, a note on any step, replacing a step and changing the trigger, searching every action, Table, JSON and Schema views with Use to put data in a field and what an expression comes to, and routers with and, or, every test the engine has, more branches, and running each that matches. Expressions offered as they're typed (2026-11-18). Notes placed freely on the chart (part twenty-one), several steps chosen at once (part twenty-two), and the command bar, as the room's command palette (part twenty-three). **Left:** groups placed freely on the chart.
     2. ✅ **Trying things.** Done (roadmap-details, "Automations, part three" and "part eighteen"): one step on its own, pinning a step's output (used by hand only, as n8n's) and the trigger's, carrying a failed run on from where it stopped, sending what an earlier run was sent, and running from a chosen step on.
-    3. 🟡 **Built-in steps.** Done (roadmap-details, "Automations, part four"): Edit Fields, Filter, Sort, Limit, Aggregate, Summarize, Remove Duplicates, Split Out, Rename Keys, Merge (one after the other, matched, side by side, every pairing), Compare Datasets, and Stop and Error. Execute Command is Run a command (part thirteen). Files (part seventeen): Read files and Write a file in the room, and Activepieces' File Helper, CSV and XML for Convert to File, Extract from File and Compression, now that files reach the next step. Execution Data is Save run data (part twenty). iCalendar (part thirty-two). **Left:** Edit Image and Data Tables. Crypto, Date, HTML, Markdown, XML, HTTP and RSS come from Activepieces' pieces.
+    3. 🟡 **Built-in steps.** Done (roadmap-details, "Automations, part four"): Edit Fields, Filter, Sort, Limit, Aggregate, Summarize, Remove Duplicates, Split Out, Rename Keys, Merge (one after the other, matched, side by side, every pairing), Compare Datasets, and Stop and Error. Execute Command is Run a command (part thirteen). Files (part seventeen): Read files and Write a file in the room, and Activepieces' File Helper, CSV and XML for Convert to File, Extract from File and Compression, now that files reach the next step. Execution Data is Save run data (part twenty). iCalendar (part thirty-two). Data tables (part thirty-three). **Left:** Edit Image (it needs an image library in the sandbox, so a package added to the image: ask the owner first). Crypto, Date, HTML, Markdown, XML, HTTP and RSS come from Activepieces' pieces.
     4. 🟡 **Starting by itself.** Done (roadmap-details, "Automations, part five"): turning a flow on and off, and webhooks: a live address and a test one, any method, JSON, forms and text, answering at once or when the flow finishes, a new address, and a moved flow still found; schedules (part six); room events (part seven); an error flow (part eight); sub-flows (part nine); webhooks checking who calls (part ten); and waiting, for a time or a call, with approvals (part eleven). Room events from what people do (part twelve): a Run or tests failing or finishing, commits in the sandbox's git, and chat messages and commands. Pieces' polling triggers (part fifteen). **Left:** Wait for a form (with forms); forms and a chat trigger with public pages; services calling in (pieces' webhook triggers), which needs the room reachable from the internet.
     5. 🟡 **Connections.** Done (part fourteen): room secrets, sealed, with each piece's kinds of sign-in (a secret, a user and password, the piece's own fields), tested on save by the piece's own check, owners only. The internet for the services the owner turns on (part sixteen). Variables (part nineteen). **Left:** OAuth2 (10 of the 44 pieces sign in with it); allowed domains per secret.
     6. 🟡 **Runs and settings.** Done (part twenty): every flow's runs in one list with filters, and custom data (Save run data); (part twenty-four) each flow's timeout and time saved, and the Insights page (runs, failures, failure rate, time saved, average time, by flow and by day); (part twenty-five) each flow's timezone, and which runs its trigger started are kept; (part twenty-six) notes on a run: good or bad, tags and a note, narrowing Every run; (part twenty-seven) which flows may call a flow; (part twenty-eight) tags on flows, narrowing the list; (part twenty-nine) a flow's versions from History, compared step by step and on the chart, and restored; (part thirty) flows' tags narrowing Every run and Insights; (part thirty-one) how many runs each flow keeps. The error flow is part eight's. **Left:** redaction (hiding what a run's steps got and gave), and for how long runs are kept (each flow keeps its own number now); favourites (each person's own).
-    7. **AI.** An agent step with a model, memory, tools and an output parser; chains (Basic LLM, Q&A, Summarize, Information Extractor, Sentiment, Text Classifier, AI Transform); tools (calculator, code, HTTP, a flow as a tool, a vector store, MCP client, think); memory (window, Postgres, Redis); vector stores, embeddings, document loaders, splitters and retrievers; a flow as an MCP server; guardrails; evaluations with test cases. All able to use the room's AI through the gateway, with no key.
-    8. **More.** Import n8n's workflow JSON (its format, converting what we have a step for, and saying what we don't); the rest of Activepieces' MIT pieces for services (n8n has 363 service nodes, we have 44, so measure the image first); a room's own pieces; the public API and a CLI for flows.
+    7. 🟡 **AI.** Done (part thirty-four): Information Extractor, Text Classifier, Sentiment Analysis and Summarize, on the server's task model (`AI_TASK_MODEL`). **Left:** an agent step with a model, memory, tools and an output parser; chains (Basic LLM, Q&A, AI Transform); tools (calculator, code, HTTP, a flow as a tool, a vector store, MCP client, think); memory (window, Postgres, Redis); vector stores, embeddings, document loaders, splitters and retrievers; a flow as an MCP server; guardrails; evaluations with test cases. All able to use the room's AI through the gateway, with no key.
+    8. 🟡 **More.** Done (part thirty-five): importing n8n's workflow JSON, converting what we have a step for and saying what we don't. **Left:** the rest of Activepieces' MIT pieces for services (n8n has 363 service nodes, we have 44, so measure the image first); a room's own pieces; the public API and a CLI for flows.
     - **Better than n8n:** several people editing one flow live (n8n allows one editor); flows as files, so they get git, review and History; each room's runs sealed in its own sandbox; AI steps that need no key; an AI that writes a flow from a sentence, checked against the real pieces; a flow's own tests.
     - **Already here in other forms, so not rebuilt:** projects and sharing (rooms and roles), SSO, two-factor, users, source control (the room's git), traces. **Not needed:** n8n's queue mode and workers, as each room has its own.
 - ⬜ **Pipelines, Jenkins-style** (the owner's idea, 2026-11-06): stages and steps in a file in the room, run in its sandbox, with live logs and a run history, started by hand, on a schedule or by a push. Our own rather than embedding Jenkins, which is heavy and hard to make safe for many rooms. Together with the terminals, ports, databases and Kubernetes panel, this is what "DevOps online" means here. The Flow tool's way of running things is there to build on: a build that carries on after the request, with its progress and history in files that any viewer's tool reads (`sandbox/image/flow.py`), and its chart.

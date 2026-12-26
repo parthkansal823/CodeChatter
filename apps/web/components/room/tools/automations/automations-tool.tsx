@@ -4,7 +4,7 @@
 import { isFlowFile, type AutomationInput, type AutomationLive, type AutomationManifest } from "@codechatter/contracts";
 import { createFileAtPath, findByPath, flatten, textOf } from "@codechatter/workspace-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Braces, FileClock, FileCode, Globe, History, KeyRound, Plus, Workflow } from "lucide-react";
+import { BarChart3, Braces, FileClock, FileCode, FileUp, Globe, History, KeyRound, Plus, Table2, Workflow } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type * as Y from "yjs";
@@ -24,8 +24,10 @@ import { ExamplesView } from "./examples-view";
 import { InternetDialog, openInternet } from "./internet-settings";
 import { openVariables, VariablesDialog } from "./variables-settings";
 import { AllRuns } from "./all-runs";
+import { DataTablesView } from "./data-tables";
 import { InsightsView } from "./insights";
 import { FlowFileView } from "./flow-view";
+import { ImportN8nDialog } from "./import-n8n-dialog";
 import { VersionsView } from "./versions";
 import { newTrigger, parseFlow, SCHEMA_VERSION, tagsOfFlows, type Flow, type FlowTagged } from "./model";
 
@@ -70,10 +72,11 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
 
   const flows = flatten(tree).filter((node) => node.kind === "file" && !node.blob && isFlowFile(node.name));
   const [chosen, setChosen] = useState<string | null>(null);
-  const [view, setView] = useState<"flow" | "examples" | "runs" | "insights" | "versions">("flow");
+  const [view, setView] = useState<"flow" | "examples" | "runs" | "insights" | "versions" | "tables">("flow");
   // A run chosen in Every run: its flow opens with it shown.
   const [opening, setOpening] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [name, setName] = useState("");
   const [wanted, setWanted] = useState<string | null>(null);
   // The chooser shows only the flows with this tag (flow-tags.tsx), and the one shown.
@@ -109,8 +112,10 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
           setNaming(true);
         },
       }] : []),
+    ...(canEdit && pieces ? [{ id: "automations.import-n8n", label: "Import a workflow from n8n…", group, run: () => setImporting(true) }] : []),
     ...(flows.length ? [{ id: "automations.every-run", label: "Show every run", group, run: () => setView("runs") }] : []),
     ...(flows.length ? [{ id: "automations.insights", label: "Show Insights", group, run: () => setView("insights") }] : []),
+    ...(pieces && can("code.run") ? [{ id: "automations.tables", label: "Show the data tables", group, run: () => setView("tables") }] : []),
     { id: "automations.examples", label: "Show the examples", group, run: () => setView("examples") },
     ...(pieces && can("code.run")
       ? [
@@ -184,6 +189,11 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
               <BarChart3 /> Insights
             </Button>
           )}
+          {pieces && can("code.run") && (
+            <Button size="xs" variant={view === "tables" ? "secondary" : "ghost"} aria-pressed={view === "tables"} onClick={() => setView(view === "tables" ? "flow" : "tables")}>
+              <Table2 /> Data tables
+            </Button>
+          )}
           <Button size="xs" variant={view === "examples" ? "secondary" : "ghost"} aria-pressed={view === "examples"} onClick={() => setView(view === "examples" ? "flow" : "examples")}>
             Examples
           </Button>
@@ -220,9 +230,14 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
                 </Button>
               </form>
             ) : (
-              <Button size="xs" onClick={() => setNaming(true)}>
-                <Plus /> New automation
-              </Button>
+              <>
+                <Button size="icon-xs" variant="ghost" aria-label="Import from n8n" title="Import a workflow from n8n" onClick={() => setImporting(true)}>
+                  <FileUp />
+                </Button>
+                <Button size="xs" onClick={() => setNaming(true)}>
+                  <Plus /> New automation
+                </Button>
+              </>
             ))}
         </div>
       </header>
@@ -238,6 +253,8 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
         </p>
       ) : view === "examples" ? (
         <ExamplesView pieces={pieces ?? {}} canEdit={canEdit} onUse={addFlow} />
+      ) : view === "tables" ? (
+        <DataTablesView ask={ask} />
       ) : view === "insights" ? (
         <InsightsView ask={ask} flowTags={flowTags} />
       ) : view === "versions" && current ? (
@@ -274,6 +291,10 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
       {pieces && can("code.run") && <ConnectionsDialog pieces={pieces} />}
       {pieces && can("code.run") && <InternetDialog pieces={pieces} />}
       {pieces && can("code.run") && <VariablesDialog />}
+      {canEdit && pieces && <ImportN8nDialog open={importing} onOpenChange={setImporting} pieces={pieces} onAdd={(flow) => {
+        addFlow(flow);
+        toast("Imported from n8n. What needs doing is noted on its steps.");
+      }} />}
     </section>
   );
 }

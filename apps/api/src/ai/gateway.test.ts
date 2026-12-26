@@ -27,6 +27,12 @@ describe("which model", () => {
     expect(chooseModel(undefined, offered, "gemma")).toBe("gemma");
   });
 
+  it("takes \"task\" for the server's model for work nobody waits on, or its own when there isn't one", () => {
+    expect(plan({ ...CHAT, model: "task" }, { ...ollama, taskModel: "other" }).model).toBe("other");
+    expect(plan({ ...CHAT, model: "task" }).model).toBe("gemma");
+    expect(refusal({ ...CHAT, model: "task" }, { ...ollama, taskModel: "not-pulled" })).toMatchObject({ status: 404 });
+  });
+
   it("takes a name without its tag, as Ollama does", () => {
     expect(chooseModel("nomic-embed-text", ["nomic-embed-text:latest"], "gemma")).toBe("nomic-embed-text:latest");
     expect(chooseModel("nomic-embed-text:v2", ["nomic-embed-text:latest"], "gemma")).toMatchObject({ status: 404 });

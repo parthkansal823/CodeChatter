@@ -2,6 +2,7 @@ import { freehandPath, fontOf, linearPaths, rotationTransform, shapeBounds, STIC
 import { round, unionRects, type Rect } from "./geometry";
 import { normalizeGroups } from "./groups";
 import { TYPE_LABEL, type Shape } from "./shape";
+import type { SharedStyle } from "./styles";
 import { alignX, layoutText, lineHeight, type Measure } from "./text-layout";
 import { childrenIndex, descendantsOf, effectiveHidden, topLevelIds } from "./tree";
 
@@ -12,6 +13,8 @@ import { childrenIndex, descendantsOf, effectiveHidden, topLevelIds } from "./tr
  */
 export type ExportContext = {
   shapes: ReadonlyMap<string, Shape>;
+  /** Active shared styles; optional for older callers and plain clipboard exports. */
+  styles?: ReadonlyMap<string, SharedStyle>;
   /** A stored colour (token or custom) → a concrete CSS colour. */
   resolve: (color: string) => string;
   measure: Measure;
@@ -33,7 +36,7 @@ function textSvg(shape: Shape, ctx: ExportContext): string {
   const layout = layoutText(shape.text, frame.width, font, ctx.measure);
   const boxWidth = frame.width ?? layout.width;
   const { x, anchor } = alignX(shape.textAlign, frame.x, boxWidth);
-  const lh = lineHeight(font.size);
+  const lh = lineHeight(font.size, font.lineHeight);
   const family = font.family === "note" ? ctx.fonts.note : ctx.fonts.sans;
   const color = shape.type === "sticky" ? STICKY_TEXT : shape.fill;
   const spans = layout.lines
@@ -142,26 +145,63 @@ export function exportSvg(ids: string[], ctx: ExportContext, padding = 0): { svg
   return { svg, width, height };
 }
 
-/** A declaration's value, with the design token it came from as a comment. */
-function colorDecl(ctx: ExportContext, prop: string, color: string, suffix = ""): string {
+/** ASCII names, stable id order and numeric suffixes keep all generated variables unique. */
+export function styleCssNames(styles: ReadonlyMap<string, SharedStyle> = new Map()): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  const used = new Set<string>();
+  for (const [id, style] of [...styles].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    let base = style.name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "style";
+    if (!/^[a-z]/.test(base)) base = `style-${base}`;
+    let candidate = `--${base}`;
+    let index = 1;
+    const keys = (name: string) => style.kind === "text" ? [name, `${name}-size`, `${name}-weight`, `${name}-line-height`] : [name];
+    while (keys(candidate).some((key) => used.has(key))) candidate = `--${base}-${++index}`;
+    keys(candidate).forEach((key) => used.add(key));
+    names.set(id, candidate);
+  }
+  return names;
+}
+
+/** Definitions travel with copied CSS, so its named values work without a separate stylesheet. */
+function sharedDecls(shape: Shape, ctx: ExportContext): string[] {
+  const names = styleCssNames(ctx.styles);
+  const declarations: string[] = [];
+  for (const id of new Set([shape.fillStyle, shape.strokeStyle, shape.textStyle])) {
+    if (!id) continue;
+    const style = ctx.styles?.get(id);
+    const name = names.get(id);
+    if (!style || !name) continue;
+    if (style.kind === "colour") declarations.push(`${name}: ${style.value === "none" ? "transparent" : ctx.resolve(style.value)};`);
+    else declarations.push(`${name}-size: ${n(style.value.fontSize)}px;`, `${name}-weight: ${style.value.fontWeight};`, `${name}-line-height: ${n(style.value.lineHeight)}px;`);
+  }
+  return declarations;
+}
+
+/** A declaration's named style, or its concrete colour and original theme-token comment. */
+function colorDecl(ctx: ExportContext, prop: string, color: string, suffix = "", styleId?: string | null): string {
+  const style = styleId ? ctx.styles?.get(styleId) : undefined;
+  const name = style?.kind === "colour" ? styleCssNames(ctx.styles).get(style.id) : undefined;
   const token = /^var\((--[\w-]+)\)$/.exec(color)?.[1];
-  return `${prop}: ${suffix}${ctx.resolve(color)};${token ? ` /* ${token} */` : ""}`;
+  return `${prop}: ${suffix}${name ? `var(${name})` : ctx.resolve(color)};${token ? ` /* ${token} */` : ""}`;
 }
 
 function styleDecls(shape: Shape, ctx: ExportContext): string[] {
-  const decls: string[] = [];
+  const decls = sharedDecls(shape, ctx);
+  const textStyle = shape.textStyle ? ctx.styles?.get(shape.textStyle) : undefined;
+  const textName = textStyle?.kind === "text" ? styleCssNames(ctx.styles).get(textStyle.id) : undefined;
+  const textValue = (part: string, fallback: string) => textName ? `var(${textName}-${part})` : fallback;
   const hasFill = shape.fill !== "none" && shape.fill !== "";
   const hasStroke = shape.stroke !== "none" && shape.strokeWidth > 0;
   switch (shape.type) {
     case "group":
-      return shape.opacity < 1 ? [`opacity: ${n(shape.opacity)};`] : [];
+      return shape.opacity < 1 ? [...decls, `opacity: ${n(shape.opacity)};`] : decls;
     case "text":
-      if (hasFill) decls.push(colorDecl(ctx, "color", shape.fill));
+      decls.push(colorDecl(ctx, "color", hasFill ? shape.fill : "transparent", "", shape.fillStyle));
       decls.push(
         `font-family: ${ctx.fonts.sans};`,
-        `font-size: ${n(shape.fontSize)}px;`,
-        `font-weight: ${shape.fontWeight};`,
-        `line-height: ${lineHeight(shape.fontSize)}px;`,
+        `font-size: ${textValue("size", `${n(shape.fontSize)}px`)};`,
+        `font-weight: ${textValue("weight", String(shape.fontWeight))};`,
+        `line-height: ${textValue("line-height", `${n(lineHeight(shape.fontSize, shape.lineHeight))}px`)};`,
         `text-align: ${shape.textAlign};`,
         `white-space: pre-wrap;`,
       );
@@ -170,19 +210,19 @@ function styleDecls(shape: Shape, ctx: ExportContext): string[] {
     case "arrow": {
       const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = shape.points;
       decls.push(`width: ${n(Math.hypot(x2 - x1, y2 - y1))}px;`, `height: 0;`);
-      if (hasStroke) decls.push(colorDecl(ctx, "border-top", shape.stroke, `${n(shape.strokeWidth)}px solid `));
+      if (hasStroke) decls.push(colorDecl(ctx, "border-top", shape.stroke, `${n(shape.strokeWidth)}px solid `, shape.strokeStyle));
       const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
       if (round(angle) !== 0) decls.push(`transform: rotate(${n(angle)}deg);`, `transform-origin: 0 0;`);
       return decls;
     }
     case "sticky":
-      if (hasFill) decls.push(colorDecl(ctx, "background", shape.fill));
-      decls.push(colorDecl(ctx, "color", STICKY_TEXT), `font-family: ${ctx.fonts.note};`, `font-size: ${n(shape.fontSize)}px;`, `padding: 16px;`, `box-sizing: border-box;`);
+      if (hasFill) decls.push(colorDecl(ctx, "background", shape.fill, "", shape.fillStyle));
+      decls.push(colorDecl(ctx, "color", STICKY_TEXT), `font-family: ${ctx.fonts.note};`, `font-size: ${textValue("size", `${n(shape.fontSize)}px`)};`, `font-weight: ${textValue("weight", String(shape.fontWeight))};`, `line-height: ${textValue("line-height", `${n(lineHeight(shape.fontSize, shape.lineHeight))}px`)};`, `padding: 16px;`, `box-sizing: border-box;`);
       break;
     default:
-      if (hasFill && shape.type !== "path" && shape.type !== "image") decls.push(colorDecl(ctx, "background", shape.fill));
+      if (hasFill && shape.type !== "path" && shape.type !== "image") decls.push(colorDecl(ctx, "background", shape.fill, "", shape.fillStyle));
   }
-  if (hasStroke && shape.type !== "path" && shape.type !== "text") decls.push(colorDecl(ctx, "border", shape.stroke, `${n(shape.strokeWidth)}px solid `));
+  if (hasStroke && shape.type !== "path" && shape.type !== "text") decls.push(colorDecl(ctx, "border", shape.stroke, `${n(shape.strokeWidth)}px solid `, shape.strokeStyle));
   if (shape.type === "ellipse") decls.push(`border-radius: 50%;`);
   else if (shape.radius > 0) decls.push(`border-radius: ${n(shape.radius)}px;`);
   if (shape.opacity < 1) decls.push(`opacity: ${n(shape.opacity)};`);
@@ -192,6 +232,8 @@ function styleDecls(shape: Shape, ctx: ExportContext): string[] {
 
 /** "Copy CSS" for one shape: its size and look, the way design tools hand them off. */
 export function shapeCss(shape: Shape, ctx: ExportContext): string {
+  // Selected instances use their expanded main-frame appearance, like image exports.
+  shape = ctx.shapes.get(shape.id) ?? shape;
   if (shape.type === "group") shape = normalizeGroups(ctx.shapes).get(shape.id) ?? shape;
   const size = shape.type === "line" || shape.type === "arrow" ? [] : [`width: ${n(shape.w)}px;`, `height: ${n(shape.h)}px;`];
   const label = shape.name || TYPE_LABEL[shape.type];

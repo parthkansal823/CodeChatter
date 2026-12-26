@@ -600,6 +600,25 @@ function newRunId() {
   return `${iso.slice(0, 10).replaceAll("-", "")}-${iso.slice(11, 19).replaceAll(":", "")}-${randomBytes(4).toString("hex")}`;
 }
 
+/** What a flow's engine needs to start and run a small flow, give or take; a flow called and waited for is only started with this much left. */
+const ENGINE_ROOM_MB = 160;
+
+/**
+ * The sandbox's memory left, in MB, from its cgroup (v2): its limit, less what it uses, counting file cache it can drop as free. Null when
+ * there's no limit or it can't be read (outside a container).
+ */
+function memoryLeftMb() {
+  try {
+    const max = readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim();
+    if (max === "max") return null;
+    const current = Number(readFileSync("/sys/fs/cgroup/memory.current", "utf8").trim());
+    const inactive = Number(/^inactive_file (\d+)$/m.exec(readFileSync("/sys/fs/cgroup/memory.stat", "utf8"))?.[1] ?? 0);
+    return Math.floor((Number(max) - current + inactive) / 1_048_576);
+  } catch {
+    return null;
+  }
+}
+
 /** How deep flows may call each other: a flow calling itself stops here, rather than until the memory runs out. */
 const MOST_DEPTH = 5;
 /** Set when Stop is pressed, so a called flow and the run that called it both stop. */
@@ -631,6 +650,10 @@ async function callFlow(caller, call, callerStartedAt) {
   }
   const left = caller.seconds - Math.ceil((NOW() - callerStartedAt) / 1000) - 2;
   if (left < 3) return { status: 409, body: { error: `There wasn't time left to run ${name}.` } };
+  // A flow called and waited for runs in an engine of its own while its caller's waits: in a small sandbox, one too many would be killed for
+  // memory, and the whole run with it. Not started, then, saying why.
+  const free = memoryLeftMb();
+  if (free !== null && free < ENGINE_ROOM_MB) return { status: 409, body: { error: `There isn't memory left in this sandbox to run ${name} as well (each flow running needs about ${ENGINE_ROOM_MB} MB; ${free} MB are left): call it without waiting, call fewer flows inside each other, or give the room more memory.` } };
   const id = newRunId();
   await runJob({ id, path: found.path, flowId, flow: found.flow, payload: data, headers: {}, query: {}, trigger: "flow", by, seconds: left, connections: caller.connections ?? {}, variables: caller.variables ?? {}, mode: "run", depth, nested: true });
   const run = readJson(join(RUNS, `${id}.json`));

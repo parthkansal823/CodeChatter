@@ -32,7 +32,11 @@ export function withOverrides(shape: Shape, overrides: Overrides): Shape {
     const value = changes[key];
     if (value === undefined) continue;
     // Only accept the type the property holds, so a bad value from an old client can't break drawing.
-    if (typeof value === typeof shape[key]) (next as Record<string, unknown>)[key] = value;
+    if (typeof value === typeof shape[key]) {
+      (next as Record<string, unknown>)[key] = value;
+      if (key === "fill") next.fillStyle = null;
+      if (key === "stroke") next.strokeStyle = null;
+    }
   }
   return next;
 }
@@ -74,6 +78,8 @@ export function expandInstances(shapes: ReadonlyMap<string, Shape>): ReadonlyMap
       h: main.h,
       fill: main.fill,
       stroke: main.stroke,
+      fillStyle: main.fillStyle,
+      strokeStyle: main.strokeStyle,
       strokeWidth: main.strokeWidth,
       radius: main.radius,
       layout: main.layout,

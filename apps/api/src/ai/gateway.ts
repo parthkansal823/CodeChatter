@@ -34,7 +34,8 @@ export type ChatPlan = { body: Record<string, unknown>; model: string; stream: b
 /** What goes to the provider for a chat request, or why it can't. */
 export function planChat(raw: unknown, offered: readonly string[], settings: AiSettings): ChatPlan | GatewayFailure {
   if (!isObject(raw)) return invalid("Send a JSON object.");
-  const model = chooseModel(raw.model, offered, settings.model);
+  // "task" is the model for work nobody waits on (AI_TASK_MODEL), which automations' AI steps ask for: the server's own when there isn't one.
+  const model = chooseModel(raw.model === "task" ? (settings.taskModel ?? "default") : raw.model, offered, settings.model);
   if (typeof model !== "string") return model;
   if (!Array.isArray(raw.messages) || raw.messages.length === 0) return invalid("`messages` has to be a list with something in it.");
   if (raw.n !== undefined && raw.n !== 1) return invalid("This gateway gives one answer per request: `n` has to be 1.");

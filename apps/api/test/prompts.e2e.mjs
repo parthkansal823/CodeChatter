@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { Redis } from "ioredis";
+
 const PORT = 4017;
 const API = `http://127.0.0.1:${PORT}`;
 const ORIGIN = "http://localhost:8080";
@@ -75,6 +77,15 @@ const GOOD = { system: "Answer like a pirate.", messages: [{ role: "user", conte
 try {
   await ready();
   const owner = await signIn("test1@codechatter.local");
+  // The limit is counted per person in Valkey, by every API: earlier suites (or someone trying things) may have used test1's requests
+  // this window, so it's counted from nothing here, as the checks on it below expect.
+  const session = await (await fetch(`${API}/api/auth/get-session`, { headers: headers(owner) })).json();
+  if (process.env.VALKEY_URL && session?.user?.id) {
+    const redis = new Redis(process.env.VALKEY_URL, { maxRetriesPerRequest: 2 });
+    const keys = await redis.keys(`ai:rate:${session.user.id}:*`);
+    if (keys.length) await redis.del(...keys);
+    await redis.quit();
+  }
 
   // Who may.
   check("signedOutCantAsk", (await ask(null, GOOD)).status === 401);

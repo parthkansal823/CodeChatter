@@ -44,10 +44,10 @@ export class CanvasSession {
   private readonly key: string;
   private placed = false;
 
-  constructor(doc: Y.Doc, provider: HocuspocusProvider, kind: CanvasKind, me: { id: string; name: string; image: string | null }) {
+  constructor(doc: Y.Doc, provider: HocuspocusProvider, kind: CanvasKind, me: { id: string; name: string; image: string | null }, editable = true) {
     this.provider = provider;
     this.key = provider.configuration.name;
-    this.editor = new Editor(doc, kind, measureText);
+    this.editor = new Editor(doc, kind, measureText, !editable);
     this.interaction = new Interaction(this.editor);
     provider.setAwarenessField("user", { id: me.id, name: me.name, slot: slotFor(me.id), image: me.image });
     provider.setAwarenessField("cursor", null);

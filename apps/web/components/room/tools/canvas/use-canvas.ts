@@ -51,7 +51,7 @@ export function useCanvasSession(
   useEffect(() => {
     if (!doc || !provider) return;
     startMeasuring();
-    const next = new CanvasSession(doc, provider, kind, me);
+    const next = new CanvasSession(doc, provider, kind, me, editable);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- publishing an external resource this effect owns
     setSession(next);
     return () => {

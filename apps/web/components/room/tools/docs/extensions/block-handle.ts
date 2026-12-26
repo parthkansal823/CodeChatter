@@ -7,6 +7,7 @@ import { ySyncPluginKey, yUndoPluginKey } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 
 import { BLOCK_TYPES, blockIdFromYType, blockMoveTransaction, findBlock, findBlockByIdentity, repairBlockIdentities, siblingBoundary, type BlockRange } from "./block-move";
+import { syncEditorCursor } from "./editor-selection";
 
 const MIME = "application/x-codechatter-doc-block";
 const handleKey = new PluginKey("ccBlockHandle");
@@ -66,6 +67,8 @@ export const BlockMoves = Extension.create<{ pageId: string }>({
   addKeyboardShortcuts() {
     const move = (direction: -1 | 1) => {
       const view = this.editor.view;
+      if (!view.editable) return false;
+      syncEditorCursor(view);
       const block = findBlock(view.state.doc, view.state.selection.from);
       const target = block && siblingBoundary(block, direction);
       return block && target !== null ? dispatchBlockMove(view, block, target) : false;
@@ -75,7 +78,7 @@ export const BlockMoves = Extension.create<{ pageId: string }>({
   addProseMirrorPlugins() {
     const pageId = this.options.pageId;
     return [new Plugin({ key: handleKey, view: (view) => {
-      const host = view.dom.parentElement!;
+      let host = view.dom.parentElement!;
       host.classList.add("cc-doc-block-host");
       const handle = document.createElement("button");
       handle.type = "button";
@@ -105,6 +108,7 @@ export const BlockMoves = Extension.create<{ pageId: string }>({
       let lastPointer: { left: number; top: number } | null = null;
       let hovered = false;
       const show = (block: BlockRange | null) => {
+        syncHost();
         current = block;
         handle.hidden = !view.editable || !block;
         if (!block || !view.editable) return;
@@ -136,8 +140,16 @@ export const BlockMoves = Extension.create<{ pageId: string }>({
         const dom = view.nodeDOM(current.from);
         if (dom instanceof HTMLElement) event.dataTransfer.setDragImage(dom, 0, 0);
       };
-      const finish = () => { dragging = null; target = null; line.hidden = true; };
+      const finish = () => {
+        dragging = null;
+        target = null;
+        hovered = false;
+        lastPointer = null;
+        line.hidden = true;
+        show(view.hasFocus() ? findBlock(view.state.doc, view.state.selection.from) : null);
+      };
       const over = (event: DragEvent) => {
+        syncHost();
         target = null; line.hidden = true;
         if (!dragging || !view.editable || !event.dataTransfer?.types.includes(MIME)) return;
         const source = findBlockByIdentity(view.state.doc, dragging.id, dragging.from);
@@ -186,6 +198,20 @@ export const BlockMoves = Extension.create<{ pageId: string }>({
           if (boundary !== null && dispatchBlockMove(view, current, boundary)) event.preventDefault();
         }
       };
+      // EditorContent reparents the view after constructing it. Keep the overlay and its listeners
+      // on the live container rather than the temporary element used by TipTap's constructor.
+      const syncHost = () => {
+        const next = view.dom.parentElement;
+        if (!next || next === host) return;
+        host.classList.remove("cc-doc-block-host");
+        host.removeEventListener("dragover", over);
+        host.removeEventListener("drop", drop, true);
+        host = next;
+        host.classList.add("cc-doc-block-host");
+        host.append(handle, line);
+        host.addEventListener("dragover", over);
+        host.addEventListener("drop", drop, true);
+      };
       handle.addEventListener("click", select);
       handle.addEventListener("keydown", handleKeys);
       handle.addEventListener("dragstart", start);
@@ -197,10 +223,12 @@ export const BlockMoves = Extension.create<{ pageId: string }>({
       const relocate = () => { if (current && !dragging) show(findBlock(view.state.doc, view.state.selection.from)); };
       window.addEventListener("resize", relocate);
       document.addEventListener("scroll", relocate, true);
+      const mountFrame = requestAnimationFrame(() => { syncHost(); if (!dragging) pointerBlock(); });
       return {
-        update: () => { if (!dragging) hovered && lastPointer ? pointerBlock() : show(view.hasFocus() ? findBlock(view.state.doc, view.state.selection.from) : null); },
+        update: () => { syncHost(); if (!dragging) hovered && lastPointer ? pointerBlock() : show(view.hasFocus() ? findBlock(view.state.doc, view.state.selection.from) : null); },
         destroy: () => {
           cancelAnimationFrame(frame);
+          cancelAnimationFrame(mountFrame);
           handle.remove(); line.remove(); host.classList.remove("cc-doc-block-host");
           host.removeEventListener("dragover", over); host.removeEventListener("drop", drop, true);
           view.dom.removeEventListener("mousemove", pointer); view.dom.removeEventListener("mouseleave", leave);

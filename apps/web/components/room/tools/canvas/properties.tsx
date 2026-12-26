@@ -26,6 +26,7 @@ import { ColorField, Field, NumberField, Section, TextField } from "./fields";
 import { useAllShapes, useAtom, useEditor, usePick } from "./hooks";
 import { ToolButton } from "./chrome";
 import { isLinear, TYPE_LABEL, type Shape, type ShapePatch } from "./shape";
+import { StyleControl } from "./style-controls";
 import { effectiveLocked } from "./tree";
 
 /** The value every shape agrees on, or null when they differ. */
@@ -86,6 +87,7 @@ function Inspector({ shapes, readOnly }: { shapes: Shape[]; readOnly: boolean })
   const attached = !!single && isLinear(single.type) && (!!single.startId || !!single.endId);
   const free = shapes.filter((s) => !effectiveLocked(all, s.id));
   const singleLocked = !!single && effectiveLocked(all, single.id);
+  const styleIds = (items: Shape[]) => items.filter((shape) => !effectiveLocked(all, shape.id)).map((shape) => shape.id);
 
   // A move carries what's inside frames, so X and Y go through nudge, not a plain patch.
   const moveTo = (axis: "x" | "y", value: number) => {
@@ -157,34 +159,46 @@ function Inspector({ shapes, readOnly }: { shapes: Shape[]; readOnly: boolean })
 
       {fillable.length > 0 && (
         <Section title={fillable.every((s) => s.type === "text") ? "Text colour" : "Fill"}>
-          <ColorField label="Fill" value={common(fillable, (s) => s.fill)} onChange={(fill) => apply({ fill }, supportsFill)} allowNone={!fillable.every((s) => s.type === "text")} />
+          {!fillable.some((shape) => !!shape.fillStyle) && (
+            <ColorField label="Fill" value={common(fillable, (s) => s.fill)} onChange={(fill) => apply({ fill }, supportsFill)} allowNone={!fillable.every((s) => s.type === "text")} />
+          )}
+          <StyleControl slot="fillStyle" shapes={fillable} ids={styleIds(fillable)} disabled={readOnly || styleIds(fillable).length === 0} />
         </Section>
       )}
 
       {strokable.length > 0 && (
         <Section title="Stroke">
-          <ColorField label="Stroke" value={common(strokable, (s) => s.stroke)} onChange={(stroke) => apply({ stroke }, supportsStroke)} />
+          {!strokable.some((shape) => !!shape.strokeStyle) && (
+            <ColorField label="Stroke" value={common(strokable, (s) => s.stroke)} onChange={(stroke) => apply({ stroke }, supportsStroke)} />
+          )}
+          <StyleControl slot="strokeStyle" shapes={strokable} ids={styleIds(strokable)} disabled={readOnly || styleIds(strokable).length === 0} />
           <NumberField label="Weight" value={common(strokable, (s) => s.strokeWidth)} min={0} max={100} onCommit={(strokeWidth) => apply({ strokeWidth }, supportsStroke)} />
         </Section>
       )}
 
       {texty.length > 0 && (
         <Section title="Text">
-          <div className="grid grid-cols-2 gap-2">
-            <NumberField label="Size" value={common(texty, (s) => s.fontSize)} min={4} max={400} onCommit={(fontSize) => apply({ fontSize }, hasText)} />
-            <Select value={String(common(texty, (s) => s.fontWeight) ?? "")} onValueChange={(v) => apply({ fontWeight: Number(v) }, hasText)}>
-              <SelectTrigger size="sm" aria-label="Weight" className="h-7 w-full">
-                <SelectValue placeholder="Mixed" />
-              </SelectTrigger>
-              <SelectContent>
-                {WEIGHTS.map((w) => (
-                  <SelectItem key={w.value} value={w.value}>
-                    {w.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <StyleControl slot="textStyle" shapes={texty} ids={styleIds(texty)} disabled={readOnly || styleIds(texty).length === 0} />
+          {!texty.some((shape) => !!shape.textStyle) && (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField label="Size" value={common(texty, (s) => s.fontSize)} min={4} max={400} onCommit={(fontSize) => apply({ fontSize }, hasText)} />
+                <Select value={String(common(texty, (s) => s.fontWeight) ?? "")} onValueChange={(v) => apply({ fontWeight: Number(v) }, hasText)}>
+                  <SelectTrigger size="sm" aria-label="Weight" className="h-7 w-full">
+                    <SelectValue placeholder="Mixed" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WEIGHTS.map((w) => (
+                      <SelectItem key={w.value} value={w.value}>
+                        {w.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <NumberField label="Line height (px)" value={common(texty, (shape) => shape.lineHeight)} min={1} max={2000} onCommit={(lineHeight) => apply({ lineHeight }, hasText)} />
+            </>
+          )}
           <div role="group" aria-label="Text alignment" className="flex gap-0.5">
             {(
               [

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { usePeers } from "@/components/room/hooks";
 import { monaco } from "@/components/room/monaco-setup";
@@ -163,37 +163,40 @@ function Commands({ editor, extra, onClose }: { editor: PaletteCommand[]; extra:
     for (const command of toolCommands()) groups.set(command.group, [...(groups.get(command.group) ?? []), command]);
     return [...groups];
   }, []);
+  // Typing ranks every command in one list, the best match first: cmdk sorts the rows inside a group but never the groups
+  // themselves (it looks a group up by an id the group doesn't carry), so a tool's weak match would stay above "Follow someone…".
+  const [search, setSearch] = useState("");
+  // Each new search starts at the top, where its best match is: the list swapping its rows would otherwise keep the old scroll.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [search]);
+  const sections: [string, PaletteCommand[]][] = [
+    ...fromTools,
+    ...(extra.length > 0 ? ([["Room", extra]] as [string, PaletteCommand[]][]) : []),
+    ["Editor", editor],
+    ...(builtIn.length > 0 ? ([["Editing", builtIn]] as [string, PaletteCommand[]][]) : []),
+  ];
 
   return (
     <PaletteDialog {...dialogProps(onClose)} title="Command palette" description="Run a command by name">
-      <CommandInput placeholder="Type a command" className="h-9 py-0" />
-      <CommandList className="max-h-[min(60vh,420px)]">
+      <CommandInput value={search} onValueChange={setSearch} placeholder="Type a command" className="h-9 py-0" />
+      <CommandList ref={list} className="max-h-[min(60vh,420px)]">
         <CommandEmpty>No command matches.</CommandEmpty>
-        {fromTools.map(([group, commands]) => (
-          <CommandGroup key={group} heading={group}>
-            {commands.map((command) => (
-              <Row key={command.id} command={command} onChoose={choose} />
-            ))}
+        {search.trim() ? (
+          <CommandGroup>
+            {sections.flatMap(([group, commands]) =>
+              commands.map((command) => <Row key={`${group}:${command.id}`} command={command} onChoose={choose} />),
+            )}
           </CommandGroup>
-        ))}
-        {extra.length > 0 && (
-          <CommandGroup heading="Room">
-            {extra.map((command) => (
-              <Row key={command.id} command={command} onChoose={choose} />
-            ))}
-          </CommandGroup>
-        )}
-        <CommandGroup heading="Editor">
-          {editor.map((command) => (
-            <Row key={command.id} command={command} onChoose={choose} />
-          ))}
-        </CommandGroup>
-        {builtIn.length > 0 && (
-          <CommandGroup heading="Editing">
-            {builtIn.map((command) => (
-              <Row key={command.id} command={command} onChoose={choose} />
-            ))}
-          </CommandGroup>
+        ) : (
+          sections.map(([group, commands]) => (
+            <CommandGroup key={group} heading={group}>
+              {commands.map((command) => (
+                <Row key={command.id} command={command} onChoose={choose} />
+              ))}
+            </CommandGroup>
+          ))
         )}
       </CommandList>
     </PaletteDialog>

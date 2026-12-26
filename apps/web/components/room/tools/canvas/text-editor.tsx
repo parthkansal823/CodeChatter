@@ -43,7 +43,7 @@ function EditingArea({ editor, shape, cam }: { editor: Editor; shape: Shape; cam
 
   const font = fontOf(shape);
   const frame = textFrame(shape);
-  const lh = lineHeight(font.size);
+  const lh = lineHeight(font.size, font.lineHeight);
   const width = frame.width ?? Math.max(shape.w + font.size, 40);
   const height = shape.type === "sticky" ? shape.h - (frame.y - shape.y) * 2 : Math.max(shape.h, lh) + lh;
   return (

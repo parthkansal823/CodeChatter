@@ -187,7 +187,7 @@ function ShapeText({ shape }: { shape: Shape }) {
   const frame = textFrame(shape);
   const layout = layoutText(shape.text, frame.width, font, measure);
   const { x, anchor } = alignX(shape.textAlign, frame.x, frame.width ?? layout.width);
-  const lh = lineHeight(font.size);
+  const lh = lineHeight(font.size, font.lineHeight);
   return (
     <text
       fontSize={font.size}

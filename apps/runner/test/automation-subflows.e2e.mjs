@@ -135,8 +135,13 @@ try {
   const failing = await run(paths.callsFailing);
   check("aCalledFlowFailingFailsTheStep", failing?.status === "FAILED" && failing.failedStep?.message === "Fails when called failed: No stock left", failing?.failedStep ?? failing?.message);
   const self = await run(paths.self);
-  check("aFlowCallingItselfStopsAtTheDepth", self?.status === "FAILED" && /more than 5 deep/.test(JSON.stringify(self)), self?.failedStep ?? self?.message);
-  check("withARunForEachLevel", (await runsOf(paths.self)).length === 6, (await runsOf(paths.self)).length);
+  // Each level waits in an engine of its own: in a sandbox with room for them all (2 GB) it stops at the depth; in a small one (768 MB, as on
+  // CI) it stops sooner, saying the memory's run out, rather than being killed for it.
+  const deep = /more than 5 deep/.test(JSON.stringify(self));
+  const tight = /isn't memory left in this sandbox/.test(JSON.stringify(self));
+  check("aFlowCallingItselfStopsAtTheDepth", self?.status === "FAILED" && (deep || tight), self?.failedStep ?? self?.message);
+  const levels = (await runsOf(paths.self)).length;
+  check("withARunForEachLevel", deep ? levels === 6 : levels >= 2 && levels < 6, { deep, levels });
 
   // ---- Which flows may call one ----
   const allowed = await run(paths.allowed);

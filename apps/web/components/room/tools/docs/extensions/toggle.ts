@@ -3,6 +3,8 @@ import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode } from "@tipta
 import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { InputRule, mergeAttributes, Node, type Command, type Editor } from "@tiptap/react";
 
+import { syncEditorCursor } from "./editor-selection";
+
 export type ToggleOptions = { pageKey: string };
 const OPEN_EVENT = "cc-doc-toggle-open";
 type PreferenceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -34,6 +36,15 @@ export function enterToggleBody(tr: Transaction, position: number): Transaction 
     selection = TextSelection.create(tr.doc, bodyStart + 2);
   }
   return tr.setSelection(selection).scrollIntoView();
+}
+/** Backspace on an empty summary preserves every body block while removing only its toggle wrapper. */
+export function unwrapEmptyToggleSummary(tr: Transaction): Transaction | null {
+  const { $from, empty } = tr.selection;
+  if (!empty || $from.parent.type.name !== "toggleSummary" || $from.parentOffset || $from.parent.content.size || $from.depth < 2 || $from.node(-1).type.name !== "toggle") return null;
+  const position = $from.before($from.depth - 1), toggle = $from.node(-1);
+  const content = Fragment.from(tr.doc.type.schema.nodes.paragraph!.create()).append(toggle.lastChild!.content);
+  tr.replaceWith(position, position + toggle.nodeSize, content);
+  return tr.setSelection(TextSelection.create(tr.doc, position + 1)).scrollIntoView();
 }
 /** Clipboard copies get independent preferences; direct block moves retain the original ID. */
 export function rekeyPastedToggles(slice: Slice): Slice {
@@ -139,6 +150,8 @@ export const Toggle = Node.create<ToggleOptions>({
   addKeyboardShortcuts() {
     return {
       Enter: ({ editor }) => {
+        if (!editor.isEditable) return false;
+        syncEditorCursor(editor.view);
         const { $from, empty } = editor.state.selection;
         if (!editor.isEditable || !empty || $from.parent.type.name !== "toggleSummary" || $from.parentOffset !== $from.parent.content.size) return false;
         const position = $from.before($from.depth - 1);
@@ -148,12 +161,11 @@ export const Toggle = Node.create<ToggleOptions>({
         return true;
       },
       Backspace: ({ editor }) => {
-        const { $from, empty } = editor.state.selection;
-        if (!editor.isEditable || !empty || $from.parent.type.name !== "toggleSummary" || $from.parentOffset || $from.parent.content.size) return false;
-        const position = $from.before($from.depth - 1), toggle = editor.state.doc.nodeAt(position)!;
-        const content = Fragment.from(editor.schema.nodes.paragraph!.create()).append(toggle.lastChild!.content);
-        const tr = editor.state.tr.replaceWith(position, position + toggle.nodeSize, content);
-        editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, position + 1)).scrollIntoView()); return true;
+        if (!editor.isEditable) return false;
+        syncEditorCursor(editor.view);
+        const tr = unwrapEmptyToggleSummary(editor.state.tr);
+        if (!tr) return false;
+        editor.view.dispatch(tr); return true;
       },
     };
   },

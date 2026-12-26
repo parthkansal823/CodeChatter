@@ -16,6 +16,19 @@ const name = `ana_${Date.now().toString(36)}.py`;
 
 const { browser, errors, signIn } = await launch();
 const { page: a } = await signIn("test1@codechatter.local");
+// The AI's review is stood in for: what's under test is what it's sent. Set up before the room asks whether there's an AI (it keeps
+// the answer), so it's the same here, where an AI may be set up, and on CI, where none is.
+let sent = null;
+await a.route("**/api/ai/status", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+await a.route("**/api/rooms/*/ai/chat", (route) => {
+  sent = route.request().postDataJSON();
+  const events = [
+    { type: "delta", text: `## Risks\nThe secret in \`${name}:3\` comes first. Also see \`src/invented.py\`.` },
+    { type: "done", stop: "end", usage: { inputTokens: 10, outputTokens: 10, estimated: false } },
+  ];
+  return route.fulfill({ status: 200, contentType: "text/event-stream", body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") });
+});
+await a.reload();
 const row = () => a.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: new RegExp(`^${name.replace(".", "\\.")}`) });
 
 try {
@@ -50,17 +63,7 @@ try {
   check("theToolsAreNamed", await tool.getByText(/Ran .*scc.*lizard.*gitleaks.*bandit/).isVisible());
   check("theSecretIsNotOnThePage", !(await tool.innerText()).includes(TOKEN));
 
-  // The AI's review, written from what the tools found. The model is stood in for: what's under test is what it's sent.
-  let sent = null;
-  await a.route("**/api/ai/status", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
-  await a.route("**/api/rooms/*/ai/chat", (route) => {
-    sent = route.request().postDataJSON();
-    const events = [
-      { type: "delta", text: `## Risks\nThe secret in \`${name}:3\` comes first. Also see \`src/invented.py\`.` },
-      { type: "done", stop: "end", usage: { inputTokens: 10, outputTokens: 10, estimated: false } },
-    ];
-    return route.fulfill({ status: 200, contentType: "text/event-stream", body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") });
-  });
+  // The AI's review, written from what the tools found, with the model stood in for (set up before the page asked whether there's an AI).
   await tool.getByRole("button", { name: "Ask the AI to review this" }).click();
   const answer = a.getByRole("log", { name: "AI conversation" });
   check("theAiPanelAnswers", await ok(answer.getByText("comes first").waitFor({ timeout: 30_000 })), JSON.stringify(sent)?.slice(0, 160));

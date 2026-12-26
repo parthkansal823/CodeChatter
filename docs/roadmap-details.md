@@ -734,6 +734,13 @@ What's left is in `docs/pending.md` under step 11.
       - the browser tests load Playwright from `spikes/s1-editor`, which the root install doesn't install, so the workflow installs it;
       - `isolation.e2e.mjs` flagged the read-only template cache (`cc-dev-warm`), and now allows it;
       - `apps/collab/test/collab.e2e.mjs` started in the first spike and expected files E2ETST no longer has. It now makes its own disposable rooms, and it's in the list: 15 checks, including the only ones for a foreign site's connection, a signed-out visitor, and edits surviving everyone leaving.
+  - **Red again (2026-11-20), fixed here, waiting for the next push.** Read from the run's annotations on GitHub:
+    - **security:** Trivy found `basic-ftp` 5.3.1 (HIGH) in the Evals tool's promptfoo (`sandbox/image/promptfoo/package-lock.json`), through proxy-agent's FTP support. Its lockfile is refreshed to proxy-agent 8.0.3, which brings basic-ftp 6.2.6; nothing else in `package.json` changed, and npm 11.19.1, the image's, left out 19 optional peers the old lockfile had. Checked as the Dockerfile installs it (`npm ci`, then promptfoo 0.125.1 starts), and Trivy over the folder is clean. The images take it at their next rebuild. The rest of the repo was clean, apart from `.trunk/tmp`, which git ignores.
+    - **checks:** `sandbox/agent/src/git-log.test.ts` timed out now and then. The reflog watcher only looked at the file when it changed, so a commit made in the moment between starting and its first look was never seen. It now also takes one look an interval after starting (`git-log.ts`). 27/27, run repeatedly.
+    - **e2e, `apps/api/test/prompts.e2e.mjs`:** the suites before it used up test1's AI limit in the dev Valkey, so its first column was refused. It clears that account's AI counters after signing in (29/29 with the counter filled first).
+    - **e2e, `apps/web/test/analysis.e2e.mjs`:** the page could ask the AI before the stand-in model's routes were set. They're set right after signing in, then the page reloads (24/24).
+    - **e2e, `apps/runner/test/automation-subflows.e2e.mjs`:** the deepest nesting ran out of memory on CI's 768 MB sandbox, which killed the whole run. A flow calling another now first checks the sandbox's memory (its cgroup's limit, less what's in use, not counting cache) and says plainly when there isn't room for one more engine (about 160 MB), instead of being killed (`host.mjs`). The test accepts either the depth limit or that message.
+    - **e2e, `apps/web/test/editor.e2e.mjs`, a real bug:** the command palette kept its groups in a fixed order while you typed, so "Follow" ran Open Flow, a weak match from the Room group, ahead of Follow someone…. cmdk sorts the rows inside a group but never the groups themselves (it looks a group up by an id the group doesn't carry). Typing now lists every command in one list, best match first, and each search starts scrolled to the top, where that match is; the empty palette keeps its groups (`command-palette.tsx`). 17/17, and looked at in light and dark.
 
   Still to do:
   - the workflow's first run on GitHub.
@@ -959,6 +966,97 @@ What's left is in `docs/pending.md` under step 11.
 - `apps/runner/test/automations.e2e.mjs` (79 checks on the real engine, adding: Filter, Sort and Summarize chained, Stop and Error stopping the run with its message worked out, a pinned built-in step, and a name that isn't one or tries to be a path)
 - `apps/runner/test/automation-examples.e2e.ts` (188 examples, 89 run on the engine: every built-in step's fields checked against its form, and every form against the image's code)
 - `apps/web/test/automations.e2e.mjs` (80 checks), adding Filter from the picker, its form rather than code, and its run on the engine
+
+### Automations, part thirty-five: importing n8n's workflows ✅ (2026-11-20)
+
+**What:** **Import from n8n** (the file icon in the tool's header, or the command palette) takes a workflow's JSON, pasted or chosen as a file: n8n's Download, its API's export, or nodes copied from its editor. Before anything is made it says what the workflow becomes: how many nodes became steps, what's left to do by hand, and what changed on the way. **Add the automation** makes it a flow file like any other, and each of those notes is also on its step.
+- **The graph becomes a tree:**
+  - IF and Switch become routers, with their outputs as branches (Switch's extra output is the fallback, and "all matching outputs" runs every match).
+  - Loop Over Items becomes a loop, with the nodes on its loop output inside it and the way back left out.
+  - Several nodes on one output come one after another.
+  - A Merge, or any node that branches meet at, comes after the router or the steps that lead to it, with its first and second inputs from the right steps.
+  - Text Classifier and Sentiment Analysis, whose outputs are categories, get a router on the category after them.
+- **Nodes:**
+  - Edit Fields, Filter, Sort, Limit, Aggregate, Summarize, Remove Duplicates, Split Out, Rename Keys, Merge, Compare Datasets and Stop and Error become the built-in steps.
+  - Execute Command becomes Run a command, Execute Workflow becomes Call a flow, Wait becomes the delay piece (or waiting for a call), and HTTP Request becomes the HTTP piece (method, address, headers, query and body).
+  - Respond to Webhook becomes the webhook's answer, and iCalendar the iCalendar step.
+  - The AI nodes become the AI steps (Information Extractor, Text Classifier, Sentiment, Summarize, and the LLM chain, agent and OpenAI nodes as Ask the room's AI).
+  - The schedule (every few minutes, hours, days, weeks or months, or a cron expression, in the workflow's timezone) and webhook triggers become ours. Manual, sub-workflow, error, form and chat triggers start when called, and say how.
+- **Expressions:**
+  - A field that only reads a value (`{{ $json.body.email }}`, `$('Node').item.json.x`, `$node["Node"].json.x`, `$vars.NAME`) becomes a path to the step it came from. The webhook's `query` is our `queryParams`.
+  - Edit Fields, IF and Filter that work something out become code steps. These run n8n's expressions as the JavaScript they are, with `$json`, `$input`, `$('Node')`, `$node`, `$vars`, `$if`, `$ifEmpty` and n8n's tests for conditions supplied.
+  - The Code node (each item or all of them) and the older Function nodes run their own code with the same helpers.
+- **Kept:**
+  - the workflow's name and tags;
+  - its timezone, timeout and which runs are saved;
+  - sticky notes, where they were;
+  - each node's notes, on its step;
+  - turned-off nodes, as turned-off steps that hand on what they're given;
+  - "continue on fail" and "retry";
+  - pinned data, including the webhook's.
+- **What isn't here** (Slack and other services, Python code, form waits): a turned-off code step stands in its place. It keeps n8n's settings in a comment, says so if it's turned on, and names our piece when there is one. n8n runs most nodes once for each item, while a service step here runs once, so that's said wherever it matters, with the Loop on items to use instead. Credentials are never in n8n's exports, so sign-ins are noted.
+
+**How:** written here from n8n's JSON format (nodes, connections by name, parameters by node version); none of n8n's code is used. It's one module, `import-n8n.ts`. It works without a server, so the dialog says what a workflow becomes as soon as it's pasted. Piece steps get the room's piece versions.
+
+**Where:** in `components/room/tools/automations/`: `import-n8n.ts` (new), `import-n8n-dialog.tsx` (new), and `automations-tool.tsx` (the button, the command and the dialog).
+
+**Tests:**
+- `import-n8n.test.ts` (16/16, with tsx). The code steps it writes are run as the engine runs them. It covers:
+  - paths for plain fields;
+  - Edit Fields worked out, for each item;
+  - IF as a router, with a Merge after its branches;
+  - IF and Filter with expressions, as code;
+  - Switch and its fallback;
+  - Loop Over Items and its way back;
+  - the Code node, all items or each, the Function node, and Python left out;
+  - each kind of schedule;
+  - a service node stood in for, and a turned-off node;
+  - the Text Classifier's router, with its model said;
+  - fan-out with a Merge;
+  - name, tags, settings, stickies, notes and pinned data;
+  - a Merge with one input;
+  - copied nodes with no trigger;
+  - what isn't a workflow.
+- `apps/runner/test/automation-n8n-import.e2e.ts` (20/20 on the real engine). Three workflows written as n8n exports them:
+  - each converted wholly, every step checked against what its piece or built-in step has, and what's not here said;
+  - Orders run both ways of its IF: Split Out, Filter and Sort; Edit Fields worked out; the Code node with `$input` and `$('Webhook')`; and the Merge after the IF having the branch that ran;
+  - Triage: an IF worked out by code, Switch's first rule, Loop Over Items with the Code node for each item, the fallback's Stop and Error with n8n's message, and the IF's other way.
+- `apps/web/test/automation-n8n-import.e2e.mjs` (16/16 in a browser): what isn't JSON is said; a workflow's report (2 of 3 nodes, the Slack piece to put in, the webhook's new address) is shown; it's added, with its steps on the chart and the note on the turned-off step; axe passes in light and dark. Also looked at in a browser, light and dark.
+
+### Automations, part thirty-four: AI steps ✅ (2026-11-20)
+
+**What:** four of n8n's AI chains, as built-in steps that run on the room's own AI through the AI gateway, so no key is needed.
+- **Information Extractor:** pulls named attributes out of text, each as its type (text, a number, true or false, a date) and with what it means. A required attribute the model leaves out is asked for once more.
+- **Text Classifier:** puts text in one of the categories given, or several when that's allowed. Text that fits none gets the fallback category, when one is given.
+- **Sentiment Analysis:** Positive, Neutral or Negative, or your own categories, with how strongly and how sure when asked.
+- **Summarize:** short text in one go; long text in parts of about 12,000 characters, then the parts' summaries together (n8n's map-reduce).
+- **The model:** the server's task model (`AI_TASK_MODEL`, "A model for each job") unless the step's Model field names another.
+
+**How:** the model is asked for JSON, with temperature 0. Its answer is read from a fenced block, the whole answer, or the first object in it. When the answer is wrong (bad JSON, a category not offered, a required attribute missing), the model is asked once more with what was wrong; if that fails too, the step fails and says why. With no AI set up, the first AI step says so plainly. The logic is one module, `ai-steps.mjs`, with the model passed in, so the unit tests need no AI.
+
+**Where:** `sandbox/image/automation/ai-steps.mjs` (new), `builtins.mjs` (`ai_extract`, `ai_classify`, `ai_sentiment`, `ai_summarize`), the Dockerfile's copy, and `apps/runner/src/dev-scripts.ts` (mounted in development); `components/room/tools/automations/builtins.ts` (the four forms).
+
+**Tests:**
+- `sandbox/image/automation/ai-steps.test.mjs` (6/6, with `node --test` and a stand-in model: JSON however it's wrapped, asking again and failing on the second wrong answer, each attribute's type, one or several categories and the fallback, sentiment's strength and confidence, long text in parts)
+- `apps/runner/test/automation-ai-steps.e2e.mjs` (8/8 on the real engine and `gemma4:12b`: one run reading a support email, with the customer as text, the amount as a number, the categories only from those given, Negative for a frustrated email, and a summary shorter than the email; with no AI set up, the refusal). It isn't in CI, which has no AI.
+- `apps/web/test/automations.e2e.mjs` and `automation-examples.e2e.ts` (each built-in step's form against the image's code).
+
+### Automations, part thirty-three: data tables ✅ (2026-11-20)
+
+**What:** n8n's Data Tables: small tables a room's flows keep rows in between runs.
+- **In the tool:** **Data tables** in the header lists the room's tables with how many rows each has. Make one by its name, give it typed columns (text, a number, true or false, a date), and see its rows 100 at a time, add one, change any cell in place (saved when you leave it; a value that isn't its column's is refused and put back), remove a row or a column (with what rows had in it), rename the table, or remove it after saying what goes with it.
+- **In a flow:** the built-in **Data table** step adds rows (an item's fields named as its columns; other fields left out), gets them, changes them (only the columns given), adds or changes them matched on a column (n8n's upsert), or removes them. Get, Change and Remove work on the rows whose column passes one of Filter's tests, or every row when no column is named; removing every row has to be asked for. A table that isn't there, a value that isn't its column's, or a column it hasn't is said.
+- **Limits:** 50 tables, 50 columns, 10,000 rows each, 10,000 characters in a cell; at most 1,000 rows read at once.
+
+**How:** the tables are kept in the sandbox's own SQLite file (`~/automations/tables.db`, Node's and Python's own SQLite, nothing added to the image), not in the room's files, so writing rows doesn't churn the live document. All of it is one module, `tables.mjs`: the step uses it in the run, and the tool's `tables` op (automation.py) runs it with each request, so the rules are in one place. Several writes go together or not at all. Like the rest of the tool, it needs Run rights.
+
+**Where:** `sandbox/image/automation/tables.mjs` (new), `builtins.mjs` (`data_table`), `automation.py` (`tables`), the Dockerfile's copy, `apps/runner/src/dev-scripts.ts` (mounted in development); `packages/contracts/src/automations.ts` (the op, `DATA_TABLE_TYPES`, `AutomationDataTable`, `AutomationDataTableRow`); in `components/room/tools/automations/`: `data-tables.tsx` (new), `builtins.ts`, `automations-tool.tsx` (the button, the view, and Show the data tables in the command palette).
+
+**Tests:**
+- `sandbox/image/automation/tables.test.mjs` (5/5, with `node --test`: cells as their columns keep them; tables made, found whatever the case, renamed, names checked; rows added, read, changed, upserted and removed; columns added and taken away; the tool's requests by row ids, and a table's most rows)
+- `apps/runner/test/automation-tables.e2e.mjs` (22/22 on the real engine: a table made from the tool, its name its own; one run adding, getting, changing, adding or changing, and removing rows; a value that isn't its column's, a table that isn't there, and removing without saying which, each said; the tool reading, changing, refusing, adding and taking off columns, removing a row, renaming, and removing the table)
+- `apps/web/test/automation-tables.e2e.mjs` (13/13 in a browser: a table made with typed columns, a row added and its cells changed, a wrong number refused, kept when the view is opened again, a column and a row removed, renamed, removed after saying so; axe in light and dark)
+- `apps/web/test/automations.e2e.mjs` (162/162, with the new button) and `automation-examples.e2e.ts` (11/11: 195 examples, each built-in step's form against the image's code, Data table's too). Looked at in a browser, light and dark.
 
 ### Automations, part thirty-two: iCalendar ✅ (2026-11-20)
 
@@ -1616,6 +1714,22 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - Tried against the real `gemma4:e4b`: two columns in 43 s, Ollama's own token counts, about 10 tokens a second
 - `a11y.e2e.mjs` includes the tool with a prompt and its answers
 
+### A model for each job ✅ (2026-11-20)
+
+**What:** the server's AI can use a different model for each kind of work, instead of `AI_MODEL` for everything (the owner asked for "a good model for every job").
+- **`AI_COMPLETE_MODEL`:** inline completions (ghost text). They want a small, quick model that fills in the middle, as someone is waiting at the keyboard.
+- **`AI_TASK_MODEL`:** work nobody waits on. The AI gateway gives it to a request for the model `"task"`. Automations' AI steps (Information Extractor, Text Classifier, Sentiment, Summarize, and Ask the room's AI) ask for `"task"` unless their Model field names another, so they get the larger, better, slower model.
+- **When unset:** each falls back to `AI_MODEL`, so nothing changes for a server that doesn't set them. Chat, the AI's review and the Playground keep `AI_MODEL`.
+- **Here (Ollama in Docker, a 4 GB GPU, about 15 GB for Docker):**
+  - `AI_MODEL=gemma4:e4b` for chat, about 7 tokens a second;
+  - `AI_COMPLETE_MODEL=qwen2.5-coder:1.5b`, which fills in the middle;
+  - `AI_TASK_MODEL=gemma4:12b`, about 2.5 tokens a second, and about 2 minutes to load the first time.
+  - Larger mixture-of-experts models (gpt-oss:20b, qwen3-coder:30b) need Docker's memory raised to about 24 GB first.
+
+**Where:** `apps/api/src/config/env.ts`, `ai/ai.config.ts` (`resolveAiSetup` adds `completeModel` and `taskModel`), `ai/providers.ts` (completions use `completeModel`), `ai/gateway.ts` (`"task"`), `.env.example`; `sandbox/image/automation/builtins.mjs` (the AI steps' default).
+
+**Tests:** `ai.config.test.ts` and `gateway.test.ts` (69/69 with `complete.test.ts`: each model set or not, and `"task"` with and without a task model); `apps/runner/test/automation-ai-steps.e2e.mjs` on `gemma4:12b` (8/8).
+
 ### Code analysis and the AI's project review ✅
 
 **What:** an Analysis tool that runs real tools over the room's files, and a review by the AI that starts from what they found. A model can't take in a whole project and guesses at numbers, so tools measure and the model explains.
@@ -1804,11 +1918,30 @@ Everything a team uses around its code, inside the same rooms, with the same liv
 
 ### Docs (like Notion)
 
-The **Docs** tool is in the room's activity bar. Browser test: `apps/web/test/docs.e2e.mjs` (8/8, two people).
+The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/docs.e2e.mjs` (10/10, two people; it removes the page it made) and `docs-blocks.e2e.mjs` (17/17, toggles and moving blocks).
 
 - 🟡 **Block editor on Yjs** (Tiptap), edited together live with name-flagged carets:
   - ✅ headings, lists, to-dos, callouts, quotes, dividers, code blocks, tables, links, and a `/` command menu
-  - ⬜ toggles, runnable code blocks, images, math, Mermaid, drag-to-reorder
+  - ✅ **Toggles** (ChatGPT 28, checked 2026-11-20):
+    - a summary line with blocks inside it, from the `/` menu ("Toggle") or by typing `> ` at the start of an empty line, as Notion does (a quote is still in the `/` menu);
+    - open or closed is each person's own: kept in the browser by page and toggle id, never in the shared page; a pasted copy gets a new id;
+    - Enter at the end of the summary goes inside, and Backspace in an empty summary turns it back into a paragraph, keeping what was inside;
+    - the arrow is a real button with `aria-expanded`;
+    - Markdown export writes `<details><summary>`, and pasted `<details>` HTML becomes toggles.
+  - ✅ **Moving blocks** (ChatGPT 28):
+    - a six-dot handle at the left of the block under the pointer or the cursor;
+    - dragging it moves the block (a toggle or list item with what's inside), with a line where it will land;
+    - Alt+Shift+Up and Down move the block with the cursor past whole blocks;
+    - a move is one undo step and one change for everyone;
+    - each block has a shared id and a move token, so two people moving the same block at once end with one copy, the later move's;
+    - written here (`extensions/block-handle.ts`, `block-move.ts`), with no drag-handle package.
+    - **Left:** someone typing in a block while another person moves it can lose what they typed.
+  - Tests:
+    - `extensions/toggle.test.ts`, `block-move.test.ts` and `markdown.test.ts` (26/26, with tsx);
+    - `docs-blocks.e2e.mjs` (17/17): two people, each one's own open state kept after a reload, the arrow from the keyboard, a drag reaching the other person, Alt+Shift+Up, one Undo per move, `> `, Backspace, pasted `<details>`, the Markdown export, and axe.
+  - Checked by Claude: the diff read, the tests run, the toggle and the handle looked at in light and dark, and `a11y.e2e.mjs` run.
+  - Found on the way, not ChatGPT's: `docs.e2e.mjs` left a page in E2ETST on each run. It now removes it, and the six left over were removed.
+  - ⬜ runnable code blocks, images, math, Mermaid
 - 🟡 **Page tree:**
   - ✅ pages and sub-pages, icons, favourites, drag to move, trash with restore
   - ⬜ organisation-wide pages, covers, recent pages
@@ -1879,6 +2012,15 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
       - Secrets were found by letters anywhere in a name, so `keyword` lost its value. It's now by whole words.
       - The whole preview was read aloud on each change; now just its first line.
     - **Tests:** `import-openapi.test.ts` and `import-postman.test.ts` (27), snippets in `packages/contracts`, `a11y.e2e.mjs` includes the preview.
+- ✅ **Cookies** (ChatGPT 26, checked 2026-11-20), as Postman's cookie jar:
+    - **The Cookies tab** on a response: each cookie it set or deleted, with its domain (host only or not), path, Secure, HttpOnly, SameSite, when it expires ("when the session ends" for a session cookie; Max-Age winning over Expires, and saying so).
+    - **The jar:** cookies a response sets are kept per person and per environment, on that device only (persistent ones in local storage, session ones in the tab's session storage), never in the shared document, and sent on later requests as one `Cookie` header, matched as browsers do: host-only or the domain and its subdomains, the path prefix, Secure only over https (with `http://localhost` counting as secure), not after they expire. A public suffix such as `.com` can't own a cookie (the Public Suffix List). A `Cookie` header typed by hand wins over the jar, and says so; a switch on the request ("Use cookie jar", saved with it) turns the jar off.
+    - **The Cookies dialog** (beside Environments) lists the jar by domain, and deletes one, a domain's, or all.
+    - **Everywhere a send happens:** the script before sending and after the response read them (`pm.cookies.get`, `.has`, read-only); the collection runner carries them from one request to the next; history, script logs, problems and checks have cookie values replaced with `[cookie]`; a response from a cookie session can't be saved as the shared example.
+    - **Limits:** 50 cookies a domain, 3,000 in a jar, 4 KB a cookie, the oldest going first.
+    - **Where:** `apps/web/components/room/tools/api-studio/`: `cookies.ts` (reading `Set-Cookie` as RFC 6265 says, matching, the limits, redacting), `public-suffix-list.ts`, `cookies-dialog.tsx`, `execute.ts`, `local-store.ts`, `model.ts` (`useCookieJar`), `request-pane.tsx`, `response-pane.tsx`, `sidebar.tsx`, `run-dialog.tsx`, `script-worker-source.ts`.
+    - **Changed when checking it:** the Public Suffix List (MPL-2.0) was inside `cookies.ts`, which would have put API Studio's own code under the MPL as well; it's now its own file, `public-suffix-list.ts`, with its notice. "Host only" broke in the middle of a word in both cookie tables; it stays whole.
+    - **Tests:** `cookies.test.ts` (with `scripts.test.ts` and `import-postman.test.ts`, 61/61 with tsx); `apps/web/test/api-studio-cookies.e2e.mjs` (34/34: a server in the sandbox setting two cookies, the tab, sending them back with Secure on localhost, scripts reading them and logs redacted, no shared example, a second person and a second environment getting none, deleting one, the runner carrying them, the jar off, a typed header winning); `api-studio.e2e.mjs` (20/20); `a11y.e2e.mjs` (166/166). Looked at in a browser, light and dark.
 - ⬜ **Mock server:** example responses served at a room URL, so the frontend can start before the backend.
 - ⬜ **WebSocket and Server-Sent Events** tester.
 

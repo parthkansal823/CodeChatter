@@ -17,6 +17,8 @@ import uuid
 
 WORKSPACE = "/workspace"
 HOST = "/usr/local/lib/codechatter/automation/host.mjs"
+# The room's data tables (automation/tables.mjs), run with each request from the tool.
+TABLES = "/usr/local/lib/codechatter/automation/tables.mjs"
 # One call to the engine that isn't a run (checking a connection), answered at once rather than queued behind the room's runs.
 ENGINE_CALL = "/usr/local/lib/codechatter/automation/engine-call.mjs"
 MANIFEST = "/usr/local/lib/codechatter/automation/manifest.json"
@@ -500,6 +502,22 @@ def annotate(request):
     return {"id": identity, "annotation": found["annotation"]}
 
 
+def tables(request):
+    """The tool's Data tables: tables.mjs answers, so the rules are where the built-in step keeps them too."""
+    asked = {key: value for key, value in request.items() if key != "op"}
+    try:
+        done = subprocess.run(["node", "--no-warnings", TABLES], input=json.dumps(asked), capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        raise Refused("The data tables took too long to answer.")
+    try:
+        answer = json.loads(done.stdout or "{}")
+    except ValueError:
+        raise Refused("The data tables didn't answer.")
+    if isinstance(answer, dict) and answer.get("error"):
+        raise Refused(str(answer["error"])[:500])
+    return answer
+
+
 def run_file(request):
     """A step's file, kept with its run, for its Download in the tool: its name and its bytes (as base64)."""
     identity, file_id = request.get("id"), request.get("file")
@@ -672,6 +690,8 @@ def main():
         return run_file(request)
     if op == "annotate":
         return annotate(request)
+    if op == "tables":
+        return tables(request)
     if op == "insights":
         return insights(request)
     if op == "manifest":

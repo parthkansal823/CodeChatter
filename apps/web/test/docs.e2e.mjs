@@ -2,7 +2,7 @@
 // filter the page list, a comment on selected text reaches everyone, version
 // history opens, and the calendar opens today's note.
 //   node test/docs.e2e.mjs        (from apps/web, with the dev stack running)
-import { check, finish, launch, sleep } from "./browser.mjs";
+import { check, finish, launch, openApp, sleep } from "./browser.mjs";
 
 const stamp = Date.now().toString(36);
 const title = `Release plan ${stamp}`;
@@ -11,8 +11,26 @@ const { browser, errors, signIn } = await launch();
 const a = (await signIn("test1@codechatter.local")).page;
 const b = (await signIn("test2@codechatter.local")).page;
 for (const page of [a, b]) {
-  await page.getByRole("button", { name: "Docs", exact: true }).click();
+  await openApp(page, "Docs");
   await page.getByRole("complementary", { name: "Pages" }).waitFor({ timeout: 30_000 });
+}
+
+/** A page to the trash and then deleted forever, from the page list. */
+async function removePage(page, name) {
+  try {
+    const row = page.getByRole("navigation", { name: "Page list" }).getByRole("treeitem").filter({ hasText: name }).first();
+    await row.hover();
+    await page.getByRole("button", { name: `More actions for ${name}`, exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Move to trash" }).click();
+    const trash = page.getByRole("list", { name: "Trash" });
+    if (!(await trash.isVisible().catch(() => false))) await page.getByRole("button", { name: /^Trash/ }).click();
+    await trash.getByRole("button", { name: `Delete ${name} forever`, exact: true }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete forever" }).click();
+    await trash.getByRole("button", { name: `Delete ${name} forever`, exact: true }).first().waitFor({ state: "detached", timeout: 10_000 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // test1 makes a page.
@@ -69,6 +87,9 @@ const shown = await graph.first().waitFor({ timeout: 10_000 }).then(() => true, 
 check("graphShowsPages", shown && (await a.getByRole("button", { name: `Open page ${title}` }).count()) === 1);
 
 await a.screenshot({ path: process.env.SHOT ?? `${process.env.TEMP ?? "/tmp"}/docs.png` });
+
+// The page it made goes: to the trash, then deleted forever, so E2ETST doesn't fill with them.
+check("itsPageIsRemoved", await removePage(a, title));
 await browser.close();
 check("noPageErrors", errors.length === 0, errors.join(" | "));
 finish();

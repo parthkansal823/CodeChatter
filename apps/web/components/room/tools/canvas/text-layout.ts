@@ -5,11 +5,12 @@
  * tests use a fixed-width stand-in.
  */
 export type FontFamily = "sans" | "note";
-export type Font = { size: number; weight: number; family: FontFamily };
+export type Font = { size: number; weight: number; family: FontFamily; lineHeight?: number };
 export type Measure = (text: string, font: Font) => number;
 export type TextLayout = { lines: string[]; width: number; height: number };
 
-export const lineHeight = (size: number) => Math.round(size * 1.3);
+export const lineHeight = (size: number, explicit?: number) =>
+  explicit !== undefined && Number.isFinite(explicit) && explicit > 0 ? explicit : Math.round(size * 1.3);
 
 /** Padding between a sticky note's edge and its text. */
 export const STICKY_PADDING = 16;
@@ -60,7 +61,7 @@ export function layoutText(text: string, maxWidth: number | null, font: Font, me
   const paragraphs = text.split("\n");
   const lines = maxWidth === null ? paragraphs : paragraphs.flatMap((p) => wrapParagraph(p, Math.max(1, maxWidth), font, measure));
   const width = lines.reduce((max, line) => Math.max(max, measure(line, font)), 0);
-  return { lines, width: Math.ceil(width), height: lines.length * lineHeight(font.size) };
+  return { lines, width: Math.ceil(width), height: lines.length * lineHeight(font.size, font.lineHeight) };
 }
 
 /** Where a line starts for an alignment, and the matching SVG text-anchor. */

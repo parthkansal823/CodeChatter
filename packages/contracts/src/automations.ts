@@ -41,6 +41,12 @@ export const MOST_RUN_TAGS = 10;
 export const RUN_TAG = /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .:/-]{0,29}$/u;
 export const MOST_RUN_NOTE_CHARACTERS = 500;
 
+/** The room's data tables (sandbox/image/automation/tables.mjs): a column, and what a cell can hold. */
+export const DATA_TABLE_TYPES = ["text", "number", "boolean", "date"] as const;
+const DataTableColumn = z.object({ name: z.string().max(40), type: z.enum(DATA_TABLE_TYPES) });
+const DataTableValue = z.union([z.string().max(10_000), z.number(), z.boolean(), z.null()]);
+const DataTableRowInput = z.record(z.string().max(40), DataTableValue);
+
 export const AutomationInput = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("run"),
@@ -92,6 +98,21 @@ export const AutomationInput = z.discriminatedUnion("op", [
     /** Only these flows (a flow's id, or its path without one): those with a tag, say. */
     flows: z.array(z.string().max(300)).max(500).optional(),
   }),
+  /** The room's data tables, from the tool (n8n's Data Tables): rows by their ids; tests are the built-in step's. */
+  z.object({
+    op: z.literal("tables"),
+    action: z.enum(["list", "rows", "create", "rename", "remove", "add-column", "remove-column", "add-rows", "change-row", "remove-rows"]),
+    table: z.string().max(100).optional(),
+    name: z.string().max(60).optional(),
+    columns: z.array(DataTableColumn).max(50).optional(),
+    column: z.union([DataTableColumn, z.string().max(40)]).optional(),
+    rows: z.array(DataTableRowInput).max(100).optional(),
+    rowId: z.number().int().positive().optional(),
+    rowIds: z.array(z.number().int().positive()).max(1000).optional(),
+    values: DataTableRowInput.optional(),
+    limit: z.number().int().min(1).max(1000).optional(),
+    offset: z.number().int().min(0).optional(),
+  }),
   /** A run's notes, once it has ended (n8n's annotations): good or bad, tags to find it by, and a note, all replaced at once. */
   z.object({
     op: z.literal("annotate"),
@@ -102,6 +123,11 @@ export const AutomationInput = z.discriminatedUnion("op", [
   }),
 ]);
 export type AutomationInput = z.infer<typeof AutomationInput>;
+
+/** A data table, and one of its rows: its id, when it was added and changed, and a cell for each column it has a value in. */
+export type DataTableType = (typeof DATA_TABLE_TYPES)[number];
+export type AutomationDataTable = { id: string; name: string; columns: Array<{ name: string; type: DataTableType }>; rows: number; createdAt: string; updatedAt: string };
+export type AutomationDataTableRow = { id: number; createdAt: string; updatedAt: string; [column: string]: string | number | boolean | null };
 
 /** A run's notes, as automation.py keeps them: only what's there. */
 export type AutomationRunAnnotation = { vote?: "good" | "bad"; tags?: string[]; note?: string };

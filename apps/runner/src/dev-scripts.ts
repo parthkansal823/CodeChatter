@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import type { Env } from "./env.js";
 
 /** The scripts, by their place under sandbox/image, which is also their place under the image's /usr/local/lib/codechatter. */
-export const DEV_SCRIPTS = ["automation/host.mjs", "automation/engine-call.mjs", "automation/builtins.mjs", "automation/files.mjs", "automation/runs.mjs", "automation.py"] as const;
+export const DEV_SCRIPTS = ["automation/host.mjs", "automation/engine-call.mjs", "automation/builtins.mjs", "automation/files.mjs", "automation/runs.mjs", "automation/tables.mjs", "automation/ai-steps.mjs", "automation.py"] as const;
 const IMAGE_LIB = "/usr/local/lib/codechatter";
 
 export type DevMount = { Type: "bind"; Source: string; Target: string; ReadOnly: true };

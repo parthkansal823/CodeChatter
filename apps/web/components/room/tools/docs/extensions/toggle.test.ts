@@ -7,7 +7,7 @@ import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { getSchema, type Command, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
-import { enterToggleBody, insertToggle, readToggleOpen, rekeyPastedToggles, Toggle, ToggleBody, ToggleSummary, toggleStateKey, writeToggleOpen } from "./toggle";
+import { enterToggleBody, insertToggle, readToggleOpen, rekeyPastedToggles, Toggle, ToggleBody, ToggleSummary, toggleStateKey, unwrapEmptyToggleSummary, writeToggleOpen } from "./toggle";
 
 const schema = getSchema([StarterKit.configure({ undoRedo: false }), Toggle, ToggleSummary, ToggleBody]);
 const paragraph = (text = "") => schema.nodes.paragraph!.create(null, text ? schema.text(text) : null);
@@ -107,4 +107,19 @@ test("Enter enters an existing body without edits and supplies a paragraph for a
   assert.equal(inserted.selection.$from.parent.type.name, "paragraph");
   assert.equal(inserted.selection.$from.node(-1).type.name, "toggleBody");
   assert.doesNotThrow(() => inserted.doc.check());
+});
+
+test("empty-summary Backspace preserves nested body blocks and neighbors and rejects other contexts", () => {
+  const before = paragraph("Before"), after = paragraph("After");
+  const body = [paragraph("One"), toggle("nested"), schema.node("bulletList", null, schema.node("listItem", null, [paragraph("Item"), paragraph("Child")]))];
+  const doc = schema.nodes.doc!.create(null, [before, toggle("outer", "", body), after]);
+  const state = EditorState.create({ schema, doc, selection: TextSelection.create(doc, before.nodeSize + 2) });
+  const restored = unwrapEmptyToggleSummary(state.tr)!;
+  assert.deepEqual(restored.doc.toJSON(), schema.nodes.doc!.create(null, [before, paragraph(), ...body, after]).toJSON());
+  assert.equal(restored.selection.from, before.nodeSize + 1);
+  assert.equal(restored.selection.$from.parent.type.name, "paragraph");
+  assert.doesNotThrow(() => restored.doc.check());
+  assert.equal(unwrapEmptyToggleSummary(EditorState.create({ schema, doc, selection: TextSelection.create(doc, 1) }).tr), null);
+  const titled = schema.nodes.doc!.create(null, toggle("titled", "Keep this", body));
+  assert.equal(unwrapEmptyToggleSummary(EditorState.create({ schema, doc: titled, selection: TextSelection.create(titled, 2) }).tr), null);
 });
