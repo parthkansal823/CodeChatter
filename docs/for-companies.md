@@ -27,6 +27,14 @@ Interview candidates come from outside by nature, so the first and third rules d
 
 A careful starting point: require two-factor sign-in, turn off public rooms, and set an AI budget.
 
+## How long things are kept
+
+**Settings → Policies → How long things are kept** deletes rooms' chat, and the audit log, once they're older than you choose: 30 days to 7 years. Both are kept until you set it.
+
+- It starts a day after you save, then runs once a day. What's deleted can't be brought back, except from your server's own backups while those last.
+- Interviews' chat is included. An interview's report and scorecards stay.
+- Each clean-up is in the audit log, with how many messages and entries it deleted.
+
 ## Usage
 
 **Settings → Usage** shows runs, time running, how long sandboxes were up and AI tokens for each day, and the rooms and people using the most. It covers the last 7, 30 or 90 days, and downloads as CSV.
@@ -60,7 +68,7 @@ People can also download their data or delete their account themselves. An accou
 
 ## How long things are kept
 
-| What | Kept |
+Rooms nobody opens any more aren't deleted by themselves yet. Chat and the audit log can be: see **How long things are kept** above.
 |---|---|
 | Rooms, files, chat, audit log | Until they're deleted |
 | Interview recordings | 30 days, set with `INTERVIEW_RECORDING_RETENTION_DAYS` |

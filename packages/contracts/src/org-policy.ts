@@ -18,11 +18,18 @@ export const OrgPolicy = z.strictObject({
   internet: z.boolean(),
   /** The most tokens its rooms may use with the AI in a calendar month (UTC), or null for no limit. */
   aiMonthlyTokens: z.number().int().min(1_000, "Set at least 1,000 tokens, or turn the AI off.").max(1_000_000_000_000).nullable(),
+  /** Days its rooms' chat is kept, or null to keep it. */
+  chatDays: z.number().int().min(7, "Keep chat for at least 7 days.").max(3_650).nullable(),
+  /** Days its audit log is kept, or null to keep it. */
+  auditDays: z.number().int().min(30, "Keep the audit log for at least 30 days.").max(3_650).nullable(),
 });
 export type OrgPolicy = z.infer<typeof OrgPolicy>;
 
 /** What an organisation that hasn't set anything has. */
-export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null };
+export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, chatDays: null, auditDays: null };
+
+/** What the page offers for how long things are kept; the API takes any number of days in the rules' range. */
+export const RETENTION_CHOICES = [30, 90, 180, 365, 730, 2_555] as const;
 
 /** GET orgs/:orgId/policy. */
 export type OrgPolicyView = { policy: OrgPolicy; updatedBy: string | null; updatedAt: string | null; effect: OrgPolicyEffect };

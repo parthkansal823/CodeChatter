@@ -695,6 +695,11 @@ What's left is in `docs/pending.md` under step 11.
     - Grafana has a Browsers row, and an alert says when one page keeps breaking.
     - `apps/web/instrumentation.ts` logs an error on the web server as one line of JSON, with the reference people see on the error page.
     - Tests: `web-telemetry.test.ts`, `web-metrics.test.ts`, `apps/web/lib/telemetry.test.ts` (its page list is the app's folders), `promtool` on the alert, and `apps/web/test/page-errors.e2e.mjs` 12/12, which reads the API's metrics.
+  - ✅ **When a page breaks, or the server's away** (2026-12-26): a page that fails says so in plain words, with a reference that matches the server's log, "Try again" (which asks for the data afresh) and a way home. The rest of the app stays up around it.
+    - When it's the API that can't be reached, the page says that instead and comes back by itself: it looks every five seconds.
+    - Offline, a strip says so, and links pressed meanwhile go through once the connection is back.
+    - **Where:** `apps/web/app/error.tsx`, `global-error.tsx` and one for each part of the app; `components/app/page-error.tsx`, `offline-banner.tsx`; `lib/server-api.ts` marks an unreachable API.
+    - **Tests:** `apps/web/test/page-errors.e2e.mjs` 12/12, `lib/page-error.test.ts`, and the production build run with no API behind it.
   - ✅ **Safer restores, and backups that try again** (2026-12-26), in `infra/backup`, with the Helm chart's copy the same:
     - `restore --into-live` used to drop the live database and then restore. It now restores into a new database beside it and swaps the names in one transaction. A failure before that leaves the live one untouched and removes the unfinished copy. The replaced database is kept as `codechatter_before_<stamp>`.
     - A scheduled backup that fails is tried again an hour later, up to three more times that day (`/backups/retry` survives a restart). It used to wait for the next day.
@@ -1947,13 +1952,19 @@ Also: the step panel's "it works on a list of items" now shows only for the step
   - **Where:** `packages/contracts/src/account-data.ts` (what goes, what's in the way), `apps/api/src/me/account-data.service.ts` (one transaction, with the rows locked), `apps/web/components/settings/account/your-data.tsx`.
   - **Tests:** `apps/api/test/account-data.e2e.mjs` 26/26, `apps/web/test/account-data.e2e.mjs` 10/10, and unit tests.
   - **Not covered:** backups keep a deleted account until they expire, and names inside documents (comments, a page's history) stay.
-- ⬜ **Retention:** how long an organisation's rooms, chat and logs are kept, and an export of a whole organisation.
+- 🟡 **Retention:** how long things are kept.
+  - ✅ **Chat and the audit log** (2026-12-26): Settings, Policies, from 30 days to 7 years, or kept, which is the default. The page says what goes before it's saved.
+    - A job looks every hour and cleans each organisation once a day, in batches, whichever API server gets there first. It leaves the first day after the policies are saved alone, so a mistake can be taken back. What it deleted goes in the audit log, as numbers.
+    - Interviews' chat is included, so an old interview's replay loses it; its report and scorecards stay. Backups keep what they had until they expire.
+    - **Where:** `apps/api/src/orgs/retention.service.ts`, `chatDays` and `auditDays` in `packages/contracts/src/org-policy.ts`.
+    - **Tests:** `apps/api/test/retention.e2e.mjs` 9/9 on the real database, `apps/web/test/policies.e2e.mjs` 15/15, and unit tests.
+  - ⬜ Rooms nobody opens any more, and an export of a whole organisation.
 - ⬜ **Plugin SDK:** third-party panels and commands in sandboxed iframes, through a documented message API.
 
 ### Reach
 
 - ⬜ **Languages:** Hindi and English interface (i18n from the start of each new screen).
-- ⬜ **Installable app (PWA):** offline editing that syncs when you reconnect (y-indexeddb).
+- 🟡 **Installable app (PWA):** it installs from the browser ✅ (2026-12-26, `apps/web/app/manifest.ts`), with shortcuts to your rooms, interviews and public rooms. Offline editing that syncs when you reconnect (y-indexeddb) ⬜.
 - ⬜ **Mobile layout** for reviewing, chatting and following along.
 - ⬜ **Embeddable read-only rooms** for blogs, docs and portfolios.
 
@@ -2272,6 +2283,10 @@ Monaco is VS Code's editor, and `monaco-vscode-api` brings VS Code's own service
   - ✅ **Quick Open** (Ctrl+P, fuzzy), **go to line** (Ctrl+G, `line:column` works), **go to symbol** (Ctrl+Shift+O)
     - fixed: in a room with a few hundred files, Enter in Quick Open or Compare could pick nothing (the highlight followed a list about to change)
     - Ctrl+Enter belongs to a tool that marks itself `data-own-run-key`: API Studio sends without also running the open file, and the database console runs its query
+  - ✅ **file and folder icons as in VS Code** (2026-12-26): each file by its name or its longest known ending (`package.json`, `orders.test.ts`, `Dockerfile`), folders open and closed, in the explorer, tabs, breadcrumbs, Go to file, Search, source control, pull requests, History and Problems. A new file's icon follows its name as it's typed. The New room dialog and the rooms list show each template's logo.
+    - The drawings are the Material Icon Theme's (MIT, its licence beside them): 1,180 in `apps/web/public/file-icons`, each fetched only when it's shown and kept for a week. Nothing was installed: `apps/web/scripts/file-icons.mjs` copies them from the unpacked package, refuses one that's more than a picture, and writes the map of 1,955 names, 1,394 endings and 934 folders (`file-icons.generated.ts`, 18 KB compressed). The home page names its icons itself, so it doesn't carry the map.
+    - Pale icons have a darker drawing in the light theme.
+    - **Tests:** `apps/web/test/file-icons.e2e.mjs` 11/11, `file-icon-name.test.ts` 7/7 (every icon a name can lead to is there).
   - ✅ **breadcrumbs** above each editor (2026-10-20): the file's folders, the file, and the symbols the cursor is in; a folder's menu opens its files in that pane, the file's menu is its outline, a symbol's menu lists the ones beside it. On by default; Settings or the palette hide them
   - ✅ **Outline view** in the sidebar (with Files and Search): the open file's symbols, the one the cursor is in marked, a filter, click or Enter to go there; it follows typing and the editor you last used
   - ✅ symbols for more languages: TypeScript and JavaScript from their worker as before; Python, Markdown, Go, Rust and shell read from the text (`editor/outline.ts`) until the language servers come. Go to symbol (Ctrl+Shift+O) uses them too

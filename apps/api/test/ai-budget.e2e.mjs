@@ -60,7 +60,7 @@ try {
   await db.insert(user).values(Object.values(people).map((id) => ({ id, name: id, email: `${id}@codechatter.local`, emailVerified: true })));
   await db.insert(member).values(Object.entries(people).map(([role, userId]) => ({ id: userId, organizationId: orgId, userId, role, createdAt: new Date() })));
   const room = (await api("POST", "/rooms", { name: "Budget", description: "", templateId: "blank", visibility: "private", joinPolicy: "invite" })).body.id;
-  const budget = (aiMonthlyTokens) => api("PUT", `/orgs/${orgId}/policy`, { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens });
+  const budget = (aiMonthlyTokens) => api("PUT", `/orgs/${orgId}/policy`, { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens, chatDays: null, auditDays: null });
   /** An answer that uses this many tokens. */
   const ask = async (used) => {
     tokens = used;

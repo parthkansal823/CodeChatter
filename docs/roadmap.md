@@ -223,9 +223,9 @@ flowchart TD
 - ✅ A terminal command in your own words: the AI suggests one, says what it does and what it could harm, and you run it or not
 - ⬜ AI team, generated tests and docs, AI code review of a change
 - ⬜ Classroom and contest modes
-- ✅ Your data: everything kept about you as a file, and deleting your account; retention set by an organisation ⬜
+- ✅ Your data: everything kept about you as a file, and deleting your account; how long an organisation keeps chat and its audit log
 - ⬜ SSO and SCIM, billing, a plugin SDK
-- ⬜ Hindi interface, installable app, mobile layout, embeddable rooms
+- ⬜ Hindi interface, mobile layout, embeddable rooms; installs as an app ✅, editing offline ⬜
 
 ## Ideas you picked (§12)
 
