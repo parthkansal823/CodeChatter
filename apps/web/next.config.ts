@@ -31,6 +31,14 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // In dev the app is reached through Caddy at localhost:8080, not :3000.
   allowedDevOrigins: ["localhost", "127.0.0.1", ...lanHosts, ...extraHosts],
+  experimental: {
+    // Development only: where a slow page's time goes, in Next's dev tools and `next experimental-request-insights`.
+    requestInsights: true,
+    // Links pressed while offline go through when the connection's back (components/app/offline-banner.tsx says so meanwhile).
+    useOffline: true,
+    // New packages need the owner's say, and CI already checks for security advisories (pnpm audit).
+    agentUpgrade: false,
+  },
   turbopack: {
     rules: {
       // The Monaco VS Code packages' CSS, as the text their registerCss() injects (scripts/monaco-css-loader.cjs).

@@ -29,8 +29,8 @@ minimumReleaseAgeExclude:
   - monaco-languageclient@11.0.2
   - vscode-ws-jsonrpc@4.0.2
   - socket.io-client@4.8.4
-  # Security updates (2026-11-04, pnpm audit in CI): better-auth 1.7.16 and Next 16.4.5
-  # with their own packages, newer than the release-age policy allows.
+  # Security updates (2026-11-04, pnpm audit in CI): better-auth 1.7.16
+  # with its own packages, newer than the release-age policy allows.
   - '@better-auth/core@1.7.16'
   - '@better-auth/drizzle-adapter@1.7.16'
   - '@better-auth/kysely-adapter@1.7.16'
@@ -40,18 +40,6 @@ minimumReleaseAgeExclude:
   - '@better-auth/telemetry@1.7.16'
   - better-auth@1.7.16
   - better-call@1.4.5
-  - '@next/env@16.4.5'
-  - '@next/eslint-plugin-next@16.4.5'
-  - '@next/swc-darwin-arm64@16.4.5'
-  - '@next/swc-darwin-x64@16.4.5'
-  - '@next/swc-linux-arm64-gnu@16.4.5'
-  - '@next/swc-linux-arm64-musl@16.4.5'
-  - '@next/swc-linux-x64-gnu@16.4.5'
-  - '@next/swc-linux-x64-musl@16.4.5'
-  - '@next/swc-win32-arm64-msvc@16.4.5'
-  - '@next/swc-win32-x64-msvc@16.4.5'
-  - eslint-config-next@16.4.5
-  - next@16.4.5
 
 # Monaco runs on the VS Code API build (monaco-languageclient 11; ADR 0001).
 overrides:
