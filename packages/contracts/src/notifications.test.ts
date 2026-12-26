@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mentionedIn, notificationText } from "./notifications.js";
+import { mentionedIn, notificationPath, notificationText } from "./notifications.js";
 
 const people = [
   { id: "1", name: "Ana" },
@@ -18,6 +18,21 @@ describe("mentionedIn", () => {
     expect(mentionedIn("mail ana@ana.dev", people)).toEqual([]);
     expect(mentionedIn("@anas are here", people)).toEqual([]);
     expect(mentionedIn("no mentions", people)).toEqual([]);
+  });
+});
+
+describe("notificationPath", () => {
+  const room = { id: "ABC123", name: "Team playground" };
+  it("goes to the room, the usage page, or nowhere when you're out", () => {
+    expect(notificationPath({ type: "mention", room })).toBe("/rooms/ABC123");
+    expect(notificationPath({ type: "room.removed", room })).toBeNull();
+    expect(notificationPath({ type: "mention", room: null })).toBeNull();
+    expect(notificationPath({ type: "org.ai-budget", room: null })).toBe("/settings/usage");
+  });
+  it("says how far an organisation's AI budget has gone", () => {
+    const say = (percent: number) => notificationText({ type: "org.ai-budget", actor: null, room: null, payload: { organisation: "Acme", percent } });
+    expect(say(80)).toBe("Acme has used 80% of this month's AI tokens. The AI stops at 100%.");
+    expect(say(100)).toMatch(/^Acme has used all .* has stopped/);
   });
 });
 

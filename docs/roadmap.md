@@ -148,7 +148,7 @@ flowchart TD
 - ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
-- ✅ Usage: runs, time running and AI tokens by day, room and person, as CSV too, with a monthly AI budget that pauses the AI when it's spent; sandbox hours ⬜
+- ✅ Usage: runs, time running and AI tokens by day, room and person, as CSV too, with a monthly AI budget that warns the admins at 80% and pauses the AI when it's spent; sandbox hours ⬜
 
 ## Step 9 · Automations and platform 🟡
 

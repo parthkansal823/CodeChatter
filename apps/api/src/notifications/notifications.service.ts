@@ -1,4 +1,4 @@
-import { mentionedIn, notificationText, type MarkReadInput, type NotificationItem, type NotificationPayload, type NotificationType } from "@codechatter/contracts";
+import { mentionedIn, notificationPath, notificationText, type MarkReadInput, type NotificationItem, type NotificationPayload, type NotificationType } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { notificationDigestEmail } from "@codechatter/emails";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
@@ -201,7 +201,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             person.email,
             await notificationDigestEmail({
               name: person.name,
-              items: shown.map((item) => ({ text: notificationText(item), url: `${this.env.APP_URL}/rooms/${item.room?.id ?? ""}` })),
+              items: shown.map((item) => ({ text: notificationText(item), url: `${this.env.APP_URL}${notificationPath(item) ?? "/rooms"}` })),
               more: items.length - shown.length,
               inboxUrl: `${this.env.APP_URL}/rooms`,
             }),

@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { DB } from "../infra/tokens.js";
+import { AiBudgetAlerts } from "./ai-budget-alerts.js";
 
 export type UsageKind = "run" | "tests" | "ai" | "ai-code";
 const SHOWN = 10;
@@ -16,7 +17,10 @@ const counts = (row: Sums | undefined): UsageCounts => ({ runs: Number(row?.runs
 export class OrgUsageService {
   private readonly logger = new Logger(OrgUsageService.name);
 
-  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    private readonly budget: AiBudgetAlerts,
+  ) {}
 
   /** Count one thing done in a room. Losing a count is logged, never allowed to fail what was counted. */
   async add(roomId: string, userId: string | null, kind: UsageKind, used: { ms?: number; tokens?: number; estimated?: boolean } = {}, now = new Date()): Promise<void> {
@@ -28,6 +32,7 @@ export class OrgUsageService {
         select r.org_id, ${now.toISOString().slice(0, 10)}::date, ${kind}, r.id, ${userId ?? ""}, 1, ${ms}, ${tokens}, ${used.estimated ?? false} from rooms r where r.id = ${roomId}
         on conflict (org_id, day, kind, room_id, user_id) do update set
           count = usage_daily.count + 1, ms = usage_daily.ms + excluded.ms, tokens = usage_daily.tokens + excluded.tokens, estimated = usage_daily.estimated or excluded.estimated`);
+      if (tokens > 0 && (kind === "ai" || kind === "ai-code")) await this.budget.check(roomId, (orgId) => this.aiTokensThisMonth(orgId, now), now);
     } catch (error) {
       this.logger.warn(`usage not counted (${kind} in ${roomId}): ${String(error)}`);
     }

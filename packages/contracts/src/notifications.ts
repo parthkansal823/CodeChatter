@@ -3,9 +3,9 @@ import { z } from "zod";
 /**
  * Notifications (the inbox) and a room's activity feed. Someone mentioned you in a room's
  * chat, replied on a code comment of yours or started one where you're mentioned, joined a
- * room you own or asked to; unread ones arrive live and, an hour on, in an email digest.
+ * room you own or asked to, or your organisation is running out of AI tokens; unread ones arrive live and, an hour on, in an email digest.
  */
-export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role"] as const;
+export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role", "org.ai-budget"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export type NotificationPayload = {
@@ -17,6 +17,9 @@ export type NotificationPayload = {
   line?: number;
   /** The role someone joined with, or asked for. */
   role?: string;
+  /** An organisation's month of AI tokens: whose, and how much of the budget is used (80, or 100 when the AI has stopped). */
+  organisation?: string;
+  percent?: number;
 };
 
 export type NotificationItem = {
@@ -57,6 +60,13 @@ export type RoomActivityItem = {
   text: string;
 };
 
+/** The page a notification is about, or null: these two say you're out of the room, so there's nowhere to go. */
+export function notificationPath(item: Pick<NotificationItem, "type" | "room">): `/${string}` | null {
+  if (item.type === "org.ai-budget") return "/settings/usage";
+  if (!item.room || item.type === "room.declined" || item.type === "room.removed") return null;
+  return `/rooms/${item.room.id}`;
+}
+
 /** A notification in a sentence, for the inbox and the email digest. */
 export function notificationText(item: Pick<NotificationItem, "type" | "actor" | "room" | "payload">): string {
   const who = item.actor?.name ?? "Someone";
@@ -82,6 +92,12 @@ export function notificationText(item: Pick<NotificationItem, "type" | "actor" |
       return `${who} removed you from ${room}`;
     case "room.role":
       return `${who} made you ${item.payload.role ?? "something else"} in ${room}`;
+    case "org.ai-budget": {
+      const org = item.payload.organisation ?? "Your organisation";
+      return (item.payload.percent ?? 0) >= 100
+        ? `${org} has used all of this month's AI tokens, so its AI has stopped. Raise the budget in Policies to turn it back on.`
+        : `${org} has used ${item.payload.percent}% of this month's AI tokens. The AI stops at 100%.`;
+    }
   }
 }
 

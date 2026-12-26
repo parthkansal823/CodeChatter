@@ -35,6 +35,15 @@ export function monthOf(now: Date): { from: string; resetsAt: string } {
   return { from: new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10), resetsAt: new Date(Date.UTC(year, month + 1, 1)).toISOString() };
 }
 
+/** How much of a budget is used when the admins are told: nearly gone, and gone. */
+export const AI_BUDGET_WARNINGS = [80, 100] as const;
+
+/** The furthest of those a month's tokens have reached, or null. */
+export function budgetReached(used: number, budget: number | null): (typeof AI_BUDGET_WARNINGS)[number] | null {
+  if (budget === null || budget <= 0) return null;
+  return [...AI_BUDGET_WARNINGS].reverse().find((percent) => used * 100 >= budget * percent) ?? null;
+}
+
 /** The UTC days of a period that ends today, oldest first. */
 export function daysOf(count: number, now: Date): string[] {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());

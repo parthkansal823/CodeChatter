@@ -21,7 +21,7 @@ Being an owner or admin of the organisation is separate from being the owner of 
 | **People from outside** | Invite links work for people who aren't members. |
 | **AI** | Rooms may use the AI. When it's off, CodeChatter sends no code to a model, and [people's own agents](nod.md) can't enter. |
 | **Package installs and online services** | Room owners may let a room reach package registries for an hour, and the services its automations call. |
-| **AI tokens a month** | A budget for all rooms together. The AI stops at the limit and starts again next month (UTC). |
+| **AI tokens a month** | A budget for all rooms together. The AI stops at the limit and starts again next month (UTC). Owners and admins are told at 80%, and when it stops. |
 
 Interview candidates come from outside by nature, so the first and third rules don't stop them opening their own interview.
 

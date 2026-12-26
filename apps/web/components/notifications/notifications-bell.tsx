@@ -1,8 +1,8 @@
 "use client";
 
-import { notificationText, type NotificationItem, type NotificationSettings } from "@codechatter/contracts";
+import { notificationPath, notificationText, type NotificationItem, type NotificationSettings } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AtSign, Bell, MessageSquare, UserCheck, UserCog, UserPlus, UserX } from "lucide-react";
+import { AtSign, Bell, Gauge, MessageSquare, UserCheck, UserCog, UserPlus, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -18,14 +18,12 @@ import { cn } from "@/lib/utils";
 const KEY = ["notifications"] as const;
 const SETTINGS_KEY = ["notification-settings"] as const;
 
-const ICON = { mention: AtSign, "comment.reply": MessageSquare, "comment.new": MessageSquare, "room.joined": UserPlus, "room.requested": UserPlus, "room.approved": UserCheck, "room.declined": UserX, "room.removed": UserX, "room.role": UserCog };
-/** These say you're out of the room, so there's nowhere to go. */
-const NO_WAY_IN = new Set<NotificationItem["type"]>(["room.declined", "room.removed"]);
+const ICON = { "org.ai-budget": Gauge, mention: AtSign, "comment.reply": MessageSquare, "comment.new": MessageSquare, "room.joined": UserPlus, "room.requested": UserPlus, "room.approved": UserCheck, "room.declined": UserX, "room.removed": UserX, "room.role": UserCog };
 
 /**
  * The inbox: a bell with how many notifications are unread, and the list. New ones arrive
  * live (the socket's own channel) with a short message, and the list is read again every
- * minute where there's no socket. Opening one marks it read and goes to its room.
+ * minute where there's no socket. Opening one marks it read and goes to its room (or page).
  */
 export function NotificationsBell({ className }: { className?: string }) {
   const client = useQueryClient();
@@ -66,7 +64,8 @@ export function NotificationsBell({ className }: { className?: string }) {
   const go = (item: NotificationItem) => {
     if (!item.readAt) read.mutate({ ids: [item.id] });
     setOpen(false);
-    if (item.room && !NO_WAY_IN.has(item.type)) router.push(`/rooms/${item.room.id}` as never);
+    const path = notificationPath(item);
+    if (path) router.push(path as never);
   };
 
   return (
