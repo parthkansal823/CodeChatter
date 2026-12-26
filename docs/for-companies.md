@@ -75,4 +75,26 @@ People can also download their data or delete their account themselves. An accou
 - Interviews' chat is included. An interview's report and scorecards stay.
 - Each clean-up is in the audit log, with how many messages and entries it deleted.
 
-Rooms nobody opens any more aren't deleted by themselves yet.
+## Running the server
+
+An **instance admin** looks after the whole installation, across organisations. The first one is made on the server, from an account that already exists:
+
+```sh
+pnpm --filter @codechatter/api admin:grant someone@example.com
+```
+
+`admin:revoke` takes it back. The **Instance admin** page then has every person, room and organisation, whether the services are healthy, and a log of what admins did. An admin can sign someone out everywhere, or ban an account for a time or for good. There's always at least one instance admin.
+
+- [Deploying](deploy.md): one server, or Kubernetes, with backups and restoring
+- [Settings](configuration.md): every one, and its default
+- [Security](security.md): how rooms and data are kept apart
+- [Metrics](metrics.md): what to watch, with a dashboard and alerts
+
+## Not there yet
+
+Said plainly, so you can plan:
+
+- Single sign-on (SAML or OIDC) and SCIM. Today people sign in with an email and password, Google or GitHub.
+- An AI key for each organisation. One key serves the whole installation.
+- Exporting a whole organisation at once.
+- Deleting rooms nobody opens any more after a set time.
