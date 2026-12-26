@@ -78,6 +78,10 @@ If the panel says the AI is off, whoever runs your CodeChatter hasn't set it up,
 
 To undo what it did, open **History** and restore the checkpoint named "Before Werk". It uses the same AI as the rest of the room, so a small local model will manage small tasks better than big ones.
 
+### Your own agent
+
+**Settings → Agents** lets an agent of your own into your rooms, such as [Nod](https://github.com/n8n-io/nod), n8n's open-source personal agent. You choose the rooms, and whether it only looks, edits, or runs commands too. [Your own agent in your rooms](nod.md) has the steps.
+
 ## The tools
 
 Open them from **Apps**.

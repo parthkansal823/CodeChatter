@@ -5,6 +5,7 @@ export * from "./evals.js";
 export * from "./rag.js";
 export * from "./mcp.js";
 export * from "./werk.js";
+export * from "./agent-access.js";
 export * from "./traces.js";
 export * from "./data-summary.js";
 export * from "./lakehouse.js";

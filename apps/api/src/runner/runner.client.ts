@@ -1,10 +1,11 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
 import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
-  RagRunnerInput, RoomCheck, RunnerEvent, RunSnapshot, SandboxStatus } from "@codechatter/contracts";
+  RagRunnerInput, RoomCheck, RoomFilesOutput, RunnerEvent, RunSnapshot, SandboxStatus } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { Redis } from "ioredis";
 
+import type { FilesRequest } from "../agents/agent-tools.js";
 import { ConnectionsVault } from "../automations/connections-vault.js";
 import type { Env } from "../config/env.js";
 import { ENV, VALKEY } from "../infra/tokens.js";
@@ -339,6 +340,14 @@ export class RunnerClient {
     if (response.status === 409) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The sandbox isn't available.");
     if (!response.ok || !response.body) throw new RunnerUnavailableError();
     return response;
+  }
+
+  /** What someone's own agent does with a room's files (runner: room-files.ts). */
+  async files(roomId: string, input: FilesRequest, user: RunnerUser): Promise<RoomFilesOutput> {
+    const response = await this.call(`/rooms/${roomId}/files`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input) });
+    if (response.status === 400 || response.status === 409) return { ok: false, text: ((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The sandbox isn't available." };
+    if (!response.ok) throw new RunnerUnavailableError();
+    return (await response.json()) as RoomFilesOutput;
   }
 
   async analysis(roomId: string, user: RunnerUser): Promise<RoomAnalysis> {

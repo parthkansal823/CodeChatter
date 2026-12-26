@@ -339,6 +339,28 @@ export const githubTokens = pgTable("github_tokens", {
 });
 
 /**
+ * What lets a person's own agent (n8n's Nod, or another MCP client) into their rooms (api: agents/). The token is told once and only
+ * its SHA-256 is kept. `rooms` null is every room they're in; what it may do never goes past what they may.
+ */
+export const agentTokens = pgTable(
+  "agent_tokens",
+  {
+    id: uuidv7Pk(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    hash: text().notNull().unique(),
+    access: text().$type<"read" | "edit" | "run">().notNull(),
+    rooms: jsonb().$type<string[]>(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/**
  * Questions, in an organisation's bank: coding, multiple choice, a short answer or a system design. `tests`
  * holds hidden cases and `choices` the right answers, so these rows never reach a
  * candidate: they get a snapshot's visible part through the API.

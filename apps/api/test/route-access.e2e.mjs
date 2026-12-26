@@ -37,6 +37,8 @@ const PUBLIC = {
   "POST /api/internal/ai-gateway/v1/embeddings": "a service token",
   "POST /api/internal/automations/chat": "a service token",
   "POST /api/internal/automations/events": "a service token",
+  "POST /api/mcp": "an agent's token",
+  "ALL /api/mcp": "only says that it takes POST",
 };
 /** Instance admin's own guard answers for these, and hides that they exist. */
 const isAdmin = (route) => route.path.startsWith("/api/admin");

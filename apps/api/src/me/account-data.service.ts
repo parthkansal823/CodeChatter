@@ -56,9 +56,9 @@ export class AccountDataService {
   async export(user: AuthSession["user"]): Promise<Record<string, unknown>> {
     await this.limit(this.exports, user.id);
     const { db } = this.handle;
-    const { account, aiTraces, auditEvents, githubTokens, interviewAnswers, interviews, member, messages, notifications, organization, roomMembers, rooms, session, userSettings } = schema;
+    const { account, agentTokens, aiTraces, auditEvents, githubTokens, interviewAnswers, interviews, member, messages, notifications, organization, roomMembers, rooms, session, userSettings } = schema;
     const mine = await db.select({ id: interviews.id, mode: interviews.mode, name: interviews.candidateName, email: interviews.candidateEmail, status: interviews.status, joinedAt: interviews.candidateJoinedAt, finishedAt: interviews.finishedAt }).from(interviews).where(eq(interviews.candidateUserId, user.id));
-    const [signIn, sessions, settings, github, organisations, roomRows, sent, notices, activity, ai, answers] = await Promise.all([
+    const [signIn, sessions, settings, github, organisations, roomRows, sent, notices, activity, ai, agents, answers] = await Promise.all([
       db.select({ with: account.providerId, since: account.createdAt }).from(account).where(eq(account.userId, user.id)),
       db.select({ startedAt: session.createdAt, expiresAt: session.expiresAt, ip: session.ipAddress, browser: session.userAgent }).from(session).where(eq(session.userId, user.id)),
       db.select({ editor: userSettings.editor, themes: userSettings.themes, updatedAt: userSettings.updatedAt }).from(userSettings).where(eq(userSettings.userId, user.id)),
@@ -69,6 +69,7 @@ export class AccountDataService {
       db.select({ type: notifications.type, room: notifications.roomId, details: notifications.payload, at: notifications.createdAt }).from(notifications).where(eq(notifications.userId, user.id)).orderBy(asc(notifications.id)),
       db.select({ action: auditEvents.action, on: auditEvents.targetType, id: auditEvents.targetId, ip: auditEvents.ip, browser: auditEvents.userAgent, at: auditEvents.createdAt }).from(auditEvents).where(eq(auditEvents.actorId, user.id)).orderBy(asc(auditEvents.id)),
       db.select({ room: aiTraces.roomId, mode: aiTraces.mode, model: aiTraces.model, asked: aiTraces.input, answered: aiTraces.output, at: aiTraces.createdAt }).from(aiTraces).where(eq(aiTraces.userId, user.id)).orderBy(asc(aiTraces.id)),
+      db.select({ name: agentTokens.name, access: agentTokens.access, rooms: agentTokens.rooms, since: agentTokens.createdAt, expiresAt: agentTokens.expiresAt, lastUsedAt: agentTokens.lastUsedAt }).from(agentTokens).where(eq(agentTokens.userId, user.id)),
       mine.length ? db.select({ interview: interviewAnswers.interviewId, question: interviewAnswers.questionId, choices: interviewAnswers.choiceIds, text: interviewAnswers.text }).from(interviewAnswers).where(inArray(interviewAnswers.interviewId, mine.map((row) => row.id))) : [],
     ]);
     return {
@@ -85,6 +86,7 @@ export class AccountDataService {
       notifications: notices,
       activity,
       ai,
+      agents,
       interviews: mine.map(({ id, ...row }) => ({ ...row, answers: answers.filter((answer) => answer.interview === id).map(({ question, choices, text }) => ({ question, choices, text })) })),
     };
   }

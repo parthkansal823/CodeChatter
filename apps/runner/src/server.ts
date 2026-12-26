@@ -18,6 +18,8 @@ import {
   LatexInput,
   LighthouseInput,
   McpInput,
+  RoomFilesInput,
+  AGENT_LIMITS,
   WerkInput,
   type WerkEvent,
   QueryInput,
@@ -60,6 +62,7 @@ import { askLatex, LatexError } from "./latex.js";
 import { askLighthouse, LighthouseError } from "./lighthouse.js";
 import { callMcp } from "./mcp.js";
 import { runWerk, WerkError } from "./werk.js";
+import { roomFiles } from "./room-files.js";
 import { RagError, searchCodebase } from "./rag.js";
 import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade } from "./preview.js";
 import type { RoomRegistry } from "./room-session.js";
@@ -109,6 +112,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/rag                      RagRunnerInput      CodebaseHits (a search of the room's files)
  *   POST /rooms/:id/evals                    EvalInput           NDJSON EvalEvents (promptfoo in the sandbox)
  *   POST /rooms/:id/werk                     WerkInput           NDJSON WerkEvents (n8n's Werk in the sandbox)
+ *   POST /rooms/:id/files                    RoomFilesInput      RoomFilesOutput (a person's own agent, through the API's MCP address)
  *   POST /rooms/:id/databases/:kind/preview { name, schema? } QueryResult
  *   GET  /rooms/:id/databases/:kind/dump    a backup, streamed
  *   POST /rooms/:id/databases/:kind/load    a file (the body, or ?path= one of the room's) run through its client
@@ -223,6 +227,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (evals && req.method === "POST") return handleEvals(req, res, evals[1]!);
     const werk = /^\/rooms\/([A-Z0-9]{6})\/werk$/.exec(url.pathname);
     if (werk && req.method === "POST") return handleWerk(req, res, werk[1]!);
+    const files = /^\/rooms\/([A-Z0-9]{6})\/files$/.exec(url.pathname);
+    if (files && req.method === "POST") return handleRoomFiles(req, res, files[1]!);
     const gitRoute = /^\/rooms\/([A-Z0-9]{6})\/git$/.exec(url.pathname);
     if (gitRoute && req.method === "POST") return handleGit(req, res, gitRoute[1]!);
     const duckdb = /^\/rooms\/([A-Z0-9]{6})\/duckdb(?:\/(tables|query|preview))?$/.exec(url.pathname);
@@ -724,6 +730,21 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     } finally {
       clearInterval(beat);
       res.end();
+    }
+  }
+
+  /** What someone's own agent does with the room's files (room-files.ts). What it may do is the API's to check. */
+  async function handleRoomFiles(req: IncomingMessage, res: ServerResponse, roomId: string): Promise<void> {
+    if (!authorize(req, roomId)) return json(res, 401, { error: "Not allowed." });
+    const input = RoomFilesInput.safeParse(await readJson(req, 8 * AGENT_LIMITS.writeChars));
+    if (!input.success) return json(res, 400, { error: input.error.issues[0]?.message ?? "That isn't something to do with files." });
+    const session = rooms.get(roomId);
+    session.touch();
+    try {
+      return json(res, 200, await roomFiles(session, input.data));
+    } catch (error) {
+      if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
+      throw error;
     }
   }
 

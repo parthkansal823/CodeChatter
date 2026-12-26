@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { ObjectStore } from "@codechatter/auth/s3";
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { blobKey, SANDBOX_BLOB_MAX_BYTES, typeForName, type AgentEvent, type BlobRef } from "@codechatter/contracts";
+import { blobKey, SANDBOX_BLOB_MAX_BYTES, typeForName, type AgentEvent, type BlobRef, type CheckpointReply, type CheckpointRequest } from "@codechatter/contracts";
 import {
   createBinaryFileAtPath,
   createFileAtPath,
@@ -174,6 +174,34 @@ export class DocSync {
       }, timeoutMs);
       this.doc.on("update", onUpdate);
     });
+  }
+
+  /** Has History keep the files as they are now, before an agent changes them (nothing is kept twice: collab compares). */
+  async checkpoint(timeoutMs = 10_000): Promise<void> {
+    const request = randomUUID();
+    let onAnswer: ((event: { payload: string }) => void) | undefined;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("History didn't answer.")), timeoutMs);
+        onAnswer = ({ payload }) => {
+          let answer: Partial<CheckpointReply>;
+          try {
+            answer = JSON.parse(payload) as Partial<CheckpointReply>;
+          } catch {
+            return;
+          }
+          if (answer.type !== "checkpoint" || answer.request !== request) return;
+          if (answer.ok) resolve();
+          else reject(new Error("error" in answer ? answer.error : "History couldn't save a checkpoint."));
+        };
+        this.provider.on("stateless", onAnswer);
+        this.provider.sendStateless(JSON.stringify({ type: "checkpoint", request, kind: "pre_ai" } satisfies CheckpointRequest));
+      });
+    } finally {
+      clearTimeout(timer);
+      if (onAnswer) this.provider.off("stateless", onAnswer);
+    }
   }
 
   /** Push pending changes now and wait until the sandbox has them. */

@@ -77,6 +77,12 @@ Nothing, unless an AI provider is set up. Then questions go to it with the code 
 
 **Werk** (Apps → Werk) reads whichever of the room's files its task needs, and they go to the same provider. It isn't cleaned of secrets either. When it's told to make changes it runs commands without asking, with what a terminal in that room has and no more; its network and its limits are the sandbox's.
 
+**People's own agents** (Settings → Agents, [the guide](nod.md)) work through a token each person makes. What an agent reads goes to it and to the model its person chose, which CodeChatter has no say in.
+- A token does no more than its person may, in the rooms and up to the level they chose, and it's checked again on every call. It can't sign in, or change settings, members or roles.
+- Only its SHA-256 is kept. It stops when it's removed, when its date comes, or when the person is banned. A new password doesn't stop it.
+- Agents are kept out of interview rooms, and out of every room of an organisation that has the AI off.
+- The audit log has each agent connected and removed, and each change it makes in a room.
+
 For code that can't leave your server, use Ollama on your own machine, or turn the AI off in the organisation's policies.
 
 ## Records

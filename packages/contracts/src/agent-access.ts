@@ -1,0 +1,48 @@
+/**
+ * Letting an agent of your own into your rooms: n8n's Nod, or anything else that speaks MCP. A token says which rooms and how much it
+ * may do; it can never do more than its person can. And what the API asks the runner to do with a room's files for it.
+ */
+import { z } from "zod";
+
+/** Each includes the ones before it. */
+export const AGENT_ACCESS = ["read", "edit", "run"] as const;
+export type AgentAccess = (typeof AGENT_ACCESS)[number];
+export const agentMay = (has: AgentAccess, needs: AgentAccess): boolean => AGENT_ACCESS.indexOf(has) >= AGENT_ACCESS.indexOf(needs);
+
+export const AGENT_TOKEN_PREFIX = "ccagent_";
+export const AGENT_LIMITS = { tokens: 20, nameChars: 60, rooms: 50, readChars: 60_000, writeChars: 400_000, files: 2_000, matches: 100, commandChars: 8_000, commandSeconds: 120, outputChars: 30_000, chatChars: 4_000, messages: 50 } as const;
+
+export const CreateAgentToken = z.object({
+  name: z.string().trim().min(1, "Name the agent this is for.").max(AGENT_LIMITS.nameChars),
+  access: z.enum(AGENT_ACCESS).default("read"),
+  /** Null for every room you're in, now or later. */
+  rooms: z.array(z.string().regex(/^[A-Z0-9]{6}$/)).min(1, "Choose at least one room.").max(AGENT_LIMITS.rooms).nullable().default(null),
+  days: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)]).default(90),
+});
+export type CreateAgentToken = z.infer<typeof CreateAgentToken>;
+
+export type AgentTokenView = { id: string; name: string; access: AgentAccess; rooms: string[] | null; createdAt: string; expiresAt: string; lastUsedAt: string | null };
+/** The token itself is told once, when it's made: only its hash is kept. */
+export type CreatedAgentToken = { token: string; agent: AgentTokenView };
+
+/** A path in the room: no way out of it, and none that isn't what it seems. */
+const RoomPath = z
+  .string()
+  .min(1, "A path is needed.")
+  .max(500)
+  .transform((path) => path.replace(/^\.?\/+/, "").replace(/\/+$/, ""))
+  // eslint-disable-next-line no-control-regex
+  .refine((path) => path.length > 0 && !/[\\\u0000-\u001f]/.test(path) && path.split("/").every((part) => part && part !== "." && part !== ".."), "That isn't a path in the room.");
+
+export const RoomFilesInput = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("list") }),
+  z.object({ op: z.literal("read"), path: RoomPath, line: z.number().int().min(1).default(1), lines: z.number().int().min(1).max(5000).default(1000) }),
+  z.object({ op: z.literal("search"), query: z.string().min(1, "Say what to look for.").max(500), matchCase: z.boolean().default(false) }),
+  z.object({ op: z.literal("write"), path: RoomPath, content: z.string().max(AGENT_LIMITS.writeChars, "That's too long for one file.") }),
+  z.object({ op: z.literal("edit"), path: RoomPath, oldText: z.string().min(1, "Say which text to replace.").max(AGENT_LIMITS.writeChars), newText: z.string().max(AGENT_LIMITS.writeChars), all: z.boolean().default(false) }),
+  z.object({ op: z.literal("delete"), path: RoomPath }),
+  z.object({ op: z.literal("command"), command: z.string().trim().min(1, "Say what to run.").max(AGENT_LIMITS.commandChars), folder: RoomPath.optional() }),
+]);
+export type RoomFilesInput = z.infer<typeof RoomFilesInput>;
+/** What came of it, in words for the agent to read. */
+export type RoomFilesOutput = { ok: boolean; text: string };

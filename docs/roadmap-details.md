@@ -1675,6 +1675,26 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - `apps/runner/test/runner.e2e.mjs` (25: the two folder fixes)
 - Not tried with a real model: none was running on this machine
 
+### Your own agent in your rooms: n8n's Nod ✅
+
+**What:** each person connects their own [Nod](https://github.com/n8n-io/nod), n8n's open-source personal agent (Apache-2.0), or another MCP client, to the rooms they're in. The guide is [nod.md](nod.md).
+
+**Why this way round:** Nod is made for one person. Its server has no accounts, and its computer, memory and connections are its owner's, so one shared Nod inside CodeChatter would give everybody one person's. Nod connects to other services as an MCP client, so CodeChatter is an MCP server.
+
+- **Tokens** (`apps/api/src/agents/agents.service.ts`, the `agent_tokens` table, **Settings → Agents**): one of three levels (look, edit, run), every room or chosen ones, 7 days to a year, up to 20 a person. Shown once, and only the SHA-256 is kept. Demo guests can't make any.
+- **The address** (`mcp.controller.ts`, `mcp.ts`): `POST /api/mcp`. The protocol is written by hand, as the part needed is small and it saves a package: no session and no stream, so any API instance can answer.
+- **Checked on every call:** the token and its date, a ban, the token's rooms, the person's role now, the organisation's rules, that it isn't an interview, and 120 requests a minute. Other websites' pages are refused by their `Origin`.
+- **Files** (`apps/runner/src/room-files.ts`): read and changed in the live document, so nobody's typing is lost, people see it at once, and the sandbox needn't be running. Commands run in the jail, as Runs do, with the edits already there. A checkpoint is kept before the first change in ten minutes; if History can't keep one, nothing is changed.
+- **Records:** connecting, removing and each change are in the audit log, with the file's path. A command's text isn't, as it can have a secret in it. Tokens are listed in the person's data export.
+
+**Not included:** signing in through the browser (OAuth), which claude.ai's connectors need. No agents in interview rooms, on purpose.
+
+**Tests:**
+- `packages/contracts/src/agent-access.test.ts` (4), `apps/api/src/agents/mcp.test.ts` (6), `apps/runner/src/room-files.test.ts` (8)
+- `apps/api/test/agents.e2e.mjs` (50: tokens, the protocol, files, a command, the chat, and everything refused) and `route-access.e2e.mjs`
+- `apps/web/test/agents.e2e.mjs` (9), and `a11y.e2e.mjs` includes the page
+- By hand, with a stand-in model: the real Nod 0.11.4 server connected with a token, was refused with a wrong one, and listed the rooms, wrote a file and ran a command. The official MCP Inspector listed the tools and called one. Nod's desktop app, and Nod with a real model, weren't tried.
+
 ### Ask the codebase (RAG) ✅
 
 **What:** a mode in the AI panel. A question is searched for in the room's files first, and the model answers from what's found, citing each place. A model can't hold a whole project, and answers from what it can't see are guesses.

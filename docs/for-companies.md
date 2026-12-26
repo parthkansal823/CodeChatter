@@ -19,7 +19,7 @@ Being an owner or admin of the organisation is separate from being the owner of 
 | **Require two-factor sign-in** | Only people with two-factor sign-in can open a room. |
 | **Public rooms** | Rooms may be listed in Explore, where anyone signed in can look and copy. |
 | **People from outside** | Invite links work for people who aren't members. |
-| **AI** | Rooms may use the AI. When it's off, no code goes to a model. |
+| **AI** | Rooms may use the AI. When it's off, CodeChatter sends no code to a model, and [people's own agents](nod.md) can't enter. |
 | **Package installs and online services** | Room owners may let a room reach package registries for an hour, and the services its automations call. |
 | **AI tokens a month** | A budget for all rooms together. The AI stops at the limit and starts again next month (UTC). |
 
@@ -51,7 +51,8 @@ Interview rooms have a question paper, a timer, hidden tests, a scorecard for ea
 
 1. Remove them in **Settings → Members**. The organisation's rooms stay.
 2. If they were a room's only owner, make someone else an owner first.
-3. An instance admin can sign them out everywhere, or ban the account.
+3. Check they're out of the rooms they shouldn't see. Leaving a room shuts out their [agents](nod.md) too.
+4. An instance admin can sign them out everywhere, or ban the account, which also stops their agents.
 
 People can also download their data or delete their account themselves. An account can't be deleted while it would leave a shared room or an organisation without an owner.
 
