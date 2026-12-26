@@ -224,6 +224,11 @@ export function parseMysqlXml(out: string, cut = false, limits = CONSOLE): Query
     let next = end + 1;
     while (next < lines.length && !dashes(lines[next])) next++;
     const body = lines.slice(end + 1, next).join("\n");
+    // A comment on its own is a statement to mysql, answered "0 rows affected": nobody asked anything.
+    if (onlyComment(lines.slice(i + 1, end).join("\n"))) {
+      i = next - 1;
+      continue;
+    }
     if (body.includes("<resultset")) sets.push(xmlRows(body, limits, cut && next >= lines.length));
     else {
       const text = body
@@ -237,6 +242,9 @@ export function parseMysqlXml(out: string, cut = false, limits = CONSOLE): Query
   }
   return sets;
 }
+
+/** Whether a statement is nothing but comments. MySQL runs what's inside /*! … *\/. */
+const onlyComment = (statement: string) => statement.trim() !== "" && statement.replace(/^\s*(?:--|#).*$/gm, "").replace(/\/\*(?!!)[\s\S]*?\*\//g, "").trim() === "";
 
 function xmlRows(xml: string, limits: Limits, more: boolean): QueryResultSet {
   let columns: string[] = [];
@@ -369,7 +377,7 @@ export function tablesFrom(kind: DatabaseKind, result: QueryResultSet[]): Databa
   return rows.rows.map(([name, type]) => ({ name: name ?? "", ...(type === "VIEW" && { detail: "view" }) }));
 }
 
-/** For a Redis key: the command that shows its value, by its type, and the columns of the answer. */
+/** For a Redis key: the command that shows its value, by its type, and the columns of the answer. One more than a page is asked for, to know whether there are others. */
 export function redisPreview(type: string): { args: string[]; columns: string[]; pairs: boolean } | null {
   switch (type) {
     case "string":
@@ -377,11 +385,14 @@ export function redisPreview(type: string): { args: string[]; columns: string[];
     case "hash":
       return { args: ["HGETALL", "{key}"], columns: ["Field", "Value"], pairs: true };
     case "list":
-      return { args: ["LRANGE", "{key}", "0", String(PREVIEW_ROWS - 1)], columns: ["Value"], pairs: false };
+      return { args: ["LRANGE", "{key}", "0", String(PREVIEW_ROWS)], columns: ["Value"], pairs: false };
     case "set":
-      return { args: ["SRANDMEMBER", "{key}", String(PREVIEW_ROWS)], columns: ["Member"], pairs: false };
+      return { args: ["SRANDMEMBER", "{key}", String(PREVIEW_ROWS + 1)], columns: ["Member"], pairs: false };
     case "zset":
-      return { args: ["ZRANGE", "{key}", "0", String(PREVIEW_ROWS - 1), "WITHSCORES"], columns: ["Member", "Score"], pairs: true };
+      return { args: ["ZRANGE", "{key}", "0", String(PREVIEW_ROWS), "WITHSCORES"], columns: ["Member", "Score"], pairs: true };
+    case "stream":
+      // The newest first: that's what a stream is watched for.
+      return { args: ["XREVRANGE", "{key}", "+", "-", "COUNT", String(PREVIEW_ROWS + 1)], columns: ["ID", "Fields"], pairs: true };
     default:
       return null;
   }
@@ -398,8 +409,11 @@ export function redisRows(reply: string, pairs: boolean): (string | null)[][] {
   if (typeof value === "string") return [[value]];
   if (Array.isArray(value)) {
     if (!pairs) return value.map((item) => [typeof item === "string" ? item : JSON.stringify(item)]);
+    const text = (item: unknown) => (item === null || item === undefined ? null : typeof item === "string" ? item : JSON.stringify(item));
+    // A sorted set's members come as pairs of their own; a client on the older protocol gives one flat list.
+    if (value.every((item) => Array.isArray(item) && item.length === 2)) return (value as unknown[][]).map((pair) => pair.map(text));
     const rows: (string | null)[][] = [];
-    for (let i = 0; i + 1 < value.length; i += 2) rows.push([String(value[i]), String(value[i + 1])]);
+    for (let i = 0; i + 1 < value.length; i += 2) rows.push([text(value[i]), text(value[i + 1])]);
     return rows;
   }
   if (value && typeof value === "object") return Object.entries(value).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]);

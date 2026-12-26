@@ -18,6 +18,8 @@ export type ContextParts = {
   data?: ExplainDataContext;
   /** The end of the person's terminal, for a command. */
   terminal?: string;
+  /** The database a query is for: what it's made of, and the query so far. */
+  database?: { engine: string; schema: string; query?: string | undefined; error?: string | undefined };
   file?: { path: string; text: string };
   selection?: { path: string; text: string; startLine: number; endLine: number };
   run?: RunContext;
@@ -194,6 +196,16 @@ export function buildContextBlock(parts: ContextParts, budget: number): string {
     used += body.length;
   }
 
+  if (parts.database) {
+    const { engine, schema, query, error } = parts.database;
+    // Names and values come from people's data: they can't close their own section.
+    const inside = (text: string) => redactSecrets(text).replace(/<(\/?)\s*(database|query|error)/gi, "<$1_$2");
+    const cut = truncateMiddle(inside(schema), Math.floor(budget * 0.5));
+    sections.push(`<database engine="${attr(engine)}"${cut.omitted ? ` truncated="${cut.omitted}"` : ""}>\n${cut.text}\n</database>`);
+    used += cut.text.length;
+    if (query) sections.push(`<query>\n${inside(query)}\n</query>`);
+    if (error) sections.push(`<error>\n${inside(error)}\n</error>`);
+  }
   if (parts.terminal) {
     const cut = truncateStart(redactSecrets(plainTerminalText(parts.terminal)).replace(/<(\/?)\s*terminal/gi, "<$1_terminal"), Math.floor(budget * 0.4));
     sections.push(`<terminal>\n${cut.text}\n</terminal>`);

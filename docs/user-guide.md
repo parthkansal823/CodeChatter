@@ -54,7 +54,17 @@ A room has no internet. When you need to install something, the room's owner ope
 
 ### Databases
 
-**Databases** starts PostgreSQL, MySQL, MariaDB, MongoDB or Redis in one click. Your code finds the address in its environment, for example `DATABASE_URL`. The tool has a console, a table browser and backups.
+**Databases** starts PostgreSQL, MySQL, MariaDB, MongoDB or Redis in one click. Your code finds the address in its environment, for example `DATABASE_URL`, and **Example code** has a small program that connects, for Node.js, Python and (for PostgreSQL and Redis) Go. The room's SQLite and DuckDB files are listed under them, and so are its CSV, Parquet and JSON files.
+
+**Open** shows a database:
+
+- **Rows:** pick a table on the left. Click a column's name to sort, and use **Filter** to narrow it down. The arrow beside a foreign key opens the row it means. Edit a row with its pencil, add one with **Add row**, or tick some and delete them. **Download as CSV** saves every row that matches, not only the page you see.
+- **Structure:** columns, keys, indexes, and which tables refer to this one.
+- **Query:** an editor that suggests your own tables and columns. Ctrl+Enter runs everything, or only what's selected. **Explain** shows how the database would run a statement, **Past queries** has the ones you ran before, and **Save** keeps a query as a file in the room.
+- **Ask AI**, in Query, turns a question into a query. It's sent the names of your tables and columns, not the rows, and you decide whether to run it. After a mistake, **Fix with AI** sends it the query and the error message.
+- **Diagram:** the tables and how they're joined, to look at or save in the room.
+
+An empty database offers **Add sample data**: a small shop to try things on. **Backup** downloads a database, **Load a file** runs a seed or a backup, and **Reset** empties it. Anyone in the room can look at rows; changing them and running queries needs the right to use terminals.
 
 ## Use the AI
 

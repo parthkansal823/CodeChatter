@@ -124,6 +124,15 @@ Two or three next steps. For a database query, SQL they can run. For a notebook,
 - why: one short plain sentence saying what it does, for someone who doesn't know the command.
 - risk: only when it deletes or writes over something, rewrites git's history, stops programs, or sends something out of the sandbox: one short sentence saying what would be lost or sent. Otherwise leave it out.
 - If no command does it, or you can't tell what they mean, reply {"why": "..."} with what's missing, in one sentence.`,
+
+  query: () => `Mode: Database query. You turn what the person asks for into a query for their database. <database> names the engine and lists its tables with their columns, one table a line. <query>, when it's there, is the query they have now, and <error> is what the database said about it: then change or mend that query.
+- Reply with only one JSON object, nothing before it and nothing after it: {"query": "...", "why": "..."}.
+- query: in that engine's own language: its SQL dialect, a mongosh script for MongoDB, or commands one per line for Redis. Laid out over lines, ready to run, with no comments.
+- Use only tables and columns that are listed, quoted when their names need it. "file" tables of DuckDB are read by their path in single quotes.
+- Read unless they ask for a change. Name the columns that answer the question instead of *, give sums and counts a plain name, and put a limit of 100 on long lists.
+- An UPDATE or DELETE always has a WHERE, unless they clearly ask for every row.
+- why: one or two short plain sentences: what it does, or what was wrong, for someone who doesn't know the language.
+- If it can't be answered from these tables, or you can't tell what they mean, reply {"why": "..."} with what's missing, in one sentence.`,
 };
 
 export function systemPrompt(mode: AiMode, language: string | null): string {
@@ -175,6 +184,7 @@ export function buildModelRequest(input: AiChatInput, options: { run?: RunContex
       ...(context.retrieved && { retrieved: context.retrieved }),
       ...(context.data && { data: context.data }),
       ...(context.terminal && { terminal: context.terminal }),
+      ...(context.database && { database: context.database }),
       ...(context.file && { file: context.file }),
       ...(context.selection && { selection: context.selection }),
       ...(options.run && { run: options.run }),

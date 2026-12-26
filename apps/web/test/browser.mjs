@@ -47,6 +47,38 @@ export async function fromMore(page, name) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
+/** The Databases console's query editor (Monaco): `write` replaces what's in it, `run` does that and Ctrl+Enter. */
+export function queryEditor(page) {
+  const box = page.getByRole("textbox", { name: "Query", exact: true });
+  // Monaco's own text box is there without a size, which isn't "visible" here.
+  const ready = () => box.waitFor({ state: "attached" });
+  const read = () =>
+    page.locator(".monaco-editor", { has: box }).evaluate((editor) =>
+      [...editor.querySelectorAll(".view-line")]
+        .sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))
+        .map((line) => line.textContent.replaceAll("\u00a0", " "))
+        .join("\n"),
+    );
+  const write = async (text) => {
+    const tab = page.getByRole("tab", { name: "Query", exact: true });
+    if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+    await ready();
+    await box.focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(text);
+  };
+  return {
+    box,
+    ready,
+    read,
+    write,
+    run: async (text) => {
+      await write(text);
+      await page.keyboard.press("Control+Enter");
+    },
+  };
+}
+
 export async function launch({ args = [] } = {}) {
   const browser = await chromium.launch({ channel: "msedge", headless: process.env.HEADED !== "1", args });
   // Every suite also proves the policy doesn't break what it tests.

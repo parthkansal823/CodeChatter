@@ -5,7 +5,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { check, finish, launch, openApp } from "./browser.mjs";
+import { check, finish, launch, openApp, queryEditor, sleep } from "./browser.mjs";
 
 const ok = (promise) =>
   promise.then(
@@ -35,23 +35,25 @@ try {
 
   // The file reaches the sandbox a moment after it's written: look again until it's listed.
   const list = a.getByRole("complementary", { name: "Data files" });
-  const entry = list.getByRole("button", { name: new RegExp(escape(file)) });
+  const entry = list.getByRole("button", { name: file, exact: true });
   for (let i = 0; i < 15 && !(await entry.isVisible()); i++) {
     await list.getByRole("button", { name: "Refresh data files" }).click();
     await entry.waitFor({ timeout: 2_000 }).catch(() => {});
   }
   await entry.click();
-  const results = a.getByRole("region", { name: "Results" });
-  check("previewsTheCsv", await ok(results.getByText("3 rows", { exact: true }).waitFor({ timeout: 30_000 })));
-  const box = a.getByRole("textbox", { name: "Query" });
-  check("previewQueryByPath", (await box.inputValue()) === `select * from '${file}' limit 100;`, await box.inputValue());
+  check("previewsTheCsv", await ok(a.getByRole("region", { name: `Rows of ${file}` }).getByRole("cell", { name: "south" }).waitFor({ timeout: 30_000 })) && (await a.getByText(/^3 rows/).isVisible()));
+  check("dataFilesAreOnlyRead", (await a.getByRole("button", { name: /^Add row|^Edit row/ }).count()) === 0);
+  await a.getByRole("button", { name: "Open as a query" }).click();
+  const query = queryEditor(a);
+  await query.ready();
+  await sleep(300);
+  check("previewQueryByPath", (await query.read()).startsWith(`select * from '${file}' limit 100`), await query.read());
 
-  await box.fill(`select region, sum(amount) as total from '${file}' group by region order by region;`);
-  await box.press("Control+Enter");
+  const results = a.getByRole("region", { name: "Results" });
+  await query.run(`select region, sum(amount) as total from '${file}' group by region order by region;`);
   check("groupsWithSql", await ok(results.getByRole("cell", { name: "17", exact: true }).waitFor({ timeout: 30_000 })));
   check("twoGroups", (await results.getByText("2 rows", { exact: true }).isVisible()) && (await results.getByRole("cell", { name: "south" }).isVisible()));
-  await box.fill(`select nope from '${file}';`);
-  await box.press("Control+Enter");
+  await query.run(`select nope from '${file}';`);
   check("mistakesExplained", await ok(results.getByText(/Binder Error/).waitFor({ timeout: 30_000 })));
   check("noBackupOrLoad", (await a.getByRole("link", { name: "Backup" }).count()) === 0 && (await a.getByRole("button", { name: "Load a file" }).count()) === 0);
   await a.screenshot({ path: join(process.env.SHOT_DIR ?? tmpdir(), "duckdb.png") });

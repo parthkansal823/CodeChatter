@@ -54,7 +54,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 - ⬜ Node debugging: `runtimeExecutable`, npm-script configurations, processes a program starts (**ChatGPT 35**)
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
 - ⬜ Languages conda-forge doesn't have, so only a room's own command runs them: Scala 3, Swift, Odin, V, Haxe
-- ⬜ Databases: ClickHouse, OpenSearch, Neo4j; DuckDB backups
+- ⬜ Databases: ClickHouse, OpenSearch, Neo4j; loading a Redis snapshot back; a table made or changed with a form instead of SQL
 - ⬜ Templates: Rails, ASP.NET Core (both run already, in a room with their files); warm Go's and Cargo's caches too
 - ⬜ Kubernetes:
   - real workloads;

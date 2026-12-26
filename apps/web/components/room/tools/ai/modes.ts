@@ -130,6 +130,15 @@ export const MODES: Record<AiMode, ModeInfo> = {
     attach: { file: false, selection: false, run: false, paths: false },
     notInPanel: true,
   },
+  query: {
+    label: "Database query",
+    description: "Turns a question about your data into a query, for you to run. Start it from a database's Query tab.",
+    placeholder: "What do you want to know?",
+    fallbackPrompt: null,
+    starters: [],
+    attach: { file: false, selection: false, run: false, paths: false },
+    notInPanel: true,
+  },
   codebase: {
     label: "Ask the codebase",
     description: "Searches the room's files for what answers your question, by meaning and by words, and answers from that, citing each place. You can see what it read. Secrets are left out.",

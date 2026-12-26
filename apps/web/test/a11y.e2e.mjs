@@ -68,6 +68,46 @@ async function step(page, name, act) {
   }
 }
 
+/** The Databases console with a small PostgreSQL stood in for: its rows, a row to edit, a table's structure, the diagram and the query editor. */
+async function auditDatabases(page, name) {
+  const column = (name, type, more = {}) => ({ name, type, nullable: false, ...more });
+  const tables = [
+    { name: "customers", rows: 2, columns: [column("id", "integer", { key: true }), column("name", "character varying(80)"), column("city", "text", { nullable: true })], indexes: [{ name: "customers_pkey", columns: "id", unique: true }] },
+    { name: "orders", rows: 1200, about: true, columns: [column("id", "integer", { key: true, auto: true }), column("customer_id", "integer", { references: { table: "customers", column: "id" } }), column("status", "text", { default: "'new'::text" })], indexes: [] },
+    { name: "recent", detail: "view", rows: null, columns: [column("id", "integer")], indexes: [] },
+  ];
+  const rows = { results: [{ type: "rows", columns: ["id", "customer_id", "status"], rows: [["1", "2", "new"], ["2", "1", null]], truncated: true }], error: null, ms: 12, query: 'select * from "orders"' };
+  await page.route("**/api/rooms/*/databases", (route) => route.fulfill({ json: [{ kind: "postgres", state: "running" }, { kind: "redis", state: "failed", detail: "It didn't start in time." }] }));
+  await page.route("**/api/rooms/*/databases/postgres/schema", (route) => route.fulfill({ json: { tables } }));
+  await page.route("**/api/rooms/*/databases/postgres/preview", (route) => route.fulfill({ json: rows }));
+  await page.route("**/api/rooms/*/databases/postgres/query", (route) => route.fulfill({ json: { results: [{ type: "message", text: "INSERT 0 1" }, rows.results[0]], error: 'relation "x" does not exist', ms: 31 } }));
+  await openApp(page, "Databases");
+  await step(page, `${name}, databases running and not`, () => page.getByRole("listitem", { name: "PostgreSQL 18" }).getByRole("button", { name: "Open" }).waitFor({ timeout: 15_000 }));
+  await page.getByRole("listitem", { name: "PostgreSQL 18" }).getByRole("button", { name: "Open" }).click();
+  await step(page, `${name}, a database's tables`, () => page.getByRole("button", { name: "Columns of orders" }).click());
+  await page.getByRole("complementary", { name: "Tables" }).getByRole("button", { name: "orders", exact: true }).click();
+  await step(page, `${name}, a table's rows`, () => page.getByRole("checkbox", { name: "Select row 1" }).click());
+  await step(page, `${name}, a row to edit`, () => page.getByRole("button", { name: "Edit row 1", exact: true }).click());
+  await page.keyboard.press("Escape");
+  await step(page, `${name}, a filter to add`, () => page.getByRole("button", { name: "Filter", exact: true }).click());
+  await page.keyboard.press("Escape");
+  await step(page, `${name}, a table's structure`, () => page.getByRole("tab", { name: "Structure" }).click());
+  await step(page, `${name}, the tables' diagram`, async () => {
+    await page.getByRole("tab", { name: "Diagram" }).click();
+    await page.getByRole("img", { name: /^Diagram preview/ }).waitFor({ timeout: 30_000 });
+  });
+  await step(page, `${name}, a query's results`, async () => {
+    await page.getByRole("tab", { name: "Query", exact: true }).click();
+    await page.getByRole("button", { name: "Run query" }).click();
+    await page.getByRole("region", { name: "Results" }).getByRole("alert").waitFor({ timeout: 15_000 });
+  });
+  await step(page, `${name}, past queries`, () => page.getByRole("button", { name: "Past queries" }).click());
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Back to databases" }).click();
+  await page.unroute("**/api/rooms/*/databases");
+  for (const path of ["schema", "preview", "query"]) await page.unroute(`**/api/rooms/*/databases/postgres/${path}`);
+}
+
 const { browser, signIn } = await launch();
 const themed = (context, theme) => context.addInitScript((value) => localStorage.setItem("theme", value), theme);
 const PUBLIC = ["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=none", "/verify-email", "/two-factor", "/invite/none", "/interview/none"];
@@ -148,6 +188,7 @@ try {
     for (const app of ["Docs", "API", "Tasks", "Tours", "Analysis", "Prompts", "MCP", "Databases", "Lakehouse", "Flow", "Automations", "Design", "Whiteboard", "Diagrams"]) {
       await step(page, `${theme} room, ${app}`, () => openApp(page, app));
     }
+    await auditDatabases(page, `${theme} room`);
     // The automations' connections: one listed (it didn't work) and the form to add one open. The list is stood in for.
     await page.route("**/api/rooms/*/automations/connections", (route) =>
       route.request().method() === "GET"

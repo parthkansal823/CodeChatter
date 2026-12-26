@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { check, finish, launch, openApp } from "./browser.mjs";
+import { check, finish, launch, openApp, queryEditor, sleep } from "./browser.mjs";
 
 const ok = (promise) =>
   promise.then(
@@ -49,15 +49,18 @@ try {
   await openFile(a);
   check("foundAndOpened", await ok(a.getByRole("heading", { name: file }).waitFor({ timeout: 15_000 })));
   const tables = a.getByRole("complementary", { name: "Tables" });
-  await tables.getByRole("button", { name: "pets" }).click();
-  const results = a.getByRole("region", { name: "Results" });
-  check("previewsATable", await ok(results.getByText("2 rows", { exact: true }).waitFor({ timeout: 30_000 })));
-  check("showsNulls", (await results.getByRole("cell", { name: "Rex" }).isVisible()) && (await results.getByText("NULL", { exact: true }).isVisible()));
-  const box = a.getByRole("textbox", { name: "Query" });
-  check("previewQueryToEdit", (await box.inputValue()) === 'select * from "pets" limit 100;', await box.inputValue());
+  await tables.getByRole("button", { name: "pets", exact: true }).click();
+  const rows = a.getByRole("region", { name: "Rows of pets" });
+  check("previewsATable", await ok(rows.getByRole("cell", { name: "Rex" }).waitFor({ timeout: 30_000 })) && (await a.getByText(/^2 rows/).isVisible()));
+  check("showsNulls", await rows.getByText("NULL", { exact: true }).isVisible());
+  await a.getByRole("button", { name: "Open as a query" }).click();
+  const query = queryEditor(a);
+  await query.ready();
+  await sleep(300);
+  check("previewQueryToEdit", (await query.read()).startsWith('select * from "pets" limit 100'), await query.read());
 
-  await box.fill("insert into pets values ('Max', 5);\nselect count(*) as n from pets;");
-  await box.press("Control+Enter");
+  const results = a.getByRole("region", { name: "Results" });
+  await query.run("insert into pets values ('Max', 5);\nselect count(*) as n from pets;");
   check("consoleRunsStatements", await ok(results.getByText("1 row changed.").waitFor({ timeout: 30_000 })));
   check("consoleShowsRows", await results.getByRole("cell", { name: "3", exact: true }).isVisible());
   check("noReset", (await a.getByRole("button", { name: "Reset" }).count()) === 0);
@@ -73,8 +76,8 @@ try {
   // The editor finds it and looks inside.
   const b = editor.page;
   await openFile(b);
-  await b.getByRole("complementary", { name: "Tables" }).getByRole("button", { name: "pets" }).click();
-  check("editorBrowses", await ok(b.getByRole("region", { name: "Results" }).getByText("4 rows", { exact: true }).waitFor({ timeout: 30_000 })));
+  await b.getByRole("complementary", { name: "Tables" }).getByRole("button", { name: "pets", exact: true }).click();
+  check("editorBrowses", await ok(b.getByText(/^4 rows/).waitFor({ timeout: 30_000 })));
 } catch (error) {
   const shot = join(tmpdir(), "sqlite-failed.png");
   await a.screenshot({ path: shot }).catch(() => {});

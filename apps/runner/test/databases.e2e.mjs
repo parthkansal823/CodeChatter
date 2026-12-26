@@ -261,6 +261,15 @@ try {
   record("mongoScripts", rowsOf(script)[0]?.length === 1 && script.results[0].ids?.length === 1 && rowsOf(limited)[0]?.length === 1, JSON.stringify([script, limited]));
   const binary = await Promise.all(["mysql", "mariadb"].map((kind) => ask(kind, "select x'00ff' as b")));
   record("binaryValuesAreHex", binary.every((answer) => rowsOf(answer)[0]?.[0]?.[0] === "0x00FF"), JSON.stringify(binary));
+  // Sorted sets and streams answer in pairs; a long key says there's more.
+  await ask("redis", ["ZADD board 9 ann 11.5 bo", "XADD events 1-1 a 1 b two", "XADD events 2-1 a 3", `RPUSH long ${Array.from({ length: 130 }, (_, i) => i).join(" ")}`].join("\n"));
+  const [board, events, long] = await Promise.all(["board", "events", "long"].map((name) => post("databases/redis/preview", { name })));
+  const pairs = (answer) => rowsOf(answer.body)[0];
+  record("redisSortedSetsAndStreams", JSON.stringify(pairs(board)) === '[["ann","9"],["bo","11.5"]]' && JSON.stringify(pairs(events)) === JSON.stringify([["2-1", '["a","3"]'], ["1-1", '["a","1","b","two"]']]), JSON.stringify([pairs(board), pairs(events)]));
+  record("redisLongKeysSayTheresMore", pairs(long).length === 100 && long.body.results[1].truncated === true, pairs(long).length);
+  await ask("redis", "DEL board events long");
+  const commented = await ask("mysql", "-- just a note\nselect 1 as one; -- done");
+  record("mysqlCommentsSayNothing", commented.results.length === 1 && commented.results[0].type === "rows", JSON.stringify(commented.results));
   const noted = await ask("redis", "# a note\nGET greeting");
   record("redisComments", rowsOf(noted)[0]?.length === 1, JSON.stringify(noted.results));
 

@@ -372,7 +372,7 @@ export class Databases {
     const out = await this.exec(roomId, kind, ["valkey-cli", "--no-auth-warning", "--json", ...how.args.map((arg) => (arg === "{key}" ? table.name : arg))]);
     if ("down" in out) return { results: [], error: out.down, ms: Date.now() - t0 };
     const expires = Number(ttl) > 0 ? ` · expires in ${span(Number(ttl))}` : "";
-    return { results: [{ type: "message", text: `${type} ${table.name}${expires}` }, capped(how.columns, redisRows(out.stdout.trim(), how.pairs))], error: null, ms: Date.now() - t0 };
+    return { results: [{ type: "message", text: `${type} ${table.name}${expires}` }, capped(how.columns, redisRows(out.stdout.trim(), how.pairs), { rows: type === "hash" ? MAX_ROWS : PREVIEW_ROWS, cells: true })], error: null, ms: Date.now() - t0 };
   }
 
   /** Add, change or delete rows (documents, keys), found by their key. The database's own words when it refuses. */

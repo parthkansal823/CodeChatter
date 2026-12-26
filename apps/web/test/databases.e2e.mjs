@@ -1,11 +1,12 @@
 // One-click databases from the Databases tool, two people: the owner starts Redis and copies its URL; the
-// editor sees it running and how to connect; stopping keeps the data, deleting removes it.
+// editor sees it running and how to connect; stopping keeps the data, deleting removes it. Then PostgreSQL's
+// backup, loading a file and Reset. What the console itself does is databases-console.e2e.mjs.
 //   node test/databases.e2e.mjs      (from apps/web, with the dev stack running)
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { check, finish, launch, openApp } from "./browser.mjs";
+import { check, finish, launch, openApp, queryEditor } from "./browser.mjs";
 
 const { browser, errors, signIn } = await launch();
 const owner = await signIn("test1@codechatter.local");
@@ -59,16 +60,16 @@ try {
   if (await pg.getByRole("button", { name: "Start" }).isVisible()) await pg.getByRole("button", { name: "Start" }).click();
   await pg.getByText("Running", { exact: true }).waitFor({ timeout: 90_000 });
   await pg.getByRole("button", { name: "Open" }).click();
-  const box = owner.page.getByRole("textbox", { name: "Query" });
-  await box.fill("drop table if exists pets; create table pets(name text, age int); insert into pets values ('Rex', 3), ('Tom', null); select name, age from pets order by name");
-  await box.press("Control+Enter");
+  const query = queryEditor(owner.page);
+  await query.run("drop table if exists pets; create table pets(name text, age int); insert into pets values ('Rex', 3), ('Tom', null); select name, age from pets order by name");
   const results = owner.page.getByRole("region", { name: "Results" });
   await results.getByRole("cell", { name: "Rex" }).waitFor({ timeout: 30_000 });
   check("consoleRunsSql", (await results.getByText("INSERT 0 2").isVisible()) && (await results.getByText("NULL", { exact: true }).isVisible()));
   const list = owner.page.getByRole("complementary", { name: "Tables" });
-  await list.getByRole("button", { name: "pets" }).click();
-  await results.getByText("2 rows", { exact: true }).waitFor({ timeout: 30_000 });
-  check("browserPreviewsATable", (await box.inputValue()) === 'select * from "pets" limit 100', await box.inputValue());
+  await list.getByRole("button", { name: "pets", exact: true }).click();
+  const rows = owner.page.getByRole("region", { name: "Rows of pets" });
+  await rows.getByRole("cell", { name: "Rex" }).waitFor({ timeout: 30_000 });
+  check("browserPreviewsATable", (await rows.getByRole("row").count()) === 3 && (await rows.getByText("NULL", { exact: true }).isVisible()));
 
   // A backup downloads as SQL; a file from this computer loads into the database.
   const [download] = await Promise.all([owner.page.waitForEvent("download"), owner.page.getByRole("link", { name: "Backup" }).click()]);
@@ -76,13 +77,12 @@ try {
   check("backupDownloads", /^e2etst-postgres-\d{4}-\d\d-\d\d\.sql$/.test(download.suggestedFilename()) && dumped.includes("CREATE TABLE public.pets"), download.suggestedFilename());
   await owner.page.getByLabel("File to load").setInputFiles({ name: "more.sql", mimeType: "application/sql", buffer: Buffer.from("insert into pets values ('Max', 1);\n") });
   await results.getByText(/^Loaded \d+ bytes\.$/).waitFor({ timeout: 30_000 });
-  await list.getByRole("button", { name: "pets" }).click();
-  await results.getByText("3 rows", { exact: true }).waitFor({ timeout: 30_000 });
-  check("uploadLoadsAFile", await results.getByRole("cell", { name: "Max" }).isVisible());
+  await list.getByRole("button", { name: "pets", exact: true }).click();
+  check("uploadLoadsAFile", await rows.getByRole("cell", { name: "Max" }).waitFor({ timeout: 30_000 }).then(() => true, () => false));
 
   // The editor sees the same table from their side.
   await theirs.page().getByRole("listitem", { name: "PostgreSQL 18" }).getByRole("button", { name: "Open" }).click();
-  await editor.page.getByRole("complementary", { name: "Tables" }).getByRole("button", { name: "pets" }).waitFor({ timeout: 30_000 });
+  await editor.page.getByRole("complementary", { name: "Tables" }).getByRole("button", { name: "pets", exact: true }).waitFor({ timeout: 30_000 });
   check("editorSeesTheTables", true);
   // Reset wipes it: back in the list, it starts again, empty.
   owner.page.once("dialog", (dialog) => void dialog.accept());

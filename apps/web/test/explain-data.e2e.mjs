@@ -1,7 +1,7 @@
 // Explain this data in a browser, on a real SQL result and a real pandas table. DuckDB in the sandbox works out the numbers for real;
 // only the model is stood in for, so what it's sent can be read. The test's files are removed.
 //   node test/explain-data.e2e.mjs        (from apps/web, with the dev stack running and the current sandbox images)
-import { BASE, ROOM, check, finish, launch, openApp, sleep } from "./browser.mjs";
+import { BASE, ROOM, check, finish, launch, openApp, queryEditor, sleep } from "./browser.mjs";
 
 const ok = (promise) =>
   promise.then(
@@ -45,13 +45,14 @@ try {
   await openApp(a, "Databases");
   await a.getByRole("region", { name: "Database files" }).getByRole("listitem", { name: "The room's data files" }).getByRole("button", { name: "Open" }).click({ timeout: 30_000 });
   const list = a.getByRole("complementary", { name: "Data files" });
-  const entry = list.getByRole("button", { name: new RegExp(escape(csv)) });
+  const entry = list.getByRole("button", { name: csv, exact: true });
   for (let i = 0; i < 15 && !(await entry.isVisible()); i++) {
     await list.getByRole("button", { name: "Refresh data files" }).click();
     await entry.waitFor({ timeout: 2_000 }).catch(() => {});
   }
   await entry.click();
   const results = a.getByRole("region", { name: "Results" });
+  await queryEditor(a).run(`select * from '${csv}'`);
   await results.getByText("5 rows", { exact: true }).waitFor({ timeout: 30_000 });
   const explain = results.getByRole("button", { name: "Explain this data" });
   check("aResultOffersIt", await explain.isVisible());

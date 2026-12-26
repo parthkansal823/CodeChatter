@@ -86,7 +86,7 @@ flowchart TD
   - ⬜ Emacs keys, one shared Java language server, Node debug extras, extensions from Open VSX
 - ✅ **Every language** (§14 B): 26 languages in the full image, 20 more fetched the first time a room needs them, any other by a command of the room's own; frameworks recognised from their files
 - ✅ **Room network** and **Docker housekeeping**: isolation, package installs, cleanup
-- ✅ **One-click databases** (§14 D): Postgres, MySQL, MariaDB, MongoDB, Redis; SQLite and DuckDB files
+- ✅ **One-click databases** (§14 D): Postgres, MySQL, MariaDB, MongoDB, Redis; SQLite and DuckDB files; rows to sort, filter, follow and edit, a query editor that knows the tables, queries from the AI, a diagram
 - 🟡 **Frameworks** (§14 C): `room.json`, the Dev server tab, 20+ templates that start in one click, warmed caches
 - 🟡 **Kubernetes** (§14 F): the playground, the panel, a Kubernetes-aware editor, the Helm chart, a Kubernetes runner driver and a free demo
 - ✅ **GitHub** (§14 E): sign in, import, source control, pull requests, webhooks, export

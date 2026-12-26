@@ -17,6 +17,7 @@ describe("systemPrompt", () => {
     expect(systemPrompt("setup", null)).toMatch(/only one JSON object/);
     expect(systemPrompt("command", null)).toMatch(/only one JSON object/);
     expect(systemPrompt("command", null)).toMatch(/Show before you delete/);
+    expect(systemPrompt("query", null)).toMatch(/only one JSON object[\s\S]*always has a WHERE/);
     expect(systemPrompt("interviewer", "Java")).toMatch(/language is Java/);
     expect(systemPrompt("interviewer", "Java")).toMatch(/Score: N\/10/);
     expect(systemPrompt("complexity", null)).toMatch(/Big-O/);

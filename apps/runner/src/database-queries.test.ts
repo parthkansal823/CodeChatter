@@ -53,6 +53,15 @@ describe("capped", () => {
 });
 
 describe("parseMysqlXml", () => {
+  it("says nothing about a comment on its own, which mysql counts as a statement", () => {
+    const answer = (statement: string, body: string) => ["--------------", statement, "--------------", "", body, ""].join("\n");
+    const nothing = "Query OK, 0 rows affected";
+    expect(parseMysqlXml([answer("-- Who has spent the most", nothing), answer("/* a\nb */", nothing), answer("# c", nothing), answer("-- why\nset @a = 1", nothing), answer("/*!40101 SET NAMES utf8 */", nothing)].join("\n"))).toEqual([
+      { type: "message", text: nothing },
+      { type: "message", text: nothing },
+    ]);
+  });
+
   const out = [
     "--------------",
     "select id, name from t",
@@ -168,6 +177,10 @@ describe("parseValkey", () => {
     expect(redisRows('{"a":"1","b":"2"}', true)).toEqual([["a", "1"], ["b", "2"]]);
     expect(redisRows('["m","1.5","n","2"]', true)).toEqual([["m", "1.5"], ["n", "2"]]);
     expect(redisRows('["x","y"]', false)).toEqual([["x"], ["y"]]);
+    // A sorted set and a stream, as valkey-cli 9 gives them.
+    expect(redisRows('[["Backpack",9],["Desk lamp",11.5]]', true)).toEqual([["Backpack", "9"], ["Desk lamp", "11.5"]]);
+    expect(redisRows('[["2-1",["a","3"]],["1-1",["a","1","b","two"]]]', true)).toEqual([["2-1", '["a","3"]'], ["1-1", '["a","1","b","two"]']]);
+    expect(redisRows("[]", true)).toEqual([]);
   });
 });
 
