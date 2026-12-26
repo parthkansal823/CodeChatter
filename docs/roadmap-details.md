@@ -1852,7 +1852,14 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 
 - ⬜ **SSO and provisioning:** single sign-on (OpenID Connect, SAML) and SCIM for adding and removing users.
 - ⬜ **Plans and billing:** Stripe in test mode, with quotas per plan.
-- ⬜ **Data controls:** retention policies, "export all my data", and account deletion (GDPR).
+- ✅ **Your data** (2026-12-26): Settings, Account.
+  - **Download my data:** one JSON file of what the database keeps about you: profile, ways to sign in, devices, settings, organisations, rooms, messages, notifications, activity, what you asked the AI, and your own answers in interviews. Passwords, tokens and codes are left out, and so is what interviewers wrote. A room's files download from the room.
+  - **Delete my account:** shows what goes first. It stops while a room or an organisation with other people in it would have no owner, and for an instance admin. Then it takes your workspace, the rooms and organisations only you were in (files, databases and sandboxes too) and your private notes, signs every device out and closes what they have open. A room in your workspace that someone else also owns moves to theirs. Messages stay in shared rooms without your name, an organisation keeps its interviews, and its log keeps what happened without your address or browser.
+  - **Confirming:** your email typed out and your password, or a sign-in from the last ten minutes for accounts without one. Five tries in 15 minutes. An email says it's done, and organisations get `account.delete` in the audit log and webhooks.
+  - **Where:** `packages/contracts/src/account-data.ts` (what goes, what's in the way), `apps/api/src/me/account-data.service.ts` (one transaction, with the rows locked), `apps/web/components/settings/account/your-data.tsx`.
+  - **Tests:** `apps/api/test/account-data.e2e.mjs` 26/26, `apps/web/test/account-data.e2e.mjs` 10/10, and unit tests.
+  - **Not covered:** backups keep a deleted account until they expire, and names inside documents (comments, a page's history) stay.
+- ⬜ **Retention:** how long an organisation's rooms, chat and logs are kept, and an export of a whole organisation.
 - ⬜ **Plugin SDK:** third-party panels and commands in sandboxed iframes, through a documented message API.
 
 ### Reach

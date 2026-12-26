@@ -39,6 +39,19 @@ export function resetPasswordEmail(input: { name: string; url: string }) {
   );
 }
 
+export function accountDeletedEmail(input: { name: string }) {
+  return build(
+    "Your CodeChatter account is deleted",
+    <EmailLayout preview="Your account and what was only yours are gone">
+      <Heading>Your account is deleted</Heading>
+      <Paragraph>
+        Hi {input.name || "there"}, your CodeChatter account and the rooms only you were in are gone. They can’t be brought back.
+      </Paragraph>
+      <Paragraph>If this wasn’t you, someone knew your password: change it anywhere else you use it.</Paragraph>
+    </EmailLayout>,
+  );
+}
+
 export function orgInvitationEmail(input: { inviterName: string; orgName: string; url: string }) {
   return build(
     `${input.inviterName} invited you to ${input.orgName} on CodeChatter`,

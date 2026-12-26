@@ -1,12 +1,14 @@
 import { ensurePersonalOrg, type AuthSession } from "@codechatter/auth";
+import { DeleteAccountInput, type AccountDeletionView } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
-import { Body, Controller, Get, HttpCode, Inject, PayloadTooLargeException, Put } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Inject, PayloadTooLargeException, Post, Put } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { CurrentSession } from "../auth/current-session.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { DB } from "../infra/tokens.js";
+import { AccountDataService } from "./account-data.service.js";
 
 /** The editor's settings (web: editor/settings.ts) and imported themes; the browser checks their shape. */
 const SettingsInput = z.object({
@@ -18,7 +20,10 @@ const MAX_SETTINGS_BYTES = 900 * 1024;
 
 @Controller("me")
 export class MeController {
-  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    private readonly data: AccountDataService,
+  ) {}
 
   @Get()
   async me(@CurrentSession() session: AuthSession) {
@@ -48,6 +53,27 @@ export class MeController {
       personalOrgId,
       organizations,
     };
+  }
+
+  /** Everything the database keeps about you, as a file. */
+  @Get("export")
+  @Header("Content-Disposition", 'attachment; filename="codechatter-my-data.json"')
+  @Header("Cache-Control", "no-store")
+  export(@CurrentSession() session: AuthSession): Promise<Record<string, unknown>> {
+    return this.data.export(session.user);
+  }
+
+  /** What deleting your account would take with it, and what has to be settled first. */
+  @Get("deletion")
+  deletion(@CurrentSession() session: AuthSession): Promise<AccountDeletionView> {
+    return this.data.view(session);
+  }
+
+  /** Delete your account, now and for good. A POST, as some proxies drop what a DELETE carries. */
+  @Post("delete")
+  @HttpCode(204)
+  delete(@CurrentSession() session: AuthSession, @Body(new ZodPipe(DeleteAccountInput)) input: DeleteAccountInput): Promise<void> {
+    return this.data.delete(session, input);
   }
 
   /** Your editor settings and imported themes, as you last saved them from any browser (null before the first save). */

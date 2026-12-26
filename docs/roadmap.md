@@ -217,7 +217,8 @@ flowchart TD
 - ⬜ Test explorer, profiler, package search, room secrets, deploy previews
 - ⬜ Ask the codebase, AI team, natural-language terminal, generated tests and docs, AI code review
 - ⬜ Classroom and contest modes
-- ⬜ SSO and SCIM, billing, data controls, a plugin SDK
+- ✅ Your data: everything kept about you as a file, and deleting your account; retention set by an organisation ⬜
+- ⬜ SSO and SCIM, billing, a plugin SDK
 - ⬜ Hindi interface, installable app, mobile layout, embeddable rooms
 
 ## Ideas you picked (§12)

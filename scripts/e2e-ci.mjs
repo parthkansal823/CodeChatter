@@ -70,6 +70,7 @@ const SUITES = [
   ]),
   ...service("apps/api", [
     ["api-binary-files", "blobs"],
+    ["account-data-rules", "account-data"],
     ["api-audit", "audit"],
     ["api-webhooks", "webhooks-out"],
     ["api-notifications", "notifications"],
@@ -97,6 +98,7 @@ const SUITES = [
     "policies",
     "usage",
     "account-security",
+    "account-data",
     "sign-out-device",
     "analysis",
     "prompts",

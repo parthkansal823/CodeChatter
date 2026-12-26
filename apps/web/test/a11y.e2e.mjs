@@ -284,7 +284,7 @@ try {
     await page.unroute("**/api/rooms/*/flow");
     // An API import's preview. Nothing is added: it's cancelled.
     await openApp(page, "API");
-    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Import", exact: true }).first().click();
     const importing = page.getByRole("dialog", { name: "Import", exact: true });
     await importing.getByRole("textbox", { name: "cURL command or API document", exact: true }).fill(JSON.stringify({ openapi: "3.1.0", info: { title: "Audit", version: "1" }, servers: [{ url: "https://api.example.test" }], paths: { "/things/{id}": { get: { summary: "A thing", tags: ["Things"], security: [{ Bearer: [] }] } } }, components: { securitySchemes: { Bearer: { type: "http", scheme: "bearer" } } } }));
     await step(page, `${theme} room, an API import's preview`, () => importing.getByRole("region", { name: "Import preview", exact: true }).waitFor({ timeout: 10_000 }));

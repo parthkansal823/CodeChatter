@@ -233,7 +233,7 @@ try {
   // 12. Unsupported files get a clear message.
   put("notes.md", "# hi\n");
   const md = await run(`${dir}/notes.md`);
-  record("unsupportedFileExplained", /can't run/.test(md.error ?? ""), md.error);
+  record("unsupportedFileExplained", /Nothing says how to run/.test(md.error ?? ""), md.error);
 } finally {
   const folder = findByPath(doc, dir);
   if (folder) trash(doc, folder.id);

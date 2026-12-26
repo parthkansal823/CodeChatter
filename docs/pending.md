@@ -232,7 +232,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
   - generated tests and docs;
   - AI code review.
 - ⬜ **Learning:** classroom mode, contest and hackathon mode
-- ⬜ **Enterprise:** SSO and SCIM, plans and billing, data controls (retention, export, deletion), a plugin SDK
+- ⬜ **Enterprise:** SSO and SCIM, plans and billing, how long an organisation's rooms, chat and logs are kept (retention), an export of a whole organisation, a plugin SDK
 - ⬜ **Reach:** a Hindi and English interface, an installable app (PWA), a mobile layout, embeddable read-only rooms
 
 ## Ideas you picked, still open (§12)

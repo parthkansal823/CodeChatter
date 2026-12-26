@@ -20,6 +20,7 @@ const ONLY_ADMINS = "Only the organisation's owners and admins can see its audit
 const EMPTY_FILTERS = { action: "", actorId: "", room: "", from: "", to: "" };
 const ACTION_LABELS: Record<string, string> = {
   "org.policy": "Changed the organisation's policies",
+  "account.delete": "Deleted their account",
   "room.create": "Created a room",
   "room.delete": "Deleted a room",
   "room.update": "Updated a room",

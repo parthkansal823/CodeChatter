@@ -1,5 +1,5 @@
 import type { AuthMail } from "@codechatter/auth";
-import { assessmentReminderEmail, interviewInvitationEmail, orgInvitationEmail, resetPasswordEmail, verifyEmail, type RenderedEmail } from "@codechatter/emails";
+import { accountDeletedEmail, assessmentReminderEmail, interviewInvitationEmail, orgInvitationEmail, resetPasswordEmail, verifyEmail, type RenderedEmail } from "@codechatter/emails";
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 import nodemailer, { type Transporter } from "nodemailer";
 
@@ -47,6 +47,10 @@ export class MailService implements AuthMail, OnApplicationBootstrap {
 
   async sendPasswordResetEmail(to: { email: string; name: string }, url: string) {
     await this.send(to.email, await resetPasswordEmail({ name: to.name, url }));
+  }
+
+  async sendAccountDeleted(to: { email: string; name: string }) {
+    await this.send(to.email, await accountDeletedEmail({ name: to.name }));
   }
 
   async sendOrgInvitationEmail(input: { email: string; inviterName: string; orgName: string; url: string }) {

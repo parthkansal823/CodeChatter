@@ -27,6 +27,7 @@ import { HttpStudioController } from "./http-studio/http-studio.controller.js";
 import { HttpStudioService } from "./http-studio/http-studio.service.js";
 import { InfraModule } from "./infra/infra.module.js";
 import { JudgeController } from "./judge/judge.controller.js";
+import { AccountDataService } from "./me/account-data.service.js";
 import { MeController } from "./me/me.controller.js";
 import { MessagesController } from "./messages/messages.controller.js";
 import { MessagesService } from "./messages/messages.service.js";
@@ -97,6 +98,7 @@ const dev = process.env.NODE_ENV !== "production";
   ],
   controllers: [HealthController, MeController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, NotificationsController, CallsController, AiController, AiGatewayController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, WebhooksController, DependenciesController, BlobsController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController],
   providers: [
+    AccountDataService,
     AutomationTriggersService,
     AutomationConnectionsService,
     AutomationInternetService,

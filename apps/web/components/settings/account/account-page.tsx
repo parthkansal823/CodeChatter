@@ -11,6 +11,7 @@ import { authClient } from "@/lib/auth-client";
 import { AccountProfile, PasswordSettings } from "./profile-password";
 import { AccountSessions } from "./sessions";
 import { TwoFactorSettings } from "./two-factor-settings";
+import { YourData } from "./your-data";
 
 class AccountIdentityError extends Error {
   constructor() { super("Sign in again to manage your account."); }
@@ -41,7 +42,7 @@ function AccountContent() {
 
   return (
     <>
-      <PageHeader title="Account security" description="Your profile, password, two-factor sign-in and devices." actions={<Button size="sm" variant="outline" asChild><Link href="/settings">Back to settings</Link></Button>} />
+      <PageHeader title="Account security" description="Your profile, password, two-factor sign-in, devices and data." actions={<Button size="sm" variant="outline" asChild><Link href="/settings">Back to settings</Link></Button>} />
       <div className="grid max-w-4xl gap-6 px-6 py-6 sm:px-8">
         {accounts.isPending ? <p role="status" className="text-muted-foreground">Loading your account…</p> : accounts.isError && (!accounts.data || accounts.error instanceof AccountIdentityError) ? (
           <div role="alert" className="grid gap-3"><p className="text-destructive">{accounts.error.message}</p><div><Button size="sm" variant="outline" onClick={() => void accounts.refetch()}>Try again</Button></div></div>
@@ -54,6 +55,7 @@ function AccountContent() {
           </>
         )}
         <AccountSessions userId={me.user.id} />
+        <YourData email={me.user.email} />
       </div>
     </>
   );
