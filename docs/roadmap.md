@@ -101,6 +101,7 @@ flowchart TD
 - ✅ Inline completions; AI edit with review; Explain this error and Fix
 - ✅ The agent plans and proposes steps that wait for approve or skip
 - ✅ AI diagram: a Mermaid diagram drawn from the open file, a selection or a description
+- ✅ The AI works out how a project starts, and fills in the Dev server's form for you to check
 - ⬜ Agent auto-approve and retry loop; the agent's own typeface
 - 🟡 Usage: token counts and per-person limits ✅; an organisation's monthly budget ✅
 

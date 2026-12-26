@@ -95,10 +95,14 @@ try {
     await settle(page);
     await audit(page, `${theme} room`);
     if (theme === "light") {
-      // What axe can't check: open files can be reached and closed from the keyboard.
+      // What axe can't check: open files can be reached and closed from the keyboard. The second is this test's own: a fresh room has only its README.
       const files = page.getByRole("tree", { name: "Files" }).locator('[role="treeitem"]:not([aria-expanded])');
+      const second = `a11y-${Date.now().toString(36)}.txt`;
       await files.nth(0).click();
-      await files.nth(1).click();
+      await page.getByRole("button", { name: "New file", exact: true }).click();
+      await page.getByPlaceholder("name.ext").fill(second);
+      await page.getByPlaceholder("name.ext").press("Enter");
+      await page.getByRole("tab", { name: new RegExp(second) }).waitFor({ timeout: 15_000 });
       const openFiles = page.getByRole("tablist", { name: "Open files" }).getByRole("tab");
       const before = await openFiles.count();
       const selected = () => page.getByRole("tablist", { name: "Open files" }).getByRole("tab", { selected: true }).getAttribute("title");
@@ -115,6 +119,10 @@ try {
       await page.keyboard.press("Enter");
       await sleep(300);
       check("enterGoesIntoTheFile", await page.evaluate(() => Boolean(document.activeElement?.closest(".monaco-editor"))));
+      const made = files.filter({ hasText: second });
+      await made.focus();
+      await made.press("Delete");
+      await made.waitFor({ state: "detached", timeout: 10_000 });
     }
     await step(page, `${theme} room, Share`, () => page.getByRole("button", { name: "Share" }).click());
     await page.keyboard.press("Escape");

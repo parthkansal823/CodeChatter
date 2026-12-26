@@ -105,6 +105,7 @@ const SUITES = [
     "explain-data",
     "ai-summary-chat",
     "ai-diagram",
+    "ai-setup",
     "traces",
     "mcp",
     "flow",

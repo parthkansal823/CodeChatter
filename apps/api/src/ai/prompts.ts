@@ -106,6 +106,16 @@ Two or three next steps. For a database query, SQL they can run. For a notebook,
 - Labels are a few plain words: no code, no HTML, no line breaks, no double quotes inside.
 - Show what matters to someone new to it: the steps, the decisions with every way out of them, and where errors go. Leave out logging and small helpers. At most 40 nodes.
 - Draw only what the code or the description says. Don't add styling, colours, links or click handlers.`,
+
+  setup: () => `Mode: Setup. You work out how this project's app starts, from the names of its files and the ones shown, so it can be started in this room: a Linux sandbox, with the project in the current folder.
+- Reply with only one JSON object, nothing before it and nothing after it: {"dev": "...", "install": "...", "installed": "...", "port": 0, "tools": [], "databases": [], "why": "..."}. Leave out what doesn't apply.
+- dev: one command, on one line, that starts the app for development and keeps running. A server has to listen on 0.0.0.0. For a program that isn't a server, the command that runs it.
+- install: one command, on one line, that gets its packages into the project's folder, never with sudo, apt or a system-wide install. installed: a file or folder that exists once it has worked, such as node_modules.
+- port: where it listens, as a number.
+- tools: programs it needs besides Node, Python, Java and C and C++ compilers, by their package's name on conda-forge, such as "go", "ruby" or "dotnet-sdk".
+- databases: only from "postgres", "mysql", "mariadb", "mongodb", "redis", and only those it can't start without.
+- why: one short plain sentence naming the file that told you.
+- Go by what the project says over what's usual. If nothing says how it starts, reply {}.`,
 };
 
 export function systemPrompt(mode: AiMode, language: string | null): string {

@@ -3,16 +3,20 @@
 
 import { DATABASES, DATABASE_KINDS, detectApps, portIn, ROOM_CONFIG_PATH, type DatabaseKind, type DetectedApp, type RoomConfig } from "@codechatter/contracts";
 import { flatten, listTree, textOf } from "@codechatter/workspace-model";
-import { Play, Save } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { Play, Save, Sparkles, Square } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import type * as Y from "yjs";
 
 import { useRoom } from "@/components/room/room-context";
+import { askOnce } from "@/components/room/tools/ai/ask-once";
+import { useCandidateAiOff } from "@/components/room/tools/interview/use-interview";
+import { useAiStatus } from "@/components/room/use-ai-status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { setupContext, setupFrom } from "./ai-setup";
 import { readRoomConfig, toolsIn, updateRoomConfig } from "./room-config";
 
 type Form = { install: string; installed: string; dev: string; port: string; tools: string; databases: DatabaseKind[] };
@@ -25,11 +29,12 @@ const formOf = (config: RoomConfig | null | undefined): Form => ({
   databases: config?.databases ?? [],
 });
 
-function appsIn(doc: Y.Doc): DetectedApp[] {
+function filesOf(doc: Y.Doc): { paths: string[]; read: (path: string) => string } {
   const files = new Map(flatten(listTree(doc)).filter((node) => node.kind === "file").map((node) => [node.path, node.id]));
   // A manifest is small; nothing here needs more of a file than this.
-  return detectApps({ paths: [...files.keys()], read: (path) => textOf(doc, files.get(path) ?? "")?.toString().slice(0, 100_000) ?? "" });
+  return { paths: [...files.keys()], read: (path) => textOf(doc, files.get(path) ?? "")?.toString().slice(0, 100_000) ?? "" };
 }
+const appsIn = (doc: Y.Doc): DetectedApp[] => detectApps(filesOf(doc));
 
 /** The apps in the room's files, looked for again a moment after anyone changes them. */
 function useDetected(doc: Y.Doc): DetectedApp[] {
@@ -49,6 +54,45 @@ function useDetected(doc: Y.Doc): DetectedApp[] {
   return apps;
 }
 
+/** Ask the AI how the project starts: `fill` gets the settings it found. It reads the project's own words, so what it finds is only ever put in the form. */
+function useAskAi(fill: (config: RoomConfig) => void) {
+  const { room, doc, can } = useRoom();
+  const candidateAiOff = useCandidateAiOff();
+  const offered = useAiStatus().data?.configured === true && can("room.chat") && !candidateAiOff;
+  const [asking, setAsking] = useState(false);
+  const [said, setSaid] = useState<{ text: string; problem: boolean } | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  const ask = async () => {
+    const mine = new AbortController();
+    abort.current = mine;
+    setAsking(true);
+    setSaid(null);
+    try {
+      const { paths, read } = filesOf(doc);
+      const answer = await askOnce(
+        room.id,
+        { mode: "setup", messages: [{ role: "user", content: "How does this project's app start?" }], context: setupContext(paths, read) },
+        AbortSignal.any([mine.signal, AbortSignal.timeout(180_000)]),
+        { refused: "The model declined to answer.", tooLong: "The model's answer was cut off. Try again." },
+      );
+      if (mine.signal.aborted) return;
+      const found = setupFrom(answer);
+      if (found) fill(found.config);
+      setSaid(found ? { text: `${found.why || "The AI filled this in."} Check the commands before you start it.`, problem: false } : { text: "The AI couldn't tell how this starts from its files. A README that says it helps.", problem: true });
+    } catch (problem) {
+      if (!mine.signal.aborted) setSaid({ text: problem instanceof DOMException && problem.name === "TimeoutError" ? "The AI took too long. Try again." : problem instanceof Error ? problem.message : "Couldn't ask the AI. Try again.", problem: true });
+    } finally {
+      if (abort.current === mine) setAsking(false);
+    }
+  };
+  const stop = () => {
+    abort.current?.abort();
+    setAsking(false);
+  };
+  return { offered, asking, said, ask, stop };
+}
+
 export function DevSetup({ onSaved, onCancel }: { onSaved: (start: boolean) => void; onCancel?: () => void }) {
   const { doc, me } = useRoom();
   const id = useId();
@@ -60,6 +104,7 @@ export function DevSetup({ onSaved, onCancel }: { onSaved: (start: boolean) => v
   const [error, setError] = useState<string | null>(null);
   const form = edited ?? formOf(apps[picked]?.config);
   const set = (change: Partial<Form>) => setEdited({ ...form, ...change });
+  const ai = useAskAi((config) => setEdited(formOf(config)));
   const same = (app: DetectedApp) => JSON.stringify(formOf(app.config)) === JSON.stringify(form);
 
   const save = (start: boolean) => {
@@ -116,6 +161,22 @@ export function DevSetup({ onSaved, onCancel }: { onSaved: (start: boolean) => v
               {app.folder && <span className="font-mono text-muted-foreground">{app.folder}</span>}
             </Button>
           ))}
+        </div>
+      )}
+      {ai.offered && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+          {ai.asking ? (
+            <Button key="stop" type="button" size="xs" variant="outline" onClick={ai.stop}>
+              <Square /> Stop
+            </Button>
+          ) : (
+            <Button key="ask" type="button" size="xs" variant="outline" onClick={() => void ai.ask()}>
+              <Sparkles /> Work it out with the AI
+            </Button>
+          )}
+          <p role="status" className={ai.said?.problem ? "text-destructive" : "text-muted-foreground"}>
+            {ai.asking ? "Reading the project…" : ai.said?.text}
+          </p>
         </div>
       )}
       {field("dev", "Start command", "npm run dev")}

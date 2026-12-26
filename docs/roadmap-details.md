@@ -266,6 +266,11 @@ Tests:
   - **What:** a flowchart, sequence, class, state or entity diagram, from the open file, what's selected, or a description. It's previewed before anything is saved, a diagram Mermaid can't read goes back to the model once with the mistake, and saving makes a `.mmd` file that opens with its preview.
   - **Where:** `apps/web/components/room/ai-diagram/` (the dialog, asking, reading the answer), mode `diagram` in `apps/api/src/ai/prompts.ts`.
   - **Tests:** `apps/web/test/ai-diagram.e2e.mjs` 16/16, `answer.test.ts` 7/7, and the prompts' unit tests.
+- ✅ **How a project starts, from the AI** (2026-12-26): "Work it out with the AI" in the Dev server tab, for what `detect-app.ts` doesn't know.
+  - **What:** the AI reads the README, manifests and task files (six at most, and the names of the rest; never what's in `.env` files, keys or credentials) and answers with the start and install commands, port, conda-forge tools and databases. The answer only fills in the form: nothing is saved or run until someone presses Save. Each setting is kept only if `room.json` could hold it, and a command with a second, hidden line is dropped.
+  - **The Dev server tab** now shows for anyone who may set it up. It used to wait for a `room.json`, so an imported project never offered the form.
+  - **Where:** `apps/web/components/room/setup/ai-setup.ts` and `dev-setup.tsx`, `tools/ai/ask-once.ts` (shared with the diagrams), mode `setup` in `apps/api/src/ai/prompts.ts`.
+  - **Tests:** `apps/web/test/ai-setup.e2e.mjs` 17/17, `ai-setup.test.ts` 3/3, and the prompts' unit tests.
 - 🟡 Usage:
   - ✅ token counts and a per-person limit (`AI_RATE_LIMIT` per 10 minutes, shared through Valkey)
   - ✅ a monthly budget per organisation (under Enterprise, Usage)

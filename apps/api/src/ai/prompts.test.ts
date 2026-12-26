@@ -14,6 +14,7 @@ describe("systemPrompt", () => {
     expect(systemPrompt("tutor", null)).toMatch(/two separate messages/);
     expect(systemPrompt("diagram", null)).toMatch(/only the diagram, in one ```mermaid block/);
     expect(systemPrompt("diagram", null)).toMatch(/At most 40 nodes/);
+    expect(systemPrompt("setup", null)).toMatch(/only one JSON object/);
     expect(systemPrompt("interviewer", "Java")).toMatch(/language is Java/);
     expect(systemPrompt("interviewer", "Java")).toMatch(/Score: N\/10/);
     expect(systemPrompt("complexity", null)).toMatch(/Big-O/);

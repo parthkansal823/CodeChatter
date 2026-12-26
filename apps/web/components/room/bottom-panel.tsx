@@ -80,8 +80,9 @@ export function BottomPanel({
   const debugOutput = useDebug((s) => s.output.length > 0);
   const showDebug = debugging || debugOutput || tab === "debug";
   const canTerminal = can("terminal.open");
-  // The Dev server tab is there when the room says how to run its app.
-  const hasDevServer = useRoomFiles().some((file) => file.path === ROOM_CONFIG_PATH);
+  // The Dev server tab is there when the room says how to run its app, and for whoever may say it.
+  const saysHow = useRoomFiles().some((file) => file.path === ROOM_CONFIG_PATH);
+  const hasDevServer = saysHow || (canTerminal && can("files.edit"));
 
   return (
     <section
