@@ -171,7 +171,6 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 - ⬜ Workflow builder (n8n-style): triggers, actions, conditions, run history
 - ⬜ Public API with personal access tokens, and a `cc` CLI that syncs a folder with a room
 - 🟡 **MCP server.** Done: Nod and other MCP clients work in rooms with a token ([nod.md](nod.md)). **Left:** signing in through the browser (OAuth), which claude.ai's connectors need; trying it by hand with Nod's desktop app, Claude Code and Cursor
-- ⬜ `devcontainer.json` support
 
 ## Step 10 · Hardening and launch
 

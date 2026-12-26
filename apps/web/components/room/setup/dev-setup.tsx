@@ -105,6 +105,7 @@ export function DevSetup({ onSaved, onCancel }: { onSaved: (start: boolean) => v
   const form = edited ?? formOf(apps[picked]?.config);
   const set = (change: Partial<Form>) => setEdited({ ...form, ...change });
   const ai = useAskAi((config) => setEdited(formOf(config)));
+  const notes = apps[picked]?.notes ?? [];
   const same = (app: DetectedApp) => JSON.stringify(formOf(app.config)) === JSON.stringify(form);
 
   const save = (start: boolean) => {
@@ -162,6 +163,13 @@ export function DevSetup({ onSaved, onCancel }: { onSaved: (start: boolean) => v
             </Button>
           ))}
         </div>
+      )}
+      {notes.length > 0 && (
+        <ul aria-label="About this project's own setup" className="grid list-disc gap-1 pl-4 text-xs text-muted-foreground">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       )}
       {ai.offered && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">

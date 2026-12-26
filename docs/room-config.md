@@ -28,6 +28,21 @@ You rarely write it by hand. The **Dev server** tab offers to make it: it recogn
 | `tools` | Languages and programs the sandbox doesn't have, by their name on [conda-forge](https://conda-forge.org/packages/). A version can follow: `go=1.22`, `python>=3.12`. | 20 |
 | `run` | How **Run** runs a file. See below. | 1,000 characters a command |
 
+### A project with a `devcontainer.json`
+
+If the room's files have a [devcontainer.json](https://containers.dev), the **Dev server** tab fills its form from it: `.devcontainer/devcontainer.json`, `.devcontainer.json`, or one in a folder of `.devcontainer`. Look it over, then save it as the room's `room.json`.
+
+| In devcontainer.json | In the room |
+| --- | --- |
+| `image`, `features`, the `FROM` of its Dockerfile | `tools`, when a version is named or rooms don't have the language: `python=3.12` |
+| `onCreateCommand`, `updateContentCommand`, `postCreateCommand` | `install`, one after another |
+| `postAttachCommand`, or `postStartCommand` if nothing else starts the app | `dev` |
+| `forwardPorts` | `port` |
+| `dockerComposeFile`, and a database's port in `forwardPorts` | `databases` |
+| `containerEnv`, `remoteEnv` | set before `dev` and `install`; not values from your own computer (`${localEnv:…}`) |
+
+A room doesn't build its Dockerfile, run Docker inside or give administrator rights (`sudo`, `apt-get`). The form says so when the project asks for one of these.
+
 Installing anything from the internet, `tools` included, needs **Package installs** to be on (the Ports tab). A room's owner turns them on, for an hour at a time.
 
 ## Running a file your own way

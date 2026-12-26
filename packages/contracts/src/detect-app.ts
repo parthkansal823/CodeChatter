@@ -4,6 +4,7 @@
  * It's a head start, not a list of what works: any command does.
  */
 import type { DatabaseKind } from "./databases.js";
+import { DEVCONTAINER_PATHS, readDevcontainer, withDevcontainer } from "./devcontainer.js";
 import type { RoomConfig } from "./room-config.js";
 
 export type DetectedApp = {
@@ -14,6 +15,8 @@ export type DetectedApp = {
   /** The file that says so. */
   because: string;
   config: RoomConfig;
+  /** What the project asks for that a room does another way, or doesn't do. For the person to read. */
+  notes?: string[];
 };
 
 /** A project's files: every path, and a text file's content. */
@@ -118,6 +121,9 @@ function python(folder: Folder): Found | null {
   return null;
 }
 
+/** A Go program whose file isn't called main.go. */
+const mainInGo = (folder: Folder) => folder.names.some((name) => /^[^/]+(?<!_test)\.go$/.test(name) && /^package main\b/m.test(folder.read(name)));
+
 /** Everything told apart by one file. A tool is named for what the full image doesn't have either. */
 const BY_FILE: Array<(folder: Folder) => Found | null> = [
   (f) => (f.has("artisan") ? { name: "Laravel", because: "artisan", config: { install: "composer install", installed: "vendor", dev: "php artisan serve --host=0.0.0.0 --port=8000", port: 8000 } } : null),
@@ -159,7 +165,7 @@ const BY_FILE: Array<(folder: Folder) => Found | null> = [
     const web = /Microsoft\.NET\.Sdk\.(?:Web|BlazorWebAssembly)/.test(f.read(project));
     return { name: web ? "ASP.NET Core" : ".NET", because: project, config: { tools: ["dotnet-sdk"], dev: `DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet ${web ? "watch run --artifacts-path build --non-interactive --urls http://0.0.0.0:5000" : "run --artifacts-path build"}`, ...(web && { port: 5000 }) } };
   },
-  (f) => (f.has("go.mod") && (f.has("main.go") || f.names.some((name) => /^cmd\/[^/]+\/main\.go$/.test(name))) ? { name: "Go", because: "go.mod", config: { install: "go mod download", dev: `go run ${f.has("main.go") ? "." : `./${f.names.find((name) => /^cmd\/[^/]+\/main\.go$/.test(name))!.replace(/\/main\.go$/, "")}`}` } } : null),
+  (f) => (f.has("go.mod") && (f.has("main.go") || mainInGo(f) || f.names.some((name) => /^cmd\/[^/]+\/main\.go$/.test(name))) ? { name: "Go", because: "go.mod", config: { install: "go mod download", dev: `go run ${f.has("main.go") || mainInGo(f) ? "." : `./${f.names.find((name) => /^cmd\/[^/]+\/main\.go$/.test(name))!.replace(/\/main\.go$/, "")}`}` } } : null),
   (f) => (f.has("Cargo.toml") && (f.has("src/main.rs") || /\[\[bin\]\]/.test(f.read("Cargo.toml"))) ? { name: "Rust", because: "Cargo.toml", config: { install: "cargo fetch", installed: "target", dev: "cargo run" } } : null),
   (f) => {
     const file = ["deno.json", "deno.jsonc"].find(f.has);
@@ -199,7 +205,7 @@ function generic(folder: Folder): Found | null {
 }
 
 function databasesOf(folder: Folder): DatabaseKind[] {
-  const text = ["package.json", "requirements.txt", "pyproject.toml", "Gemfile", "go.mod", "mix.exs", "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml"].filter(folder.has).map((name) => folder.read(name)).join("\n");
+  const text = ["package.json", "requirements.txt", "pyproject.toml", "Gemfile", "go.mod", "mix.exs", "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml"].filter(folder.has).map((name) => folder.read(name)).join("\n").replace(/^\s*(?:#|\/\/).*$/gm, ""); // a new Rails app lists Redis in a comment
   return DATABASE_SIGNS.filter(([, sign]) => sign.test(text)).map(([kind]) => kind);
 }
 
@@ -229,5 +235,13 @@ export function detectApps(files: ProjectFiles, most = 6): DetectedApp[] {
     const databases = databasesOf(folder);
     found.push({ name: app.name, folder: name, because: at(app.because), config: { ...inFolder(app.config, name), ...(databases.length > 0 && { databases }) } });
   }
-  return found;
+  // The project's own word for its versions, installs and ports (devcontainer.json) goes over what its files suggest.
+  const path = DEVCONTAINER_PATHS.find((each) => files.paths.includes(each)) ?? files.paths.find((each) => /^\.devcontainer\/[^/]+\/devcontainer\.json$/.test(each));
+  const container = path ? readDevcontainer(path, (each) => (files.paths.includes(each) ? files.read(each) : "")) : null;
+  if (!path || !container) return found;
+  const top = found[0]?.folder === "" ? found[0] : null;
+  const { config, notes } = withDevcontainer(top?.config ?? {}, container);
+  if (!top && Object.keys(config).length === 0) return found;
+  const app: DetectedApp = { name: top?.name ?? container.name ?? "Dev container", folder: "", because: path, config, ...(notes.length > 0 && { notes }) };
+  return [app, ...found.slice(top ? 1 : 0)].slice(0, most);
 }

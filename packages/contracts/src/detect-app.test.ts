@@ -65,6 +65,12 @@ describe("detectApps", () => {
     expect(apps[1]!.config).toEqual({ install: "(cd 'web app' && npm install)", installed: "web app/node_modules", dev: "cd 'web app' && npm run dev", port: 5173 });
   });
 
+  it("doesn't take a comment for a database, or a test for a Go program", () => {
+    expect(one({ Gemfile: 'gem "rails"\n# gem "redis", ">= 4.0.1"\ngem "pg"\n' })?.config.databases).toEqual(["postgres"]);
+    expect(one({ "go.mod": "", "server.go": "// A server\npackage main\n" })?.config.dev).toBe("go run .");
+    expect(project({ "go.mod": "", "lib.go": "package lib", "x_test.go": "package main" })).toEqual([]);
+  });
+
   it("survives files that aren't what their names say", () => {
     expect(project({ "package.json": "{ nope" })).toEqual([]);
     expect(project({ "package.json": "[1]", "go.mod": "" })).toEqual([]);

@@ -2372,6 +2372,10 @@ Monaco is VS Code's editor, and `monaco-vscode-api` brings VS Code's own service
   - **Frameworks:** `packages/contracts/src/detect-app.ts` recognises an app from its files and offers the install and start commands (Node's, Python's, Ruby's, PHP's, Go's, Rust's, Java's, .NET's, Elixir's and more, or a Procfile or a Makefile's dev target); everyone can change them in the Dev server tab. The preview finds the port the app opened when it isn't the one written down.
   - **Checked by running programs** in a sandbox with a room's 768 MB: the languages above, and an ASP.NET Core app answering a request (`dotnet-sdk` comes with `dotnet-aspnetcore`, and its build goes to `build/`, which rooms don't sync).
   - **Tests:** `apps/runner/test/any-language.e2e.mjs` 11/11, `apps/web/test/any-language.e2e.mjs` 16/16, unit tests in `how-to-run`, `detect-app`, `room-config`, `plans` and `dev-server`.
+- ✅ **A project's own `devcontainer.json`** (2026-12-26): the Dev server tab fills its form from it, over what the project's files suggest.
+  - `packages/contracts/src/devcontainer.ts`: languages and versions from its image, features or Dockerfile's `FROM` become `tools`; its create commands, `install`; its ports, compose file and variables too. The room doesn't build the image, and the form says what it leaves out (administrator commands, Docker inside, a Dockerfile). `docs/room-config.md` has the table.
+  - Tried on 13 public projects (GitHub's Codespaces templates and Microsoft's samples). That found mistakes made-up examples hadn't: commands run outside the project's `.venv`, one administrator command failing the whole install, a commented-out gem taken for a database, and Go programs with no `main.go`. All fixed.
+  - Tests: `devcontainer.test.ts`, `detect-app.test.ts`, and `apps/web/test/any-language.e2e.mjs` 20/20.
 - ✅ **Python data pack:** numpy, pandas, matplotlib and the Jupyter kernel in the base image; plots and tables show in notebooks (§2). A plain Run has no plot window: save plots to a file there.
 
 ### Room network (foundation) ✅

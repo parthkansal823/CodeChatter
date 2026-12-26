@@ -65,6 +65,13 @@ try {
   await a.getByRole("tab", { name: "Dev server", exact: true }).click();
   const setup = a.getByRole("form", { name: "How this room starts" });
   check("itWorksOutHowTheProjectStarts", await ok(setup.getByRole("button", { name: "Procfile" }).waitFor({ timeout: 15_000 })) && (await setup.getByLabel("Start command").inputValue()).startsWith("export PORT=8000; python3"));
+  // The project's own devcontainer.json: its version, its port, and what a room does another way.
+  await make(".devcontainer.json", `// How we work\n{ "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm", "forwardPorts": [8123], "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} } }\n`);
+  check("aDevcontainerSaysTheVersion", await ok(a.waitForFunction(() => [...document.querySelectorAll('form[aria-label="How this room starts"] input')].some((input) => input.value === "python=3.12"), null, { timeout: 15_000 })));
+  check("andThePort", (await setup.getByLabel("Port (optional)").inputValue()) === "8123" && (await setup.getByLabel("Start command").inputValue()).startsWith("export PORT=8000; python3"));
+  check("andWhatARoomDoesntDo", await setup.getByText("Rooms don't run Docker inside").isVisible());
+  await a.screenshot({ path: ".next/dev-setup-container.png" });
+  await setup.getByLabel("Tools from conda-forge (optional)").fill("");
   // Another port than the one it's told to use, with none said: the room finds it.
   await setup.getByLabel("Start command").fill("python3 -m http.server 4810");
   await setup.getByLabel("Port (optional)").fill("");
