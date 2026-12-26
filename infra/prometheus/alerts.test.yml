@@ -115,3 +115,21 @@ tests:
       - eval_time: 15m
         alertname: CodeChatterCollabSlowStore
         exp_alerts: []
+  - name: a page that keeps breaking alerts by its name, and a few errors don't
+    interval: 1m
+    input_series:
+      - series: 'codechatter_web_errors_total{job="api",page="/rooms/[roomId]"}'
+        values: '0+3x40'
+      - series: 'codechatter_web_errors_total{job="api",page="/dashboard"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CodeChatterPageBreaking
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: CodeChatterPageBreaking
+        exp_alerts:
+          - exp_labels: {severity: warning, page: "/rooms/[roomId]"}
+            exp_annotations:
+              summary: "/rooms/[roomId] is breaking in people's browsers"
+              description: "Over 20 uncaught browser errors in fifteen minutes. The API's log has each one, from Browser."

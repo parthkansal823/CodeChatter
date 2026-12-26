@@ -683,6 +683,11 @@ What's left is in `docs/pending.md` under step 11.
 - ✅ **The docs** (2026-12-26): `docs/README.md` lists them. New: user guide, `room.json`, for companies, security, settings, architecture, developing. `scripts/check-docs.mjs`, in CI, fails on a setting that isn't documented or a broken link.
 - ⬜ **Sandbox security:** gVisor runtime.
 - 🟡 **Operations:** OpenTelemetry traces, Prometheus metrics, dashboards, and nightly backups.
+  - ✅ **How pages feel, and what breaks in them** (2026-12-26): signed-in people's browsers report their page timings (Core Web Vitals) and uncaught errors.
+    - `apps/web/lib/telemetry.ts` collects them and `POST /api/telemetry` (`apps/api/src/telemetry`) turns them into metrics by page pattern (`packages/contracts/src/web-pages.ts`), with each error in the API's log. No room codes, addresses or people, and nothing leaves the server. `docs/metrics.md` lists them.
+    - Grafana has a Browsers row, and an alert says when one page keeps breaking.
+    - `apps/web/instrumentation.ts` logs an error on the web server as one line of JSON, with the reference people see on the error page.
+    - Tests: `web-telemetry.test.ts`, `web-metrics.test.ts`, `apps/web/lib/telemetry.test.ts` (its page list is the app's folders), `promtool` on the alert, and `apps/web/test/page-errors.e2e.mjs` 12/12, which reads the API's metrics.
   - ✅ **Safer restores, and backups that try again** (2026-12-26), in `infra/backup`, with the Helm chart's copy the same:
     - `restore --into-live` used to drop the live database and then restore. It now restores into a new database beside it and swaps the names in one transaction. A failure before that leaves the live one untouched and removes the unfinished copy. The replaced database is kept as `codechatter_before_<stamp>`.
     - A scheduled backup that fails is tried again an hour later, up to three more times that day (`/backups/retry` survives a restart). It used to wait for the next day.
@@ -734,6 +739,7 @@ What's left is in `docs/pending.md` under step 11.
   - all 7 migrations apply to an empty Postgres 18, and a second run changes nothing.
 
   - **Dependencies updated (2026-11-04)** so the security job passes: better-auth 1.7.16, Next 16.4.5 (two critical remote-code-execution fixes need 16.4.1 or later) and zod 4.6.7. `pnpm-workspace.yaml` overrides fix body-parser, multer, dompurify, undici, sharp and source-map-js within their majors. `pnpm audit --prod --audit-level=high` now finds no high or critical advisories (3 low and 10 moderate remain).
+  - **Next.js 16.5.3 and React 19.3.1 (2026-12-26)**, from 16.4.5 and 19.3.0. 16.5.2 fixed five high-severity holes, among them credentials leaking through Server Action redirects, and one in `proxy.ts` (a query parameter given twice). Development also has Request Insights now: where a slow page's time went, in Next's dev tools. Next's own upgrade reminders are off, as CI's audit does that.
   - **Next 16.4** refuses the Monaco VS Code packages' `import * as css from "./x.css"`. A Turbopack rule (`next.config.ts`) sends their CSS through `scripts/monaco-css-loader.cjs`, which default-exports the text their `registerCss()` injects, with url()s (the icon font) kept as real assets. The editor test still passes 16/16.
 
   - **First run on GitHub (2026-11-04) failed.** It's fixed here, waiting for the next push:

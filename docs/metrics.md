@@ -1,7 +1,7 @@
 <!-- Explain the private service metrics and the optional local monitoring stack so operators can use them safely. -->
 # Prometheus metrics
 
-The API, collab and runner each expose `GET /metrics` on their own HTTP port: 4000, 4100 and 4200. `HEAD` is also supported. The endpoint is outside the API's `/api` prefix and auth guard, and outside the runner's service-token guard. The web service has no metrics endpoint. Each service has one independent `prom-client` Registry with default Node/process metrics prefixed `codechatter_`.
+The API, collab and runner each expose `GET /metrics` on their own HTTP port: 4000, 4100 and 4200. `HEAD` is also supported. The endpoint is outside the API's `/api` prefix and auth guard, and outside the runner's service-token guard. The web service has no metrics endpoint; what people's browsers report about its pages is counted by the API. Each service has one independent `prom-client` Registry with default Node/process metrics prefixed `codechatter_`.
 
 These are **direct, private service endpoints**. A configured `METRICS_TOKEN` requires an exact `Authorization: Bearer <token>` header, including in development and from loopback. Without a token, only TCP loopback (`127.0.0.1`, its IPv4-mapped address, or `::1`) may scrape in development/test; production denies access without a token. The handlers reject forwarding headers even when the token is correct. This also blocks Caddy's stripped `/collab/metrics` route. Never add `/metrics` to Caddy or another public proxy.
 
@@ -84,12 +84,17 @@ No metric has room codes, document names, file paths, user IDs, emails or reques
 | `codechatter_runner_run_duration_seconds{language}` | Completed Run execution duration, excluding synchronization/preparation/startup. Buckets extend through 30, 60, 300 and 1800 seconds beyond the API buckets. |
 | `codechatter_runner_sandboxes` | Running managed room sandbox containers (Docker or Kubernetes). Warm containers, database and egress containers are excluded. Inventory errors/timeouts yield `NaN`, not an inaccurate zero. |
 | `codechatter_runner_terminals` | Authenticated attached terminal WebSocket clients, including terminal startup; detached tmux shells are excluded. |
+| `codechatter_web_vital_seconds{name,page}` | How fast pages were in signed-in people's browsers: `LCP` (the main content), `INP` (answering a click or a key), `FCP` (the first thing drawn) and `TTFB` (the server's first byte). `page` is one of the app's page patterns, such as `/rooms/[roomId]`. |
+| `codechatter_web_layout_shift{page}` | How much a page moved while it was open (CLS, a score with no unit). |
+| `codechatter_web_errors_total{page}` | Uncaught errors in signed-in people's browsers: each different one once per page load, ten at most. The browser's own noise, extensions and cancelled requests aren't counted. |
+
+The browser metrics come through `POST /api/telemetry`, which only signed-in people can call. It keeps nothing about the person: the page's pattern, the numbers, and an error's message and stack, which go in the API's log from `Browser` with addresses' query strings taken out. An error on the web server is one line of JSON in the web service's log, with the reference that the error page shows people.
 
 The optional AI request counter was omitted. Reliable provider/outcome instrumentation would need edits in `apps/api/src/ai/`, outside the permitted files, and streaming failures cannot reliably be inferred from HTTP status alone. No required metric was intentionally omitted.
 
 ## Dashboard and alerts
 
-The checked-in dashboard has API, collab, runner and Node rows. Node panels show `codechatter_nodejs_eventloop_lag_p99_seconds`, `codechatter_nodejs_heap_size_used_bytes` and the rate of `codechatter_process_cpu_seconds_total`, grouped by scrape job. CPU 100% means one core; it can exceed 100%. p95 values are histogram estimates, not exact percentiles. API's ten-second upper finite bucket limits the estimate for slower responses.
+The checked-in dashboard has API, collab, runner, Node and Browsers rows. Browsers shows the 75th percentile of LCP and INP by page (Google's measure of a page: good is under 2.5 s and 0.2 s), and errors an hour. Node panels show `codechatter_nodejs_eventloop_lag_p99_seconds`, `codechatter_nodejs_heap_size_used_bytes` and the rate of `codechatter_process_cpu_seconds_total`, grouped by scrape job. CPU 100% means one core; it can exceed 100%. p95 values are histogram estimates, not exact percentiles. API's ten-second upper finite bucket limits the estimate for slower responses.
 
 Prometheus loads `infra/prometheus/alerts.yml`:
 
@@ -98,6 +103,7 @@ Prometheus loads `infra/prometheus/alerts.yml`:
 | `CodeChatterApiHighErrorRate` | API 5xx responses / all API HTTP requests is greater than 5% for five minutes. |
 | `CodeChatterCollabSlowStore` | The p95 of successful collab store duration is greater than one second for five minutes. |
 | `CodeChatterRunnerHighFailureRate` | Failed completed Runs / all completed started Runs is greater than 50% for ten minutes. Errors, timeouts, output limits and resets are failures; user stops are in the denominator but not the numerator. |
+| `CodeChatterPageBreaking` | More than 20 browser errors on one page in fifteen minutes, for five minutes. |
 
 Rates use five-minute windows and aggregate across replicas. Zero traffic does not produce ratio alerts. A small number of requests can still cross a threshold; choose minimum traffic criteria for your workload. Missing targets need a separate `up == 0` availability alert. Alerts are visible in Prometheus; this dev setup has no Alertmanager and sends no notifications.
 

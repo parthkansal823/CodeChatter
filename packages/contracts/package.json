@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "files": ["dist"],
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./web-pages": { "types": "./dist/web-pages.d.ts", "default": "./dist/web-pages.js" }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",

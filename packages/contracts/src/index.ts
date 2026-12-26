@@ -43,3 +43,4 @@ export * from "./admin.js";
 export * from "./org-policy.js";
 export * from "./org-usage.js";
 export * from "./account-data.js";
+export * from "./web-telemetry.js";

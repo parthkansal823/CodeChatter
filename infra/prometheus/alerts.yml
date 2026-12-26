@@ -40,3 +40,11 @@ groups:
         annotations:
           summary: "Runner failures exceed 50%"
           description: "Over 50% of completed started Runs have failed for ten minutes; user stops are not failures."
+      - alert: CodeChatterPageBreaking
+        expr: sum by (page) (increase(codechatter_web_errors_total{job="api"}[15m])) > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.page }} is breaking in people's browsers"
+          description: "Over 20 uncaught browser errors in fifteen minutes. The API's log has each one, from Browser."
