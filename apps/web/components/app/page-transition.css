@@ -1,0 +1,27 @@
+/* The page fades in; the sidebar and the rest of the window stay as they are, and stay clickable. */
+::view-transition-old(.page-out) {
+  animation: 80ms ease-in both page-fade-out;
+}
+::view-transition-new(.page-in) {
+  animation: 140ms ease-out both page-fade-in;
+}
+::view-transition {
+  pointer-events: none;
+}
+@keyframes page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

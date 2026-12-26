@@ -2,7 +2,24 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import { API_BUSY, API_UNREACHABLE } from "@/lib/page-error";
+
 const API = process.env.API_INTERNAL_URL ?? "http://localhost:4000";
+
+/**
+ * fetch, but no answer at all, and "you've asked for too much" (429), are errors the error page knows (lib/page-error.ts):
+ * production hides every other message from the browser.
+ */
+async function ask(url: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch (cause) {
+    throw Object.assign(new Error("The API can't be reached", { cause }), { digest: API_UNREACHABLE });
+  }
+  if (response.status === 429) throw Object.assign(new Error("Too many requests from this person"), { digest: API_BUSY });
+  return response;
+}
 
 /**
  * Server Components reach the API directly (not through Caddy), forwarding
@@ -11,7 +28,7 @@ const API = process.env.API_INTERNAL_URL ?? "http://localhost:4000";
  */
 export async function serverApi<T>(path: `/api/${string}`, init: RequestInit = {}): Promise<T | null> {
   const cookieHeader = (await cookies()).toString();
-  const response = await fetch(`${API}${path}`, {
+  const response = await ask(`${API}${path}`, {
     ...init,
     headers: { accept: "application/json", ...(cookieHeader && { cookie: cookieHeader }), ...init.headers },
     cache: "no-store",
@@ -27,7 +44,7 @@ export async function serverApiResult<T>(
   init: RequestInit = {},
 ): Promise<{ status: number; data: T | null; problem: { detail?: string; code?: string } | null }> {
   const cookieHeader = (await cookies()).toString();
-  const response = await fetch(`${API}${path}`, {
+  const response = await ask(`${API}${path}`, {
     ...init,
     headers: {
       accept: "application/json",
@@ -42,7 +59,7 @@ export async function serverApiResult<T>(
   return { status: response.status, data, problem };
 }
 
-export type ServerMeta ={ auth: { emailPassword: boolean; google: boolean; github: boolean } };
+export type ServerMeta = { auth: { emailPassword: boolean; google: boolean; github: boolean } };
 
 export async function getMeta(): Promise<ServerMeta> {
   try {

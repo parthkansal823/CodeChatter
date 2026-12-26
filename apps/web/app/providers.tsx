@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { WebVitals } from "@/components/app/web-vitals";
 import { ApiError } from "@/lib/api";
 
 export function Providers({ children, nonce }: { children: ReactNode; nonce?: string }) {
@@ -28,6 +29,7 @@ export function Providers({ children, nonce }: { children: ReactNode; nonce?: st
       <QueryClientProvider client={queryClient}>
         <TooltipProvider delayDuration={300}>
           {children}
+          <WebVitals />
           <Toaster position="bottom-right" />
         </TooltipProvider>
       </QueryClientProvider>
