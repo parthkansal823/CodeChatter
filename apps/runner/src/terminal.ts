@@ -9,10 +9,22 @@ import type { RoomSession } from "./room-session.js";
 /** How long to wait for a terminal's first drawing before calling it ready all the same. */
 const DRAWN_WITHIN_MS = 5_000;
 
+/**
+ * Attach to the session ($1), made first if it's new, at the tab's size ($2 by $3). A new one is attached to once its shell has printed
+ * its prompt (the cursor has moved), for two seconds or so at most: until then bash hasn't said what a Ctrl+C does, and one ends it.
+ */
+const ATTACH = `umask 002
+if ! tmux has-session -t "=$1" 2>/dev/null; then
+  tmux -u new-session -d -s "$1" -x "$2" -y "$3" bash \\; set-option -g default-command bash 2>/dev/null
+  n=0
+  while [ "$(tmux display-message -p -t "=$1:" '#{cursor_x}' 2>/dev/null)" = 0 ] && [ $n -lt 100 ]; do n=$((n+1)); sleep 0.02; done
+fi
+exec tmux -u attach-session -t "=$1"`;
+
 const send = (ws: WebSocket, message: TerminalServerMessage) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(message));
 
 /**
- * One terminal tab: a TTY exec into `tmux new -A -s <session>`. tmux keeps the
+ * One terminal tab: a TTY exec into a tmux session of its own. tmux keeps the
  * shell alive when the tab closes or the connection drops; opening the same
  * session again reattaches to it, scrollback and running programs included.
  */
@@ -31,8 +43,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
     // Plain (not login) bash, in the first window and any opened later: a login
     // shell's /etc/profile would reset PATH and drop ~/.local/bin and friends,
     // where pip, npm -g, cargo and go install programs.
-    const tmux = 'umask 002; exec tmux -u new-session -A -s "$1" bash \\; set-option -g default-command bash';
-    handle = await session.sandbox.exec([JAIL, "sh", "-c", tmux, "cc-term", options.name], {
+    handle = await session.sandbox.exec([JAIL, "sh", "-c", ATTACH, "cc-term", options.name, String(options.cols), String(options.rows)], {
       tty: true,
       cols: options.cols,
       rows: options.rows,
@@ -50,8 +61,8 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
   }
 
   const { stream } = handle;
-  // Ready once tmux has drawn something. What's typed before that reaches a terminal that isn't set up yet, where a
-  // Ctrl+C (a task sends one before its command) ends it: on a busy machine, that was most of the time.
+  // Ready once tmux has drawn something, which it does when the shell is at its prompt (ATTACH). What's typed before that
+  // reaches a terminal that isn't set up yet, where a Ctrl+C (a task sends one before its command) ends it.
   let ready = false;
   const nowReady = () => {
     clearTimeout(slow);
