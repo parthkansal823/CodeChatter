@@ -3,6 +3,7 @@ import {
   DATA_LIMITS,
   DATABASE_KINDS,
   DataSummaryInput,
+  DuckdbChangeInput,
   DuckdbPreviewInput,
   DuckdbQueryInput,
   DuckdbTarget,
@@ -27,6 +28,8 @@ import {
   RoomCode,
   RunInput,
   RunStartInput,
+  RowChangeInput,
+  SqliteChangeInput,
   SqlitePreviewInput,
   SqliteQueryInput,
   SqliteTarget,
@@ -35,6 +38,7 @@ import {
   type JudgeEvent,
   type RunnerEvent,
   type SandboxStatus,
+  type TableView,
 } from "@codechatter/contracts";
 import { findByPath, textOf } from "@codechatter/workspace-model";
 import type Docker from "dockerode";
@@ -48,7 +52,8 @@ import { analyseRoom } from "./analysis.js";
 import { checkRoom } from "./check.js";
 import { devStatus, runContext, startDev, stopDev } from "./dev-server.js";
 import { GitError, runGit } from "./git.js";
-import { duckdbFiles, duckdbPreview, duckdbQuery, duckdbTables } from "./duckdb.js";
+import type { Download } from "./databases.js";
+import { duckdbChange, duckdbFiles, duckdbPreview, duckdbQuery, duckdbSchema, duckdbTables, openDuckdbDump, openDuckdbExport } from "./duckdb.js";
 import type { Env } from "./env.js";
 import { judge } from "./judge.js";
 import { log, messageOf } from "./log.js";
@@ -73,7 +78,8 @@ import { LANGUAGE_SERVERS, MAX_LSP_MESSAGE, openLanguageServer } from "./lsp.js"
 import { NotebookError } from "./notebooks.js";
 import { SandboxUnavailableError } from "./sandbox.js";
 import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM } from "./sandbox.js";
-import { FileDatabaseError, loadIntoSqlite, openSqliteDump, sqliteFiles, sqlitePreview, sqliteQuery, sqliteTables } from "./sqlite.js";
+import { FileDatabaseError, loadIntoSqlite, openSqliteDump, openSqliteExport, sqliteChange, sqliteFiles, sqlitePreview, sqliteQuery, sqliteSchema, sqliteTables } from "./sqlite.js";
+import { RowChangeError } from "./table-sql.js";
 import { closeTerminals, openTerminal } from "./terminal.js";
 
 /**
@@ -102,6 +108,8 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   DELETE /rooms/:id/databases/:kind       deletes its data
  *   POST /rooms/:id/databases/:kind/query   { query } QueryResult (the console)
  *   GET  /rooms/:id/databases/:kind/tables  DatabaseTable[] (the table browser)
+ *   GET  /rooms/:id/databases/:kind/schema  DatabaseSchema: tables with columns, keys, indexes and rows (database-schema.ts)
+ *   POST /rooms/:id/databases/:kind/change  { name, schema?, change } RowChangeResult: a row added, changed or deleted
  *   POST /rooms/:id/lakehouse                LakehouseInput      a room's Delta tables and MLflow runs
  *   POST /rooms/:id/flow                     FlowInput           a room's dbt project: its graph, builds and data
  *   POST /rooms/:id/latex                    LatexInput          a .tex file built with TeX Live, its result and its PDF
@@ -113,7 +121,8 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/evals                    EvalInput           NDJSON EvalEvents (promptfoo in the sandbox)
  *   POST /rooms/:id/werk                     WerkInput           NDJSON WerkEvents (n8n's Werk in the sandbox)
  *   POST /rooms/:id/files                    RoomFilesInput      RoomFilesOutput (a person's own agent, through the API's MCP address)
- *   POST /rooms/:id/databases/:kind/preview { name, schema? } QueryResult
+ *   POST /rooms/:id/databases/:kind/preview { name, schema?, offset?, sort?, filters? } QueryResult: a page of rows
+ *   GET  /rooms/:id/databases/:kind/export?view=  a whole table as CSV (MongoDB: JSON lines), streamed; view is what preview takes, as JSON
  *   GET  /rooms/:id/databases/:kind/dump    a backup, streamed
  *   POST /rooms/:id/databases/:kind/load    a file (the body, or ?path= one of the room's) run through its client
  *   POST /rooms/:id/databases/:kind/reset   delete its data and start it again
@@ -122,14 +131,15 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/format                { path, language, text, tabSize, insertSpaces } the text through the language's formatter (format.ts)
  *   POST /rooms/:id/kube                  { op, … } the Kubernetes playground: status, up, down, resources, object, apply, delete, and check (kubeconform, no cluster needed) (kube.ts)
  *   GET  /rooms/:id/sqlite                SqliteFile[]: the SQLite files in the sandbox (sqlite.ts)
- *   POST /rooms/:id/sqlite/tables|query|preview   { path, … } one file's tables, a query, a table's first rows
+ *   POST /rooms/:id/sqlite/tables|schema|query|preview|change   { path, … } one file's tables, what they're made of, a query, a page of rows, a row changed
+ *   GET  /rooms/:id/sqlite/export?view=   a table as CSV, streamed
  *   GET  /rooms/:id/sqlite/dump?path=     a backup as SQL, streamed
  *   POST /rooms/:id/sqlite/load?path=     SQL (the body, or &file= one of the room's) run into it
  *   POST /rooms/:id/analysis              RoomAnalysis: real analysis tools over the room, in its sandbox (analysis.ts)
  *   POST /rooms/:id/check                 RoomCheck: the project-wide checkers over the room's files (check.ts)
  *   POST /rooms/:id/git                   { request, author? } git in the sandbox: status, init, stage, unstage, discard, commit, show, log, branches, checkout (git.ts)
  *   GET  /rooms/:id/duckdb                DuckdbListing: DuckDB files and data files (CSV, Parquet, JSON) in the sandbox (duckdb.ts)
- *   POST /rooms/:id/duckdb/tables|query|preview   { path?, … } as for SQLite; without a path, DuckDB over the room's data files
+ *   POST /rooms/:id/duckdb/tables|schema|query|preview|change   { path?, … } as for SQLite; without a path, DuckDB over the room's data files
  *   ANY  /rooms/:id/preview/:port/* dev-server preview (HTTP and WebSocket)
  *   WS   /rooms/:id/terminal?session=&cols=&rows=
  *   WS   /rooms/:id/lsp?language=           a language server for one editor (lsp.ts)
@@ -138,6 +148,8 @@ import { closeTerminals, openTerminal } from "./terminal.js";
 
 /** Biggest file a database loads in one go. */
 const MAX_LOAD_BYTES = 64 * 1024 * 1024;
+/** Biggest query or row change sent as JSON. */
+const MAX_CHANGE_BYTES = 1024 * 1024;
 
 export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: RoomRegistry }) {
   const { env, rooms } = deps;
@@ -191,7 +203,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       return proxyPreviewHttp(rooms.get(preview[1]!), port, `${preview[3] ?? "/"}${url.search}`, req, res);
     }
 
-    const database = /^\/rooms\/([A-Z0-9]{6})\/databases(?:\/([a-z]+)(?:\/(stop|query|tables|preview|dump|load|reset))?)?$/.exec(url.pathname);
+    const database = /^\/rooms\/([A-Z0-9]{6})\/databases(?:\/([a-z]+)(?:\/(stop|query|tables|schema|preview|change|export|dump|load|reset))?)?$/.exec(url.pathname);
     if (database) return handleDatabases(req, res, url, database[1]!, database[2], database[3]);
 
     const notebook = /^\/rooms\/([A-Z0-9]{6})\/notebooks\/([a-zA-Z0-9-]{8,64})\/(run|interrupt|restart|shutdown)$/.exec(url.pathname);
@@ -201,7 +213,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (format && req.method === "POST") return handleFormat(req, res, format[1]!);
     const kube = /^\/rooms\/([A-Z0-9]{6})\/kube$/.exec(url.pathname);
     if (kube && req.method === "POST") return handleKube(req, res, kube[1]!);
-    const sqlite = /^\/rooms\/([A-Z0-9]{6})\/sqlite(?:\/(tables|query|preview|dump|load))?$/.exec(url.pathname);
+    const sqlite = /^\/rooms\/([A-Z0-9]{6})\/sqlite(?:\/(tables|schema|query|preview|change|export|dump|load))?$/.exec(url.pathname);
     if (sqlite) return handleSqlite(req, res, url, sqlite[1]!, sqlite[2]);
     const check = /^\/rooms\/([A-Z0-9]{6})\/check$/.exec(url.pathname);
     if (check && req.method === "POST") return handleCheck(req, res, check[1]!);
@@ -231,8 +243,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (files && req.method === "POST") return handleRoomFiles(req, res, files[1]!);
     const gitRoute = /^\/rooms\/([A-Z0-9]{6})\/git$/.exec(url.pathname);
     if (gitRoute && req.method === "POST") return handleGit(req, res, gitRoute[1]!);
-    const duckdb = /^\/rooms\/([A-Z0-9]{6})\/duckdb(?:\/(tables|query|preview))?$/.exec(url.pathname);
-    if (duckdb) return handleDuckdb(req, res, duckdb[1]!, duckdb[2]);
+    const duckdb = /^\/rooms\/([A-Z0-9]{6})\/duckdb(?:\/(tables|schema|query|preview|change|export|dump))?$/.exec(url.pathname);
+    if (duckdb) return handleDuckdb(req, res, url, duckdb[1]!, duckdb[2]);
 
     const match = /^\/rooms\/([A-Z0-9]{6})\/(runs|runs\/stop|runs\/input|runs\/current|sandbox|sandbox\/restart|sandbox\/installs|sandbox\/services|terminals\/close|judge|dev)$/.exec(url.pathname);
     if (!match || !RoomCode.safeParse(match[1]).success) return json(res, 404, { error: "Not found." });
@@ -365,9 +377,9 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       rooms.peek(roomId)?.touch();
       return json(res, 200, await rooms.databases.query(roomId, kind, body.data.query));
     }
-    if (route === "GET tables") {
+    if (route === "GET tables" || route === "GET schema") {
       try {
-        return json(res, 200, await rooms.databases.tables(roomId, kind));
+        return json(res, 200, route === "GET tables" ? await rooms.databases.tables(roomId, kind) : await rooms.databases.schema(roomId, kind));
       } catch (error) {
         return json(res, 409, { error: error instanceof Error ? error.message : "Couldn't list its tables." });
       }
@@ -377,18 +389,28 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       if (!body.success) return json(res, 400, { error: "Invalid table." });
       return json(res, 200, await rooms.databases.preview(roomId, kind, body.data));
     }
+    if (route === "POST change") {
+      const body = RowChangeInput.safeParse(await readJson(req, MAX_CHANGE_BYTES));
+      if (!body.success) return json(res, 400, { error: body.error.issues[0]?.message ?? "Invalid change." });
+      rooms.peek(roomId)?.touch();
+      try {
+        return json(res, 200, await rooms.databases.change(roomId, kind, body.data, body.data.change));
+      } catch (error) {
+        return json(res, 409, { error: error instanceof Error ? error.message : "The database couldn't do that." });
+      }
+    }
     // Backups, seeds and resets.
     if (route === "GET dump") {
       const dump = await rooms.databases.openDump(roomId, kind);
       if ("down" in dump) return json(res, 409, { error: dump.down });
-      res.writeHead(200, { "content-type": dump.contentType, "content-disposition": `attachment; filename="${dump.file}"`, "cache-control": "no-store" });
-      dump.body.pipe(res, { end: false });
-      const { exitCode, stderr } = await dump.done;
-      if (!dump.body.readableEnded) await once(dump.body, "end");
-      // The headers are long gone, so a SQL dump that stopped early says so in a comment.
-      if (exitCode !== 0 && dump.contentType === "application/sql") res.write(`\n-- CodeChatter: the dump stopped early: ${stderr.replace(/\s+/g, " ")}\n`);
-      res.end();
-      return;
+      return sendDownload(res, dump);
+    }
+    if (route === "GET export") {
+      const table = TablePreviewInput.safeParse(jsonParam(url, "view"));
+      if (!table.success || kind === "redis") return json(res, 400, { error: "Say which table." });
+      const file = await rooms.databases.openExport(roomId, kind, table.data);
+      if ("down" in file) return json(res, 409, { error: file.down });
+      return sendDownload(res, file);
     }
     if (route === "POST load") {
       const path = url.searchParams.get("path");
@@ -822,25 +844,31 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
   }
 
   /** DuckDB files, and SQL over the room's data files, in its sandbox (duckdb.ts). The API has checked who may look and who may query. */
-  async function handleDuckdb(req: IncomingMessage, res: ServerResponse, roomId: string, action: string | undefined): Promise<void> {
+  async function handleDuckdb(req: IncomingMessage, res: ServerResponse, url: URL, roomId: string, action: string | undefined): Promise<void> {
     if (!authorize(req, roomId)) return json(res, 401, { error: "Not allowed." });
     const route = `${req.method} ${action ?? "files"}`;
-    const schema = { "POST tables": DuckdbTarget, "POST query": DuckdbQueryInput, "POST preview": DuckdbPreviewInput }[route];
+    const schema = { "POST tables": DuckdbTarget, "POST schema": DuckdbTarget, "POST query": DuckdbQueryInput, "POST preview": DuckdbPreviewInput, "POST change": DuckdbChangeInput, "GET export": DuckdbPreviewInput, "GET dump": SqliteTarget }[route];
     if (route !== "GET files" && !schema) return json(res, 404, { error: "Not found." });
-    const parsed = schema?.safeParse(await readJson(req, 512 * 1024));
+    // Downloads are plain links: what they ask for is in the address.
+    const parsed = schema?.safeParse(route === "GET dump" ? { path: url.searchParams.get("path") } : route === "GET export" ? jsonParam(url, "view") : await readJson(req, MAX_CHANGE_BYTES));
     if (parsed && !parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? "Invalid request." });
-    const body = (parsed?.data ?? {}) as { path?: string; query?: string; name?: string };
+    const body = (parsed?.data ?? {}) as { path?: string; query?: string; name?: string } & Partial<z.infer<typeof DuckdbChangeInput>> & TableView;
     const session = rooms.get(roomId);
     try {
       session.touch();
       await session.ready();
       const { sandbox } = session;
       if (route === "GET files") return json(res, 200, await duckdbFiles(sandbox));
+      if (route === "GET dump") return await sendDownload(res, await openDuckdbDump(sandbox, body.path!));
       if (route === "POST tables") return json(res, 200, await duckdbTables(sandbox, body.path));
+      if (route === "POST schema") return json(res, 200, await duckdbSchema(sandbox, body.path));
       if (route === "POST query") return json(res, 200, await duckdbQuery(sandbox, body.path, body.query!));
-      return json(res, 200, await duckdbPreview(sandbox, body.path, body.name!));
+      const table = { name: body.name!, ...(body.schema && { schema: body.schema }) };
+      if (route === "GET export") return await sendDownload(res, await openDuckdbExport(sandbox, body.path, table, body));
+      if (route === "POST change") return json(res, 200, await duckdbChange(sandbox, body.path!, table, body.change!));
+      return json(res, 200, await duckdbPreview(sandbox, body.path, table, body));
     } catch (error) {
-      if (error instanceof FileDatabaseError || error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
+      if (error instanceof FileDatabaseError || error instanceof RowChangeError || error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
       throw error;
     }
   }
@@ -849,7 +877,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (!authorize(req, roomId)) return json(res, 401, { error: "Not allowed." });
     const route = `${req.method} ${action ?? "files"}`;
     const parse = async <T extends z.ZodType>(schema: T) => {
-      const body = schema.safeParse(await readJson(req, 512 * 1024));
+      const body = schema.safeParse(await readJson(req, MAX_CHANGE_BYTES));
       if (!body.success) json(res, 400, { error: body.error.issues[0]?.message ?? "Invalid request." });
       return body.success ? (body.data as z.infer<T>) : null;
     };
@@ -866,6 +894,18 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
         await session.ready();
         return json(res, 200, await sqliteTables(session.sandbox, body.path));
       }
+      if (route === "POST schema") {
+        const body = await parse(SqliteTarget);
+        if (!body) return;
+        await session.ready();
+        return json(res, 200, await sqliteSchema(session.sandbox, body.path));
+      }
+      if (route === "POST change") {
+        const body = await parse(SqliteChangeInput);
+        if (!body) return;
+        await session.ready();
+        return json(res, 200, await sqliteChange(session.sandbox, body.path, body.name, body.change));
+      }
       if (route === "POST query") {
         const body = await parse(SqliteQueryInput);
         if (!body) return;
@@ -876,21 +916,20 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
         const body = await parse(SqlitePreviewInput);
         if (!body) return;
         await session.ready();
-        return json(res, 200, await sqlitePreview(session.sandbox, body.path, body.name));
+        return json(res, 200, await sqlitePreview(session.sandbox, body.path, body.name, body));
       }
       // Backups and loads name the file in the query string: their bodies are SQL.
       const target = SqliteTarget.safeParse({ path: url.searchParams.get("path") ?? "" });
       if (route === "GET dump") {
         if (!target.success) return json(res, 400, { error: "Say which file." });
         await session.ready();
-        const dump = await openSqliteDump(session.sandbox, target.data.path);
-        res.writeHead(200, { "content-type": "application/sql", "content-disposition": `attachment; filename="${dump.file.replace(/[^\w.-]/g, "_")}"`, "cache-control": "no-store" });
-        dump.body.pipe(res, { end: false });
-        const { exitCode, stderr } = await dump.done;
-        if (!dump.body.readableEnded) await once(dump.body, "end");
-        // The headers are long gone, so a dump that stopped early says so in a comment.
-        if (exitCode !== 0) res.write(`\n-- CodeChatter: the backup stopped early: ${stderr.split("\n").at(-1)?.replace(/\s+/g, " ") ?? ""}\n`);
-        return void res.end();
+        return sendDownload(res, await openSqliteDump(session.sandbox, target.data.path));
+      }
+      if (route === "GET export") {
+        const table = SqlitePreviewInput.safeParse(jsonParam(url, "view"));
+        if (!table.success) return json(res, 400, { error: "Say which table." });
+        await session.ready();
+        return sendDownload(res, await openSqliteExport(session.sandbox, table.data.path, table.data.name, table.data));
       }
       if (route === "POST load") {
         if (!target.success) return json(res, 400, { error: "Say which file to load into." });
@@ -913,7 +952,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       }
       return json(res, 404, { error: "Not found." });
     } catch (error) {
-      if (error instanceof FileDatabaseError || error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
+      if (error instanceof FileDatabaseError || error instanceof RowChangeError || error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
       throw error;
     }
   }
@@ -1036,6 +1075,35 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
+}
+
+/** A download, streamed as it's made. The headers are long gone when one stops early: a SQL file says so in a comment, any other is broken off, so nobody takes it for whole. */
+async function sendDownload(res: ServerResponse, file: Download): Promise<void> {
+  // One that fails before its first byte (a filter the database can't take) is still an ordinary error.
+  await Promise.race([once(file.body, "readable"), file.done]);
+  if (file.body.readableLength === 0) {
+    const { exitCode, stderr } = await file.done;
+    if (exitCode !== 0 && file.body.readableLength === 0) return json(res, 409, { error: stderr.split("\n")[0] || "The download couldn't be made." });
+  }
+  res.writeHead(200, { "content-type": file.contentType, "content-disposition": `attachment; filename="${file.file}"`, "cache-control": "no-store" });
+  file.body.pipe(res, { end: false });
+  const { exitCode, stderr } = await file.done;
+  if (!file.body.readableEnded) await once(file.body, "end");
+  if (exitCode !== 0) {
+    log.warn(`download ${file.file}: ${stderr.slice(-500)}`);
+    if (file.contentType !== "application/sql") return void res.destroy();
+    res.write(`\n-- CodeChatter: the backup stopped early: ${stderr.split("\n").at(-1)?.replace(/\s+/g, " ") ?? ""}\n`);
+  }
+  res.end();
+}
+
+/** A query parameter that holds JSON; undefined when it doesn't. */
+function jsonParam(url: URL, name: string): unknown {
+  try {
+    return JSON.parse(url.searchParams.get(name) ?? "");
+  } catch {
+    return undefined;
+  }
 }
 
 async function readJson(req: IncomingMessage, limit = 1024 * 1024): Promise<unknown> {

@@ -246,6 +246,79 @@ try {
     `${JSON.stringify(rowsOf(preview.body))} ${JSON.stringify(rowsOf(hash.body))}`,
   );
 
+  // What people run into: a whole big table (its first rows, quickly, and the query stopped), psql's own commands,
+  // several MongoDB statements with comments, a query's own limit, binary values, and long results' notes.
+  const t1 = Date.now();
+  const big = await ask("postgres", "select g as id, repeat('x', 400) as pad from generate_series(1, 300000) g");
+  const bigRows = rowsOf(big)[0] ?? [];
+  record("aBigAnswerIsItsFirstRows", !big.error && bigRows.length === 500 && bigRows[499][0] === "500" && big.results.at(-1).truncated === true && JSON.stringify(big).length < 1_000_000, `${Date.now() - t1}ms, ${bigRows.length} rows, ${JSON.stringify(big).length} bytes, ${big.error}`);
+  const listing = await ask("postgres", "\\d people");
+  record("psqlCommandsAsPsqlPrintsThem", listing.results?.[0]?.type === "value" && /Table "public\.people"[\s\S]*name\s+\| text/.test(listing.results[0].text), JSON.stringify(listing));
+  const notice = await ask("postgres", "create table if not exists people(id int)");
+  record("noticesAreShown", notice.results?.some((set) => /already exists, skipping/.test(set.text ?? "")), JSON.stringify(notice));
+  const script = await ask("mongo", "// how many\nconst who = 'Ada';\ndb.people.find({ name: who }) // just one");
+  const limited = await ask("mongo", "db.people.find().limit(1)");
+  record("mongoScripts", rowsOf(script)[0]?.length === 1 && script.results[0].ids?.length === 1 && rowsOf(limited)[0]?.length === 1, JSON.stringify([script, limited]));
+  const binary = await Promise.all(["mysql", "mariadb"].map((kind) => ask(kind, "select x'00ff' as b")));
+  record("binaryValuesAreHex", binary.every((answer) => rowsOf(answer)[0]?.[0]?.[0] === "0x00FF"), JSON.stringify(binary));
+  const noted = await ask("redis", "# a note\nGET greeting");
+  record("redisComments", rowsOf(noted)[0]?.length === 1, JSON.stringify(noted.results));
+
+  // What each is made of, a page of rows as sorted and filtered, rows changed one at a time, and a table to download.
+  const shop = "create table owners(id int primary key, name varchar(40) not null); create table pets(id int primary key, owner_id int, name varchar(40) default 'pet', born date, foreign key (owner_id) references owners(id)); create index pets_by_name on pets(name); insert into owners values (1, 'Ada'), (2, 'Lin'); insert into pets values (1, 1, 'Rex', null), (2, 2, 'It''s 50%', '2020-01-02')";
+  const download = async (kind, view) => {
+    const res = await fetch(`${RUNNER}/rooms/${ROOM}/databases/${kind}/export?view=${encodeURIComponent(JSON.stringify(view))}`, { headers: { authorization: token() } });
+    return { status: res.status, type: res.headers.get("content-type"), text: await res.text() };
+  };
+  await Promise.all(
+    ["postgres", "mysql", "mariadb"].map(async (kind) => {
+      const made = await ask(kind, shop);
+      const schema = (await call("GET", `databases/${kind}/schema`)).body;
+      const pets = schema?.tables?.find((t) => t.name === "pets");
+      record(
+        `${kind}Schema`,
+        !made.error && pets?.rows === 2 && !pets.about && pets.columns.map((c) => c.name).join() === "id,owner_id,name,born" && pets.columns[0].key === true && !pets.columns[0].nullable && pets.columns[1].references?.table === "owners" && /pet/.test(pets.columns[2].default ?? "") && pets.columns[3].type === "date" && pets.indexes.some((i) => i.name === "pets_by_name" && i.columns === "name" && !i.unique),
+        made.error ?? JSON.stringify(pets ?? schema),
+      );
+      const look = async (view) => rowsOf((await post(`databases/${kind}/preview`, { name: "pets", ...view })).body ?? {})[0]?.map((row) => row[0]).join();
+      const views = [
+        await look({ sort: [{ column: "id", desc: true }] }),
+        await look({ offset: 1, sort: [{ column: "id", desc: false }] }),
+        await look({ filters: [{ column: "name", op: "contains", value: "S 50%" }] }),
+        await look({ filters: [{ column: "born", op: "is empty" }] }),
+        await look({ filters: [{ column: "id", op: "more than", value: "1" }, { column: "name", op: "starts with", value: "r" }] }),
+      ];
+      record(`${kind}SortsAndFilters`, views.join("|") === "2,1|2|2|1|", views.join("|"));
+      const change = (change) => post(`databases/${kind}/change`, { name: "pets", change });
+      const text = "a\\'; drop table pets; --\nb";
+      const added = await change({ type: "insert", values: { id: "3", name: text } });
+      const kept = rowsOf((await post(`databases/${kind}/preview`, { name: "pets", filters: [{ column: "name", op: "is", value: text }] })).body ?? {})[0]?.length;
+      const edited = await change({ type: "update", key: { id: "3" }, values: { name: null, owner_id: "1" } });
+      const same = await change({ type: "update", key: { id: "3" }, values: { owner_id: "1" } });
+      const gone = await change({ type: "update", key: { id: "99" }, values: { name: "x" } });
+      const refused = await change({ type: "update", key: { id: "3" }, values: { owner_id: "77" } });
+      const removed = await change({ type: "delete", keys: [{ id: "3" }] });
+      record(`${kind}ChangesRows`, [added, edited, same, removed].every((r) => r.body?.changed === 1) && kept === 1 && gone.body?.changed === 0 && refused.status === 409 && /foreign key/i.test(refused.body?.error ?? ""), JSON.stringify([added, kept, edited, same, gone, refused, removed].map((r) => r?.body ?? r)));
+      const csv = await download(kind, { name: "pets", sort: [{ column: "id" }] });
+      record(`${kind}DownloadsCsv`, csv.type?.startsWith("text/csv") && csv.text === "id,owner_id,name,born\n1,1,Rex,\n2,2,It's 50%,2020-01-02\n", JSON.stringify(csv));
+      await ask(kind, "drop table pets; drop table owners");
+    }),
+  );
+  const collection = (await call("GET", "databases/mongo/schema")).body?.tables?.find((t) => t.name === "people");
+  record("mongoSchema", collection?.rows === 2 && collection.columns.find((c) => c.name === "tags")?.type === "array" && collection.columns.find((c) => c.name === "tags").nullable && collection.indexes[0]?.columns === "_id", JSON.stringify(collection));
+  const found = (await post("databases/mongo/preview", { name: "people", filters: [{ column: "name", op: "starts with", value: "lin" }] })).body?.results?.[0];
+  const save = (change) => post("databases/mongo/change", { name: "people", change });
+  const saved = await save({ type: "update", key: { _id: found?.ids?.[0] }, values: { document: '{"name":"Linus","born":{"$date":"1969-12-28T00:00:00Z"},"n":5}' } });
+  const back = await ask("mongo", "db.people.find({ born: { $lt: new Date() }, n: 5 }, { _id: 0, name: 1 })");
+  const wrong = await save({ type: "insert", values: { document: "not json" } });
+  const lines = await download("mongo", { name: "people", sort: [{ column: "name" }] });
+  record("mongoChangesDocuments", saved.body?.changed === 1 && rowsOf(back)[0]?.[0]?.[0] === "Linus" && wrong.status === 409, JSON.stringify([saved.body, back, wrong.body]));
+  record("mongoDownloadsJsonLines", lines.text.trim().split("\n").map((line) => JSON.parse(line).name).join() === "Ada,Linus", lines.text);
+  const keys = (await call("GET", "databases/redis/schema")).body?.tables ?? [];
+  const set = await post("databases/redis/change", { name: "greeting", change: { type: "update", key: { key: "greeting" }, values: { value: "two words" } } });
+  const dropped = await post("databases/redis/change", { name: "h", change: { type: "delete", keys: [{ key: "h" }] } });
+  record("redisKeysAndChanges", keys.find((t) => t.name === "h")?.detail === "hash" && keys.find((t) => t.name === "h").rows === 2 && set.body?.changed === 1 && dropped.body?.changed === 1 && rowsOf(await ask("redis", "GET greeting"))[0][0][1] === "two words", JSON.stringify([keys, set.body, dropped.body]));
+
   // Seed from a file in the room, back up, reset, and restore the backup.
   const raw = async (method, path, body) => {
     const res = await fetch(`${RUNNER}/rooms/${ROOM}/${path}`, { method, headers: { authorization: token() }, ...(body && { body }) });

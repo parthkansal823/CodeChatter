@@ -68,8 +68,10 @@ const VIEWER_MAY = {
   "POST /api/rooms/:roomId/dependencies/check": "looking packages up in a public list",
   "POST /api/rooms/:roomId/databases/:kind/preview": "a table's rows",
   "POST /api/rooms/:roomId/sqlite/tables": "a file's tables",
+  "POST /api/rooms/:roomId/sqlite/schema": "what a file's tables are made of",
   "POST /api/rooms/:roomId/sqlite/preview": "a table's rows",
   "POST /api/rooms/:roomId/duckdb/tables": "a file's tables",
+  "POST /api/rooms/:roomId/duckdb/schema": "what a file's tables are made of",
   "POST /api/rooms/:roomId/duckdb/preview": "a table's rows",
 };
 

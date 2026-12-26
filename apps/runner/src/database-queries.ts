@@ -1,4 +1,6 @@
-import type { DatabaseKind, DatabaseTable, QueryResultSet } from "@codechatter/contracts";
+import { CELL_CHARS, PREVIEW_ROWS, type DatabaseKind, type DatabaseTable, type QueryResultSet } from "@codechatter/contracts";
+
+import { splitScript } from "./mongo-script.js";
 
 /**
  * The query console and table browser (roadmap §14 D). Queries run inside each
@@ -9,23 +11,34 @@ import type { DatabaseKind, DatabaseTable, QueryResultSet } from "@codechatter/c
 
 /** Most rows a result shows; anything past it is counted as truncated. */
 export const MAX_ROWS = 500;
-/** Rows the table browser shows. */
-export const PREVIEW_ROWS = 100;
+/** How much of a result is kept: the console's own limits, or all of it for what this code reads itself (a schema). */
+export type Limits = { rows: number; cells: boolean };
+const CONSOLE: Limits = { rows: MAX_ROWS, cells: true };
+export const WHOLE: Limits = { rows: Infinity, cells: false };
+/** Printed by mongosh between what a script printed itself and its answer. */
+const MONGO_ANSWER = "\x01cc-answer";
+/** The answer of a script whose last statement has no value. */
+const MONGO_DONE = "\x01cc-done";
 /** How psql prints NULL here: a control character no real value starts with. */
 const PG_NULL = "\x1a";
 
 /** The client command for a console query, run as the database's own user inside its container. */
 export function queryCommand(kind: DatabaseKind, query: string, password: string): { cmd: string[]; env: string[] } {
   switch (kind) {
-    case "postgres":
+    case "postgres": {
+      // psql's own commands (\dt, \d pets) answer in its layout, headings and all: shown as it prints them.
+      const layout = isPsqlCommand(query) ? [] : ["-A", "-F", "\x1f", "-R", "\x1e", "-P", "footer=on", "-P", `null=${PG_NULL}`];
       return {
-        cmd: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-A", "-F", "\x1f", "-R", "\x1e", "-P", "footer=on", "-P", `null=${PG_NULL}`, "-U", "app", "-d", "app", "-c", query],
+        // FETCH_COUNT: rows are printed as they come instead of the whole answer being held in the container's memory first.
+        cmd: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-v", "FETCH_COUNT=500", ...layout, "-U", "app", "-d", "app", "-c", query],
         env: [`PGPASSWORD=${password}`, "PGOPTIONS=-c statement_timeout=30s"],
       };
+    }
+    // --quick prints each row as it comes, too. Binary values are printed as 0x00FF.
     case "mysql":
-      return { cmd: ["mysql", "--xml", "-vv", "--init-command=SET SESSION max_execution_time=30000", "-u", "app", "app", "-e", query], env: [`MYSQL_PWD=${password}`] };
+      return { cmd: ["mysql", "--xml", "-vv", "--quick", "--binary-as-hex", "--init-command=SET SESSION max_execution_time=30000", "-u", "app", "app", "-e", query], env: [`MYSQL_PWD=${password}`] };
     case "mariadb":
-      return { cmd: ["mariadb", "--xml", "-vv", "--init-command=SET SESSION max_statement_time=30", "-u", "app", "app", "-e", query], env: [`MYSQL_PWD=${password}`] };
+      return { cmd: ["mariadb", "--xml", "-vv", "--quick", "--binary-as-hex", "--init-command=SET SESSION max_statement_time=30", "-u", "app", "app", "-e", query], env: [`MYSQL_PWD=${password}`] };
     case "mongo":
       return {
         cmd: ["sh", "-c", 'exec mongosh --quiet --norc "$CC_MONGO_URL" --json=relaxed --eval "$1"', "sh", mongoEval(query)],
@@ -33,20 +46,45 @@ export function queryCommand(kind: DatabaseKind, query: string, password: string
       };
     case "redis":
       // valkey-cli reads one command per line from stdin, quotes and all; the password is in REDISCLI_AUTH.
-      return { cmd: ["sh", "-c", 'printf "%s\\n" "$1" | valkey-cli --no-auth-warning --json', "sh", query], env: [] };
+      return { cmd: ["sh", "-c", 'printf "%s\\n" "$1" | valkey-cli --no-auth-warning --json', "sh", redisCommands(query).join("\n")], env: [] };
   }
 }
 
+/** A command of psql's own rather than SQL. */
+const isPsqlCommand = (query: string) => query.trimStart().startsWith("\\");
+
+/** One Redis command per line; empty lines and # comments are left out. */
+function redisCommands(query: string): string[] {
+  return query
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+}
+
+/** What people type at mongosh's prompt that a script can't say. */
+const MONGO_WORDS: Record<string, string> = {
+  "show collections": "db.getCollectionNames()",
+  "show tables": "db.getCollectionNames()",
+  "show dbs": "db.adminCommand({ listDatabases: 1 }).databases",
+  "show databases": "db.adminCommand({ listDatabases: 1 }).databases",
+};
+
 /**
- * One mongosh expression, its answer printed as JSON. A cursor (find,
- * aggregate) can't be printed, so it's read into an array first: one more
- * document than shown, to tell whether there were more.
+ * A mongosh script, its last value printed as JSON after a marker (what the
+ * script prints itself comes before it). A cursor (find, aggregate) can't be
+ * printed, so it's read into an array first: one more document than shown, to
+ * tell whether there were more. A limit the query has itself still counts.
  */
-export function mongoEval(expression: string): string {
-  const code = expression.trim().replace(/;+$/, "");
+export function mongoEval(script: string): string {
+  const { before, last } = splitScript(MONGO_WORDS[script.trim().replace(/;+$/, "").toLowerCase()] ?? script);
   return [
-    `const __cc = (${code});`,
-    `(__cc !== null && typeof __cc === "object" && typeof __cc.toArray === "function") ? (typeof __cc.limit === "function" ? __cc.limit(${MAX_ROWS + 1}) : __cc).toArray() : __cc`,
+    ...before.map((statement) => `${statement};`),
+    `const __cc = ${last === null ? JSON.stringify(MONGO_DONE) : `(${last}\n)`};`,
+    `const __ccRows = [];`,
+    `const __ccMany = __cc !== null && typeof __cc === "object" && typeof __cc.hasNext === "function" && typeof __cc.next === "function";`,
+    `if (__ccMany) while (__ccRows.length < ${MAX_ROWS + 1} && __cc.hasNext()) __ccRows.push(__cc.next());`,
+    `print(${JSON.stringify(MONGO_ANSWER)});`,
+    `__ccMany ? __ccRows : __cc === undefined ? ${JSON.stringify(MONGO_DONE)} : __cc`,
   ].join("\n");
 }
 
@@ -111,50 +149,71 @@ function mongoEnv(password: string): string {
   return `CC_MONGO_URL=mongodb://app:${password}@127.0.0.1:27017/app?authSource=admin`;
 }
 
+/** What a client printed. `cut`: there was more than is read, and the client was stopped there. */
+export type ClientOutput = { stdout: string; stderr: string; exitCode: number | null; cut: boolean };
+
 /** The console's answer from what the client printed. */
-export function parseQueryOutput(kind: DatabaseKind, stdout: string, stderr: string, exitCode: number | null, query: string): { results: QueryResultSet[]; error: string | null } {
+export function parseQueryOutput(kind: DatabaseKind, { stdout, stderr, exitCode, cut }: ClientOutput, query: string, limits: Limits = CONSOLE): { results: QueryResultSet[]; error: string | null } {
+  const error = exitCode === 0 || cut ? null : clientError(stderr, exitCode);
   switch (kind) {
-    case "postgres":
-      return { results: parsePsql(stdout), error: exitCode === 0 ? null : clientError(stderr, exitCode) };
+    case "postgres": {
+      // What it had to say without failing: "NOTICE: …, skipping", or that \d found nothing.
+      const notes = error || cut ? [] : messages(stderr);
+      if (isPsqlCommand(query)) return { results: [...(stdout.trim() ? [{ type: "value" as const, text: stdout.trimEnd() }] : []), ...notes], error };
+      return tooLong({ results: [...notes, ...parsePsql(stdout, cut, limits)], error }, cut);
+    }
     case "mysql":
     case "mariadb":
-      return { results: parseMysqlXml(stdout), error: exitCode === 0 ? null : clientError(stderr, exitCode) };
+      return tooLong({ results: parseMysqlXml(stdout, cut, limits), error }, cut);
     case "mongo":
-      return parseMongo(stdout, stderr, exitCode);
+      return cut ? tooLong({ results: [], error }, true) : parseMongo(stdout, stderr, exitCode);
     case "redis":
-      return { results: [parseValkey(stdout, query)], error: exitCode === 0 ? null : clientError(stderr, exitCode) };
+      return tooLong({ results: [parseValkey(stdout, query)], error }, cut);
   }
+}
+
+/** A cut answer shows the rows it has; with none (one huge value), it says what to do. */
+function tooLong(answer: { results: QueryResultSet[]; error: string | null }, cut: boolean): { results: QueryResultSet[]; error: string | null } {
+  if (!cut || answer.results.some((set) => set.type === "rows" && set.rows.length > 0)) return answer;
+  return { ...answer, error: "The answer is too long to show. Ask for less of it: fewer rows or fewer columns." };
 }
 
 /**
  * psql in unaligned mode: fields split by \x1f and records by \x1e, so values
  * with newlines stay whole. Each table ends with its "(N rows)" footer; the
- * other lines are statements' status ("INSERT 0 1").
+ * other lines are statements' status ("INSERT 0 1"). An answer that was cut
+ * ends without its footer, and its last row may be half there: it's left out.
  */
-export function parsePsql(out: string): QueryResultSet[] {
+export function parsePsql(out: string, cut = false, limits = CONSOLE): QueryResultSet[] {
   const sets: QueryResultSet[] = [];
   const footer = /\x1e\(\d+ rows?\)\n/;
   let rest = out;
   for (let m = footer.exec(rest); m; m = footer.exec(rest)) {
-    const chunk = rest.slice(0, m.index);
+    sets.push(...psqlTable(rest.slice(0, m.index), limits));
     rest = rest.slice(m.index + m[0].length);
-    const first = chunk.indexOf("\x1e");
-    const head = (first < 0 ? chunk : chunk.slice(0, first)).split("\n");
-    const header = head.pop() ?? "";
-    sets.push(...messages(head.join("\n")));
-    const records = first < 0 ? [] : chunk.slice(first + 1).split("\x1e");
-    sets.push(capped(header.split("\x1f"), records.map((record) => record.split("\x1f").map((v) => (v === PG_NULL ? null : v)))));
   }
-  sets.push(...messages(rest));
+  if (cut && rest.includes("\x1e")) sets.push(...psqlTable(rest.slice(0, rest.lastIndexOf("\x1e")), limits, true));
+  else sets.push(...messages(rest));
   return sets;
+}
+
+/** The status lines before a table, then the table: its header and rows up to its footer. */
+function psqlTable(chunk: string, limits: Limits, more = false): QueryResultSet[] {
+  const first = chunk.indexOf("\x1e");
+  const head = (first < 0 ? chunk : chunk.slice(0, first)).split("\n");
+  const header = head.pop() ?? "";
+  const records = first < 0 ? [] : chunk.slice(first + 1).split("\x1e");
+  const rows = records.map((record) => record.split("\x1f").map((v) => (v === PG_NULL ? null : v)));
+  return [...messages(head.join("\n")), capped(header.split("\x1f"), rows, limits, more)];
 }
 
 /**
  * mysql and mariadb with --xml -vv: each statement is echoed between dashed
  * lines, then comes its result set as XML ("Empty set" when it has no rows) or
- * its status ("Query OK, 2 rows affected").
+ * its status ("Query OK, 2 rows affected"). When the answer was cut, the last
+ * result set has the rows that came whole.
  */
-export function parseMysqlXml(out: string): QueryResultSet[] {
+export function parseMysqlXml(out: string, cut = false, limits = CONSOLE): QueryResultSet[] {
   const lines = out.split("\n");
   const sets: QueryResultSet[] = [];
   const dashes = (line: string | undefined) => line !== undefined && /^-{14}$/.test(line);
@@ -165,7 +224,7 @@ export function parseMysqlXml(out: string): QueryResultSet[] {
     let next = end + 1;
     while (next < lines.length && !dashes(lines[next])) next++;
     const body = lines.slice(end + 1, next).join("\n");
-    if (body.includes("<resultset")) sets.push(xmlRows(body));
+    if (body.includes("<resultset")) sets.push(xmlRows(body, limits, cut && next >= lines.length));
     else {
       const text = body
         .split("\n")
@@ -179,15 +238,21 @@ export function parseMysqlXml(out: string): QueryResultSet[] {
   return sets;
 }
 
-function xmlRows(xml: string): QueryResultSet {
+function xmlRows(xml: string, limits: Limits, more: boolean): QueryResultSet {
   let columns: string[] = [];
   const rows: (string | null)[][] = [];
   for (const row of xml.matchAll(/<row>([\s\S]*?)<\/row>/g)) {
-    const fields = [...row[1]!.matchAll(/<field name="([^"]*)"(?: xsi:nil="true" \/>|>([\s\S]*?)<\/field>)/g)];
-    if (columns.length === 0) columns = fields.map((field) => unescapeXml(field[1]!));
-    rows.push(fields.map((field) => (field[2] === undefined ? null : unescapeXml(field[2]))));
+    const read = mysqlRow(row[1]!);
+    if (columns.length === 0) columns = read.columns;
+    rows.push(read.values);
   }
-  return capped(columns, rows);
+  return capped(columns, rows, limits, more);
+}
+
+/** One row's fields out of the MySQL clients' XML: their names, and their values (NULL is its own thing there). */
+export function mysqlRow(xml: string): { columns: string[]; values: (string | null)[] } {
+  const fields = [...xml.matchAll(/<field name="([^"]*)"(?: xsi:nil="true" \/>|>([\s\S]*?)<\/field>)/g)];
+  return { columns: fields.map((field) => unescapeXml(field[1]!)), values: fields.map((field) => (field[2] === undefined ? null : unescapeXml(field[2]))) };
 }
 
 function unescapeXml(text: string): string {
@@ -199,25 +264,48 @@ function unescapeXml(text: string): string {
 
 /**
  * mongosh --json: the answer as relaxed Extended JSON. A list of documents
- * becomes a table (top-level fields as columns); anything else is shown as
- * JSON. A failure prints the error as JSON too.
+ * becomes a table (top-level fields as columns, and each document's _id to find
+ * it by); anything else is shown as JSON. What the script printed itself comes
+ * first. A failure prints the error as JSON too.
  */
 export function parseMongo(stdout: string, stderr: string, exitCode: number | null): { results: QueryResultSet[]; error: string | null } {
-  let value: unknown;
-  try {
-    value = JSON.parse(stdout);
-  } catch {
-    return { results: [], error: exitCode === 0 ? null : clientError(stderr || stdout, exitCode) };
-  }
-  if (exitCode !== 0) {
-    const message = typeof value === "object" && value !== null && "message" in value ? String((value as { message: unknown }).message) : stdout.trim();
-    return { results: [], error: message.split("\n")[0] ?? message };
-  }
+  const { printed, value } = mongoAnswer(stdout);
+  const results: QueryResultSet[] = printed ? [{ type: "value", text: printed }] : [];
+  if (exitCode !== 0) return { results: [], error: mongoError(stdout, stderr, exitCode) };
+  if (value === undefined || value === MONGO_DONE) return { results: printed ? results : [{ type: "message", text: "Done." }], error: null };
   if (Array.isArray(value) && value.length > 0 && value.every((doc) => typeof doc === "object" && doc !== null && !Array.isArray(doc))) {
-    const columns = [...new Set(value.flatMap((doc) => Object.keys(doc as object)))].slice(0, 50);
-    return { results: [capped(columns, value.map((doc) => columns.map((column) => cell((doc as Record<string, unknown>)[column]))))], error: null };
+    const docs = value as Record<string, unknown>[];
+    const columns = [...new Set(docs.flatMap((doc) => Object.keys(doc)))].slice(0, 50);
+    const table = capped(columns, docs.map((doc) => columns.map((column) => cell(doc[column]))));
+    if (table.type === "rows" && docs.every((doc) => "_id" in doc)) table.ids = docs.slice(0, table.rows.length).map((doc) => JSON.stringify(doc._id));
+    return { results: [...results, table], error: null };
   }
-  return { results: [{ type: "value", text: JSON.stringify(value, null, 2) }], error: null };
+  return { results: [...results, { type: "value", text: clip(JSON.stringify(value, null, 2), CELL_CHARS.few) }], error: null };
+}
+
+/** A script's own printing, and its answer after the marker (undefined when it never got there). */
+export function mongoAnswer(stdout: string): { printed: string; value: unknown } {
+  const at = stdout.lastIndexOf(MONGO_ANSWER);
+  if (at < 0) return { printed: stdout.trim(), value: undefined };
+  try {
+    return { printed: stdout.slice(0, at).trim(), value: JSON.parse(stdout.slice(at + MONGO_ANSWER.length)) };
+  } catch {
+    return { printed: stdout.slice(0, at).trim(), value: undefined };
+  }
+}
+
+/** mongosh prints an error as JSON, after anything the script had printed: its message, or the client's own words. */
+export function mongoError(stdout: string, stderr: string, exitCode: number | null): string {
+  if (exitCode === 124) return clientError(stderr, exitCode);
+  for (let from = stdout.indexOf("{"); from >= 0; from = stdout.indexOf("\n{", from + 1)) {
+    try {
+      const error = JSON.parse(stdout.slice(from)) as { message?: unknown };
+      if (error.message !== undefined) return String(error.message).split("\n")[0]!;
+    } catch {
+      // Something the script printed; the error is further on.
+    }
+  }
+  return clientError(stderr || stdout, exitCode);
 }
 
 /** A document's field as table text: strings as they are, ids and dates by their value, the rest as JSON. */
@@ -233,7 +321,7 @@ function cell(value: unknown): string | null {
 
 /** valkey-cli --json reading commands from stdin: one JSON reply per line, `error:"…"` for a failed one. */
 export function parseValkey(stdout: string, query: string): QueryResultSet {
-  const commands = query.split("\n").map((line) => line.trim()).filter(Boolean);
+  const commands = redisCommands(query);
   const replies = stdout.split("\n").filter((line) => line.length > 0);
   const rows = commands.map((command, i) => {
     const reply = replies[i] ?? "";
@@ -281,21 +369,6 @@ export function tablesFrom(kind: DatabaseKind, result: QueryResultSet[]): Databa
   return rows.rows.map(([name, type]) => ({ name: name ?? "", ...(type === "VIEW" && { detail: "view" }) }));
 }
 
-/** The first rows of a table or collection, as a console query. Names are quoted for the database. */
-export function previewQuery(kind: Exclude<DatabaseKind, "redis">, table: { name: string; schema?: string }): string {
-  switch (kind) {
-    case "postgres": {
-      const quote = (id: string) => `"${id.replace(/"/g, '""')}"`;
-      return `select * from ${table.schema ? `${quote(table.schema)}.` : ""}${quote(table.name)} limit ${PREVIEW_ROWS}`;
-    }
-    case "mysql":
-    case "mariadb":
-      return `select * from \`${table.name.replace(/`/g, "``")}\` limit ${PREVIEW_ROWS}`;
-    case "mongo":
-      return `db.getCollection(${JSON.stringify(table.name)}).find().limit(${PREVIEW_ROWS})`;
-  }
-}
-
 /** For a Redis key: the command that shows its value, by its type, and the columns of the answer. */
 export function redisPreview(type: string): { args: string[]; columns: string[]; pairs: boolean } | null {
   switch (type) {
@@ -333,9 +406,19 @@ export function redisRows(reply: string, pairs: boolean): (string | null)[][] {
   return [[value === null ? null : String(value)]];
 }
 
-export function capped(columns: string[], rows: (string | null)[][]): QueryResultSet {
-  return rows.length > MAX_ROWS ? { type: "rows", columns, rows: rows.slice(0, MAX_ROWS), truncated: true } : { type: "rows", columns, rows };
+/** Rows as they're sent: no more than the limit, and long values cut (nearly whole when there are only a few rows). `more`: there were others. */
+export function capped(columns: string[], rows: (string | null)[][], limits = CONSOLE, more = false): QueryResultSet {
+  const shown = rows.slice(0, limits.rows);
+  const chars = shown.length <= CELL_CHARS.fewRows ? CELL_CHARS.few : CELL_CHARS.many;
+  return {
+    type: "rows",
+    columns,
+    rows: limits.cells ? shown.map((row) => row.map((value) => value && clip(value, chars))) : shown,
+    ...((more || rows.length > shown.length) && { truncated: true }),
+  };
 }
+
+const clip = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, chars)}…` : text);
 
 function messages(text: string): QueryResultSet[] {
   return text

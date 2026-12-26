@@ -1,11 +1,13 @@
-import type { DatabaseTable, QueryResult, SqliteFile } from "@codechatter/contracts";
+import { CELL_CHARS, PREVIEW_ROWS, type DatabaseSchema, type DatabaseTable, type QueryResult, type RowChange, type RowChangeResult, type SqliteFile, type TableView } from "@codechatter/contracts";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
 
-import { MAX_ROWS, PREVIEW_ROWS } from "./database-queries.js";
-import { Collector, ended } from "./databases.js";
+import { MAX_ROWS } from "./database-queries.js";
+import { MAX_TABLES } from "./database-schema.js";
+import { Collector, type Download, ended, onePage } from "./databases.js";
 import { JAIL } from "./plans.js";
 import { exitCodeOnceEnded, type ExecHandle, type RoomSandbox } from "./sandbox.js";
+import { changedFrom, changeRows, type Dialect, quoteName, RowChangeError, selectRows } from "./table-sql.js";
 
 /** A query (or a search for files) that takes longer than this is stopped. */
 const TIMEOUT_SECONDS = 30;
@@ -24,30 +26,44 @@ const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
  *   files     every file under /workspace that starts with SQLite's header (dependency
  *             and build folders skipped), at most 50
  *   tables    its tables and views
+ *   schema    the same with their columns, keys, indexes and rows
  *   query     each statement in turn, rows or how many changed; the first error ends it
+ *   export    a query's rows as CSV
  *   dump      a backup as SQL: Python's iterdump, after dropping each table and view, so
  *             loading it again replaces them (as the servers' backups do)
  *   load      SQL run as a script: a seed, or a backup to restore
  */
 const SCRIPT = String.raw`
-import json, os, sqlite3, sys, urllib.parse
+import csv, json, os, sqlite3, sys, urllib.parse
 
 request = json.loads(sys.stdin.buffer.readline())
 op = request["op"]
 SKIP = {"node_modules", ".git", ".venv", "venv", "__pycache__", ".next", ".nuxt", ".svelte-kit", "dist", "build", "target", ".cache", ".npm"}
-CELL = 2000
 
 def done(value):
     sys.stdout.write(json.dumps(value))
     sys.exit(0)
 
-def cell(value):
+def cell(value, chars):
     if value is None:
         return None
     if isinstance(value, bytes):
         return "<%d bytes>" % len(value)
     text = repr(value) if isinstance(value, float) else str(value)
-    return text if len(text) <= CELL else text[:CELL] + "…"
+    return text if len(text) <= chars else text[:chars] + "…"
+
+def write_csv(cursor):
+    out = csv.writer(sys.stdout, lineterminator="\n")
+    out.writerow([d[0] for d in cursor.description])
+    while True:
+        rows = cursor.fetchmany(1000)
+        if not rows:
+            break
+        out.writerows([["\\x" + bytes(v).hex() if isinstance(v, (bytes, bytearray)) else json.dumps(v, default=str) if isinstance(v, (list, dict)) else v for v in row] for row in rows])
+
+def cells(rows):
+    chars = request["cells"]["few"] if len(rows) <= request["cells"]["fewRows"] else request["cells"]["many"]
+    return [[cell(v, chars) for v in row] for row in rows]
 
 if op == "files":
     found, looked = [], 0
@@ -78,6 +94,52 @@ except sqlite3.Error as error:
 
 if op == "tables":
     done([dict(name=name, **({"detail": "view"} if kind == "view" else {})) for kind, name in sorted(schema, key=lambda row: row[1])])
+
+def quoted(name):
+    return '"' + name.replace('"', '""') + '"'
+
+if op == "schema":
+    counted = os.path.getsize(path) <= 256 * 1024 * 1024
+    primary = {}
+    for kind, name in schema:
+        primary[name] = [c[1] for c in sorted(db.execute("pragma table_info(" + quoted(name) + ")").fetchall(), key=lambda c: c[5]) if c[5]] if kind == "table" else []
+    found = []
+    for kind, name in sorted(schema, key=lambda row: row[1])[:request["maxTables"] + 1]:
+        table = {"name": name, "rows": None, "columns": [], "indexes": []}
+        found.append(table)
+        if kind == "view":
+            table["detail"] = "view"
+        try:
+            links = {link[3]: link for link in db.execute("pragma foreign_key_list(" + quoted(name) + ")").fetchall()}
+            for _, column, type_, required, default, key, hidden in db.execute("pragma table_xinfo(" + quoted(name) + ")").fetchall():
+                entry = {"name": column, "type": type_ or "any", "nullable": not required and not key}
+                if default is not None:
+                    entry["default"] = str(default)
+                if key:
+                    entry["key"] = True
+                # An INTEGER PRIMARY KEY is the row's own number: SQLite fills it in.
+                if hidden in (2, 3) or (primary[name] == [column] and (type_ or "").upper() == "INTEGER"):
+                    entry["auto"] = True
+                if column in links:
+                    to = links[column]
+                    target = to[4] or (primary.get(to[2]) or ["rowid"])[min(to[1], max(len(primary.get(to[2]) or []) - 1, 0))]
+                    entry["references"] = {"table": to[2], "column": target}
+                table["columns"].append(entry)
+            for index in db.execute("pragma index_list(" + quoted(name) + ")").fetchall():
+                columns = [c[2] or "(expression)" for c in db.execute("pragma index_info(" + quoted(index[1]) + ")").fetchall()]
+                table["indexes"].append({"name": index[1], "columns": ", ".join(columns), "unique": bool(index[2])})
+            if kind == "table" and counted:
+                table["rows"] = db.execute("select count(*) from " + quoted(name)).fetchone()[0]
+        except sqlite3.Error:
+            pass  # a view over a table that's gone, or a virtual table this SQLite can't open
+    done({"tables": found[:request["maxTables"]], **({"more": True} if len(found) > request["maxTables"] else {})})
+
+if op == "export":
+    try:
+        write_csv(db.execute(request["query"]))
+    except sqlite3.Error as error:
+        sys.exit(str(error))
+    sys.exit(0)
 
 if op == "dump":
     out = sys.stdout
@@ -123,7 +185,7 @@ try:
         if cursor.description:
             limit = request["maxRows"]
             rows = cursor.fetchmany(limit + 1)
-            result = {"type": "rows", "columns": [d[0] for d in cursor.description], "rows": [[cell(v) for v in row] for row in rows[:limit]]}
+            result = {"type": "rows", "columns": [d[0] for d in cursor.description], "rows": cells(rows[:limit])}
             if len(rows) > limit:
                 result["truncated"] = True
             results.append(result)
@@ -190,17 +252,39 @@ export function sqliteTables(sandbox: RoomSandbox, path: string): Promise<Databa
   return askPython<DatabaseTable[]>(sandbox, SCRIPT, { op: "tables", path });
 }
 
+/** The file's tables with their columns, keys, indexes and rows, as for the servers (database-schema.ts). */
+export function sqliteSchema(sandbox: RoomSandbox, path: string): Promise<DatabaseSchema> {
+  return askPython<DatabaseSchema>(sandbox, SCRIPT, { op: "schema", path, maxTables: MAX_TABLES });
+}
+
 /** The console: statements in turn, as for the server databases (a QueryResult). */
 export async function sqliteQuery(sandbox: RoomSandbox, path: string, query: string, maxRows = MAX_ROWS): Promise<QueryResult> {
   const started = Date.now();
-  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path, query, maxRows });
+  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path, query, maxRows, cells: CELL_CHARS });
   return { ...answer, ms: Date.now() - started };
 }
 
-/** A table's first rows, with the query that made them to edit in the console. */
-export async function sqlitePreview(sandbox: RoomSandbox, path: string, name: string): Promise<QueryResult> {
-  const query = `select * from "${name.replace(/"/g, '""')}" limit ${PREVIEW_ROWS};`;
-  return { ...(await sqliteQuery(sandbox, path, query, PREVIEW_ROWS)), query };
+/** A page of a table's rows, sorted and filtered, with the query that made it to edit in the console. */
+export function sqlitePreview(sandbox: RoomSandbox, path: string, name: string, view: TableView = {}): Promise<QueryResult> {
+  return browse("sqlite", quoteName("sqlite", name), view, (query) => sqliteQuery(sandbox, path, query));
+}
+
+/** A page of rows from a file's table, one row more asked for to know whether there's another page. */
+export async function browse(dialect: Dialect, source: string, view: TableView, run: (query: string) => Promise<QueryResult>): Promise<QueryResult> {
+  return { ...onePage(await run(selectRows(dialect, source, view, PREVIEW_ROWS + 1))), query: selectRows(dialect, source, view, PREVIEW_ROWS) };
+}
+
+/** Add, change or delete a table's rows. References are checked, which SQLite only does when asked. */
+export function sqliteChange(sandbox: RoomSandbox, path: string, name: string, change: RowChange): Promise<RowChangeResult> {
+  return changeFile("sqlite", { name }, change, (query) => sqliteQuery(sandbox, path, `pragma foreign_keys = on; ${query}`));
+}
+
+export async function changeFile(dialect: Dialect, table: { name: string; schema?: string }, change: RowChange, run: (query: string) => Promise<QueryResult>): Promise<RowChangeResult> {
+  const query = changeRows(dialect, table, change);
+  const { results, error } = await run(query);
+  if (error) throw new RowChangeError(error);
+  const said = results.at(-1);
+  return { changed: said?.type === "message" ? changedFrom(said.text) : 0, query };
 }
 
 /**
@@ -208,12 +292,21 @@ export async function sqlitePreview(sandbox: RoomSandbox, path: string, name: st
  * how it went. The file is checked first, so a missing or unreadable one is a
  * FileDatabaseError before anything is sent.
  */
-export async function openSqliteDump(
-  sandbox: RoomSandbox,
-  path: string,
-): Promise<{ file: string; body: PassThrough; done: Promise<{ exitCode: number | null; stderr: string }> }> {
+export async function openSqliteDump(sandbox: RoomSandbox, path: string): Promise<Download> {
   await sqliteTables(sandbox, path);
-  const { handle, head } = await start(sandbox, SCRIPT, { op: "dump", path }, 0, LONG_SECONDS);
+  return openScript(sandbox, SCRIPT, { op: "dump", path }, { name: path, extension: "sql", contentType: "application/sql" });
+}
+
+/** A whole table as CSV, or the rows its filters leave. */
+export async function openSqliteExport(sandbox: RoomSandbox, path: string, name: string, view: TableView): Promise<Download> {
+  await sqliteTables(sandbox, path);
+  const query = selectRows("sqlite", quoteName("sqlite", name), { sort: view.sort, filters: view.filters });
+  return openScript(sandbox, SCRIPT, { op: "export", path, query }, { name, extension: "csv", contentType: "text/csv; charset=utf-8" });
+}
+
+/** What a script writes, streamed as it comes: a download named after its table or file, and the day. */
+export async function openScript(sandbox: RoomSandbox, script: string, request: Request, as: { name: string; extension: string; contentType: string }): Promise<Download> {
+  const { handle, head } = await start(sandbox, script, request, 0, LONG_SECONDS);
   const body = new PassThrough();
   const stderr = new Collector(64 * 1024);
   handle.demux(body, stderr);
@@ -224,8 +317,8 @@ export async function openSqliteDump(
     return { exitCode, stderr: stderr.text().trim() };
   });
   handle.stream.write(head);
-  const name = path.split("/").at(-1)!.replace(/\.(db|sqlite3?)$/i, "");
-  return { file: `${name}-${new Date().toISOString().slice(0, 10)}.sql`, body, done };
+  const name = as.name.split("/").at(-1)!.replace(/\.(db|sqlite3?|duckdb|csv|tsv|parquet|jsonl?|ndjson)$/i, "");
+  return { file: `${name.replace(/[^\w.-]/g, "_")}-${new Date().toISOString().slice(0, 10)}.${as.extension}`, contentType: as.contentType, body, done };
 }
 
 /** Run SQL through the file as a script: a seed, or a backup to restore. `bytes` is exactly how much `input` holds. */

@@ -110,7 +110,7 @@ try {
   const set = preview.body?.results?.[0];
   check("previewColumns", JSON.stringify(set?.columns) === JSON.stringify(["id", "body", "score", "data"]), JSON.stringify(set));
   check("previewValues", JSON.stringify(set?.rows) === JSON.stringify([["1", "first", "1.5", "<2 bytes>"], ["2", null, "2.0", null]]), JSON.stringify(set?.rows));
-  check("previewQuery", preview.body?.query === 'select * from "notes" limit 100;', preview.body?.query);
+  check("previewQuery", preview.body?.query === 'select * from "notes" limit 100', preview.body?.query);
   const weird = await call("POST", "sqlite/preview", { path: db, name: 'we"ird' });
   check("awkwardName", weird.body?.results?.[0]?.rows?.[0]?.[0] === "7", JSON.stringify(weird.body));
 
@@ -123,6 +123,26 @@ try {
 
   const long = await call("POST", "sqlite/query", { path: db, query: "with recursive c(i) as (select 1 union all select i + 1 from c where i < 600) select i from c" });
   check("cutAt500", long.body?.results?.[0]?.rows?.length === 500 && long.body.results[0].truncated === true, String(long.body?.results?.[0]?.rows?.length));
+
+  // What it's made of, a page of rows as sorted and filtered, rows changed one at a time, and a table as CSV.
+  await call("POST", "sqlite/query", { path: db, query: "create table tags (id integer primary key, note_id int not null references notes, name text default 'new'); create unique index tag_names on tags (note_id, name); insert into tags (note_id, name) values (1, 'a')" });
+  const schema = await call("POST", "sqlite/schema", { path: db });
+  const tags = schema.body?.tables?.find((t) => t.name === "tags");
+  check("schemaHasColumnsAndRows", tags?.rows === 1 && JSON.stringify(tags.columns.map((c) => [c.name, c.type, c.nullable])) === JSON.stringify([["id", "INTEGER", false], ["note_id", "INT", false], ["name", "TEXT", true]]) && schema.body.tables.find((t) => t.name === "recent")?.detail === "view", JSON.stringify(tags ?? schema.body));
+  check("schemaHasKeysAndIndexes", tags?.columns[0].key === true && tags.columns[0].auto === true && JSON.stringify(tags.columns[1].references) === '{"table":"notes","column":"id"}' && tags.columns[2].default === "'new'" && tags.indexes.some((i) => i.name === "tag_names" && i.unique && i.columns === "note_id, name"), JSON.stringify(tags));
+  const page = await call("POST", "sqlite/preview", { path: db, name: "notes", sort: [{ column: "id", desc: true }], filters: [{ column: "body", op: "contains", value: "I" }] });
+  check("sortsAndFilters", JSON.stringify(page.body?.results?.[0]?.rows?.map((r) => r[0])) === '["3","1"]', JSON.stringify(page.body));
+  const change = (change) => call("POST", "sqlite/change", { path: db, name: "tags", change });
+  const added = await change({ type: "insert", values: { note_id: "1", name: "it's" } });
+  const edited = await change({ type: "update", key: { id: "2" }, values: { name: null } });
+  const gone = await change({ type: "update", key: { id: "99" }, values: { name: "x" } });
+  const orphan = await change({ type: "insert", values: { note_id: "77" } });
+  const removed = await change({ type: "delete", keys: [{ id: "2" }] });
+  check("changesRows", added.body?.changed === 1 && edited.body?.changed === 1 && removed.body?.changed === 1 && gone.body?.changed === 0, JSON.stringify([added.body, edited.body, removed.body, gone.body]));
+  check("keepsReferencesWhole", orphan.status === 409 && /FOREIGN KEY/i.test(orphan.body?.error ?? ""), JSON.stringify(orphan.body));
+  const csv = await fetch(`${RUNNER}/rooms/${ROOM}/sqlite/export?view=${encodeURIComponent(JSON.stringify({ path: db, name: "notes", sort: [{ column: "id" }] }))}`, { headers: { authorization: token() } });
+  const csvText = await csv.text();
+  check("downloadsATableAsCsv", csv.headers.get("content-type")?.startsWith("text/csv") && csvText.startsWith("id,body,score,data\n1,first,1.5,\\x00ff\n2,,2.0,\n"), JSON.stringify(csvText));
 
   const outside = await call("POST", "sqlite/tables", { path: "../etc/passwd" });
   check("outsideRefused", outside.status === 400, JSON.stringify(outside));

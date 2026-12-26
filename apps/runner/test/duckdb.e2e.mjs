@@ -38,15 +38,17 @@ const rows = (answer) => answer.body?.results?.[0]?.rows;
 
 const docker = new Docker();
 /** A command in the room's sandbox, as the room's user (umask 002, as the runner's own). */
-async function inSandbox(script) {
+async function inSandbox(script, input) {
   const exec = await docker.getContainer(`cc-${NAMESPACE}-room-${ROOM.toLowerCase()}`).exec({
     Cmd: ["sh", "-c", `umask 002; ${script}`],
     User: "10001",
     WorkingDir: "/workspace",
+    AttachStdin: Boolean(input),
     AttachStdout: true,
     AttachStderr: true,
   });
-  const stream = await exec.start({});
+  const stream = await exec.start(input ? { hijack: true, stdin: true } : {});
+  if (input) stream.write(input);
   let text = "";
   stream.on("data", (chunk) => (text += chunk.toString("latin1")));
   await new Promise((resolve) => stream.on("end", resolve));
@@ -104,7 +106,7 @@ try {
   const tables = await call("POST", "duckdb/tables", {});
   check("dataFilesAsTables", tables.body?.some?.((t) => t.name === `${dir}/sales.csv` && t.detail === "csv") && tables.body.some((t) => t.name === `${dir}/sub/items.parquet` && t.detail === "parquet"), JSON.stringify(tables.body).slice(0, 200));
   const preview = await call("POST", "duckdb/preview", { name: `${dir}/sales.csv` });
-  check("previewsACsv", JSON.stringify(preview.body?.results?.[0]?.columns) === '["region","amount"]' && rows(preview)?.length === 3 && preview.body.query === `select * from '${dir}/sales.csv' limit 100;`, JSON.stringify(preview.body));
+  check("previewsACsv", JSON.stringify(preview.body?.results?.[0]?.columns) === '["region","amount"]' && rows(preview)?.length === 3 && preview.body.query === `select * from '${dir}/sales.csv' limit 100`, JSON.stringify(preview.body));
   const grouped = await call("POST", "duckdb/query", { query: `select region, sum(amount) as total from '${dir}/sales.csv' group by region order by region` });
   check("queriesACsv", JSON.stringify(rows(grouped)) === '[["north","17"],["south","5"]]', JSON.stringify(grouped.body));
   const json = await call("POST", "duckdb/query", { query: `select sum(n) from '${dir}/events.jsonl'` });
@@ -123,9 +125,35 @@ try {
   check("statementsInTurn", JSON.stringify(texts) === JSON.stringify(["1 row changed.", "Done.", '[["2"]]', "3 rows written."]), JSON.stringify(several.body));
   check("firstErrorEnds", /nope/.test(several.body?.error ?? ""), several.body?.error);
   const filePreview = await call("POST", "duckdb/preview", { path: db, name: "items" });
-  check("changesSaved", rows(filePreview)?.length === 3 && filePreview.body.query === 'select * from "items" limit 100;', JSON.stringify(filePreview.body));
+  check("changesSaved", rows(filePreview)?.length === 3 && filePreview.body.query === 'select * from "items" limit 100', JSON.stringify(filePreview.body));
   const long = await call("POST", "duckdb/query", { query: "select * from range(600)" });
   check("cutAt500", rows(long)?.length === 500 && long.body.results[0].truncated === true, String(rows(long)?.length));
+
+  // What a file and the data files are made of, a page of rows, rows changed, a table as CSV, and a backup.
+  await call("POST", "duckdb/query", { path: db, query: "create schema staging; create table staging.boxes (id int primary key, label varchar default 'x', price double)" });
+  const schema = await call("POST", "duckdb/schema", { path: db });
+  const boxes = schema.body?.tables?.find((t) => t.name === "boxes");
+  check("schemaOfAFile", boxes?.schema === "staging" && boxes.columns[0].key === true && boxes.columns[0].type === "INTEGER" && schema.body.tables.find((t) => t.name === "items")?.rows === 3 && schema.body.tables.find((t) => t.name === "cheap")?.detail === "view", JSON.stringify(schema.body));
+  const dataSchema = await call("POST", "duckdb/schema", {});
+  const sales = dataSchema.body?.tables?.find((t) => t.name === `${dir}/sales.csv`);
+  check("schemaOfDataFiles", sales?.rows === 3 && JSON.stringify(sales.columns.map((c) => [c.name, c.type])) === '[["region","VARCHAR"],["amount","BIGINT"]]', JSON.stringify(sales ?? dataSchema.body).slice(0, 300));
+  const page = await call("POST", "duckdb/preview", { name: `${dir}/sales.csv`, sort: [{ column: "amount", desc: true }], filters: [{ column: "region", op: "starts with", value: "NOR" }] });
+  check("sortsAndFiltersACsv", JSON.stringify(rows(page)) === '[["north","10"],["north","7"]]', JSON.stringify(page.body));
+  const change = (change) => call("POST", "duckdb/change", { path: db, name: "boxes", schema: "staging", change });
+  const added = await change({ type: "insert", values: { id: "1", label: "it's \\ here" } });
+  const edited = await change({ type: "update", key: { id: "1" }, values: { price: "2.5" } });
+  const twice = await change({ type: "insert", values: { id: "1" } });
+  check("changesRows", added.body?.changed === 1 && edited.body?.changed === 1 && twice.status === 409 && /duplicate/i.test(twice.body?.error ?? ""), JSON.stringify([added.body, edited.body, twice.body]));
+  const download = (path) => fetch(`${RUNNER}/rooms/${ROOM}/duckdb/${path}`, { headers: { authorization: token() } });
+  const csv = await (await download(`export?view=${encodeURIComponent(JSON.stringify({ path: db, name: "boxes", schema: "staging" }))}`)).text();
+  check("downloadsATableAsCsv", csv === "id,label,price\n1,it's \\ here,2.5\n", JSON.stringify(csv));
+  const bad = await download(`export?view=${encodeURIComponent(JSON.stringify({ path: db, name: "nope" }))}`);
+  check("aFailedDownloadSaysWhy", bad.status === 409 && /nope/.test((await bad.json()).error), String(bad.status));
+  const backup = await download(`dump?path=${encodeURIComponent(db)}`);
+  const bytes = Buffer.from(await backup.arrayBuffer());
+  // It opens as a database of its own, with everything in it.
+  const restored = await inSandbox(`head -c ${bytes.length} > /tmp/cc-backup.duckdb; python3 -c "import duckdb; print(duckdb.connect('/tmp/cc-backup.duckdb').execute('select label from staging.boxes').fetchall())"; rm -f /tmp/cc-backup.duckdb`, bytes);
+  check("backsUpAFile", backup.status === 200 && /shop-\d{4}-\d\d-\d\d\.duckdb/.test(backup.headers.get("content-disposition") ?? "") && bytes.subarray(8, 12).toString() === "DUCK" && restored.includes("here"), `${bytes.length} bytes, ${restored}`);
 
   const missing = await call("POST", "duckdb/query", { path: `${dir}/nothing.duckdb`, query: "create table t (x int)" });
   const created = await inSandbox(`test -e ${dir}/nothing.duckdb && echo there || echo absent`);

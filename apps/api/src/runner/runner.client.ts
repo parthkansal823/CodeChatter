@@ -154,7 +154,7 @@ export class RunnerClient {
    * isn't running, or a request it can't take, comes back as the runner's own
    * words.
    */
-  async databaseTool<T>(roomId: string, user: RunnerUser, kind: DatabaseKind, action: "query" | "tables" | "preview", body?: unknown): Promise<T> {
+  async databaseTool<T>(roomId: string, user: RunnerUser, kind: DatabaseKind, action: "query" | "tables" | "schema" | "preview" | "change", body?: unknown): Promise<T> {
     const response = await this.call(`/rooms/${roomId}/databases/${kind}/${action}`, {
       method: body === undefined ? "GET" : "POST",
       headers: this.headers(roomId, user),
@@ -215,8 +215,8 @@ export class RunnerClient {
     return (await response.json()) as { text: string };
   }
 
-  /** The room's SQLite or DuckDB files (runner: sqlite.ts, duckdb.ts): the list, or a file's tables, a query or a table's first rows. */
-  async fileDatabase<T>(engine: "sqlite" | "duckdb", roomId: string, user: RunnerUser, action: "files" | "tables" | "query" | "preview", body?: unknown): Promise<T> {
+  /** The room's SQLite or DuckDB files (runner: sqlite.ts, duckdb.ts): the list, or a file's tables, what they're made of, a query, a page of rows or a change to them. */
+  async fileDatabase<T>(engine: "sqlite" | "duckdb", roomId: string, user: RunnerUser, action: "files" | "tables" | "schema" | "query" | "preview" | "change", body?: unknown): Promise<T> {
     const response = await this.call(`/rooms/${roomId}/${engine}${action === "files" ? "" : `/${action}`}`, {
       method: body === undefined ? "GET" : "POST",
       headers: this.headers(roomId, user),
@@ -230,12 +230,12 @@ export class RunnerClient {
     return (await response.json()) as T;
   }
 
-  /** A SQLite file's backup or load, streamed as for the servers' (`action` carries its query string). */
-  async sqliteStream(roomId: string, user: RunnerUser, action: string, init: RequestInit & { duplex?: "half" }): Promise<Response> {
-    const response = await this.call(`/rooms/${roomId}/sqlite/${action}`, { ...init, headers: { ...this.headers(roomId, user), ...(init.headers as Record<string, string>) } });
+  /** A SQLite or DuckDB file's backup, table download or load, streamed as for the servers' (`action` carries its query string). */
+  async fileDatabaseStream(engine: "sqlite" | "duckdb", roomId: string, user: RunnerUser, action: string, init: RequestInit & { duplex?: "half" }): Promise<Response> {
+    const response = await this.call(`/rooms/${roomId}/${engine}/${action}`, { ...init, headers: { ...this.headers(roomId, user), ...(init.headers as Record<string, string>) } });
     if ([400, 404, 409, 411, 413].includes(response.status)) {
       const message = ((await response.json().catch(() => ({}))) as { error?: string }).error;
-      throw new HttpException(message ?? "SQLite couldn't do that.", response.status);
+      throw new HttpException(message ?? "The database couldn't do that.", response.status);
     }
     if (!response.ok) throw new RunnerUnavailableError();
     return response;

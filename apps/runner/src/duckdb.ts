@@ -1,8 +1,11 @@
-import type { DatabaseTable, DuckdbListing, QueryResult } from "@codechatter/contracts";
+import { CELL_CHARS, type DatabaseSchema, type DatabaseTable, type DuckdbListing, type QueryResult, type RowChange, type RowChangeResult, type TableView } from "@codechatter/contracts";
 
-import { MAX_ROWS, PREVIEW_ROWS } from "./database-queries.js";
+import { MAX_ROWS } from "./database-queries.js";
+import { MAX_TABLES } from "./database-schema.js";
 import type { RoomSandbox } from "./sandbox.js";
-import { askPython } from "./sqlite.js";
+import type { Download } from "./databases.js";
+import { askPython, browse, changeFile, openScript } from "./sqlite.js";
+import { quoteValue, selectRows, tableName } from "./table-sql.js";
 
 /**
  * DuckDB in the Databases tool (roadmap §14 D): the room's DuckDB files, and SQL over its
@@ -16,23 +19,26 @@ import { askPython } from "./sqlite.js";
  *   files     DuckDB files (by their header) and data files (by their extension), at most
  *             50 and 200, dependency and build folders skipped
  *   tables    a file's tables and views, or without one the data files, by path
+ *   schema    the same with their columns, keys, indexes and rows; data files as far as a
+ *             few seconds go, since DuckDB has to look inside each
  *   query     each statement in turn; INSERT, UPDATE and DELETE say how many rows changed,
  *             other statements without rows say "Done."
+ *   export    a query's rows as CSV
+ *   dump      a backup: the file itself, after a checkpoint
  */
 const SCRIPT = String.raw`
-import json, os, sys
+import csv, json, os, sys, time
 
 request = json.loads(sys.stdin.buffer.readline())
 op = request["op"]
 SKIP = {"node_modules", ".git", ".venv", "venv", "__pycache__", ".next", ".nuxt", ".svelte-kit", "dist", "build", "target", ".cache", ".npm"}
 DATA = (".csv", ".tsv", ".parquet", ".json", ".jsonl", ".ndjson")
-CELL = 2000
 
 def done(value):
     sys.stdout.write(json.dumps(value))
     sys.exit(0)
 
-def cell(value):
+def cell(value, chars):
     if value is None:
         return None
     if isinstance(value, (bytes, bytearray)):
@@ -43,7 +49,20 @@ def cell(value):
         text = json.dumps(value, default=str)
     else:
         text = str(value)
-    return text if len(text) <= CELL else text[:CELL] + "…"
+    return text if len(text) <= chars else text[:chars] + "…"
+
+def write_csv(cursor):
+    out = csv.writer(sys.stdout, lineterminator="\n")
+    out.writerow([d[0] for d in cursor.description])
+    while True:
+        rows = cursor.fetchmany(1000)
+        if not rows:
+            break
+        out.writerows([["\\x" + bytes(v).hex() if isinstance(v, (bytes, bytearray)) else json.dumps(v, default=str) if isinstance(v, (list, dict)) else v for v in row] for row in rows])
+
+def cells(rows):
+    chars = request["cells"]["few"] if len(rows) <= request["cells"]["fewRows"] else request["cells"]["many"]
+    return [[cell(v, chars) for v in row] for row in rows]
 
 def walk():
     looked = 0
@@ -96,6 +115,86 @@ if op == "tables":
     rows = db.execute("select table_name, table_type from information_schema.tables where table_schema = 'main' order by table_name").fetchall()
     done([dict(name=name, **({"detail": "view"} if kind == "VIEW" else {})) for name, kind in rows])
 
+if op == "schema" and not path:
+    until = time.time() + 6
+    found = []
+    for full, _ in zip(data_files(), range(200)):
+        name = os.path.relpath(full, "/workspace")
+        table = {"name": name, "detail": full.rsplit(".", 1)[-1].lower(), "rows": None, "columns": [], "indexes": []}
+        found.append(table)
+        if time.time() > until:
+            continue
+        source = "'" + name.replace("'", "''") + "'"
+        try:
+            table["columns"] = [{"name": row[0], "type": row[1], "nullable": True} for row in db.execute("describe select * from " + source).fetchall()]
+            if name.lower().endswith(".parquet") or os.path.getsize(full) <= 8 * 1024 * 1024:
+                table["rows"] = db.execute("select count(*) from " + source).fetchone()[0]
+        except Exception:
+            pass  # not a table after all: a package.json, a broken CSV
+    done({"tables": found})
+
+if op == "schema":
+    def records(query):
+        cursor = db.execute(query)
+        names = [d[0] for d in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
+    here = "database_name = current_database() and not internal"
+    tables = [(t["schema_name"], t["table_name"], t["estimated_size"]) for t in records("select * from duckdb_tables() where " + here)]
+    tables += [(v["schema_name"], v["view_name"], None) for v in records("select * from duckdb_views() where " + here)]
+    tables.sort(key=lambda t: (t[0] != "main", t[0], t[1]))
+    columns = records("select * from duckdb_columns() where " + here + " order by column_index")
+    constraints = records("select * from duckdb_constraints() where database_name = current_database()")
+    indexes = records("select * from duckdb_indexes() where database_name = current_database()")
+    found = []
+    for schema, name, size in tables[:request["maxTables"]]:
+        mine = lambda row: row["schema_name"] == schema and row["table_name"] == name
+        keys, links, table_indexes = [], {}, []
+        for constraint in filter(mine, constraints):
+            on = list(constraint["constraint_column_names"] or [])
+            if constraint["constraint_type"] == "PRIMARY KEY":
+                keys = on
+            if constraint["constraint_type"] in ("PRIMARY KEY", "UNIQUE"):
+                table_indexes.append({"name": constraint.get("constraint_name") or constraint["constraint_type"].lower(), "columns": ", ".join(on), "unique": True})
+            if constraint["constraint_type"] == "FOREIGN KEY" and constraint.get("referenced_table"):
+                for column, to in zip(on, constraint.get("referenced_column_names") or []):
+                    links[column] = {"table": constraint["referenced_table"], "column": to}
+        for index in filter(mine, indexes):
+            table_indexes.append({"name": index["index_name"], "columns": str(index.get("expressions") or "").strip("[]"), "unique": bool(index["is_unique"])})
+        entry = {"name": name, "rows": size, "indexes": table_indexes, "columns": []}
+        if schema != "main":
+            entry["schema"] = schema
+        if size is None:
+            entry["detail"] = "view"
+        for column in filter(mine, columns):
+            default = column["column_default"]
+            entry["columns"].append({
+                "name": column["column_name"], "type": column["data_type"], "nullable": bool(column["is_nullable"]) and column["column_name"] not in keys,
+                **({"default": str(default)} if default is not None else {}),
+                **({"key": True} if column["column_name"] in keys else {}),
+                **({"auto": True} if str(default or "").startswith("nextval(") else {}),
+                **({"references": links[column["column_name"]]} if column["column_name"] in links else {}),
+            })
+        found.append(entry)
+    done({"tables": found, **({"more": True} if len(tables) > request["maxTables"] else {})})
+
+if op == "export":
+    try:
+        write_csv(db.execute(request["query"]))
+    except Exception as error:
+        sys.exit(str(error))
+    sys.exit(0)
+
+if op == "dump":
+    # Everything written so far is put in the file itself, which nobody else can write while it's open here.
+    db.execute("checkpoint")
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            sys.stdout.buffer.write(chunk)
+    sys.exit(0)
+
 CHANGES = {"INSERT", "UPDATE", "DELETE"}
 ROWS = {"SELECT", "EXPLAIN", "PRAGMA", "CALL", "RELATION"}
 results = []
@@ -119,7 +218,7 @@ try:
             continue
         limit = request["maxRows"]
         rows = cursor.fetchmany(limit + 1)
-        result = {"type": "rows", "columns": columns, "rows": [[cell(v) for v in row] for row in rows[:limit]]}
+        result = {"type": "rows", "columns": columns, "rows": cells(rows[:limit])}
         if len(rows) > limit:
             result["truncated"] = True
         results.append(result)
@@ -138,15 +237,38 @@ export function duckdbTables(sandbox: RoomSandbox, path: string | undefined): Pr
   return askPython<DatabaseTable[]>(sandbox, SCRIPT, { op: "tables", path: path ?? null });
 }
 
+/** The same with their columns, keys, indexes and rows, as for the servers (database-schema.ts). */
+export function duckdbSchema(sandbox: RoomSandbox, path: string | undefined): Promise<DatabaseSchema> {
+  return askPython<DatabaseSchema>(sandbox, SCRIPT, { op: "schema", path: path ?? null, maxTables: MAX_TABLES });
+}
+
 export async function duckdbQuery(sandbox: RoomSandbox, path: string | undefined, query: string, maxRows = MAX_ROWS): Promise<QueryResult> {
   const started = Date.now();
-  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path: path ?? null, query, maxRows });
+  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path: path ?? null, query, maxRows, cells: CELL_CHARS });
   return { ...answer, ms: Date.now() - started };
 }
 
-/** A table's first rows, or a data file's (DuckDB reads it by its path), with the query to edit in the console. */
-export async function duckdbPreview(sandbox: RoomSandbox, path: string | undefined, name: string): Promise<QueryResult> {
-  const source = path ? `"${name.replace(/"/g, '""')}"` : `'${name.replace(/'/g, "''")}'`;
-  const query = `select * from ${source} limit ${PREVIEW_ROWS};`;
-  return { ...(await duckdbQuery(sandbox, path, query, PREVIEW_ROWS)), query };
+/** A page of a table's rows, or a data file's (DuckDB reads it by its path), with the query to edit in the console. */
+export function duckdbPreview(sandbox: RoomSandbox, path: string | undefined, table: { name: string; schema?: string }, view: TableView = {}): Promise<QueryResult> {
+  return browse("duckdb", sourceOf(path, table), view, (query) => duckdbQuery(sandbox, path, query));
+}
+
+const sourceOf = (path: string | undefined, table: { name: string; schema?: string }) => (path ? tableName("duckdb", table) : quoteValue("duckdb", table.name));
+
+/** A whole table (or data file) as CSV, or the rows its filters leave. The tables are read first, so a file that can't be opened says so. */
+export async function openDuckdbExport(sandbox: RoomSandbox, path: string | undefined, table: { name: string; schema?: string }, view: TableView): Promise<Download> {
+  await duckdbTables(sandbox, path);
+  const query = selectRows("duckdb", sourceOf(path, table), { sort: view.sort, filters: view.filters });
+  return openScript(sandbox, SCRIPT, { op: "export", path: path ?? null, query }, { name: table.name, extension: "csv", contentType: "text/csv; charset=utf-8" });
+}
+
+/** A backup: the DuckDB file itself, whole and at rest. Uploading it to a room puts it back. */
+export async function openDuckdbDump(sandbox: RoomSandbox, path: string): Promise<Download> {
+  await duckdbTables(sandbox, path);
+  return openScript(sandbox, SCRIPT, { op: "dump", path }, { name: path, extension: "duckdb", contentType: "application/octet-stream" });
+}
+
+/** Add, change or delete rows of a DuckDB file's table. */
+export function duckdbChange(sandbox: RoomSandbox, path: string, table: { name: string; schema?: string }, change: RowChange): Promise<RowChangeResult> {
+  return changeFile("duckdb", table, change, (query) => duckdbQuery(sandbox, path, query));
 }

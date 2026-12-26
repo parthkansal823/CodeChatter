@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { loadCommand, MAX_ROWS, mongoEval, parseMongo, parseMysqlXml, parsePsql, parseQueryOutput, parseValkey, previewQuery, redisRows, sniff, tablesFrom } from "./database-queries.js";
+import { CELL_CHARS, isCutCell } from "@codechatter/contracts";
+
+import { capped, loadCommand, MAX_ROWS, mongoError, mongoEval, parseMongo, parseMysqlXml, parsePsql, parseQueryOutput, parseValkey, queryCommand, redisRows, sniff, tablesFrom } from "./database-queries.js";
 
 // Outputs captured from the real clients (postgres:18-alpine, mysql:8.4, mongo:8.0, valkey:9-alpine).
 const US = "\x1f";
@@ -27,6 +29,26 @@ describe("parsePsql", () => {
     const [set] = parsePsql(`n${RS}${rows}${RS}(${MAX_ROWS + 5} rows)\n`);
     expect(set).toMatchObject({ type: "rows", truncated: true });
     expect(set?.type === "rows" && set.rows.length).toBe(MAX_ROWS);
+  });
+
+  it("shows the whole rows of an answer that was cut, not its raw text", () => {
+    expect(parsePsql(`SET\nid${US}name${RS}1${US}Rex${RS}2${US}Mi`, true)).toEqual([
+      { type: "message", text: "SET" },
+      { type: "rows", columns: ["id", "name"], rows: [["1", "Rex"]], truncated: true },
+    ]);
+  });
+});
+
+describe("capped", () => {
+  it("cuts long values, less when there are only a few rows", () => {
+    const long = "x".repeat(CELL_CHARS.few + 10);
+    const few = capped(["a"], [[long]]);
+    const many = capped(["a"], Array.from({ length: CELL_CHARS.fewRows + 1 }, () => [long]));
+    const first = (set: typeof few) => (set.type === "rows" ? set.rows[0]![0]! : "");
+    expect(first(few)).toHaveLength(CELL_CHARS.few + 1);
+    expect(first(many)).toHaveLength(CELL_CHARS.many + 1);
+    expect(isCutCell(first(few)) && isCutCell(first(many))).toBe(true);
+    expect(isCutCell("wait…")).toBe(false);
   });
 });
 
@@ -80,12 +102,14 @@ describe("parseMysqlXml", () => {
 });
 
 describe("parseMongo", () => {
+  const answer = (json: string, printed = "") => `${printed}\x01cc-answer\n${json}\n`;
+
   it("shows documents as a table", () => {
     const docs = JSON.stringify([
       { _id: { $oid: "6ac8d1d02e3db9b8e7d1d198" }, name: "Ada", born: { $date: "1815-12-10T00:00:00Z" } },
       { _id: { $oid: "6ac8d1d02e3db9b8e7d1d199" }, name: "Linus", tags: ["git"] },
     ]);
-    expect(parseMongo(docs, "", 0)).toEqual({
+    expect(parseMongo(answer(docs), "", 0)).toEqual({
       results: [
         {
           type: "rows",
@@ -94,6 +118,7 @@ describe("parseMongo", () => {
             ["6ac8d1d02e3db9b8e7d1d198", "Ada", "1815-12-10T00:00:00Z", null],
             ["6ac8d1d02e3db9b8e7d1d199", "Linus", null, '["git"]'],
           ],
+          ids: ['{"$oid":"6ac8d1d02e3db9b8e7d1d198"}', '{"$oid":"6ac8d1d02e3db9b8e7d1d199"}'],
         },
       ],
       error: null,
@@ -101,13 +126,24 @@ describe("parseMongo", () => {
   });
 
   it("shows any other answer as JSON, and an error by its message", () => {
-    expect(parseMongo("2\n", "", 0)).toEqual({ results: [{ type: "value", text: "2" }], error: null });
+    expect(parseMongo(answer("2"), "", 0)).toEqual({ results: [{ type: "value", text: "2" }], error: null });
+    expect(parseMongo(answer('"\\u0001cc-done"'), "", 0)).toEqual({ results: [{ type: "message", text: "Done." }], error: null });
     expect(parseMongo(JSON.stringify({ message: "db.nope.findd is not a function", name: "TypeError" }), "", 1)).toEqual({ results: [], error: "db.nope.findd is not a function" });
   });
 
-  it("reads a cursor into an array, one past the limit", () => {
-    expect(mongoEval("db.people.find({ a: 1 });")).toContain("const __cc = (db.people.find({ a: 1 }));");
-    expect(mongoEval("db.people.find()")).toContain(`__cc.limit(${MAX_ROWS + 1})`);
+  it("keeps what a script printed itself, and finds the error after it", () => {
+    expect(parseMongo(answer("null", "hello\n"), "", 0).results).toEqual([
+      { type: "value", text: "hello" },
+      { type: "value", text: "null" },
+    ]);
+    expect(mongoError('{ "a": 1 }\n{ "b": 2 }\n{"message":"it broke\\nhere","name":"Error"}\n', "", 1)).toBe("it broke");
+  });
+
+  it("runs several statements and shows the last one's value, a cursor's documents up to the limit", () => {
+    const script = mongoEval("const n = 1; db.people.find({ a: n }); // all");
+    expect(script).toContain("const n = 1;\nconst __cc = (db.people.find({ a: n })\n);");
+    expect(script).toContain(`__ccRows.length < ${MAX_ROWS + 1}`);
+    expect(mongoEval("show collections;")).toContain("db.getCollectionNames()");
   });
 });
 
@@ -137,12 +173,31 @@ describe("parseValkey", () => {
 
 describe("parseQueryOutput", () => {
   it("explains a timeout", () => {
-    expect(parseQueryOutput("postgres", "", "", 124, "select pg_sleep(60)").error).toMatch(/longer than 30 seconds/);
+    expect(parseQueryOutput("postgres", { stdout: "", stderr: "", exitCode: 124, cut: false }, "select pg_sleep(60)").error).toMatch(/longer than 30 seconds/);
   });
 
   it("gives MySQL's error without its prefix", () => {
     const stderr = "ERROR 1064 (42000) at line 1: You have an error in your SQL syntax near 'selec x' at line 1\n";
-    expect(parseQueryOutput("mysql", "", stderr, 1, "selec x").error).toBe("You have an error in your SQL syntax near 'selec x' at line 1");
+    expect(parseQueryOutput("mysql", { stdout: "", stderr, exitCode: 1, cut: false }, "selec x").error).toBe("You have an error in your SQL syntax near 'selec x' at line 1");
+  });
+});
+
+describe("a query's command", () => {
+  it("shows psql's own commands as psql prints them", () => {
+    expect(queryCommand("postgres", "\\d pets", "pw").cmd).not.toContain("-A");
+    expect(queryCommand("postgres", "select 1", "pw").cmd).toContain("-A");
+    expect(parseQueryOutput("postgres", { stdout: " Table \n a | b\n", stderr: "", exitCode: 0, cut: false }, "\\d pets").results).toEqual([{ type: "value", text: " Table \n a | b" }]);
+  });
+
+  it("says what to do when one huge value is too long to show", () => {
+    expect(parseQueryOutput("mongo", { stdout: "[{", stderr: "", exitCode: 141, cut: true }, "db.a.find()").error).toMatch(/fewer rows/);
+    // Rows that came whole are shown, and the client being stopped isn't an error.
+    expect(parseQueryOutput("postgres", { stdout: `a${RS}1${RS}2`, stderr: "", exitCode: 141, cut: true }, "select").error).toBeNull();
+  });
+
+  it("leaves comments out of Redis commands", () => {
+    expect(queryCommand("redis", "# note\n\nGET a", "pw").cmd.at(-1)).toBe("GET a");
+    expect(parseValkey('"1"\n', "# note\nGET a")).toMatchObject({ rows: [["GET a", "1"]] });
   });
 });
 
@@ -164,12 +219,6 @@ describe("loading files", () => {
 });
 
 describe("table browser", () => {
-  it("quotes names for each database", () => {
-    expect(previewQuery("postgres", { schema: "sales", name: 'odd"name' })).toBe('select * from "sales"."odd""name" limit 100');
-    expect(previewQuery("mysql", { name: "odd`name" })).toBe("select * from `odd``name` limit 100");
-    expect(previewQuery("mongo", { name: 'we"ird' })).toBe('db.getCollection("we\\"ird").find().limit(100)');
-  });
-
   it("lists Postgres tables with their schema when it isn't public", () => {
     const rows = { type: "rows" as const, columns: ["table_schema", "table_name", "table_type"], rows: [["public", "notes", "BASE TABLE"], ["sales", "orders", "VIEW"]] };
     expect(tablesFrom("postgres", [rows])).toEqual([{ name: "notes" }, { name: "orders", schema: "sales", detail: "view" }]);

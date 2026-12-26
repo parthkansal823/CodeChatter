@@ -16,12 +16,15 @@ const LABELS: Record<string, string> = {
   "checkpoint.delete": "Deleted a checkpoint",
   "database.delete": "Deleted a database",
   "database.dump": "Downloaded a database backup",
+  "database.export": "Downloaded a database table",
   "database.load": "Loaded a database backup",
   "database.reset": "Emptied a database",
   "database.start": "Started a database",
   "database.stop": "Stopped a database",
   "dev.start": "Started a dev server",
   "dev.stop": "Stopped a dev server",
+  "duckdb.dump": "Downloaded a DuckDB backup",
+  "duckdb.export": "Downloaded a DuckDB table",
   "interview.ai-review": "Asked the AI to review an interview",
   "interview.recording.delete": "Deleted an interview's recording",
   "interview.recording.view": "Watched an interview's recording",
@@ -51,6 +54,7 @@ const LABELS: Record<string, string> = {
   "sandbox.installs.allow": "Allowed package installs",
   "sandbox.installs.stop": "Stopped package installs",
   "sqlite.dump": "Downloaded a SQLite backup",
+  "sqlite.export": "Downloaded a SQLite table",
   "sqlite.load": "Loaded a SQLite backup",
 };
 

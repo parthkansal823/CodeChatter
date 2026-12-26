@@ -1,39 +1,53 @@
 import {
   DATABASE_KINDS,
   DATABASES,
+  PREVIEW_ROWS,
   type DatabaseConnection,
   type DatabaseKind,
+  type DatabaseSchema,
   type DatabaseStatus,
   type DatabaseTable,
   type QueryResult,
   type QueryResultSet,
+  type RowChange,
+  type RowChangeResult,
+  type TableView,
 } from "@codechatter/contracts";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
-import { type Duplex, PassThrough, Writable } from "node:stream";
+import { type Duplex, PassThrough, type Readable, type Transform, Writable } from "node:stream";
 
 import {
   capped,
+  type ClientOutput,
   dumpCommand,
   loadCommand,
   MAX_ROWS,
+  mongoAnswer,
+  mongoError,
   parseQueryOutput,
-  previewQuery,
   queryCommand,
   redisPreview,
   redisRows,
   sniff,
   tablesCommand,
   tablesFrom,
+  WHOLE,
 } from "./database-queries.js";
-
+import { MONGO_SCHEMA, mongoSchema, mysqlCounts, mysqlSchema, mysqlSchemaQuery, POSTGRES_SCHEMA, postgresSchema, REDIS_KEYS, redisSchema } from "./database-schema.js";
 import type { Env } from "./env.js";
 import { log, messageOf } from "./log.js";
 import { exitCodeOnceEnded, type ExecHandle, type RoomSandbox } from "./sandbox.js";
+import { exportCommand } from "./table-export.js";
+import { changeRows, changedFrom, mongoChange, mongoChanged, mongoRows, redisChange, RowChangeError, selectRows, tableName } from "./table-sql.js";
 
 export const LABEL_KIND = "codechatter.database";
 /** Most of a client's output read; a longer answer is cut, and says so. */
 const MAX_OUTPUT = 4 * 1024 * 1024;
+/** Linux takes 128 KB in one argument, which is how a client gets its query. */
+const MAX_QUERY_BYTES = 120_000;
+/** Before a client's exit code, at the end of its standard error: it runs in a pipe, whose own exit code is another's. */
+const EXIT_MARK = "\x01cc-exit:";
 
 export type Spec = {
   image: string;
@@ -139,6 +153,9 @@ export function databaseEnv(password: string): string[] {
     `MYSQL_PWD=${password}`,
   ];
 }
+
+/** A file on its way to someone: what it's called, its bytes as they come, and how it ended. */
+export type Download = { file: string; contentType: string; body: Readable; done: Promise<{ exitCode: number | null; stderr: string }> };
 
 /** What a driver sees of one database right now. */
 export type Observed =
@@ -277,11 +294,51 @@ export class Databases {
   /** A console query, run by the database's own client inside its container (database-queries.ts). */
   async query(roomId: string, kind: DatabaseKind, query: string): Promise<QueryResult> {
     const t0 = Date.now();
+    if (Buffer.byteLength(query) > MAX_QUERY_BYTES) return { results: [], error: "That's too long for one query. Put it in a file and load the file instead.", ms: 0 };
     const { cmd, env } = queryCommand(kind, query, databasePassword(this.env.SERVICE_SECRET, roomId));
     const out = await this.exec(roomId, kind, cmd, env);
     if ("down" in out) return { results: [], error: out.down, ms: Date.now() - t0 };
-    const parsed = parseQueryOutput(kind, out.stdout, out.stderr, out.exitCode, query);
-    return { ...parsed, ...(out.cut && !parsed.error && { error: "The answer was too long to show all of it." }), ms: Date.now() - t0 };
+    return { ...parseQueryOutput(kind, out, query), ms: Date.now() - t0 };
+  }
+
+  /** A query this code asks for itself: all of the answer, or an error. */
+  private async ask(roomId: string, kind: "postgres" | "mysql" | "mariadb", query: string): Promise<QueryResultSet[]> {
+    const { cmd, env } = queryCommand(kind, query, databasePassword(this.env.SERVICE_SECRET, roomId));
+    const out = await this.exec(roomId, kind, cmd, env);
+    if ("down" in out) throw new Error(out.down);
+    const { results, error } = parseQueryOutput(kind, out, query, WHOLE);
+    if (error || out.cut) throw new Error(error ?? `${DATABASES[kind].name} has too many tables to list.`);
+    return results;
+  }
+
+  /** What it's made of: tables with their columns, keys, indexes and sizes (database-schema.ts). */
+  async schema(roomId: string, kind: DatabaseKind): Promise<DatabaseSchema> {
+    switch (kind) {
+      case "postgres": {
+        const [answer] = await this.ask(roomId, kind, POSTGRES_SCHEMA);
+        return postgresSchema((answer?.type === "rows" && answer.rows[0]?.[0]) || "[]");
+      }
+      case "mysql":
+      case "mariadb": {
+        const sets = await this.ask(roomId, kind, mysqlSchemaQuery(kind));
+        const counts = mysqlCounts(sets);
+        // Someone may have dropped a table in between: then the estimates do.
+        return mysqlSchema(sets, counts ? await this.ask(roomId, kind, counts).catch(() => []) : []);
+      }
+      case "mongo": {
+        const { cmd, env } = queryCommand(kind, MONGO_SCHEMA, databasePassword(this.env.SERVICE_SECRET, roomId));
+        const out = await this.exec(roomId, kind, cmd, env);
+        if ("down" in out) throw new Error(out.down);
+        if (out.exitCode !== 0) throw new Error(mongoError(out.stdout, out.stderr, out.exitCode));
+        return mongoSchema(mongoAnswer(out.stdout).value);
+      }
+      case "redis": {
+        const out = await this.exec(roomId, kind, ["valkey-cli", "--no-auth-warning", "--json", "EVAL", REDIS_KEYS, "0"]);
+        if ("down" in out) throw new Error(out.down);
+        if (out.exitCode !== 0 || !out.stdout.startsWith("[")) throw new Error(out.stderr.trim() || out.stdout.trim() || "Couldn't list its keys.");
+        return redisSchema(JSON.parse(out.stdout));
+      }
+    }
   }
 
   /** Its tables, views, collections or keys, for the table browser. */
@@ -296,16 +353,17 @@ export class Databases {
     return tablesFrom(kind, result.results);
   }
 
-  /** The first rows of a table or collection, or a Redis key's value. */
-  async preview(roomId: string, kind: DatabaseKind, table: { name: string; schema?: string }): Promise<QueryResult> {
+  /** A page of a table's or collection's rows (as sorted and filtered), or a Redis key's value. */
+  async preview(roomId: string, kind: DatabaseKind, table: { name: string; schema?: string } & TableView): Promise<QueryResult> {
     if (kind !== "redis") {
-      const query = previewQuery(kind, table);
-      return { ...(await this.query(roomId, kind, query)), query };
+      const page = (limit: number) => (kind === "mongo" ? mongoRows(table.name, table, limit) : selectRows(kind, tableName(kind, table), table, limit));
+      // One more than a page, to know whether there's another.
+      return { ...onePage(await this.query(roomId, kind, page(PREVIEW_ROWS + 1))), query: page(PREVIEW_ROWS) };
     }
     const t0 = Date.now();
-    const typed = await this.exec(roomId, kind, ["valkey-cli", "--no-auth-warning", "TYPE", table.name]);
+    const typed = await this.exec(roomId, kind, ["sh", "-c", 'valkey-cli --no-auth-warning TYPE "$1"; valkey-cli --no-auth-warning PTTL "$1"', "sh", table.name]);
     if ("down" in typed) return { results: [], error: typed.down, ms: Date.now() - t0 };
-    const type = typed.stdout.trim();
+    const [type = "none", ttl = "-1"] = typed.stdout.trim().split("\n");
     const how = redisPreview(type);
     if (!how) {
       const text = type === "none" ? "This key doesn't exist any more." : `A ${type} key: look at it with a command in the console.`;
@@ -313,29 +371,59 @@ export class Databases {
     }
     const out = await this.exec(roomId, kind, ["valkey-cli", "--no-auth-warning", "--json", ...how.args.map((arg) => (arg === "{key}" ? table.name : arg))]);
     if ("down" in out) return { results: [], error: out.down, ms: Date.now() - t0 };
-    return { results: [{ type: "message", text: `${type} ${table.name}` }, capped(how.columns, redisRows(out.stdout.trim(), how.pairs))], error: null, ms: Date.now() - t0 };
+    const expires = Number(ttl) > 0 ? ` · expires in ${span(Number(ttl))}` : "";
+    return { results: [{ type: "message", text: `${type} ${table.name}${expires}` }, capped(how.columns, redisRows(out.stdout.trim(), how.pairs))], error: null, ms: Date.now() - t0 };
+  }
+
+  /** Add, change or delete rows (documents, keys), found by their key. The database's own words when it refuses. */
+  async change(roomId: string, kind: DatabaseKind, table: { name: string; schema?: string }, change: RowChange): Promise<RowChangeResult> {
+    if (kind === "redis") {
+      const args = redisChange(change);
+      const out = await this.exec(roomId, kind, ["valkey-cli", "--no-auth-warning", "--json", ...args]);
+      if ("down" in out) throw new Error(out.down);
+      const reply = out.stdout.trim();
+      if (out.exitCode !== 0 || reply.startsWith("error:")) throw new Error(reply.replace(/^error:/, "") || out.stderr.trim());
+      return { changed: reply === '"OK"' ? 1 : Number(reply) || 0, query: args.map((arg) => (/^[\w:.-]+$/.test(arg) ? arg : JSON.stringify(arg))).join(" ") };
+    }
+    const query = kind === "mongo" ? mongoChange(table.name, change) : changeRows(kind, table, change);
+    const { results, error } = await this.query(roomId, kind, query);
+    if (error) throw new RowChangeError(reason(error));
+    const said = results.at(-1);
+    const text = said?.type === "rows" || !said ? "" : said.text;
+    return { changed: kind === "mongo" ? mongoChanged(text && JSON.parse(text)) : changedFrom(text), query };
+  }
+
+  /** A backup, from the database's own dump tool. */
+  openDump(roomId: string, kind: DatabaseKind): Promise<Download | { down: string }> {
+    return this.download(roomId, kind, kind, dumpCommand(kind, databasePassword(this.env.SERVICE_SECRET, roomId)));
+  }
+
+  /** A whole table to open somewhere else: CSV, or a JSON document per line (table-export.ts). */
+  openExport(roomId: string, kind: Exclude<DatabaseKind, "redis">, table: { name: string; schema?: string } & TableView): Promise<Download | { down: string }> {
+    return this.download(roomId, kind, table.name, exportCommand(kind, table, databasePassword(this.env.SERVICE_SECRET, roomId)));
   }
 
   /**
-   * A backup, streamed as the client writes it: its file name and type, the
-   * dump, and (when it ends) how it went. "down" when the database isn't running.
+   * What a client prints, streamed as it comes: its file name and type, the
+   * bytes, and (when it ends) how it went. "down" when the database isn't running.
    */
-  async openDump(
+  private async download(
     roomId: string,
     kind: DatabaseKind,
-  ): Promise<{ file: string; contentType: string; body: PassThrough; done: Promise<{ exitCode: number | null; stderr: string }> } | { down: string }> {
-    const { cmd, env, extension, contentType } = dumpCommand(kind, databasePassword(this.env.SERVICE_SECRET, roomId));
+    name: string,
+    { cmd, env, extension, contentType, through }: { cmd: string[]; env: string[]; extension: string; contentType: string; through?: Transform },
+  ): Promise<Download | { down: string }> {
     const handle = await this.driver.exec(roomId, kind, ["timeout", "600", ...cmd], env, false);
     if (!handle) return { down: this.down(kind) };
-    const body = new PassThrough();
+    const out = new PassThrough();
     const stderr = new Collector(64 * 1024);
-    handle.demux(body, stderr);
+    handle.demux(out, stderr);
     const done = ended(handle.stream).then(async () => {
-      body.end();
+      out.end();
       return { exitCode: await exitCodeOnceEnded(handle), stderr: stderr.text().trim() };
     });
     const day = new Date().toISOString().slice(0, 10);
-    return { file: `${roomId.toLowerCase()}-${kind}-${day}.${extension}`, contentType, body, done };
+    return { file: `${roomId.toLowerCase()}-${name.replace(/[^\w.-]/g, "_")}-${day}.${extension}`, contentType, body: through ? out.pipe(through) : out, done };
   }
 
   /**
@@ -385,20 +473,33 @@ export class Databases {
     return { results, error: null, ms: Date.now() - t0 };
   }
 
-  /** Run a client inside the database's container, stopped after 30 seconds (exit code 124). "down" when it isn't running. */
+  /**
+   * Run a client inside the database's container, stopped after 30 seconds (exit code
+   * 124), or once it has printed as much as is read: `head` closes the pipe, and the
+   * client ends instead of printing a whole table to nobody. "down" when it isn't running.
+   */
   private async exec(
     roomId: string,
     kind: DatabaseKind,
     cmd: string[],
     env: string[] = [],
-  ): Promise<{ stdout: string; stderr: string; exitCode: number | null; cut: boolean } | { down: string }> {
-    const handle = await this.driver.exec(roomId, kind, ["timeout", "30", ...cmd], env, false);
+  ): Promise<ClientOutput | { down: string }> {
+    const script = `{ timeout 30 "$@"; echo "${EXIT_MARK}$?" >&2; } | head -c ${MAX_OUTPUT}`;
+    const handle = await this.driver.exec(roomId, kind, ["sh", "-c", script, "sh", ...cmd], env, false);
     if (!handle) return { down: this.down(kind) };
     const stdout = new Collector(MAX_OUTPUT);
     const stderr = new Collector(64 * 1024);
     handle.demux(stdout, stderr);
     await ended(handle.stream);
-    return { stdout: stdout.text(), stderr: stderr.text(), exitCode: await exitCodeOnceEnded(handle), cut: stdout.cut };
+    const piped = await exitCodeOnceEnded(handle);
+    const said = stderr.text();
+    const mark = said.lastIndexOf(EXIT_MARK);
+    return {
+      stdout: stdout.text(),
+      stderr: mark < 0 ? said : said.slice(0, mark),
+      exitCode: mark < 0 ? piped : Number.parseInt(said.slice(mark + EXIT_MARK.length), 10),
+      cut: stdout.full,
+    };
   }
 
   private down(kind: DatabaseKind): string {
@@ -428,6 +529,11 @@ export class Collector extends Writable {
   private readonly chunks: Buffer[] = [];
   private size = 0;
   cut = false;
+
+  /** As much as it keeps has come: whatever wrote it may have been stopped there. */
+  get full(): boolean {
+    return this.size >= this.limit;
+  }
 
   constructor(private readonly limit: number) {
     super();
@@ -461,6 +567,26 @@ export function ended(stream: Duplex): Promise<void> {
     stream.on("close", resolve);
     stream.on("error", () => resolve());
   });
+}
+
+/** A page out of an answer that was asked for one row more. */
+export function onePage(result: QueryResult): QueryResult {
+  const [set] = result.results;
+  if (set?.type !== "rows" || set.rows.length <= PREVIEW_ROWS) return result;
+  return { ...result, results: [{ ...set, rows: set.rows.slice(0, PREVIEW_ROWS), ...(set.ids && { ids: set.ids.slice(0, PREVIEW_ROWS) }), truncated: true }] };
+}
+
+/** A database's refusal without the parts about the statement, which nobody wrote: Postgres's "LINE 1: …" and its arrow. */
+function reason(error: string): string {
+  const lines = error.split("\n").filter((line) => !/^LINE \d+: |^\s*\^$/.test(line));
+  return lines.join(" ").replace(/^ERROR:\s+/, "").replace(/ DETAIL:\s+/, ". ").trim() || error;
+}
+
+/** How long is left, roughly: "5 minutes". */
+function span(ms: number): string {
+  const [count, unit] = ms < 60_000 ? [ms / 1000, "second"] : ms < 3_600_000 ? [ms / 60_000, "minute"] : ms < 86_400_000 ? [ms / 3_600_000, "hour"] : [ms / 86_400_000, "day"];
+  const whole = Math.max(1, Math.round(count));
+  return `${whole} ${unit}${whole === 1 ? "" : "s"}`;
 }
 
 /** The last lines of a client's output, for a summary. */
