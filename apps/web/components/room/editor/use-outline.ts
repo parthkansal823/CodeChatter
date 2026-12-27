@@ -46,7 +46,7 @@ export function useOutline(editor: Editor | null): Outline {
       const model = editor.getModel();
       const mine = ++version;
       if (!model) return setState(EMPTY);
-      const file = modelOwner(model) ? decodeURIComponent(model.uri.path.split("/").pop() ?? "") : null;
+      const file = modelOwner(model) ? (model.uri.path.split("/").pop() ?? "") : null;
       void getSymbols(model)
         .then((symbols) => {
           if (mine === version) setState({ symbols, supported: symbols !== null, offset: cursor(), file });

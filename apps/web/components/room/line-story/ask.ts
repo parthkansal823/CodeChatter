@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { getActiveEditor, setActiveEditor } from "@/components/room/editor/active-editor";
 import { modelOwner } from "@/components/room/editor/file-models";
+import { roomPath } from "@/components/room/editor/room-path";
 import { useEditorUi } from "@/components/room/editor/ui-store";
 import type { monaco } from "@/components/room/monaco-setup";
 import { useRoom } from "@/components/room/room-context";
@@ -35,7 +36,8 @@ export function askAboutLines(editor: Editor | null = getActiveEditor()): void {
   const ranges = writtenRanges(owner.ytext, from, to);
   if (ranges.length > LINE_STORY_LIMITS.ranges) return void toast.error("Too many people's edits in there at once. Pick fewer lines.");
   setActiveEditor(editor);
-  const path = model.uri.path.slice("/workspace/".length);
+  const path = roomPath(model.uri);
+  if (!path) return;
   useEditorUi.getState().open({ kind: "lineStory", asked: { fileId: owner.fileId, path, fromLine, toLine, text, ranges } });
 }
 

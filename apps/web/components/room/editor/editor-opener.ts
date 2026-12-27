@@ -3,6 +3,7 @@
 import { monaco } from "@/components/room/monaco-setup";
 
 import type { RevealRange } from "./reveal";
+import { roomPath } from "./room-path";
 
 type Opener = (path: string, range: RevealRange) => boolean;
 
@@ -33,12 +34,13 @@ export async function openFromWorkbench(
 ): Promise<undefined> {
   const uri = modelRef.object.textEditorModel?.uri;
   modelRef.dispose();
-  if (!uri || uri.scheme !== "file" || !uri.path.startsWith("/workspace/") || !open) return undefined;
+  const path = uri && roomPath(uri);
+  if (!path || !open) return undefined;
   // Typed as editor options in general; a text editor's carry where to put the cursor.
   const at = (options as { selection?: Selection } | undefined)?.selection;
   const line = at?.startLineNumber ?? 1;
   const column = at?.startColumn ?? 1;
-  open(decodeURIComponent(uri.path.slice("/workspace/".length)), { startLine: line, startColumn: column, endLine: line, endColumn: column });
+  open(path, { startLine: line, startColumn: column, endLine: line, endColumn: column });
   return undefined;
 }
 
@@ -52,8 +54,8 @@ export function registerEditorOpenerOnce(): void {
   registered = true;
   monaco.editor.registerEditorOpener({
     openCodeEditor(_source, resource, selectionOrPosition) {
-      if (resource.scheme !== "file" || !resource.path.startsWith("/workspace/") || !open) return false;
-      const path = decodeURIComponent(resource.path.slice("/workspace/".length));
+      const path = roomPath(resource);
+      if (!path || !open) return false;
       const at = selectionOrPosition;
       const range: RevealRange = !at
         ? { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 }

@@ -5,6 +5,7 @@ import * as monaco from "monaco-editor";
 import { create } from "zustand";
 
 import { completionWindow, languageId, windowRange, worthAsking } from "@/components/room/editor/inline-text";
+import { roomPath } from "@/components/room/editor/room-path";
 import { useEditorSettings } from "@/components/room/editor/settings-store";
 
 /** A pause in typing this long asks the AI. A key pressed sooner cancels the wait, and any request in flight. */
@@ -28,10 +29,6 @@ let gate: { roomId: string; allowed: boolean } | null = null;
 export const setInlineCompletionsRoom = (next: typeof gate): void => {
   gate = next;
 };
-
-const WORKSPACE = "/workspace/";
-/** Room files only (file:///workspace/<path>, see file-models.ts), not other Monaco editors. */
-const roomPath = (uri: monaco.Uri) => (uri.scheme === "file" && uri.path.startsWith(WORKSPACE) ? uri.path.slice(WORKSPACE.length) : null);
 
 /** Recent answers by their exact surroundings: coming back to a spot shows its suggestion again without asking. */
 const answers = new Map<string, string>();

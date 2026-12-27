@@ -6,6 +6,8 @@ import type * as Y from "yjs";
 
 import { monaco, registerWorkspaceFile } from "@/components/room/monaco-setup";
 
+import { roomUri } from "./room-path";
+
 type Editor = monaco.editor.IStandaloneCodeEditor;
 type Model = monaco.editor.ITextModel;
 
@@ -25,8 +27,7 @@ export const modelOwner = (model: Model | null) => (model ? owners.get(model) : 
 export type FileRef = { id: string; path: string; name: string };
 export type ModelHandle = { model: Model; ytext: Y.Text; release: () => void };
 
-const uriFor = (path: string) =>
-  monaco.Uri.parse(`file:///workspace/${path.split("/").map(encodeURIComponent).join("/")}`);
+const uriFor = (path: string) => monaco.Uri.parse(roomUri(path));
 
 /**
  * One Monaco model per file path, shared by every editor that shows the file

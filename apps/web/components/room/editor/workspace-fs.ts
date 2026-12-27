@@ -10,6 +10,8 @@ import type * as Y from "yjs";
 
 import { monaco } from "@/components/room/monaco-setup";
 
+import { roomUri } from "./room-path";
+
 const encoder = new TextEncoder();
 let provider: RegisteredFileSystemProvider | null = null;
 const registered = new Map<string, { id: string; dispose: () => void }>();
@@ -25,7 +27,7 @@ export function mirrorRoomFiles(doc: Y.Doc, files: TreeNode[]): void {
     provider = new RegisteredFileSystemProvider(true);
     registerFileSystemOverlay(0, provider);
   }
-  const wanted = new Map(files.filter((n) => n.kind === "file" && !n.blob).map((n) => [uriFor(n.path), n]));
+  const wanted = new Map(files.filter((n) => n.kind === "file" && !n.blob).map((n) => [roomUri(n.path), n]));
   for (const [uri, entry] of registered) {
     if (wanted.get(uri)?.id !== entry.id) {
       entry.dispose();
@@ -46,4 +48,3 @@ export function clearRoomFiles(): void {
   registered.clear();
 }
 
-const uriFor = (path: string) => `file:///workspace/${path.split("/").map(encodeURIComponent).join("/")}`;

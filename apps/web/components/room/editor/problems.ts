@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { ensureMonaco, monaco } from "@/components/room/monaco-setup";
 
+import { roomPath } from "./room-path";
+
 export type ProblemSeverity = "error" | "warning" | "info";
 
 export type Problem = {
@@ -35,10 +37,11 @@ export function readProblems(): Problem[] {
   const out: Problem[] = [];
   for (const marker of monaco.editor.getModelMarkers({})) {
     const severity = severityOf(marker.severity);
-    if (!severity || marker.resource.scheme !== "file" || !marker.resource.path.startsWith("/workspace/")) continue;
+    const path = roomPath(marker.resource);
+    if (!severity || !path) continue;
     const code = typeof marker.code === "string" ? marker.code : (marker.code?.value ?? null);
     out.push({
-      path: decodeURIComponent(marker.resource.path.slice("/workspace/".length)),
+      path,
       severity,
       message: marker.message,
       source: marker.source ?? null,
@@ -77,7 +80,8 @@ export function useRoomCheck(roomId: string): RoomCheck | null {
 function openPaths(): Set<string> {
   const paths = new Set<string>();
   for (const model of monaco.editor.getModels()) {
-    if (model.uri.scheme === "file" && model.uri.path.startsWith("/workspace/")) paths.add(decodeURIComponent(model.uri.path.slice("/workspace/".length)));
+    const path = roomPath(model.uri);
+    if (path) paths.add(path);
   }
   return paths;
 }

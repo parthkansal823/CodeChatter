@@ -10,6 +10,7 @@ import { api, ApiError } from "@/lib/api";
 
 import { modelOwner } from "./file-models";
 import { lineEdits } from "./line-edits";
+import { roomPath } from "./room-path";
 
 /** Languages formatted in the room's sandbox (apps/runner/src/format.ts); the browser formats the web ones itself, unless the project uses Prettier. */
 export const SANDBOX_FORMATTED = ["python", "c", "cpp", "shell", "go", "rust", "java"] as const;
@@ -78,13 +79,13 @@ function sandboxFormatter(formatter: string, displayName: string): monaco.langua
     async provideDocumentFormattingEdits(model, options, token) {
       const roomId = room;
       const owner = modelOwner(model);
-      if (!roomId || !owner) return [];
+      const path = roomPath(model.uri);
+      if (!roomId || !owner || !path) return [];
       const text = model.getValue();
       if (text.length > MAX_CHARS) {
         toast.message("This file is too big to format (over 512 KB).");
         return [];
       }
-      const path = decodeURIComponent(model.uri.path.replace(/^\/workspace\//, ""));
       try {
         const result = await api<{ text: string }>(`/api/rooms/${roomId}/format`, {
           method: "POST",
