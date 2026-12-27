@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { twoFactorClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { domainOf, ssoPage } from "@/lib/sso";
 import { tooManyTries } from "@/lib/too-many-tries";
 
 import { navigateFresh } from "./org-actions";
@@ -34,6 +36,7 @@ export function InvitationAuth({ mode, returnTo, google, github, showUnconfigure
   showUnconfigured: boolean;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -62,6 +65,7 @@ export function InvitationAuth({ mode, returnTo, google, github, showUnconfigure
         : await invitationAuthClient.signIn.email({ email: normalEmail, password, callbackURL: returnTo, rememberMe: true });
       if (result.error) {
         if (result.error.code === "EMAIL_NOT_VERIFIED") { setVerification(normalEmail); return; }
+        if (result.error.code === "SSO_REQUIRED" || result.error.code === "SSO_SIGN_UP") { router.push(ssoPage(domainOf(normalEmail), returnTo) as never); return; }
         setError(tooManyTries(result.error)
           ?? (result.error.code === "INVALID_EMAIL_OR_PASSWORD" ? "That email and password don't match."
             : result.error.code?.startsWith("USER_ALREADY_EXISTS") ? "An account with this email already exists. Sign in instead."

@@ -15,6 +15,7 @@ export type SealedPlace =
 /** Every sealed column. reseal.test.ts checks it against the schema, so a new one can't be left out. */
 export const SEALED_PLACES: SealedPlace[] = [
   { table: "org_ai", key: ["org_id"], column: "key_sealed", owner: "org_id", kind: "org-ai", as: "text", secret: true },
+  { table: "org_sso", key: ["org_id"], column: "client_secret_sealed", owner: "org_id", kind: "org-sso", as: "text", secret: true },
   { table: "webhooks", key: ["id"], column: "secret_sealed", owner: "org_id", kind: "webhook", as: "text", secret: true },
   { table: "webhooks", key: ["id"], column: "url", owner: "org_id", kind: "webhook-url", as: "text" },
   { table: "github_tokens", key: ["user_id"], column: "sealed", owner: "user_id", kind: "github-token", as: "text", secret: true },

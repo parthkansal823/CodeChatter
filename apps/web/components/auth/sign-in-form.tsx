@@ -1,8 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -13,7 +15,9 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { TryDemoButton } from "@/components/marketing/try-demo-button";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { domainOf, ssoFor, ssoProblem, startSso } from "@/lib/sso";
 import { tooManyTries } from "@/lib/too-many-tries";
 
 const Schema = z.object({
@@ -27,8 +31,11 @@ export function SignInForm({
   google,
   github,
   showUnconfigured,
+  problem,
 }: {
   returnTo: string;
+  /** The code a sign-in through another site came back with. */
+  problem?: string;
   google: boolean;
   github: boolean;
   showUnconfigured: boolean;
@@ -36,8 +43,30 @@ export function SignInForm({
   const router = useRouter();
   const form = useForm<Values>({ resolver: zodResolver(Schema), defaultValues: { email: "", password: "" } });
   const { errors, isSubmitting } = form.formState;
+  const [leaving, setLeaving] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  async function singleSignOn() {
+    setTried(true);
+    form.clearErrors();
+    const email = form.getValues("email").trim();
+    if (!z.email().safeParse(email).success) {
+      form.setError("email", { message: "Enter your work email first, then choose single sign-on." }, { shouldFocus: true });
+      return;
+    }
+    setLeaving(true);
+    try {
+      const { sso } = await ssoFor(domainOf(email));
+      if (sso) return await startSso({ providerId: sso.providerId, returnTo, errorPage: `/sign-in${returnTo !== "/dashboard" ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`, email });
+      form.setError("root", { message: `No organisation here has single sign-on for ${domainOf(email)}. Sign in with your password or another account.` });
+    } catch (error) {
+      form.setError("root", { message: error instanceof ApiError ? error.detail : "Couldn't open single sign-on. Try again." });
+    }
+    setLeaving(false);
+  }
 
   async function onSubmit(values: Values) {
+    setTried(true);
     const { error } = await authClient.signIn.email({ ...values, callbackURL: returnTo, rememberMe: true });
     if (!error) {
       router.replace(returnTo as never);
@@ -49,6 +78,7 @@ export function SignInForm({
       return;
     }
     form.setError("root", {
+      type: error.code,
       message:
         tooManyTries(error) ??
         (error.code === "INVALID_EMAIL_OR_PASSWORD" ? "That email and password don't match." : (error.message ?? "Couldn't sign in. Try again.")),
@@ -96,11 +126,16 @@ export function SignInForm({
             />
             <FieldError errors={[errors.password]} />
           </Field>
-          {errors.root && (
-            <Banner kind="destructive" role="alert">{errors.root.message}</Banner>
-          )}
-          <Button type="submit" variant="brand" className="mt-1 h-10 w-full max-sm:h-11" disabled={isSubmitting}>
+          {errors.root ? (
+            <Banner kind="destructive" role="alert">{errors.root.type === "SSO_REQUIRED" ? ssoProblem("SSO_REQUIRED") : errors.root.message}</Banner>
+          ) : problem && !tried ? (
+            <Banner kind="destructive" role="alert">{ssoProblem(problem)}</Banner>
+          ) : null}
+          <Button type="submit" variant={errors.root?.type === "SSO_REQUIRED" ? "outline" : "brand"} className="mt-1 h-10 w-full max-sm:h-11" disabled={isSubmitting || leaving}>
             {isSubmitting ? "Signing in…" : "Sign in"}
+          </Button>
+          <Button type="button" variant={errors.root?.type === "SSO_REQUIRED" ? "brand" : "outline"} className="-mt-1 h-10 w-full max-sm:h-11" disabled={isSubmitting || leaving} onClick={() => void singleSignOn()}>
+            <KeyRound aria-hidden /> {leaving ? "Opening…" : "Single sign-on"}
           </Button>
         </FieldGroup>
       </form>

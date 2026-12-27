@@ -29,6 +29,7 @@ export type SealedKind =
   | "github-webhook" // by room
   | "github-token" // by person
   | "org-ai" // an organisation's AI key, by organisation
+  | "org-sso" // an organisation's client secret at its identity provider, by organisation
   | "question" // in an organisation's bank, by organisation
   | "interview" // its questions with their answers and hidden tests, and the AI's reading of it, by room
   | "answer" // a candidate's, by interview

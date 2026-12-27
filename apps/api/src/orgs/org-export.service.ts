@@ -279,12 +279,18 @@ export class OrgExportService {
   }
 
   private async organisation(org: { id: string; name: string; slug: string; createdAt: Date }, user: Person, at: Date) {
-    const { member, orgAi, usageDaily, user: people, webhooks } = schema;
+    const { member, orgAi, orgSso, orgSsoDomains, usageDaily, user: people, webhooks } = schema;
     const month = sql<string>`to_char(${usageDaily.day}, 'YYYY-MM')`;
-    const [members, policy, [ai], hooks, usage] = await Promise.all([
+    const [members, policy, [ai], [sso], ssoDomains, hooks, usage] = await Promise.all([
       this.db.select({ id: people.id, name: people.name, email: people.email, role: member.role, since: member.createdAt }).from(member).innerJoin(people, eq(member.userId, people.id)).where(eq(member.organizationId, org.id)).orderBy(asc(member.createdAt), asc(people.id)),
       this.policies.of(org.id),
       this.db.select({ provider: orgAi.provider, model: orgAi.model, completeModel: orgAi.completeModel }).from(orgAi).where(eq(orgAi.orgId, org.id)).limit(1),
+      this.db
+        .select({ name: orgSso.name, issuer: orgSso.issuer, clientId: orgSso.clientId, membersUseItOnly: orgSso.required, signInAgainAfterHours: orgSso.sessionHours })
+        .from(orgSso)
+        .where(eq(orgSso.orgId, org.id))
+        .limit(1),
+      this.db.select({ domain: orgSsoDomains.domain, provedAt: orgSsoDomains.verifiedAt }).from(orgSsoDomains).where(eq(orgSsoDomains.orgId, org.id)).orderBy(asc(orgSsoDomains.domain)),
       this.db.select({ url: webhooks.url, events: webhooks.events, active: webhooks.active, description: webhooks.description, since: webhooks.createdAt }).from(webhooks).where(eq(webhooks.orgId, org.id)).orderBy(asc(webhooks.createdAt)),
       this.db
         .select({ month, kind: usageDaily.kind, count: sql<string>`sum(${usageDaily.count})`, ms: sql<string>`sum(${usageDaily.ms})`, tokens: sql<string>`sum(${usageDaily.tokens})` })
@@ -302,6 +308,7 @@ export class OrgExportService {
       members,
       policies: policy,
       aiAccount: ai ?? null,
+      singleSignOn: sso || ssoDomains.length ? { provider: sso ?? null, domains: ssoDomains } : null,
       webhooks: hooks.map(({ url, ...hook }) => ({ address: webhookAddress(this.handle.vault.readText("webhook-url", org.id, url, "")), ...hook })),
       // Months in UTC. "sandbox" is how long sandboxes were up; "ai-code" is the model called from code and automations.
       usageByMonth: usage.map((row) => ({ month: row.month, kind: row.kind, count: Number(row.count), seconds: Math.round(Number(row.ms) / 1000), tokens: Number(row.tokens) })),

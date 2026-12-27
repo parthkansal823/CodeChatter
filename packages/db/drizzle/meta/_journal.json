@@ -190,6 +190,13 @@
       "when": 1798366127557,
       "tag": "0026_files_sealed",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798372902917,
+      "tag": "0027_single_sign_on",
+      "breakpoints": true
     }
   ]
 }

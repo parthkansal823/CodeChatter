@@ -38,6 +38,8 @@ const LABELS: Record<string, string> = {
   "org.policy": "Changed the organisation's policies",
   "org.retention": "Deleted what the organisation no longer keeps",
   "org.sandbox-hours": "Reached a part of the month's sandbox hours",
+  "org.sso": "Changed the organisation's single sign-on",
+  "org.sso.connect": "Connected their account to single sign-on",
   "repo.commit": "Committed to GitHub",
   "repo.gist": "Published a gist",
   "repo.publish": "Published to GitHub",

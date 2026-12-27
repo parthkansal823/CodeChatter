@@ -3,12 +3,13 @@
 
 import { AGENT_LIMITS, CreateAgentToken, type AgentAccess, type AgentTokenView, type CreatedAgentToken } from "@codechatter/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Copy, Plus } from "lucide-react";
+import { Bot, Plus } from "lucide-react";
 import { useId, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app/app-shell";
 import { useRooms } from "@/components/rooms/use-rooms";
+import { CopyField } from "@/components/settings/copy-field";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -22,7 +23,6 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
-import { copyText } from "@/lib/clipboard";
 import { formatRelativeTime } from "@/lib/format";
 
 const KEY = ["agents"] as const;
@@ -35,24 +35,6 @@ const DAYS = { "7": "7 days", "30": "30 days", "90": "90 days", "365": "A year" 
 const detail = (error: unknown) => (error instanceof ApiError ? (error.errors?.[0]?.message ?? error.detail) : "Couldn't do that. Try again.");
 
 const noChanges = () => () => {};
-
-async function copy(text: string, what: string) {
-  if (await copyText(text)) toast.success(`${what} copied`);
-  else toast.error("Couldn't copy. Select it and copy it by hand.");
-}
-
-function CopyField({ label, value, what, secret }: { label: string; value: string; what: string; secret?: boolean }) {
-  const id = useId();
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id} className="text-xs font-medium">{label}</label>
-      <div className="flex gap-2">
-        <Input id={id} value={value} readOnly autoComplete="off" spellCheck={false} className="min-w-0 font-mono" onFocus={(event) => event.target.select()} />
-        <Button type="button" variant={secret ? "default" : "outline"} aria-label={`Copy the ${what.toLowerCase()}`} onClick={() => void copy(value, what)}><Copy aria-hidden />Copy</Button>
-      </div>
-    </div>
-  );
-}
 
 function ConnectDialog({ onClose, onMade }: { onClose: () => void; onMade: (made: CreatedAgentToken) => void }) {
   const id = useId();

@@ -48,6 +48,7 @@ export function settingsPages(me: Me): Array<{ href: Route; label: string }> {
           { href: "/settings/webhooks", label: "Webhooks" },
         ] as const)
       : []),
+    ...(org?.role.split(",").includes("owner") && org.id !== me.personalOrgId ? [{ href: "/settings/sso", label: "Single sign-on" } as const] : []),
     ...(org?.role.split(",").includes("owner") ? [{ href: "/settings/export", label: "Export" } as const] : []),
   ];
 }

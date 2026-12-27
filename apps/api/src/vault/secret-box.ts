@@ -5,6 +5,7 @@ import { openToken, sealToken } from "./token-box.js";
 /** What the server keeps for people, and what each was sealed for before there was a vault. */
 const EARLIER = {
   "org-ai": "org-ai-key v1",
+  "org-sso": undefined,
   connection: "automation-connection v1",
   variable: "automation-variable v1",
   trigger: undefined,

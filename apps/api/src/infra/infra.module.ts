@@ -9,7 +9,9 @@ import { RoomFiles } from "../blobs/room-files.js";
 import { ResealService } from "../vault/reseal.service.js";
 import { SecretBox } from "../vault/secret-box.js";
 
+import { privateHosts } from "../ai/internet-fetch.js";
 import { loadEnv, type Env } from "../config/env.js";
+import { SsoEvents } from "../sso/sso-events.js";
 import { MailService } from "../mail/mail.service.js";
 import { PreviewHosts } from "../preview/preview-proxy.js";
 import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tokens.js";
@@ -27,6 +29,7 @@ import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tok
       useFactory: (env: Env) => new Redis(env.VALKEY_URL, { maxRetriesPerRequest: 3 }),
     },
     MailService,
+    SsoEvents,
     { provide: PREVIEW_HOSTS, inject: [ENV], useFactory: (env: Env) => new PreviewHosts(env.PREVIEW_ORIGIN) },
     {
       provide: ROOM_FILES,
@@ -45,8 +48,8 @@ import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tok
     },
     {
       provide: AUTH,
-      inject: [ENV, DB, VALKEY, MailService, ORIGINS],
-      useFactory: (env: Env, db: DbHandle, redis: Redis, mail: MailService, origins: OriginPolicy): Auth =>
+      inject: [ENV, DB, VALKEY, MailService, ORIGINS, SecretBox, SsoEvents],
+      useFactory: (env: Env, db: DbHandle, redis: Redis, mail: MailService, origins: OriginPolicy, secrets: SecretBox, sso: SsoEvents): Auth =>
         createAuth({
           db: db.db,
           redis,
@@ -67,10 +70,15 @@ import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tok
               github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET },
             }),
           },
+          sso: {
+            openSecret: (orgId, sealed) => secrets.open("org-sso", orgId, sealed),
+            privateHosts: privateHosts(env.SSO_PRIVATE_HOSTS),
+            onConnected: (input) => sso.connected(input),
+          },
         }),
     },
   ],
-  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService],
+  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService, SsoEvents],
 })
 export class InfraModule implements OnApplicationShutdown {
   constructor(

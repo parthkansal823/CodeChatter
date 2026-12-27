@@ -52,6 +52,22 @@ export function accountDeletedEmail(input: { name: string }) {
   );
 }
 
+export function ssoConnectedEmail(input: { name: string; orgName: string; url: string }) {
+  return build(
+    `Your CodeChatter account now opens with ${input.orgName}’s single sign-on`,
+    <EmailLayout preview={`Connected to ${input.orgName}’s single sign-on`}>
+      <Heading>Single sign-on is connected</Heading>
+      <Paragraph>
+        Hi {input.name || "there"}, someone signed in to your CodeChatter account through <strong>{input.orgName}</strong>’s single sign-on for the first time. From now on, whoever
+        signs in there as you gets in to this account.
+      </Paragraph>
+      <Paragraph>If it was you, there’s nothing to do. If it wasn’t, tell {input.orgName}, and disconnect it in your preferences.</Paragraph>
+      <Action href={input.url}>See how you sign in</Action>
+      <FallbackLink href={input.url} />
+    </EmailLayout>,
+  );
+}
+
 export function orgInvitationEmail(input: { inviterName: string; orgName: string; url: string }) {
   return build(
     `${input.inviterName} invited you to ${input.orgName} on CodeChatter`,

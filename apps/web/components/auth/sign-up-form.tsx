@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { domainOf, ssoPage } from "@/lib/sso";
 
 const Schema = z.object({
   name: z.string().trim().min(1, "Enter your name.").max(80, "Keep it under 80 characters."),
@@ -40,6 +41,11 @@ export function SignUpForm({
 
   async function onSubmit(values: Values) {
     const { error } = await authClient.signUp.email({ ...values, callbackURL: returnTo });
+    // Its people make their accounts through it: that page says whose it is.
+    if (error?.code === "SSO_SIGN_UP") {
+      router.push(ssoPage(domainOf(values.email), returnTo) as never);
+      return;
+    }
     if (!error) {
       router.push(`/verify-email?email=${encodeURIComponent(values.email)}` as never);
       return;

@@ -36,7 +36,7 @@ const { default: WebSocket } = await import("ws");
 
 const { db, close } = createDb(process.env.DATABASE_URL, { max: 3 });
 const redis = new Redis(process.env.VALKEY_URL, { maxRetriesPerRequest: 2 });
-const { auditEvents, interviews, interviewScorecards, member, messages, orgAi, organization, orgPolicies, roomMembers, rooms, usageDaily, webhooks } = schema;
+const { auditEvents, interviews, interviewScorecards, member, messages, orgAi, organization, orgPolicies, orgSso, orgSsoDomains, roomMembers, rooms, usageDaily, webhooks } = schema;
 const tag = `org-export-${randomBytes(4).toString("hex")}`;
 /** In everything that must not come out, each with its own ending to say which did. */
 const HIDDEN = `HIDDEN${randomBytes(6).toString("hex")}`;
@@ -128,6 +128,8 @@ try {
   const closed = await room(other, "Board only");
   const shown = await room(other, "Open to all", "public");
   await db.insert(orgAi).values({ orgId, provider: "anthropic", model: "claude-sonnet-5-6", vision: true, keySealed: hidden("ai-key"), keyHint: hidden("ai-hint") });
+  await db.insert(orgSso).values({ orgId, name: "Export Ltd", issuer: "https://id.example.test", clientId: "codechatter", clientSecretSealed: hidden("sso-secret"), endpoints: { authorization: "https://id.example.test/a", token: "https://id.example.test/t", userInfo: null, jwks: "https://id.example.test/k", tokenAuth: "client_secret_basic" } });
+  await db.insert(orgSsoDomains).values({ orgId, domain: "export.example.test", token: hidden("sso-token") });
   await db.insert(webhooks).values({ orgId, url: `https://hooks.example.test/in?token=${hidden("hook-query")}`, secretSealed: hidden("hook-secret"), events: ["org.export", "room.create"], active: false, description: "To the archive" });
   await db.insert(usageDaily).values([["2026-10-30", 2, 1500], ["2026-10-31", 3, 500], ["2026-11-01", 7, 4000]].map(([day, count, ms]) => ({ orgId, day, kind: "run", roomId: open.id, userId: owner.id, count, ms })));
   await db.insert(auditEvents).values({ orgId, actorId: owner.id, action: "room.update", targetType: "room", targetId: "GONE01", data: { name: "=1+1" }, userAgent: '=HYPERLINK("https://example.test")' });
@@ -197,6 +199,7 @@ try {
 
   const org = all.json("organisation.json");
   check("organisation.json has the people, the rules and the AI account", org.name === "=Export, Inc." && org.members.map(({ id, role }) => `${id} ${role}`).sort().join() === [`${owner.id} owner`, `${other.id} admin`].sort().join() && org.policies.publicRooms === true && JSON.stringify(org.aiAccount) === JSON.stringify({ provider: "anthropic", model: "claude-sonnet-5-6", completeModel: null }), JSON.stringify(org));
+  check("its single sign-on, without the secret", org.singleSignOn?.provider?.issuer === "https://id.example.test" && org.singleSignOn.provider.membersUseItOnly === false && org.singleSignOn.domains[0]?.domain === "export.example.test" && org.singleSignOn.domains[0].provedAt === null, JSON.stringify(org.singleSignOn));
   check("webhooks by their server only, and what each month used", org.webhooks.length === 1 && org.webhooks[0].address === "https://hooks.example.test/…" && org.webhooks[0].events.join() === "org.export,room.create" && org.usageByMonth.map(({ month, kind, count, seconds }) => `${month} ${kind} ${count} ${seconds}`).join() === "2026-10 run 5 2,2026-11 run 7 4", JSON.stringify([org.webhooks, org.usageByMonth]));
   const log = all.text("audit-log.csv");
   check("the audit log is there, with this export in it", log.startsWith("\ufeffTime,Person,Email,Action") && log.includes(",org.export,organization,") && log.includes(",room.create,room,"), log.slice(0, 400));

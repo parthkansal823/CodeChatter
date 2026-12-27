@@ -2,6 +2,7 @@
 import { and, eq, sql } from "drizzle-orm";
 
 import type { Db } from "./client.js";
+import { ssoHolds } from "./org-sso.js";
 import * as schema from "./schema/index.js";
 
 /** The organisation's policy as stored, or null when it has never set one. */
@@ -20,5 +21,8 @@ export async function orgPersonFacts(db: Db, orgId: string, userId: string): Pro
     .from(schema.user)
     .where(eq(schema.user.id, userId))
     .limit(1);
-  return { orgMember: row?.orgMember === true, twoFactor: row?.twoFactor === true };
+  // Someone who can only come in through this organisation's own provider is asked for a second step there, or not, as it decides. They may have no password here
+  // to turn on two-factor sign-in with.
+  const twoFactor = row?.twoFactor === true || (await ssoHolds(db, userId)).some((held) => held.orgId === orgId);
+  return { orgMember: row?.orgMember === true, twoFactor };
 }

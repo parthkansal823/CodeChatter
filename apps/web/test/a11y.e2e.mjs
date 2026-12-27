@@ -1,7 +1,7 @@
 // Accessibility: axe's WCAG 2.2 AA rules on every kind of page, in light and dark, on a desktop and a phone. Monaco, xterm and
 // draw.io are other people's, with their own accessibility work, so what's inside them is left out; everything around them isn't.
 //   node test/a11y.e2e.mjs                 (from apps/web, with the dev stack running)
-//   A11Y_OUT=path.json keeps every finding in full.
+//   A11Y_OUT=path.json keeps every finding in full. A11Y_ONLY=light, dark or phone does that part (they can run side by side).
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import { BASE, ROOM, check, finish, launch, sleep, openApp } from "./browser.mjs";
@@ -46,6 +46,8 @@ async function settle(page) {
     window.scrollTo(0, 0);
   });
   await sleep(1500);
+  // Text that's still fading in has less contrast than it will have.
+  await page.waitForFunction(() => document.getAnimations().every((one) => one.playState !== "running" || one.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 5000 }).catch(() => {});
 }
 
 async function visit(page, path, name) {
@@ -110,11 +112,13 @@ async function auditDatabases(page, name) {
 
 const { browser, signIn } = await launch();
 const themed = (context, theme) => context.addInitScript((value) => localStorage.setItem("theme", value), theme);
-const PUBLIC = ["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=none", "/verify-email", "/two-factor", "/invite/none", "/interview/none"];
-const SIGNED_IN = ["/dashboard", "/explore", "/new", "/interviews", "/interviews?tab=assessments", "/interviews/new", "/interviews/questions/new", "/orgs/new", "/settings", "/settings/account", "/settings/preferences", "/settings/agents", "/settings/members", "/settings/audit", "/settings/policies", "/settings/ai", "/settings/usage", "/settings/webhooks", "/settings/export", "/admin"];
+const PUBLIC = ["/", "/sign-in", "/sign-in?sso=nobody.example", "/sign-up", "/forgot-password", "/reset-password?token=none", "/verify-email", "/two-factor", "/invite/none", "/interview/none"];
+const SIGNED_IN = ["/dashboard", "/explore", "/new", "/interviews", "/interviews?tab=assessments", "/interviews/new", "/interviews/questions/new", "/orgs/new", "/settings", "/settings/account", "/settings/preferences", "/settings/agents", "/settings/members", "/settings/audit", "/settings/policies", "/settings/ai", "/settings/usage", "/settings/webhooks", "/settings/sso", "/settings/export", "/admin"];
+
+const only = process.env.A11Y_ONLY;
 
 try {
-  for (const theme of ["light", "dark"]) {
+  for (const theme of ["light", "dark"].filter((one) => !only || one === only)) {
     const outside = await browser.newContext({ viewport: DESKTOP, colorScheme: theme });
     await themed(outside, theme);
     const out = await outside.newPage();
@@ -371,20 +375,22 @@ try {
     await context.close();
   }
 
-  // Phones: where layouts hide things, in one theme.
-  const outside = await browser.newContext({ viewport: PHONE, colorScheme: "light" });
-  await themed(outside, "light");
-  const out = await outside.newPage();
-  for (const path of ["/", "/sign-in", "/sign-up"]) await visit(out, path, `phone ${path}`);
-  await outside.close();
-  const { context, page } = await signIn("test1@codechatter.local", PHONE);
-  await themed(context, "light");
-  for (const path of ["/dashboard", "/interviews", "/settings", "/settings/account", "/settings/members"]) await visit(page, path, `phone ${path}`);
-  await page.goto(`${BASE}/rooms/${ROOM}`);
-  await settle(page);
-  await sleep(2000);
-  await audit(page, "phone room");
-  await context.close();
+  if (!only || only === "phone") {
+    // Phones: where layouts hide things, in one theme.
+    const outside = await browser.newContext({ viewport: PHONE, colorScheme: "light" });
+    await themed(outside, "light");
+    const out = await outside.newPage();
+    for (const path of ["/", "/sign-in", "/sign-up"]) await visit(out, path, `phone ${path}`);
+    await outside.close();
+    const { context, page } = await signIn("test1@codechatter.local", PHONE);
+    await themed(context, "light");
+    for (const path of ["/dashboard", "/interviews", "/settings", "/settings/account", "/settings/members"]) await visit(page, path, `phone ${path}`);
+    await page.goto(`${BASE}/rooms/${ROOM}`);
+    await settle(page);
+    await sleep(2000);
+    await audit(page, "phone room");
+    await context.close();
+  }
 } catch (error) {
   check("noUnexpectedError", false, String(error).slice(0, 300));
 } finally {

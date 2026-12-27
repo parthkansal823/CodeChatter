@@ -22,13 +22,13 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
-- A yes to installing `@better-auth/sso`, for single sign-on.
 - Choosing hosting, and legal advice before real candidates are recorded.
 
 **Finished lately**
 
 | When | What |
 |---|---|
+| 27 Dec | Single sign-on: an organisation's people sign in with its own accounts (Okta, Entra ID, Google Workspace, Keycloak), and it can ask for nothing else |
 | 27 Dec | A room can't fill the server's disk: past its limit it stops, and opens only to be cleaned up |
 | 27 Dec | Signing out a device, from there or another, ends its video call and its previews too |
 | 27 Dec | Interviews' questions, answers, test runs and notes are encrypted too, and webhooks' addresses |
@@ -61,7 +61,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
-| 8 · Teams and admin | 🟡 | Single sign-on |
+| 8 · Teams and admin | 🟡 | SCIM |
 | 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
 | 10 · Hardening and launch | 🟡 | Deploying, when the owner chooses where; traces |
 | 11 · Interviews and assessments | ✅ | |
@@ -175,7 +175,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Room roles for interviews (interviewer, candidate)
 - ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the files and chat of the rooms they can open. The others are listed by name only
 - ✅ Rooms nobody uses deleted after a time the organisation sets, off unless it's chosen: owners are told 14 days before, and opening a room keeps it
-- ⬜ SSO and SCIM
+- ✅ Single sign-on with OpenID Connect: a domain proved by DNS, members who sign in this way only, and sign-ins that end on time
+- ⬜ SCIM: people added and removed by the company's identity provider
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
 - ✅ Usage: runs, time running, sandbox hours and AI tokens by day, room and person, as CSV too, with a monthly AI budget and a monthly limit on sandbox hours: both warn the admins at 80%, then the AI pauses, and stopped sandboxes don't start
 

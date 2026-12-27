@@ -1,7 +1,7 @@
 /** The tokens that let a person's own agents in (contracts: agent-access.ts): made, listed, revoked, and checked on every call. */
 import { createHash, randomBytes } from "node:crypto";
 
-import type { AuthSession } from "@codechatter/auth";
+import { ssoLapsed, type AuthSession } from "@codechatter/auth";
 import { AGENT_LIMITS, AGENT_TOKEN_PREFIX, type AgentAccess, type AgentTokenView, type CreateAgentToken, type CreatedAgentToken } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
@@ -77,7 +77,8 @@ export class AgentsService {
       .from(agentTokens)
       .innerJoin(user, eq(agentTokens.userId, user.id))
       .where(and(eq(agentTokens.hash, hashOf(token)), gt(agentTokens.expiresAt, now)));
-    if (!row || isBanned(row.person, now)) return null;
+    // Someone who has left a company can't come in through its single sign-on any more. What they left working here stops too.
+    if (!row || isBanned(row.person, now) || (await ssoLapsed(db, row.person.id, now))) return null;
     const { id, name, access, rooms } = row.agent;
     // To the minute is enough to see whether it's in use.
     await db.update(agentTokens).set({ lastUsedAt: now }).where(and(eq(agentTokens.id, id), or(isNull(agentTokens.lastUsedAt), lt(agentTokens.lastUsedAt, new Date(now.getTime() - 60_000)))));

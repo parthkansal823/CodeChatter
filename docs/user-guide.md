@@ -184,6 +184,8 @@ On a Mac, use Cmd for Ctrl. Settings also has Vim and Emacs keys.
 
 ## Your account
 
+**If your company has single sign-on,** type your work address on the sign-in page and choose **Single sign-on**. There's no password to make: your account here is made the first time, and you're in your company's organisation. If you had an account with that address before, it's the same one, with your rooms.
+
 Settings has your theme and editor preferences, your password, two-factor sign-in, and where you're signed in. **Account security → Your data** downloads what CodeChatter keeps about you, or deletes your account. It shows what would be deleted before you confirm.
 
 ## When something doesn't work

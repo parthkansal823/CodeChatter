@@ -1,4 +1,5 @@
-import { schema, type Db } from "@codechatter/db";
+import { sso as ssoPlugin } from "@better-auth/sso";
+import { schema, ssoHolds, type Db } from "@codechatter/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -10,6 +11,7 @@ import type { OriginPolicy } from "./origins.js";
 import { schemaShapingOptions } from "./options.js";
 import { passwordGuardHooks } from "./password-guard.js";
 import { hashPassword, verifyPassword } from "./password.js";
+import { privateSsoOrigins, ssoHooks, ssoOrgId, ssoProviderId, ssoProviderReads, type SsoOptions } from "./sso.js";
 import { valkeyStorage } from "./storage.js";
 import { totpReplayHooks } from "./totp-replay.js";
 
@@ -36,7 +38,8 @@ function validateOrganisationIdentity(organisation: { slug?: string; metadata?: 
 }
 
 /** Serialise membership and sign-in changes on their owning row without a schema change. */
-function organisationSafeAdapter(db: Db, socialProviders: readonly string[]): ReturnType<typeof drizzleAdapter> {
+function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso?: SsoOptions): ReturnType<typeof drizzleAdapter> {
+  const providers = sso && ssoProviderReads(db, sso);
   return (options) => {
     const adapter = drizzleAdapter(db, { provider: "pg", schema })(options);
     const protect = async <T>(data: Parameters<typeof adapter.delete>[0], nextRole: unknown, mutate: (scoped: typeof adapter) => Promise<T>): Promise<T> => db.transaction(async (tx) => {
@@ -62,21 +65,31 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[]): Re
       if (!initial) return scoped.delete(data);
       const [person] = await tx.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.id, initial.userId)).for("update");
       if (!person) return scoped.delete(data);
+      const org = ssoOrgId(initial.providerId);
+      if (org && (await ssoHolds(tx as unknown as Db, initial.userId)).some((held) => held.orgId === org)) throw new APIError("FORBIDDEN", { code: "SSO_REQUIRED", message: "Your organisation asks its members to sign in this way, so it stays connected." });
       const accounts = await tx.select({
         id: schema.account.id,
         providerId: schema.account.providerId,
         hasPassword: sql<boolean>`${schema.account.password} is not null and ${schema.account.password} <> ''`,
       }).from(schema.account).where(eq(schema.account.userId, initial.userId));
       const remaining = accounts.some((account) => account.id !== initial.id && (
-        account.providerId === "credential" ? account.hasPassword : socialProviders.includes(account.providerId)
+        account.providerId === "credential" ? account.hasPassword : socialProviders.includes(account.providerId) || ssoOrgId(account.providerId) !== null
       ));
       if (accounts.some((account) => account.id === initial.id) && !remaining) {
         throw new APIError("BAD_REQUEST", { code: "FAILED_TO_UNLINK_LAST_ACCOUNT", message: "Keep at least one way to sign in. Set a password or connect another account first." });
       }
       return scoped.delete(data);
     });
+    // Someone taken out of an organisation comes in as themselves again only if it lets them in as someone new.
+    const removeMember = async (data: Parameters<typeof adapter.delete>[0]) => {
+      const leaving = await adapter.findOne<typeof schema.member.$inferSelect>(data);
+      await protect(data, undefined, (scoped) => scoped.delete(data));
+      if (leaving) await db.delete(schema.account).where(and(eq(schema.account.userId, leaving.userId), eq(schema.account.providerId, ssoProviderId(leaving.organizationId))));
+    };
     const guarded: typeof adapter = {
       ...adapter,
+      findOne: async <T>(data: Parameters<typeof adapter.findOne>[0]): Promise<T | null> => (providers?.is(data) ? ((await providers.one(data)) as T | null) : adapter.findOne<T>(data)),
+      findMany: async <T>(data: Parameters<typeof adapter.findMany>[0]): Promise<T[]> => (providers?.is(data) ? [] : adapter.findMany<T>(data)),
       create: async <T extends Record<string, unknown>, R = T>(data: Parameters<typeof adapter.create<T, R>>[0]): Promise<R> => {
         if (data.model !== "member" && data.model !== "invitation") return adapter.create<T, R>(data);
         const { organizationId, userId, email } = data.data;
@@ -102,9 +115,10 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[]): Re
           return drizzleAdapter(tx, { provider: "pg", schema })(options).create<T, R>(data);
         });
       },
-      update: <T>(data: Parameters<typeof adapter.update>[0]) => data.model === "member" && Object.hasOwn(data.update, "role")
+      // The plugin takes hold of its provider's row this way, and has nothing else to change there.
+      update: <T>(data: Parameters<typeof adapter.update>[0]) => providers?.is(data) ? providers.one(data) as Promise<T | null> : data.model === "member" && Object.hasOwn(data.update, "role")
         ? protect(data, data.update.role, (scoped) => scoped.update<T>(data)) : adapter.update<T>(data),
-      delete: (data) => data.model === "member" ? protect(data, undefined, (scoped) => scoped.delete(data)) : data.model === "account" ? unlink(data) : adapter.delete(data),
+      delete: (data) => data.model === "member" ? removeMember(data) : data.model === "account" ? unlink(data) : adapter.delete(data),
       // Preserve the configured autocommit fallback, but keep nested plugin operations on the guarded adapter.
       transaction: (callback) => callback(guarded),
     };
@@ -115,6 +129,7 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[]): Re
 export { hashPassword, verifyPassword } from "./password.js";
 export { uuidv7 } from "./ids.js";
 export { createOriginPolicy, type OriginPolicy } from "./origins.js";
+export { domainOf, ssoForDomain, ssoLapsed, ssoOrgId, ssoProviderId, ssoRedirectUri, SSO_TOKEN_DAYS, type SsoOptions } from "./sso.js";
 
 export interface AuthMail {
   sendVerificationEmail(to: { email: string; name: string }, url: string): Promise<void>;
@@ -138,6 +153,8 @@ export interface CreateAuthOptions {
     google?: { clientId: string; clientSecret: string };
     github?: { clientId: string; clientSecret: string };
   };
+  /** Organisations' own identity providers (sso.ts). Left out where nobody signs in, as in the collab server: sign-ins made through them still end on time there. */
+  sso?: SsoOptions;
 }
 
 /** Every user owns exactly one personal organization; rooms always have an org. */
@@ -179,6 +196,7 @@ export function createAuth(options: CreateAuthOptions) {
   const { db, redis, mail, appUrl, secret, production, oauth, origins } = options;
   const totpReplay = totpReplayHooks(redis, secret);
   const passwordGuard = passwordGuardHooks(redis, secret);
+  const sso = ssoHooks(db, options.sso, appUrl, async (ctx) => getSessionFromCtx(ctx));
   // Production cookies are Secure; over plain http the browser drops them and
   // every sign-in "succeeds" without a session. Refuse to boot instead, unless
   // it's this machine: browsers treat http://localhost as secure and keep the
@@ -224,8 +242,19 @@ export function createAuth(options: CreateAuthOptions) {
     ...shaping,
     baseURL: appUrl,
     secret,
-    trustedOrigins: origins ? (request) => origins.trustedFor(request?.headers.get("origin")) : [appUrl],
-    database: organisationSafeAdapter(db, [...(oauth?.google ? ["google"] : []), ...(oauth?.github ? ["github"] : [])]),
+    user: { ...shaping.user, validateUserInfo: sso.validateUserInfo },
+    plugins: [
+      ...shaping.plugins,
+      // Members are made in sso.ts, for whoever came through the provider. The plugin would also add people who signed in with Google.
+      ...(options.sso ? [ssoPlugin({ organizationProvisioning: { disabled: true }, domainVerification: { enabled: true } })] : []),
+    ],
+    trustedOrigins: (request) => [
+      ...(origins ? origins.trustedFor(request?.headers.get("origin")) : [appUrl]),
+      ...privateSsoOrigins(request?.url, options.sso?.privateHosts ?? []),
+    ],
+    // Where a sign-in through another site ends when there's no telling which page it began on.
+    onAPIError: { errorURL: new URL("/sign-in", appUrl).href },
+    database: organisationSafeAdapter(db, [...(oauth?.google ? ["google"] : []), ...(oauth?.github ? ["github"] : [])], options.sso),
     secondaryStorage: valkeyStorage(redis),
 
     emailAndPassword: {
@@ -255,6 +284,7 @@ export function createAuth(options: CreateAuthOptions) {
     },
 
     session: {
+      ...shaping.session,
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
       storeSessionInDatabase: true,
@@ -274,6 +304,7 @@ export function createAuth(options: CreateAuthOptions) {
         "/request-password-reset": { window: 600, max: 5 },
         "/send-verification-email": { window: 600, max: 5 },
         "/two-factor/verify-totp": { window: 60, max: 10 },
+        "/sign-in/sso": { window: 60, max: 20 },
       },
     },
     advanced: {
@@ -287,12 +318,15 @@ export function createAuth(options: CreateAuthOptions) {
     databaseHooks: {
       user: {
         create: {
+          before: sso.databaseHooks.user.create.before,
           after: async (user) => {
             await ensurePersonalOrg(db, user);
           },
         },
       },
+      account: sso.databaseHooks.account,
       session: {
+        ...sso.databaseHooks.session,
         delete: {
           after: async (session) => {
             await options.onSessionEnded?.(session.id);
@@ -303,6 +337,7 @@ export function createAuth(options: CreateAuthOptions) {
 
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await sso.before(ctx);
         await totpReplay.before(ctx);
         await passwordGuard.before(ctx);
         // The normal hook also protects new invitations; this covers the plugin's resend fast path.
@@ -320,6 +355,7 @@ export function createAuth(options: CreateAuthOptions) {
       after: createAuthMiddleware(async (ctx) => {
         await totpReplay.after(ctx, ctx.context.returned);
         await passwordGuard.after(ctx, ctx.context.returned);
+        await sso.after(ctx);
       }),
     },
   });

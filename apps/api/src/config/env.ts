@@ -93,6 +93,10 @@ const Env = z.object({
   AI_TASK_MODEL: z.string().trim().optional().default(""),
   // Hosts inside this server's own network that an organisation's own AI account may use, comma-separated ("litellm.internal", "10.0.0.5:8000"). Others have to be on the public internet.
   AI_ORG_PRIVATE_HOSTS: z.string().trim().optional().default(""),
+  // The same for the identity providers organisations sign in through (Settings, Single sign-on): "id.internal" or "10.0.0.5:8443", comma-separated.
+  SSO_PRIVATE_HOSTS: z.string().trim().optional().default(""),
+  // The DNS server asked whether an organisation has proved a domain, as an address ("10.0.0.2" or "10.0.0.2:5353"). Empty for this machine's own.
+  SSO_DNS_SERVER: z.string().trim().optional().default(""),
   ANTHROPIC_API_KEY: z.string().trim().optional().default(""),
   OPENAI_API_KEY: z.string().trim().optional().default(""),
   /** Any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Gemini, a local Ollama… */

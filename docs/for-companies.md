@@ -10,6 +10,14 @@ An organisation always keeps at least one owner. Owners and admins manage people
 
 Being an owner or admin of the organisation is separate from being the owner of a room. A room's owners decide who's in it, within the organisation's rules.
 
+## Single sign-on
+
+**Settings → Single sign-on** lets people sign in with your company's own accounts: Okta, Microsoft Entra ID, Google Workspace, Keycloak, or anything else with OpenID Connect. [Setting it up](sso.md) takes a record in your domain's DNS and an application at your provider.
+
+- Someone new gets an account and becomes a member the first time they come in. There's nobody to invite.
+- You can ask members to sign in this way only. Then passwords, Google and GitHub stop working for them. Owners can always use another way, so a broken provider locks nobody out for good.
+- A sign-in ends after the time you choose, 12 hours at the shortest, however much it's used. So someone whose account you've shut at your provider is out by then. To shut them out at once, remove them in **Settings → Members** too.
+
 ## Policies
 
 **Settings → Policies** sets rules for every room. They apply at once, to rooms already open too, and the page shows who a rule would affect before you save it.
@@ -68,7 +76,7 @@ To keep the log somewhere else as it happens, send it with a webhook.
 
 **Settings → Export** gives an organisation's owners one zip of what it has. Admins can't make one. It has:
 
-- the organisation: members and roles, policies, webhooks, which AI account it uses, and what it used each month
+- the organisation: members and roles, policies, webhooks, which AI account it uses, its single sign-on, and what it used each month
 - the whole audit log, as CSV
 - for each room the owner can open: its files, chat, settings and members, and an interview's questions, answers, runs and the scorecards they may see
 - `README.txt`, which says what each file is and lists what was left out, and why
@@ -77,7 +85,7 @@ To keep the log somewhere else as it happens, send it with a webhook.
 
 Also left out:
 
-- Keys and secrets: the AI key, webhooks' secrets and full addresses (only the server is named), invite links, and what automations sign in with.
+- Keys and secrets: the AI key, single sign-on's client secret, webhooks' secrets and full addresses (only the server is named), invite links, and what automations sign in with.
 - Interviews' recordings, hidden tests, right answers, integrity records and AI reviews, and the question bank.
 - What rooms hold besides files and chat: pages, notes, whiteboards, designs, tasks, comments, saved API requests, history and AI traces.
 - What's only in a sandbox, such as databases and git history. The export doesn't start sandboxes.
@@ -145,5 +153,5 @@ pnpm --filter @codechatter/api admin:grant someone@example.com
 
 Said plainly, so you can plan:
 
-- Single sign-on (SAML or OIDC) and SCIM. Today people sign in with an email and password, Google or GitHub.
+- SCIM, which would remove people here the moment they're removed at your identity provider, and SAML. Single sign-on works with OpenID Connect.
 - Rooms' pages, whiteboards, designs, tasks and other tools in the organisation's export. It has their files and chat.

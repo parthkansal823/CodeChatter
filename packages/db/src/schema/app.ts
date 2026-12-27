@@ -265,6 +265,41 @@ export const orgAi = pgTable("org_ai", {
 });
 
 /**
+ * An organisation's single sign-on (packages/auth sso.ts, api: sso/): its identity provider, spoken to with OpenID Connect. The sign-in library asks for
+ * a provider by an id made from the organisation's, and gets one only while a domain below is proved. Accounts are tied to it by that id, so they're
+ * untied when it's another issuer or client: the same person has another name there.
+ */
+export const orgSso = pgTable("org_sso", {
+  orgId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  /** What the sign-in page calls it. */
+  name: text().notNull(),
+  issuer: text().notNull(),
+  clientId: text().notNull(),
+  clientSecretSealed: sealedText<"org-sso">().notNull(),
+  /** Read from the issuer's own description of itself when it was saved. */
+  endpoints: jsonb().$type<{ authorization: string; token: string; userInfo: string | null; jwks: string; tokenAuth: "client_secret_basic" | "client_secret_post" }>().notNull(),
+  /** Members with one of its domains' addresses sign in this way only, but for its owners. */
+  required: boolean().notNull().default(false),
+  /** How long a sign-in through it lasts, however much it's used. */
+  sessionHours: integer().notNull().default(24),
+  updatedBy: text().references(() => user.id, { onDelete: "set null" }),
+  ...timestamps,
+});
+
+/** The email domains an organisation says are its own. Proved with a DNS record that has `token` in it, by one organisation at a time. */
+export const orgSsoDomains = pgTable(
+  "org_sso_domains",
+  {
+    orgId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+    domain: text().notNull(),
+    token: text().notNull(),
+    verifiedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.domain] }), uniqueIndex("org_sso_domains_verified").on(t.domain).where(sql`${t.verifiedAt} is not null`)],
+);
+
+/**
  * What an organisation's rooms used in a UTC day, by kind ("run", "tests", "ai", "ai-code" for the model called from code and automations, or "sandbox" for how long
  * the room's sandbox was up), room and person. Counts only. The room and the person are plain ids, so a month's total holds when either is deleted; `userId` is "" for nobody in particular.
  */

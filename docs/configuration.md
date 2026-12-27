@@ -42,6 +42,8 @@ In production, also:
 |---|---|---|
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Sign in with Google. Empty hides the button. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | empty | Sign in with GitHub. Empty hides the button. |
+| `SSO_PRIVATE_HOSTS` | empty | Identity providers inside your own network that organisations' [single sign-on](sso.md) may use, separated by commas (`id.internal`, `10.0.0.5:8443`). Any other has to be public, over https. |
+| `SSO_DNS_SERVER` | the server's own | The DNS server asked whether an organisation has proved a domain (`10.0.0.2`, `10.0.0.2:5353`). |
 | `EXTRA_ORIGINS` | empty | More addresses the app may be opened at, separated by commas. |
 | `DEMO_ENABLED` | on in development, off in production | One-click guest accounts ("Try the demo"). Not passed. |
 

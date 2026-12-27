@@ -25,7 +25,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 - **Push** the new commits (Claude commits, you push), then say how the CI run on GitHub went: it can't be read from here.
 - **Keep a copy of `DATA_KEY`** from `.env` in a password manager. Claude made one on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat, interviews, files and saved keys there can't be read.
-- **Say yes or no to installing `@better-auth/sso`:** single sign-on for companies needs it.
 - **Put the new Google secret in `.env`** (`GOOGLE_CLIENT_SECRET`): it still has the one v1 used, so signing in with Google stops working here once Google drops the old one. Restart the API afterwards.
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
@@ -221,7 +220,10 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
   - generated tests and docs;
   - AI code review.
 - ⬜ **Learning:** classroom mode, contest and hackathon mode
-- ⬜ **Enterprise:** SSO and SCIM, plans and billing, a plugin SDK
+- ⬜ **Enterprise:**
+  - SCIM, so that removing someone at the identity provider removes them here within minutes (needs `@better-auth/scim`, a package for the owner to approve);
+  - SAML, if a customer has nothing else;
+  - plans and billing, a plugin SDK
 - ⬜ **Reach:** a Hindi and English interface, editing offline in the installed app, a mobile layout, embeddable read-only rooms
 
 ## Ideas you picked, still open (§12)

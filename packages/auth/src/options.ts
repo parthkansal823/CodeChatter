@@ -9,6 +9,9 @@ import { admin, organization, twoFactor } from "better-auth/plugins";
  */
 export const APP_NAME = "CodeChatter";
 
+/** How many people an organisation can have. */
+const MAX_MEMBERS = 10_000;
+
 type OrganizationOptions = NonNullable<Parameters<typeof organization>[0]>;
 
 export interface PluginCallbacks {
@@ -38,10 +41,19 @@ export function schemaShapingOptions(callbacks: PluginCallbacks = {}) {
         avatarHue: { type: "number", required: false, input: true },
       },
     },
+    session: {
+      additionalFields: {
+        /** Signed in through an organisation's identity provider (sso.ts): which, and when that sign-in is over however much it's used. */
+        ssoProviderId: { type: "string", required: false, input: false },
+        endsAt: { type: "date", required: false, input: false },
+      },
+    },
     plugins: [
       twoFactor({ issuer: APP_NAME }),
       organization({
         allowUserToCreateOrganization: true,
+        // Better Auth stops at 100 otherwise, and a company's single sign-on brings in everyone. (A function: a number would also be how many a list returns.)
+        membershipLimit: () => MAX_MEMBERS,
         creatorRole: "owner",
         ...(callbacks.sendInvitationEmail && { sendInvitationEmail: callbacks.sendInvitationEmail }),
         ...(callbacks.organizationHooks && { organizationHooks: callbacks.organizationHooks }),

@@ -95,6 +95,7 @@ Use this script even for one suite. It clears the sign-in limit between suites, 
 | The editor or files | `editor`, `files`, `search`, `shortcuts` |
 | Live documents or roles | `collab`, `checkpoints`, `room-people-access`, `room-members` |
 | Organisations and policies | `org-members`, `org-rules`, `policies-access`, `policies`, `usage` |
+| Signing in with a company's accounts | `api-sso`, `sso` |
 | Accounts | `account-security`, `api-wrong-passwords`, `account-data-rules`, `account-data`, `two-factor-replay` |
 | Interviews | `interview-rules`, `interview-papers`, `interviews`, `interview-modes` |
 | Automations | `automations-runner`, `automation-hooks`, `automations` |
