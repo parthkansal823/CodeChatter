@@ -18,6 +18,8 @@ export type CallGrant = {
   canPublish: boolean;
   /** Seen by everyone in the call (the presence slot, for the tile's colour). */
   metadata?: string;
+  /** Seen by everyone too, and nobody but the server can change them. */
+  attributes?: Record<string, string>;
   ttlSeconds?: number;
   now?: number;
 };
@@ -47,6 +49,7 @@ export function livekitToken(grant: CallGrant): string {
     iat: issued,
     exp: issued + (grant.ttlSeconds ?? 6 * 60 * 60),
     ...(grant.metadata && { metadata: grant.metadata }),
+    ...(grant.attributes && { attributes: grant.attributes }),
     video: {
       room: grant.room,
       roomJoin: true,

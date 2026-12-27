@@ -126,8 +126,10 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
   /** A session signed out, on this instance or another: nothing connected on it stays connected. */
   private async sessionEnded(sessionId: string): Promise<void> {
     this.live.sessionEnded(sessionId);
+    const calls = this.calls.sessionEnded(sessionId);
     const sockets = await this.server.local.fetchSockets();
     for (const socket of sockets) if ((socket.data as SocketData).session?.session.id === sessionId) socket.disconnect(true);
+    await calls;
   }
 
   /** Rights are checked at room:join, so when they shrink, whoever may no longer listen stops hearing the room. */

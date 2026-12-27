@@ -1,6 +1,8 @@
 import { signServiceToken, verifyServiceToken } from "@codechatter/auth/service-token";
 import { RoomCode } from "@codechatter/contracts";
+import { schema, type DbHandle } from "@codechatter/db";
 import { Logger } from "@nestjs/common";
+import { and, eq, gt } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";
 import { createHash } from "node:crypto";
 import { request, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
@@ -116,10 +118,11 @@ export class PreviewHosts {
   }
 }
 
-type Deps = { env: Env; hosts: PreviewHosts; rooms: RoomsService; runner: RunnerClient; redis: Redis; live: LiveSockets };
+type Deps = { env: Env; hosts: PreviewHosts; rooms: RoomsService; runner: RunnerClient; redis: Redis; live: LiveSockets; db: DbHandle["db"] };
+type Viewer = { id: string; name: string; sessionId: string };
 
-export function createPreviewTicket(deps: Pick<Deps, "env" | "hosts">, target: PreviewTarget, user: { id: string; name: string }, options: { path?: string; frame?: boolean } = {}): string {
-  const ticket = signServiceToken(deps.env.SERVICE_SECRET, { aud: "preview", sub: `${target.roomId}:${target.port}`, uid: user.id, name: user.name }, 60);
+export function createPreviewTicket(deps: Pick<Deps, "env" | "hosts">, target: PreviewTarget, user: Viewer, options: { path?: string; frame?: boolean } = {}): string {
+  const ticket = signServiceToken(deps.env.SERVICE_SECRET, { aud: "preview", sub: `${target.roomId}:${target.port}`, uid: user.id, name: user.name, sid: user.sessionId }, 60);
   const extra = `${options.path && options.path !== "/" ? `&to=${encodeURIComponent(safePath(options.path))}` : ""}${options.frame ? "&frame=1" : ""}`;
   return deps.hosts.url(target, `/__cc/auth?t=${encodeURIComponent(ticket)}${extra}`);
 }
@@ -143,27 +146,40 @@ function withoutOurCookie(header: string | undefined): string | undefined {
 
 export function previewProxy(deps: Deps) {
   const logger = new Logger("PreviewProxy");
-  const access = new Map<string, number>(); // `${uid}:${room}` → allowed until (ms)
-  // Rights changed: what's remembered is out of date.
-  deps.live.onChange(({ roomId, userId }) => {
-    for (const key of access.keys()) if (userId ? key === `${userId}:${roomId}` : key.endsWith(`:${roomId}`)) access.delete(key);
-  });
+  const access = new Map<string, { roomId: string; userId: string; sessionId: string; until: number }>();
+  /** Counts what may have made an answer out of date while it was being asked for. */
+  let changes = 0;
+  const forget = (outdated: (remembered: { roomId: string; userId: string; sessionId: string }) => boolean) => {
+    changes += 1;
+    for (const [key, remembered] of access) if (outdated(remembered)) access.delete(key);
+  };
+  deps.live.onChange((change) => forget(({ roomId, userId }) => roomId === change.roomId && (!change.userId || userId === change.userId)));
+  deps.live.onSessionEnded((ended) => forget(({ sessionId }) => sessionId === ended));
 
-  /** Cookie valid for this exact room and port, and the person still has access. */
-  async function viewer(req: IncomingMessage, target: PreviewTarget): Promise<{ id: string; name: string } | null> {
+  /** Our cookie lasts longer than a sign-in may, so it's only good while the one it came from is. */
+  async function signedIn(sessionId: string, userId: string): Promise<boolean> {
+    const { session } = schema;
+    const [found] = await deps.db.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, userId), gt(session.expiresAt, new Date()))).limit(1);
+    return Boolean(found);
+  }
+
+  /** Cookie valid for this exact room and port, from a sign-in that hasn't ended, and the person still has access. */
+  async function viewer(req: IncomingMessage, target: PreviewTarget): Promise<Viewer | null> {
     const claims = verifyServiceToken(deps.env.SERVICE_SECRET, readCookie(req.headers.cookie, COOKIE), "preview");
-    if (!claims || claims.sub !== `${target.roomId}:${target.port}` || !claims.uid) return null;
-    const key = `${claims.uid}:${target.roomId}`;
-    if ((access.get(key) ?? 0) < Date.now()) {
+    if (!claims || claims.sub !== `${target.roomId}:${target.port}` || !claims.uid || !claims.sid) return null;
+    const key = `${claims.sid}:${target.roomId}`;
+    if ((access.get(key)?.until ?? 0) < Date.now()) {
+      const asked = changes;
+      if (!(await signedIn(claims.sid, claims.uid))) return null;
       try {
         await deps.rooms.require(target.roomId, claims.uid, "room.view");
       } catch {
         return null;
       }
-      access.set(key, Date.now() + 30_000);
       if (access.size > 10_000) access.clear();
+      if (asked === changes) access.set(key, { roomId: target.roomId, userId: claims.uid, sessionId: claims.sid, until: Date.now() + 30_000 });
     }
-    return { id: claims.uid, name: claims.name ?? "Someone" };
+    return { id: claims.uid, name: claims.name ?? "Someone", sessionId: claims.sid };
   }
 
   function forwardHeaders(req: IncomingMessage, target: PreviewTarget, user: { id: string; name: string }) {
@@ -202,7 +218,7 @@ export function previewProxy(deps: Deps) {
           res.status(403).type("text/plain").send("This preview link has expired. Open the preview again from the room.");
           return;
         }
-        const cookie = signServiceToken(deps.env.SERVICE_SECRET, { aud: "preview", sub: claims.sub, uid: claims.uid, name: claims.name }, 12 * 3600);
+        const cookie = signServiceToken(deps.env.SERVICE_SECRET, { aud: "preview", sub: claims.sub, uid: claims.uid, name: claims.name, sid: claims.sid }, 12 * 3600);
         // In the room's browser the page is in a frame on another site: its cookie must be sent there (SameSite=None, which needs Secure: browsers
         // allow that on http://*.localhost too), kept to frames on the room's site (partitioned).
         const framed = url.searchParams.get("frame") === "1";
@@ -232,6 +248,12 @@ export function previewProxy(deps: Deps) {
         path,
         headers,
       });
+      // Some answers never end (server-sent events, a long download), so they stop when the person may no longer look.
+      const unwatch = deps.live.watch(target.roomId, user.id, () => true, () => {
+        upstream.destroy();
+        res.destroy();
+      }, user.sessionId);
+      res.once("close", unwatch);
       upstream.on("response", (answer) => {
         const html = /^text\/html\b/i.test(String(answer.headers["content-type"] ?? ""));
         if (!framed || !html) {
@@ -326,7 +348,7 @@ export function previewProxy(deps: Deps) {
           socket.on("error", close);
           upstreamSocket.on("error", close);
           // Hot reload's socket stays open, so it ends when they can't look any more.
-          const unwatch = deps.live.watch(target.roomId, user.id, () => true, close);
+          const unwatch = deps.live.watch(target.roomId, user.id, () => true, close, user.sessionId);
           socket.once("close", unwatch);
         });
         upstream.on("response", (answer) => socket.end(`HTTP/1.1 ${answer.statusCode ?? 502} Bad Gateway\r\nConnection: close\r\n\r\n`));

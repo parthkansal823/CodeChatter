@@ -49,6 +49,7 @@ const preview = previewProxy({
   rooms: app.get(RoomsService),
   runner: app.get(RunnerClient),
   redis: app.get(VALKEY),
+  db: app.get<DbHandle>(DB).db,
   live,
 });
 express.use(preview.http);

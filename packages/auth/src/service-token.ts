@@ -23,6 +23,8 @@ export interface ServiceClaims {
   /** The person the call is made for, when there is one. */
   uid?: string;
   name?: string;
+  /** Preview: the sign-in it was opened from. It ends with it. */
+  sid?: string;
   /** Runner: the sandbox image the room's owner picked ("default" is the server's). */
   img?: "base" | "full" | "default";
 }

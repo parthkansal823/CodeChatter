@@ -45,7 +45,8 @@ A room's owner can also turn on services its automations call. They go through t
 
 - Passwords have at least 10 characters and are stored with argon2id. An email address has to be verified before the first sign-in.
 - Two-factor sign-in uses an authenticator app. A code works once, and an organisation can require it.
-- A session lasts 30 days, renewed as it's used. Sessions are kept on the server, so signing out ends one at once, along with the documents, chat and terminals it had open.
+- A session lasts 30 days, renewed as it's used. Sessions are kept on the server, so signing out ends one at once, along with the documents, chat, terminals, previews and call it had open. The person's other devices carry on.
+- Someone taken out of a call, by signing out or by losing access, may have kept the call's token, which LiveKit takes for up to ten minutes. The API looks for them until then, and takes them out again within 15 seconds.
 - Cookies are Secure in production, and the API won't start in production without HTTPS.
 - Guessing at one account stops after 10 wrong passwords in 15 minutes, from however many addresses they come. The account's owner isn't kept out: a browser that has signed in to it before is counted separately, and a new password from the link in their mail lets them in at once. Two-factor codes have the same limit.
 - Sign-in, sign-up, password reset, verification mails and two-factor codes all have rate limits: for example, 10 sign-in attempts a minute from one address. The API as a whole has one for each person and each address.
@@ -140,7 +141,6 @@ An organisation's audit log says who did what, when and from which address. Inst
 
 - gVisor is off until you [turn it on](deploy.md#gvisor), so sandboxes share the host's kernel by default.
 - A room's disk use has no limit on Docker.
-- Signing out doesn't end a video call that's under way, or a preview that's already open (its own cookie lasts up to 12 hours, and stops working when the person leaves the room).
 - There's no single sign-on or SCIM.
 - An outside security review hasn't been done. Claude has done [one from the inside](#the-review-before-launch).
 - While someone is guessing at your account, signing in with a password from a browser you've never used for it is refused as well. Set a new password from the link in your mail, or use Google or GitHub if you've connected them.

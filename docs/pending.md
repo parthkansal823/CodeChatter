@@ -121,7 +121,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 8 · Teams and admin
 
 - ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
-- ⬜ What signing out doesn't end yet: a video call the device is in (LiveKit knows a person, not a sign-in, so removing them would drop their other devices too), and a dev server's preview, whose own cookie lasts 12 hours and is checked against the room, not the sign-in. Both end when the person loses access to the room. Worth closing in the final security review.
 - ⬜ The organisation's export, later: rooms' pages, notes, whiteboards, designs, diagrams, tasks, comments, API Studio and prompts (it has their files and chat), and carrying on a download that was cut short
 - ⬜ Usage, later: a limit on runs, and limits for one room or person rather than the whole organisation
 

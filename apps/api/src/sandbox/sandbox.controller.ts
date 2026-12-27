@@ -355,7 +355,7 @@ export class SandboxController {
     const room = this.room(roomId);
     await this.rooms.require(room, session.user.id, "room.view");
     if (!this.hosts.enabled) throw new ServiceUnavailableException("Live preview needs PREVIEW_ORIGIN to be configured.");
-    return { url: createPreviewTicket({ env: this.env, hosts: this.hosts }, { roomId: room, port: input.port }, { id: session.user.id, name: session.user.name }, { path: input.path, frame: input.frame }) };
+    return { url: createPreviewTicket({ env: this.env, hosts: this.hosts }, { roomId: room, port: input.port }, { id: session.user.id, name: session.user.name, sessionId: session.session.id }, { path: input.path, frame: input.frame }) };
   }
 
   private room(roomId: string): string {

@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Signing out ends everything that sign-in had open: a video call and an app's preview too, which carried on until now.
+- A limit on how much disk a room may fill, so one room can't fill the server.
 
 **Next, in this order**
 1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Signing out a device, from there or another, ends its video call and its previews too |
 | 27 Dec | Interviews' questions, answers, test runs and notes are encrypted too, and webhooks' addresses |
 | 27 Dec | Images, files and interview recordings are encrypted in the object store, and the sandbox runner no longer has its keys |
 | 27 Dec | A key written in code, chat, a comment or a room going public is pointed out before it gets out, and moves to `.env` in one click |
@@ -214,6 +215,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ A security review of every way in, with what it found fixed and tested ([what and how](security.md#the-review-before-launch))
 - ✅ Packages with published security problems updated (`ws`, `engine.io`, `nodemailer` and ten more)
 - ✅ Wrong passwords limited for each account, as well as for each address
+- ✅ Signing out ends everything that device had open: documents, chat, terminals, previews and its call
 - ✅ Cutover from v1: `client/` and `server/` are gone, and nothing had to be moved
 
 ## Step 11 · Interviews and assessments ✅

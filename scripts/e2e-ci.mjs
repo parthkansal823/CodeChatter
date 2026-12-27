@@ -104,6 +104,7 @@ const SUITES = [
     ["api-limits", "api-limits"],
     ["api-wrong-passwords", "wrong-passwords"],
     ["api-preview-paths", "preview-paths"],
+    ["api-signed-out", "signed-out"],
     ["api-upgrades", "upgrades"],
     ["api-ai-gateway", "gateway"],
     ["api-ai-traces", "traces"],

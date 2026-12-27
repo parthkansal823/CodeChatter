@@ -23,6 +23,6 @@ export class CallsController {
   @HttpCode(200)
   async join(@CurrentSession() session: AuthSession, @Param("roomId", new ZodPipe(RoomCode)) roomId: string): Promise<CallJoin> {
     await this.rooms.require(roomId, session.user.id, "room.chat");
-    return this.calls.join(roomId, session.user);
+    return this.calls.join(roomId, session.user, session.session.id);
   }
 }

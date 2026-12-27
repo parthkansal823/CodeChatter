@@ -613,6 +613,12 @@ What's left is in `docs/pending.md` under step 11.
     - The session cookie cache is off, because a cached session kept working for up to 60 seconds after being signed out, and would have let a closed socket straight back in. Each request now reads the session from Valkey.
     - The room page stops reconnecting once it's refused.
     - Tests: `apps/web/test/sign-out-device.e2e.mjs` (12), in CI, and unit tests for both closers.
+  - ✅ **Previews and calls end with their sign-in too** (2026-12-27). Until then a signed-out laptop could go on looking at a preview for up to 12 hours, and stay in a call.
+    - **Previews** (`apps/api/src/preview/preview-proxy.ts`): the link and its cookie name the sign-in they came from, and are only good while it is. Answers that never end (server-sent events, long downloads) and the dev server's socket stop with it. A preview opened before the update has to be opened again from the room.
+    - **Calls** (`apps/api/src/calls/calls.service.ts`): LiveKit knows a person, not a sign-in, so the token carries a mark for it, and Valkey keeps which calls it's in. Only the person's place from that sign-in is taken out.
+    - **Coming back:** LiveKit takes a token for up to ten minutes after its owner was removed (tried, on 1.13.11). So whoever was taken out, by signing out or by losing access to the room, is looked for every 15 seconds until it can't work.
+    - **So it isn't forgotten:** `LiveSockets.watch` now asks for the sign-in, so a new kind of connection that leaves it out doesn't compile.
+    - **Tests:** `apps/api/test/signed-out.e2e.mjs` 14/14, in CI (two sign-ins of one person, a real call, a token used again), and `calls.service.test.ts`. The call, preview, room members and WebSocket suites pass.
   - profile
   - security: 2FA, active sessions
   - appearance, editor, notifications, connected accounts
