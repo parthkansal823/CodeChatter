@@ -64,7 +64,10 @@ try {
   const room = made.body.id;
   const [placed] = await db.select({ orgId: rooms.orgId }).from(rooms).where(eq(rooms.id, room ?? ""));
   if (placed?.orgId !== orgId) throw new Error(`The room isn't in the new organisation: ${made.status}, in ${placed?.orgId}, not ${orgId}`);
-  const budget = (aiMonthlyTokens) => api("PUT", `/orgs/${orgId}/policy`, { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, aiEdits: true, internet: true, aiMonthlyTokens, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null });
+  const budget = async (aiMonthlyTokens) => {
+    const set = await api("PUT", `/orgs/${orgId}/policy`, { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, aiEdits: true, internet: true, aiMonthlyTokens, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null });
+    if (set.status !== 200) throw new Error(`The budget wasn't set: ${set.status} ${JSON.stringify(set.body)}`);
+  };
   /** An answer that uses this many tokens. */
   const ask = async (used) => {
     tokens = used;
