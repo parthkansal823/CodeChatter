@@ -88,6 +88,12 @@ If `BETTER_AUTH_SECRET` or `SERVICE_SECRET` leaks, replace it and restart. A new
 
 Nothing, unless an AI provider is set up: the server's, or an organisation's own account for its rooms, which is then the only one they use. Then questions go to it with the code they need: open files, and what the person attached. When a question carries the whole project, search results or table data, what looks like a secret is taken out first. **Open files aren't cleaned that way**, so don't keep real secrets in them.
 
+**The AI panel's agent** asks before each step unless the person lets it go further: to read and run files, or to change them too. The choice is each person's, for one tab.
+- It carries out its steps from their browser, with their rights in the room and no more. What it runs is held in by the sandbox, like any other run.
+- Whatever they chose, it asks before it reads or changes a file that holds secrets by its name (`.env`, keys), changes what starts by itself (`room.json`, automations, GitHub's workflows), changes a file someone else has open, or takes out much of one. What a program prints goes to the provider, so a program that prints a secret sends it there.
+- It stops after 12 answers in a row that nobody had a hand in, or when the same error comes back three times.
+- An organisation can keep it from changing files without asking (Settings → Policies). That's a rule for the app's own agent, not a wall: someone who may edit a file can always do so.
+
 **Werk** (Apps → Werk) reads whichever of the room's files its task needs, and they go to the same provider. It isn't cleaned of secrets either. When it's told to make changes it runs commands without asking, with what a terminal in that room has and no more; its network and its limits are the sandbox's.
 
 **People's own agents** (Settings → Agents, [the guide](nod.md)) work through a token each person makes. What an agent reads goes to it and to the model its person chose, which CodeChatter has no say in.

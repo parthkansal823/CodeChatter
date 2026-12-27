@@ -366,7 +366,7 @@ export class RoomsService {
       updatedAt: room.updatedAt.toISOString(),
       lastActiveAt: room.lastActiveAt.toISOString(),
       forkedFrom: forkedFromOf(room),
-      policy: { publicRooms: policy.publicRooms, ai: policy.ai, internet: policy.internet },
+      policy: { publicRooms: policy.publicRooms, ai: policy.ai, aiEdits: policy.aiEdits, internet: policy.internet },
     };
   }
 }

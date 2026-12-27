@@ -1,7 +1,7 @@
 "use client";
 
 import { AI_LIMITS, AI_MODES, buildProjectDigest, citationsNotShown, parseAgentReply, pathsNotInProject, type AiChatInput, type AiMode, type AiStatus, type CodebaseHits, type ExplainDataContext, type ProjectFile, type RoomAnalysis } from "@codechatter/contracts";
-import { flatten, listTree, textOf, type TreeNode } from "@codechatter/workspace-model";
+import { findByPath, flatten, listTree, textOf, type TreeNode } from "@codechatter/workspace-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquarePlus, RotateCw, Sparkles } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +22,9 @@ import { cn } from "@/lib/utils";
 import { checkpointBeforeAi } from "@/components/room/history/checkpoints";
 import { useAiStatus } from "@/components/room/use-ai-status";
 
-import { filesToAttach, isDecided, readPaths, resultsMessage, type ActionStep } from "./agent-runner";
+import { filesInPlay, taskAnswers } from "./agent-auto";
+import { AgentBar, AgentLevelSelect } from "./agent-bar";
+import { filesToAttach } from "./agent-runner";
 import { AgentReply } from "./agent-steps";
 import { AiMarkdown } from "./ai-markdown";
 import { appliedToast, applyAiText, captureRange, fingerprint, firstCodeBlock, matchTrailingNewline, undoAi } from "./ai-edit";
@@ -30,13 +32,14 @@ import { useAiRequests, type AiAttach, type AiRequest } from "./ai-requests";
 import { Composer } from "./composer";
 import { EditCard } from "./edit-card";
 import { NumbersItUsed } from "./explain-data";
-import type { ChatEntry, EditTarget, StepState } from "./history";
+import type { ChatEntry, EditTarget } from "./history";
 import type { PastedImage } from "./image";
 import { MODES, SUMMARY_WINDOWS } from "./modes";
 import { ReviewDialog, type Review } from "./review-dialog";
 import { SetupPanel } from "./setup-panel";
 import { PostSummary } from "./post-summary";
 import { describeChanges, ensureBaseline } from "./summary-changes";
+import { stepsOf, useAgent, type Agent } from "./use-agent";
 import { useAiChat } from "./use-ai-chat";
 import { readSelection, useSelectionRange } from "./use-editor-selection";
 import { formatTokens, UsageMeter } from "./usage-meter";
@@ -91,8 +94,10 @@ const PROJECT_FILE_CHARS = 1_000_000;
 /** A review shouldn't run the tools again for every question that follows it. */
 const ANALYSIS_STILL_FRESH_MS = 10 * 60_000;
 
-const actionSteps = (content: string): ActionStep[] =>
-  parseAgentReply(content).flatMap((segment) => (segment.type === "action" ? [{ index: segment.index, action: segment.action }] : []));
+/** One that may need scrolling, which the keyboard has to reach. */
+const LONG_MESSAGE = 250;
+/** On the messages the agent's own steps make. */
+const STEP_RESULTS = "Step results";
 
 function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode | null }) {
   const { room, doc, provider, can, synced } = useRoom();
@@ -103,6 +108,8 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
   const run = useRun();
   const tree = useFileTree();
   const chat = useAiChat(room.id);
+  // It sends results long after the render it started in, so it goes through `latest` below.
+  const sendResults = useRef<(results: string, entries: ChatEntry[], paths: string[]) => void>(() => {});
   const [attach, setAttach] = useState<AiAttach>(() => MODES[chat.mode].attach);
   const [draft, setDraft] = useState("");
   const [image, setImage] = useState<PastedImage | null>(null);
@@ -111,10 +118,13 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
   const selection = useSelectionRange(activeFile?.id ?? null);
   const filePaths = useMemo(() => flatten(tree).filter((n) => n.kind === "file").map((n) => n.path), [tree]);
   const fileCount = filePaths.length;
+  const panel = useRef<HTMLDivElement>(null);
+  const [visible] = useState(() => () => panel.current?.offsetParent !== null);
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const mode = chat.mode;
   const canChat = can("room.chat");
+  const agent = useAgent({ chat, setReview, visible, send: (...results) => sendResults.current(...results) });
 
   // A first look at the files, so a later summary can say what changed since.
   useEffect(() => {
@@ -128,7 +138,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
 
   /** Read the attached context now, so the AI sees the code as it is at send time. */
   const collect = (use: AiAttach, forMode: AiMode, extraPaths: string[] = []) => {
-    const context: AiChatInput["context"] = { runOutput: false };
+    const context: AiChatInput["context"] = { runOutput: false, ...(forMode === "agent" && { agent: agent.level }) };
     const labels: string[] = [];
     let target: EditTarget | undefined;
     const ytext = activeFile ? textOf(doc, activeFile.id) : undefined;
@@ -154,7 +164,18 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
         .map((n) => n.path);
       labels.push("File list");
     }
-    if (extraPaths.length) context.extraFiles = filesToAttach(doc, extraPaths);
+    if (extraPaths.length) context.extraFiles = filesToAttach(doc, extraPaths.filter((path) => path !== context.file?.path));
+    // Which files it's given whole, to tell later whether a change it makes is from the newest version.
+    let seen: ChatEntry["seen"];
+    if (forMode === "agent") {
+      const given = [...(context.file ? [context.file] : []), ...(context.extraFiles ?? [])];
+      seen = Object.fromEntries(
+        given.flatMap(({ path, text }) => {
+          const file = findByPath(doc, path);
+          return file && textOf(doc, file.id)?.toString() === text ? [[path, fingerprint(text)]] : [];
+        }),
+      );
+    }
     if (forMode === "summary") {
       context.summary = { minutes: windowMinutes, changes: describeChanges(room.id, doc, windowMinutes) };
       labels.push(SUMMARY_WINDOWS.find(([minutes]) => minutes === windowMinutes)?.[1] ?? `Last ${windowMinutes} minutes`);
@@ -179,7 +200,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
         fingerprint: fingerprint(selected ? selected.text : ytext.toString()),
       };
     }
-    return { context, labels, target };
+    return { context, labels, target, seen };
   };
 
   const submit = (
@@ -229,7 +250,10 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
     const text = raw.trim() || MODES[sendMode].fallbackPrompt || (attached ? "What's in this image?" : "");
     if (!text) return;
     if (sendMode === "edit" && !activeFile) return void toast.error("Open the file you want to change first.");
-    const { context, labels, target } = collect(use, sendMode, options.extraPaths);
+    // What it's working on stays in front of it: what it read went with one message, and only that one.
+    const inPlay = sendMode === "agent" ? (options.extraPaths ?? filesInPlay(history.filter((entry) => entry.role === "assistant" && entry.mode === "agent"), stepsOf)) : options.extraPaths;
+    const { context, labels, target, seen } = collect(use, sendMode, inPlay);
+    if (sendMode === "agent" && !options.auto) agent.begin();
     if (sendMode === "data" && dataInHand.current) {
       context.data = dataInHand.current;
       labels.push(`${dataInHand.current.summary.rows.toLocaleString()} rows, DuckDB's numbers`);
@@ -253,6 +277,8 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
         labels: options.labels ?? labels,
         image: attached,
         ...(target && { target }),
+        ...(seen && { seen }),
+        ...(options.auto && { auto: true }),
         ...(hits && { passages: hits.passages.map((passage) => ({ path: passage.path, start: passage.start, end: passage.end, name: passage.name, text: passage.text.slice(0, SHOWN_PASSAGE_CHARS), found: passage.found })) }),
         ...(hits?.note && { searchNote: hits.note }),
         ...(options.data && { numbers: options.data.summary }),
@@ -266,39 +292,16 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
     const question = chat.entries[index - 1];
     if (!question || question.role !== "user") return;
     chat.truncateFrom(question.id);
-    submit(question.content, question.mode, attach, chat.entries.slice(0, index - 1));
+    const earlier = chat.entries.slice(0, index - 1);
+    submit(question.content, question.mode, attach, earlier, question.auto ? { auto: true, extraPaths: filesInPlay(taskAnswers(earlier), stepsOf), labels: [STEP_RESULTS] } : {});
   };
 
   // Handlers that outlive a render (requests from other panels, steps finishing later) read the newest state here.
   const latest = useRef({ submit, changeMode, busy: chat.busy, entries: chat.entries, attach });
   useEffect(() => {
     latest.current = { submit, changeMode, busy: chat.busy, entries: chat.entries, attach };
+    sendResults.current = (results, entries, paths) => submit(results, "agent", attach, entries, { auto: true, extraPaths: paths, labels: [STEP_RESULTS] });
   });
-
-  /**
-   * A step of an agent answer was decided. When every step has an answer and
-   * at least one really ran, the results go back to the AI so it can carry on.
-   * Each step was approved by the person, so this follow-up needs no more.
-   */
-  const handleStep = (entryId: string, index: number, state: StepState) => {
-    const entry = latest.current.entries.find((e) => e.id === entryId);
-    if (!entry) return;
-    const steps = { ...entry.steps, [index]: state };
-    const actions = actionSteps(entry.content);
-    const ready =
-      entry.status === "done" &&
-      !entry.followedUp &&
-      actions.every((a) => isDecided(steps[a.index])) &&
-      actions.some((a) => steps[a.index]?.state !== "skipped");
-    chat.patchEntry(entryId, { steps, ...(ready && { followedUp: true }) });
-    if (ready) {
-      latest.current.submit(resultsMessage(actions, steps), "agent", latest.current.attach, latest.current.entries, {
-        auto: true,
-        extraPaths: readPaths(actions, steps),
-        labels: ["Step results"],
-      });
-    }
-  };
 
   // Requests from other panels ("Explain this error" in the Run output).
   useEffect(() => {
@@ -357,7 +360,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
   const canSend = canChat && !chat.busy && !preparing && Boolean(draft.trim() || MODES[mode].fallbackPrompt || image);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-panel">
+    <div ref={panel} className="flex h-full min-h-0 flex-col bg-panel">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b px-1.5">
         <Select value={mode} onValueChange={(value) => changeMode(value as AiMode)} disabled={chat.busy}>
           <SelectTrigger size="sm" aria-label="AI mode" className="gap-1 border-transparent px-2 font-medium shadow-none hover:bg-accent data-[size=sm]:h-7 dark:bg-transparent">
@@ -428,7 +431,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
               applyBlocked={applyBlocked}
               paths={filePaths}
               onRetry={() => retry(entry)}
-              onStep={handleStep}
+              agent={agent}
               setReview={setReview}
               patch={chat.patchEntry}
               period={SUMMARY_WINDOWS.find(([, label]) => chat.entries[i - 1]?.context?.includes(label))?.[1]}
@@ -442,6 +445,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
         )}
       </div>
 
+      {mode === "agent" && <AgentBar agent={agent} />}
       <Composer
         draft={draft}
         onDraft={setDraft}
@@ -456,7 +460,8 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
         canChat={canChat}
         canSend={canSend}
         onSend={() => submit(draft, mode, attach)}
-        onStop={chat.stop}
+        onStop={mode === "agent" ? agent.stop : chat.stop}
+        {...(mode === "agent" && { before: <AgentLevelSelect agent={agent} /> })}
         {...(mode === "summary" && { summaryWindow: { minutes: windowMinutes, onChange: setWindowMinutes } })}
       />
       <ReviewDialog review={review} onClose={() => setReview(null)} />
@@ -478,7 +483,7 @@ type EntryProps = {
   applyBlocked: string | null;
   paths: readonly string[];
   onRetry: () => void;
-  onStep: (entryId: string, index: number, state: StepState) => void;
+  agent: Agent;
   setReview: (review: Review | null) => void;
   patch: (id: string, patch: Partial<ChatEntry>) => void;
   /** Summary mode: the time it covers ("Last hour"). */
@@ -525,7 +530,17 @@ function WhatItRead({ passages, note }: { passages: NonNullable<ChatEntry["passa
   );
 }
 
-function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetry, onStep, setReview, patch, period }: EntryProps) {
+function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetry, agent, setReview, patch, period }: EntryProps) {
+  if (entry.role === "user" && entry.auto) {
+    return (
+      <details className="mt-3 pl-3 text-2xs text-muted-foreground">
+        <summary className="cursor-pointer">What happened was sent to the AI</summary>
+        <pre tabIndex={0} aria-label="What the AI was told" className="mt-1 max-h-48 overflow-auto border-l pl-2.5 font-mono leading-relaxed break-words whitespace-pre-wrap">
+          {entry.content}
+        </pre>
+      </details>
+    );
+  }
   if (entry.role === "user") {
     const attached = [...(entry.context ?? []), ...(entry.image ? ["Image"] : [])];
     return (
@@ -535,7 +550,9 @@ function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetr
           {attached.length > 0 && <span className="text-2xs text-muted-foreground">with {attached.join(", ")}</span>}
         </div>
         {/* Your own messages carry the brand rule, as in the room chat. */}
-        <div className="max-h-48 overflow-y-auto border-l-2 border-brand pl-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">{entry.content}</div>
+        <div {...(entry.content.length > LONG_MESSAGE && { tabIndex: 0 })} className="max-h-48 overflow-y-auto border-l-2 border-brand pl-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
+          {entry.content}
+        </div>
       </div>
     );
   }
@@ -557,7 +574,7 @@ function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetr
         {!entry.content ? (
           streaming ? thinking : null
         ) : entry.mode === "agent" ? (
-          <AgentReply entry={entry} segments={parseAgentReply(entry.content)} streaming={streaming} onStep={(index, state) => onStep(entry.id, index, state)} setReview={setReview} />
+          <AgentReply entry={entry} segments={parseAgentReply(entry.content)} streaming={streaming} agent={agent} />
         ) : (
           // Edit answers apply through their own review, so a code block there never replaces the whole file.
           <AiMarkdown

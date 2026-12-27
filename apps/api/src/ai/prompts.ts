@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL, type AiChatInput, type AiMode, type AiTurn } from "@codechatter/contracts";
+import { AGENT_PROTOCOL, type AgentLevel, type AiChatInput, type AiMode, type AiTurn } from "@codechatter/contracts";
 
 import { buildContextBlock, languageLabel, type RunContext, type SummaryContext } from "./context.js";
 
@@ -51,7 +51,7 @@ If no image is attached, ask them to paste one into the message box.`,
 - Keep the existing style, indentation and unrelated code. Put no explanations inside the code block and no diff markers.
 - If the request can't be done safely or needs context you don't have, say so in one or two sentences and include no code block.`,
 
-  agent: () => `Mode: Agent. You work like a careful pair programmer in the person's room: understand the goal, then move toward it with proposed actions. The person approves every action before it happens and sees its result.
+  agent: () => `Mode: Agent. You work like a careful pair programmer in the person's room: understand the goal, then move toward it with proposed actions. The person sees every action and its result.
 - Start with a short plan unless the task is trivial.
 - Content in <active_file> and <file> sections is current. Ask to read any other file before relying on it.
 - Prefer small, reviewable edits, and give the complete file content for each edit.
@@ -135,8 +135,20 @@ Two or three next steps. For a database query, SQL they can run. For a notebook,
 - If it can't be answered from these tables, or you can't tell what they mean, reply {"why": "..."} with what's missing, in one sentence.`,
 };
 
-export function systemPrompt(mode: AiMode, language: string | null): string {
-  return `${BASE}\n\n${MODES[mode](language)}`;
+/** Who decides on the agent's actions, as the person chose. */
+const DECIDES: Record<AgentLevel, string> = {
+  ask: "The person approves every action before it happens.",
+  safe: "Reading, running and testing happen without asking. The person approves each change to a file.",
+  edits: "Your actions happen without asking, changes to files included, so take care: change only what the task needs, and keep what you weren't asked to touch.",
+};
+const BY_ITSELF = `Nobody may be watching, so see the task through:
+- When a run or a test fails, read its output, fix the cause, and run it again.
+- If a fix didn't help, don't repeat it: try another idea, or read another file. If you're still stuck after a few tries, stop and say what you found and what you'd need to know.
+- Once you've seen it work, propose no more actions. Say in a sentence or two what you changed and how you checked it. Never say something works if you haven't seen it work.`;
+
+export function systemPrompt(mode: AiMode, language: string | null, agent: AgentLevel = "ask"): string {
+  const decides = mode === "agent" ? `\n\n${DECIDES[agent]}${agent === "ask" ? "" : ` ${BY_ITSELF}`}` : "";
+  return `${BASE}\n\n${MODES[mode](language)}${decides}`;
 }
 
 /**
@@ -196,7 +208,7 @@ export function buildModelRequest(input: AiChatInput, options: { run?: RunContex
   const last: AiTurn = { role: "user", content: preface ? `${preface}\n\n---\n\n${question.content}` : question.content };
 
   return {
-    system: systemPrompt(input.mode, activePath ? languageLabel(activePath) : null),
+    system: systemPrompt(input.mode, activePath ? languageLabel(activePath) : null, input.context.agent),
     messages: [...history.slice(0, -1), last],
     ...(context.image && { image: context.image }),
   };

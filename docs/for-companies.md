@@ -20,6 +20,7 @@ Being an owner or admin of the organisation is separate from being the owner of 
 | **Public rooms** | Rooms may be listed in Explore, where anyone signed in can look and copy. |
 | **People from outside** | Invite links work for people who aren't members. |
 | **AI** | Rooms may use the AI. When it's off, CodeChatter sends no code to a model, and [people's own agents](nod.md) can't enter. |
+| **The AI changing files without asking** | People can let the AI's agent change files by itself while it works on a task. When it's off, each change waits until they've looked at it. |
 | **Package installs and online services** | Room owners may let a room reach package registries for an hour, and the services its automations call. |
 | **AI tokens a month** | A budget for all rooms together. The AI stops at the limit and starts again next month (UTC). Owners and admins are told at 80%, and when it stops. |
 | **Sandbox hours a month** | A limit on how long all rooms' sandboxes are up, added together. Owners and admins are told at 80%, and when the hours are used up. |

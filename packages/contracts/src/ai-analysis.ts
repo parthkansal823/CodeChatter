@@ -28,6 +28,8 @@ const MOST_OUTLINE_LINE_CHARS = 140;
 const MOST_TREE = 800;
 const MOST_NAMED = 8;
 
+/** Files that hold secrets by their name (.env, keys): never read for the AI unless a person says so. */
+export const isPrivateFile = (path: string): boolean => NEVER_READ.test(path);
 const NEVER_READ = /(^|\/)\.env($|\.(?!example$|sample$|template$)[^/]*$)|\.(pem|key|p12|pfx|keystore)$|(^|\/)id_(rsa|ed25519|ecdsa)$/i;
 const NOT_THEIRS = /(^|\/)(node_modules|dist|build|target|out|\.next|\.git|\.venv|venv|__pycache__|vendor|coverage)\/|\.(lock|min\.js|map|svg|csv|tsv|log)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i;
 const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|[._-](test|spec|e2e)\.[a-z0-9]+$|(^|\/)test_[^/]+$|_test\.[a-z0-9]+$/i;

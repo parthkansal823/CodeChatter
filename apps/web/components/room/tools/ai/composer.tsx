@@ -29,6 +29,8 @@ type Props = {
   canSend: boolean;
   onSend: () => void;
   onStop: () => void;
+  /** Over what's included: Agent mode's choice of what it may do. */
+  before?: ReactNode;
   /** Summary mode picks a time window instead of context chips. */
   summaryWindow?: { minutes: number; onChange: (minutes: number) => void };
 };
@@ -58,6 +60,7 @@ export function Composer(props: Props) {
       }}
       className="border-t p-2"
     >
+      {props.before}
       {props.summaryWindow ? (
         <div className="mb-1.5 flex items-center gap-1.5">
           <span className="text-2xs text-muted-foreground">Look back</span>

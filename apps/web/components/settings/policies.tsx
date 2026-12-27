@@ -104,6 +104,12 @@ const GROUPS: Array<{ title: string; rules: Rule[] }> = [
         effect: () => "The AI stops in every room, for automations with AI steps too.",
       },
       {
+        key: "aiEdits",
+        title: "The AI changing files without asking",
+        description: "People can let the AI's agent change files by itself while it works on a task. When this is off, each change waits for them to look at it and approve it.",
+        effect: () => "Agents working by themselves stop at their next change, and ask.",
+      },
+      {
         key: "internet",
         title: "Package installs and online services",
         description: "Room owners can let a room reach package registries for an hour, and turn on the services its automations call.",

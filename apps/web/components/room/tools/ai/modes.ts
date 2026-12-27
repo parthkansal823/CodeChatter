@@ -81,7 +81,7 @@ export const MODES: Record<AiMode, ModeInfo> = {
   },
   agent: {
     label: "Agent",
-    description: "Plans a task and proposes edits across files. It can ask to run a file or its tests. You approve every step.",
+    description: "Plans a task, changes files across the room, runs them and fixes what fails. You choose what it may do without asking.",
     placeholder: "What should the agent do?",
     fallbackPrompt: null,
     starters: ["Add tests for this file", "Find and fix the bug from my last run", "Split this into smaller functions"],

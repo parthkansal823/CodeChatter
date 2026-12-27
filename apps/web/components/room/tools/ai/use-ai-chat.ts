@@ -23,6 +23,9 @@ export type SendOptions = {
   searchNote?: string;
   /** Data mode: the numbers the answer was given. */
   numbers?: ChatEntry["numbers"];
+  /** Agent mode: the files it was given, as fingerprints, and whether these are its own steps' results. */
+  seen?: ChatEntry["seen"];
+  auto?: boolean;
 };
 
 class ChatError extends Error {}
@@ -55,8 +58,19 @@ export function useAiChat(roomId: string) {
     if (!busy) saveHistory(roomId, state);
   }, [busy, roomId, state]);
 
-  // Leaving the room stops the answer nobody will read.
-  useEffect(() => () => controller.current?.abort(), []);
+  // Leaving the room, or closing the panel, stops the answer nobody will read. What there is of it is kept.
+  const newest = useRef(state);
+  useEffect(() => {
+    newest.current = state;
+  }, [state]);
+  useEffect(
+    () => () => {
+      if (!controller.current) return;
+      controller.current.abort();
+      saveHistory(roomId, newest.current);
+    },
+    [roomId],
+  );
 
   const setMode = useCallback((mode: AiMode) => setState((s) => ({ ...s, mode })), []);
 
@@ -94,6 +108,7 @@ export function useAiChat(roomId: string) {
         mode: options.mode,
         ...(options.labels.length && { context: options.labels }),
         ...(options.image && { image: true }),
+        ...(options.auto && { auto: true as const }),
       };
       const answer: ChatEntry = {
         id: randomId(),
@@ -105,6 +120,7 @@ export function useAiChat(roomId: string) {
         ...(options.passages && { passages: options.passages }),
         ...(options.searchNote && { searchNote: options.searchNote }),
         ...(options.numbers && { numbers: options.numbers }),
+        ...(options.seen && { seen: options.seen }),
       };
       setState((s) => ({ ...s, entries: [...s.entries, question, answer] }));
 

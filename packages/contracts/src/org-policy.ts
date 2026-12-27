@@ -14,6 +14,8 @@ export const OrgPolicy = z.strictObject({
   guests: z.boolean(),
   /** The AI may be used in its rooms: the panel, suggestions, and calls from code and automations. */
   ai: z.boolean(),
+  /** People may let the AI's agent change files without asking them each time. */
+  aiEdits: z.boolean(),
   /** Its rooms may be let out to the internet: package installs, and the services automations use. */
   internet: z.boolean(),
   /** The most tokens its rooms may use with the AI in a calendar month (UTC), or null for no limit. */
@@ -30,7 +32,7 @@ export const OrgPolicy = z.strictObject({
 export type OrgPolicy = z.infer<typeof OrgPolicy>;
 
 /** What an organisation that hasn't set anything has. */
-export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null };
+export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, aiEdits: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null };
 
 /** What the page offers for how long things are kept; the API takes any number of days in the rules' range. */
 export const RETENTION_CHOICES = [30, 90, 180, 365, 730, 2_555] as const;

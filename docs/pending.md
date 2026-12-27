@@ -17,7 +17,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Claude:** the AI agent carrying out safe steps by itself, and trying again after an error (step 4). The owner's other ideas are under steps 9 and 13, with a verdict on each.
+1. **Claude:** the owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
@@ -58,7 +58,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 4 · AI copilot and agent
 
 - ⬜ An organisation's own AI account, later: a model for embeddings (Ask the codebase searches by words with one now), and one for work nobody waits on
-- ⬜ Agent: auto-approve safe steps, and a loop that reads errors and tries again
+- ⬜ The agent, later: carrying on with its panel closed or on a phone (it stops and offers to carry on), terminal commands as steps, a cost limit for one task, and telling the others in the room that it's at work
 - ⬜ Agent-written code in its own typeface (Monaspace Krypton)
 
 ## Step 5 · Workspace suite

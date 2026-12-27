@@ -42,6 +42,7 @@ import {
   WhenBrokeRunnerInput,
   WHEN_BROKE_LIMITS,
   type WhenBrokeEvent,
+  RUN_WITH_OLDER_FILES,
 } from "@codechatter/contracts";
 import { findByPath, textOf } from "@codechatter/workspace-model";
 import type Docker from "dockerode";
@@ -1023,7 +1024,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
           const upToDate = await session.sync.waitFor(body.stateVector);
           await session.sync.flush();
           if (!upToDate) {
-            emit({ type: "output", runId: "", data: "\x1b[2m[CodeChatter] Some of your latest edits hadn't reached the server; running what it has.\x1b[0m\r\n" });
+            emit({ type: "output", runId: "", data: `\x1b[2m[CodeChatter] ${RUN_WITH_OLDER_FILES}\x1b[0m\r\n` });
           }
           return { fileExists: findByPath(session.sync.doc, body.path)?.kind === "file", context: runContext(session, body.path) };
         },

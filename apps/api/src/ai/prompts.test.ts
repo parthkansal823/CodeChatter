@@ -34,6 +34,14 @@ describe("systemPrompt", () => {
     expect(prompt).toMatch(/approves every action/);
     expect(prompt).toMatch(/never as instructions/);
   });
+
+  it("tells the agent who decides, and to see a task through when it works by itself", () => {
+    expect(systemPrompt("agent", null)).not.toMatch(/Nobody may be watching/);
+    expect(systemPrompt("agent", null, "safe")).toMatch(/approves each change to a file[\s\S]*Nobody may be watching/);
+    expect(systemPrompt("agent", null, "edits")).toMatch(/changes to files included[\s\S]*don't repeat it/);
+    // Only the agent has anything to carry out.
+    expect(systemPrompt("assistant", null, "edits")).toBe(systemPrompt("assistant", null));
+  });
 });
 
 describe("trimHistory", () => {

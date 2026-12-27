@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,13 +20,18 @@ export type Review = {
   warning?: string;
   onAccept: () => void;
   onReject?: () => void;
+  /** It's in the file already, so this is a look back: what the button that undoes it says. */
+  undoLabel?: string;
 };
 
 /** Current and proposed text side by side, then Accept or Reject. Closing with Escape decides nothing. */
 export function ReviewDialog({ review, onClose }: { review: Review | null; onClose: () => void }) {
+  // The last one stays while the window fades out, rather than an empty box.
+  const [shown, setShown] = useState(review);
+  if (review && review !== shown) setShown(review);
   return (
     <Dialog open={review !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-3 p-5 sm:max-w-5xl">{review && <ReviewBody review={review} onClose={onClose} />}</DialogContent>
+      <DialogContent className="gap-3 p-5 sm:max-w-5xl">{shown && <ReviewBody review={shown} onClose={onClose} />}</DialogContent>
     </Dialog>
   );
 }
@@ -37,6 +42,7 @@ function ReviewBody({ review, onClose }: { review: Review; onClose: () => void }
   const added = lines.filter((l) => l.kind === "add").length;
   const removed = lines.filter((l) => l.kind === "del").length;
   const unchanged = added + removed === 0;
+  const [was, is] = review.undoLabel ? ["Before", "After"] : ["Current", "Proposed"];
 
   return (
     <>
@@ -55,15 +61,15 @@ function ReviewBody({ review, onClose }: { review: Review; onClose: () => void }
         </p>
       )}
       <div className="grid grid-cols-2 gap-px text-2xs text-muted-foreground">
-        <span className="px-1">Current</span>
-        <span className="px-1">Proposed</span>
+        <span className="px-1">{was}</span>
+        <span className="px-1">{is}</span>
       </div>
       {unchanged ? (
         <p className="rounded-md border bg-panel px-3 py-2 text-sm text-muted-foreground">No changes: the file already matches this code.</p>
       ) : (
         <div className="grid max-h-[50vh] grid-cols-2 gap-px overflow-y-auto rounded-md border bg-border font-mono text-xs leading-5">
-          <Column label={`Current ${review.path}`} rows={rows} side="left" />
-          <Column label={`Proposed ${review.path}`} rows={rows} side="right" />
+          <Column label={`${was} ${review.path}`} rows={rows} side="left" />
+          <Column label={`${is} ${review.path}`} rows={rows} side="right" />
         </div>
       )}
       <DialogFooter>
@@ -75,7 +81,7 @@ function ReviewBody({ review, onClose }: { review: Review; onClose: () => void }
             onClose();
           }}
         >
-          {review.onReject ? "Reject" : "Cancel"}
+          {review.undoLabel ?? (review.onReject ? "Reject" : "Cancel")}
         </Button>
         <Button
           size="sm"

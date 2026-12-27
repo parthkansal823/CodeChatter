@@ -125,6 +125,9 @@ export type RunInfo = {
   startedAt: string;
 };
 
+/** In a run's output when it went ahead before the newest edits reached the sandbox: what it did may be of an older version. */
+export const RUN_WITH_OLDER_FILES = "Some of your latest edits hadn't reached the server; running what it has.";
+
 export type RunExitReason = "exit" | "stopped" | "timeout" | "output-limit" | "reset" | "error";
 
 export type RunExit = {

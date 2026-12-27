@@ -130,6 +130,7 @@ const SUITES = [
     "ask-codebase",
     "explain-data",
     "ai-summary-chat",
+    "ai-agent",
     "ai-diagram",
     "ai-setup",
     "ask-command",

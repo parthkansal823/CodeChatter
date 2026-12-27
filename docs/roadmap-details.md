@@ -259,7 +259,16 @@ Tests:
 
 **AI coding agent:**
 - ✅ It plans, then proposes steps: read, edit or create files, Run a file, run its tests. Each step waits for **approve** or **skip**, and edits show a review first.
-- ⬜ Auto-approve for safe steps; a loop that reads errors and tries again on its own.
+- ✅ **Working by itself** (2026-12-27): "Without asking" over the message box says what it may do: nothing, read and run files, or change files too. Each tab starts at nothing.
+  - **What:** it takes its steps in order, sends what happened back, and goes on until it's done, so a program that fails is fixed and run again. The bar over the message box says what it's doing, with **Stop** (which also ends a program it started), **Carry on** and **Undo all**. A change it made can be looked at afterwards, beside what was there. Behind another panel it carries on, and says when it's done or needs someone.
+  - **What always asks**, with the reason on the step: secrets by their name; `room.json`, automations and GitHub's workflows; a file someone else has open, by name; a change that takes out more than half of a file, or that says "the rest stays the same" instead of writing it.
+  - **An older version is never written over a newer one:** the AI sends whole files, so its change only goes in if the file is still as the AI last saw it. If someone typed meanwhile, the AI gets the file as it is now and tries again.
+  - **When it stops:** the same error three times running, or 12 answers with nobody having a hand in it. A run that never ends is stopped after two minutes, and what it printed goes back.
+  - **What it's working on stays in front of it:** the files it read or changed go with each message (they went only once before, so it forgot them). One with secrets goes only once.
+  - **Organisations:** a new rule, "The AI changing files without asking" (`aiEdits`).
+  - **Fixed on the way:** opening Chat while the AI was answering cut the answer off, and closing its panel lost the question too.
+  - **Where:** `tools/ai/agent-auto.ts` (every decision, no React), `use-agent.ts` (carries them out), `agent-bar.tsx`, `agent-steps.tsx`, `agent-runner.ts`; `AGENT_LEVELS` in `packages/contracts/src/ai.ts`; the agent's instructions for each level in `apps/api/src/ai/prompts.ts`.
+  - **Tests:** `agent-auto.test.ts` (14), `prompts.test.ts`, and `apps/web/test/ai-agent.e2e.mjs` (35/35; two people, real files and runs, the model stood in for). It hasn't been tried with a real model yet.
 - ⬜ Agent-written code is shown in its own typeface (Monaspace Krypton).
 
 **Also:**

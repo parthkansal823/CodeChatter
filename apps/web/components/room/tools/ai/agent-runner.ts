@@ -1,6 +1,6 @@
 "use client";
 
-import { AI_LIMITS, type AgentAction, type JudgeEvent, type RunExit } from "@codechatter/contracts";
+import { AI_LIMITS, RUN_WITH_OLDER_FILES, type AgentAction, type JudgeEvent, type RunExit } from "@codechatter/contracts";
 import { findByPath, textOf } from "@codechatter/workspace-model";
 import * as Y from "yjs";
 
@@ -9,7 +9,7 @@ import type { useRun } from "@/components/room/run-context";
 import type { StepState } from "./history";
 
 type Run = ReturnType<typeof useRun>;
-export type ActionStep = { index: number; action: AgentAction };
+export type ActionStep = { index: number; action: AgentAction; /** False when the answer stopped half-way through it. */ complete: boolean };
 
 // Terminal colour and cursor codes. The runner's output is raw terminal data.
 const ESCAPES = /\u001b\[[0-9;?]*[ -\/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
@@ -68,18 +68,33 @@ function exitNote(exit: RunExit, path: string): string {
 
 const RUN_GUARD_MS = 120_000;
 
-/** Press Run on a file and wait for its end, collecting the output. Anyone else's run in the room shows the same way. */
-export function runStep(run: Run, path: string): Promise<StepState> {
+/**
+ * Press Run on a file and wait for its end, collecting the output. Anyone else's run in the room shows the same way.
+ * With nobody to stop it, a program that never ends (a server) is stopped, and what it printed goes back.
+ * A run of older files would tell the AI its change did nothing, so that one is run again.
+ */
+export async function runStep(run: Run, path: string, { stopIt = false } = {}): Promise<StepState> {
+  const first = await runOnce(run, path, stopIt);
+  if (!first.older) return first.state;
+  const { state, older } = await runOnce(run, path, stopIt);
+  return older ? { ...state, note: `${state.note} (it ran an older version of the files: the newest edits hadn't reached the sandbox)` } : state;
+}
+
+function runOnce(run: Run, path: string, stopIt: boolean): Promise<{ state: StepState; older: boolean }> {
   return new Promise((resolve) => {
     const previous = run.run?.id ?? null;
     let ownId: string | null = null;
     let output = "";
     let unsubscribe = () => {};
-    const timer = setTimeout(() => finish({ state: "failed", note: `${path} didn't finish within 2 minutes` }), RUN_GUARD_MS);
+    const timer = setTimeout(() => {
+      if (stopIt && ownId) void run.stop();
+      const printed = tail(plainText(output).trim(), 3000);
+      finish({ state: "failed", note: `${path} didn't finish within 2 minutes${stopIt ? ", so it was stopped" : ""}`, ...(stopIt && printed && { detail: printed }) });
+    }, RUN_GUARD_MS);
     const finish = (state: StepState) => {
       clearTimeout(timer);
       unsubscribe();
-      resolve(state);
+      resolve({ state, older: output.includes(RUN_WITH_OLDER_FILES) });
     };
     // Subscribing replays the previous run first; only a run that starts after this point is ours.
     unsubscribe = run.subscribe((event) => {
@@ -161,14 +176,11 @@ export async function testStep(doc: Y.Doc, roomId: string, path: string): Promis
 export function resultsMessage(steps: ActionStep[], states: Record<number, StepState>): string {
   const lines = steps.map(({ index, action }) => {
     const state = states[index];
-    const outcome = state?.state === "skipped" ? `skipped by the person${state.note && !state.note.startsWith("You") ? `: ${state.note}` : ""}` : (state?.note ?? state?.state ?? "no result");
+    const outcome =
+      state?.state === "skipped" ? (state.auto ? `skipped. ${state.note ?? ""}` : `skipped by the person${state.note && !state.note.startsWith("You") ? `: ${state.note}` : ""}`) : (state?.note ?? state?.state ?? "no result");
     const head = `${action.kind} ${action.path}: ${outcome}`;
     return state?.detail ? `${head}\n<output>\n${state.detail}\n</output>` : head;
   });
   const message = `<results>\n${lines.join("\n")}\n</results>`;
   return message.length > AI_LIMITS.messageChars - 500 ? `${message.slice(0, AI_LIMITS.messageChars - 600)}\n… (results trimmed)\n</results>` : message;
 }
-
-/** Files whose read the person allowed: their content goes along with the results. */
-export const readPaths = (steps: ActionStep[], states: Record<number, StepState>): string[] =>
-  steps.flatMap(({ index, action }) => (action.kind === "read" && states[index]?.state === "done" ? [action.path] : []));

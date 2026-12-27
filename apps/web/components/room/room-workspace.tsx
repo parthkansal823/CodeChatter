@@ -114,7 +114,7 @@ import { TabBar } from "@/components/room/tab-bar";
 import { AppsLauncher } from "@/components/room/apps-launcher";
 import { BrowserPane } from "@/components/room/browser/browser-pane";
 import { TitleBar } from "@/components/room/title-bar";
-import { AI_TOOL_ID, useOpenAiOnRequest } from "@/components/room/tools/ai/ai-requests";
+import { AI_TOOL_ID, useAiRequests, useOpenAiOnRequest } from "@/components/room/tools/ai/ai-requests";
 import { ROOM_TOOLS, toneOf } from "@/components/room/tools/registry";
 import { ToolHost } from "@/components/room/tools/tool-host";
 import { WebPreview } from "@/components/room/web-preview";
@@ -203,6 +203,7 @@ function Workspace() {
   const toggleRight = (panel: Right) => setRight(right === panel ? null : panel);
   // "Explain error" and "Fix" on the Run output open the AI with their question.
   useOpenAiOnRequest(() => setRight(AI_TOOL_ID));
+  const aiWorking = useAiRequests((state) => state.working);
 
   // Plug-in tools (components/room/tools/registry.ts).
   const candidateAiOff = useCandidateAiOff();
@@ -703,10 +704,11 @@ function Workspace() {
           <PeoplePanel tree={tree} onOpen={openFile} />
         </div>
       )}
+      {/* The AI stays too while it's answering or its agent is at work, so looking at the chat doesn't stop it. */}
       {sideTools.map(
         (tool) =>
-          right === tool.id && (
-            <div key={tool.id} className="min-h-0 flex-1">
+          (right === tool.id || (tool.id === AI_TOOL_ID && aiWorking)) && (
+            <div key={tool.id} className={cn("min-h-0 flex-1", right !== tool.id && "hidden")}>
               <ToolHost tool={tool} activeFile={activeFile} openFile={openFileById} close={() => setRight(null)} />
             </div>
           ),

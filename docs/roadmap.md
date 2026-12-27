@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Nothing is half-built: what's next is below.
 
 **Next, in this order**
-1. The AI agent carrying out safe steps by itself, and trying again after an error (step 4).
+1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
 2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | The AI's agent can work by itself: read, run and change files without asking, fix what fails, and stop when it's going round in circles |
 | 27 Dec | The cutover from v1: its code is gone from the repository (git's history has it), and v2 starts fresh |
 | 27 Dec | Guessing at one account's password stops after ten, from however many addresses, without keeping its owner out |
 | 27 Dec | Packages with published security problems updated: none rated high is left |
@@ -49,7 +50,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 1 · Foundations and live editor | ✅ | |
 | 2 · Sandbox: run, terminal, preview | ✅ | |
 | 3 · A full IDE | 🟡 | Extensions from Open VSX, Node debug extras, more for Kubernetes |
-| 4 · AI copilot and agent | 🟡 | The agent approving safe steps by itself, and trying again after an error |
+| 4 · AI copilot and agent | 🟡 | The agent's own typeface; a model for searching in an organisation's own AI account |
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
@@ -117,10 +118,10 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Provider router: Ollama (local, free), Claude, any OpenAI-compatible server; an organisation's own provider and key for its rooms
 - ✅ AI panel: streamed answers with context chips and images. Modes: assistant, explain error, tutor, mock interviewer, complexity, screenshot to code, edit, agent, room summary (which can be posted to the chat), project review
 - ✅ Inline completions; AI edit with review; Explain this error and Fix
-- ✅ The agent plans and proposes steps that wait for approve or skip
+- ✅ The agent plans and proposes steps that wait for approve or skip, or carries them out by itself as far as you let it: it fixes what fails, and asks before what matters
 - ✅ AI diagram: a Mermaid diagram drawn from the open file, a selection or a description
 - ✅ The AI works out how a project starts, and fills in the Dev server's form for you to check
-- ⬜ Agent auto-approve and retry loop; the agent's own typeface
+- ⬜ The agent's own typeface
 - ✅ Usage: token counts, per-person limits, and an organisation's monthly budget
 
 ## Step 5 · Workspace suite 🟡

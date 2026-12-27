@@ -21,6 +21,8 @@ export type StepState = {
   fileId?: string;
   /** The step made the file, so Undo moves it to the trash instead of reverting text. */
   created?: boolean;
+  /** The agent went ahead by itself, as the person lets it. */
+  auto?: true;
 };
 
 export type ChatEntry = {
@@ -41,6 +43,12 @@ export type ChatEntry = {
   steps?: Record<number, StepState>;
   /** The agent's step results were already sent back. */
   followedUp?: boolean;
+  /** Agent mode: the files the AI was given for this answer, whole, as fingerprints by path. */
+  seen?: Record<string, string>;
+  /** A message of the agent's own step results, not something the person wrote. */
+  auto?: true;
+  /** The person let the agent carry on after this answer. */
+  carriedOn?: true;
   /** Codebase mode: what the search found, for the person to check, and what to know about the search. */
   passages?: Array<{ path: string; start: number; end: number; name: string; text: string; found: "both" | "meaning" | "words" }>;
   searchNote?: string;
@@ -55,14 +63,17 @@ type Stored = { mode: AiMode; entries: ChatEntry[] };
 const key = (roomId: string) => `cc-ai:${roomId}`;
 const KEEP_ENTRIES = 80;
 
+const settled = (steps: Record<number, StepState>): Record<number, StepState> =>
+  Object.fromEntries(Object.entries(steps).map(([index, step]) => [index, step.state === "running" ? { ...step, state: "failed", note: "The AI panel closed before this finished." } : step]));
+
 /** This tab's conversation for a room. sessionStorage: it survives reloads, not closing the tab. */
 export function loadHistory(roomId: string): Stored | null {
   try {
     const raw = sessionStorage.getItem(key(roomId));
     if (!raw) return null;
     const stored = JSON.parse(raw) as Stored;
-    // An answer that was streaming when the page closed is finished as stopped.
-    const entries = stored.entries.map((e) => (e.status === "streaming" ? { ...e, status: "stopped" as const } : e));
+    // An answer that was streaming when the page closed is finished as stopped, and a step that was running has no result to wait for.
+    const entries = stored.entries.map((e) => ({ ...e, ...(e.status === "streaming" && { status: "stopped" as const }), ...(e.steps && { steps: settled(e.steps) }) }));
     return { mode: stored.mode, entries };
   } catch {
     return null;

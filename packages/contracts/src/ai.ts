@@ -48,6 +48,13 @@ export const AI_LIMITS = {
   projectOutlineLineChars: 200,
 } as const;
 
+/**
+ * What the agent may do without asking first: nothing; read files and run them (changes still ask); or change files too. Each person
+ * chooses for their own agent, and an organisation can rule out the last (org-policy.ts).
+ */
+export const AGENT_LEVELS = ["ask", "safe", "edits"] as const;
+export type AgentLevel = (typeof AGENT_LEVELS)[number];
+
 export const AI_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 
 export const AiTurn = z.object({
@@ -75,6 +82,8 @@ export const AiChatInput = z.object({
           endLine: z.number().int().min(1),
         })
         .optional(),
+      /** Agent mode: what it may do without asking, so it knows whether to wait for a person. */
+      agent: z.enum(AGENT_LEVELS).optional(),
       /** The server reads the room's last Run output itself (never trusted from the browser). */
       runOutput: z.boolean().default(false),
       paths: z.array(WorkspacePath.max(AI_LIMITS.pathChars)).max(AI_LIMITS.paths).optional(),

@@ -25,6 +25,12 @@ type AiRequestsState = {
   /** Ask the AI from anywhere in the room; the AI panel picks it up when it's open. */
   ask: (request: AiRequest) => void;
   take: () => (AiRequest & { id: number }) | null;
+  /** The AI is answering, or its agent is working by itself: its panel stays alive behind the others. */
+  working: boolean;
+  setWorking: (working: boolean) => void;
+  /** Goes up when something wants the AI's panel in front, with nothing to ask it. */
+  shown: number;
+  show: () => void;
 };
 
 let nextId = 1;
@@ -51,7 +57,7 @@ export function useOpenAiOnRequest(open: () => void): void {
   useEffect(
     () =>
       useAiRequests.subscribe((state, previous) => {
-        if (state.pending && state.pending !== previous.pending) latest.current();
+        if ((state.pending && state.pending !== previous.pending) || state.shown !== previous.shown) latest.current();
       }),
     [],
   );
@@ -73,4 +79,8 @@ export const useAiRequests = create<AiRequestsState>()((set, get) => ({
     if (pending) set({ pending: null });
     return pending;
   },
+  working: false,
+  setWorking: (working) => set({ working }),
+  shown: 0,
+  show: () => set((state) => ({ shown: state.shown + 1 })),
 }));

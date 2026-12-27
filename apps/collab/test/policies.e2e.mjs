@@ -57,7 +57,7 @@ function editor(room, cookie) {
 }
 
 const { db, close } = createDb(process.env.DATABASE_URL, { max: 2 });
-const OPEN = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null };
+const OPEN = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, aiEdits: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null };
 let orgId = null;
 let people = [];
 try {
@@ -125,13 +125,13 @@ try {
   record("with it on, they're back", (await opens(c2)) === 200 && (await until(() => after.synced)));
 
   // The AI and the internet.
-  await set({ ai: false, internet: false });
+  await set({ ai: false, aiEdits: false, internet: false });
   const complete = await api(c1, `/api/rooms/${room}/ai/complete`, "POST", { path: "a.js", language: "javascript", prefix: "const a = ", suffix: "" });
   const installs = await api(c1, `/api/rooms/${room}/sandbox/installs`, "PUT");
   const internet = await api(c1, `/api/rooms/${room}/automations/internet`, "PUT", { services: [], hosts: ["example.com"] });
   record("AI off: suggestions are refused", complete.status === 403, complete.body.detail);
   record("internet off: package installs and automations' hosts are refused", installs.status === 403 && internet.status === 403, installs.body.detail);
-  record("and the room says so to its page", JSON.stringify((await api(c1, `/api/rooms/${room}`)).body.policy) === JSON.stringify({ publicRooms: true, ai: false, internet: false }));
+  record("and the room says so to its page", JSON.stringify((await api(c1, `/api/rooms/${room}`)).body.policy) === JSON.stringify({ publicRooms: true, ai: false, aiEdits: false, internet: false }));
 
   // The month's budget for the AI, and what's been used.
   await db.insert(schema.usageDaily).values([

@@ -72,7 +72,7 @@ An empty database offers **Add sample data**: a small shop to try things on. **B
 
 ## Use the AI
 
-The **AI** panel answers questions about the code, writes changes you accept or refuse, and, as an agent, runs commands you approve. It also:
+The **AI** panel answers questions about the code, and writes changes you accept or refuse. As an **agent** it carries out a whole task ([below](#a-task-for-the-agent)). It also:
 
 - finishes the line you're typing (Settings, **AI suggestions**);
 - explains an error from a run;
@@ -82,6 +82,24 @@ The **AI** panel answers questions about the code, writes changes you accept or 
 - answers from the whole codebase, with the places it found.
 
 If the panel says the AI is off, whoever runs your CodeChatter hasn't set it up, or your organisation has turned it off. If it's paused, your organisation's own key needs entering again: an owner or admin does that in **Settings → AI account**.
+
+### A task for the agent
+
+Choose **Agent** at the top of the AI panel, and say what you want done: "Find out why `cart.py` fails, and fix it". It plans, then reads files, changes them, runs them and runs their saved tests, one step at a time.
+
+**Without asking** says how far it goes before it asks you:
+
+| Choice | What happens |
+|---|---|
+| **Nothing: ask each time** | Every step waits for your yes. A change is shown beside the file first. |
+| **Read and run files** | It reads, runs and tests by itself. Changes still wait for you. |
+| **Change files too** | It works until the task is done. When something fails, it reads the error, fixes it and runs it again. |
+
+While it works, the bar over the message box says what it's doing. **Stop** ends it, and the program it's running. Afterwards, **See change** on a step shows what it did, **Undo** puts one change back, and **Undo all** puts back the whole task. History has the files from before, too.
+
+You can look at the chat while it works: it tells you when it's done, or needs you. If you close the panel it stops, and offers to **Carry on** when you open it again.
+
+Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations), or one somebody else has open. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
 
 ### Werk, an agent that works by itself
 
