@@ -22,6 +22,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
+- What to keep from v1: move its people, rooms and chat over, or start fresh. Nothing of v1's is moved or deleted before that.
 - A yes to installing `@better-auth/sso`, for single sign-on.
 - Changing v1's old secrets, choosing hosting, and legal advice before real candidates are recorded.
 

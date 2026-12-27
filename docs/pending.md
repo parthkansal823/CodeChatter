@@ -17,7 +17,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Claude:** the package updates below, once the owner says yes, and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
+1. **Claude:** the cutover from v1 (step 10), before launch, once the owner says what in v1's database should be kept. The owner's other ideas are under steps 9 and 13, with a verdict on each.
 2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
