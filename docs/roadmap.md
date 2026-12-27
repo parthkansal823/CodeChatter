@@ -15,11 +15,12 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting, and changing the old secrets.
 
 **Happening now**
-- Nothing is half-built: what's next is below.
+- Code and keys encrypted where they're stored: a room's files, their history and its chat unreadable to someone who gets hold of the database or a backup.
 
 **Next, in this order**
-1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
-2. At the very end, a video explaining every feature (step 12).
+1. Warnings as a secret is about to get out: a key typed in code or chat, or a room with keys made public.
+2. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
+3. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - A yes to installing `@better-auth/sso`, for single sign-on.
@@ -29,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | No AI is shown a key or password: each is swapped for a mark on the way out, and put back when the AI edits its file |
 | 27 Dec | The AI's agent can work by itself: read, run and change files without asking, fix what fails, and stop when it's going round in circles |
 | 27 Dec | The cutover from v1: its code is gone from the repository (git's history has it), and v2 starts fresh |
 | 27 Dec | Guessing at one account's password stops after ten, from however many addresses, without keeping its owner out |
@@ -203,6 +205,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Limits on the whole API, per person and per address; a test that tries every API route as a stranger, an outsider and a viewer
 - ✅ Documentation for using, running, securing and building it, checked against the code (`docs/README.md`)
 - ✅ Sandbox security: rooms' code can run behind gVisor (`SANDBOX_RUNTIME`, off until a server has it)
+- ✅ No AI is shown a room's keys and passwords, whichever way it's asked ([why and how](adr/0012-secrets-and-ai.md))
+- 🟡 Code and keys encrypted where they're stored
 - ✅ A security review of every way in, with what it found fixed and tested ([what and how](security.md#the-review-before-launch))
 - ✅ Packages with published security problems updated (`ws`, `engine.io`, `nodemailer` and ten more)
 - ✅ Wrong passwords limited for each account, as well as for each address

@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import type * as Y from "yjs";
 
 import { useRoom } from "@/components/room/room-context";
+import { hiddenLine } from "@/components/room/tools/ai/hidden-secrets";
 import { useRoomDoc, useYVersion } from "@/components/room/tools/api-studio/connection";
 import { AiMarkdown } from "@/components/room/tools/ai/ai-markdown";
 import type { RoomToolProps } from "@/components/room/tools/registry";
@@ -143,6 +144,7 @@ function Metrics({ result }: { result: ColumnResult }) {
     result.totalMs !== null && `${seconds(result.totalMs)} in all`,
     tokens(result),
     speed !== null && `${speed.toFixed(speed < 10 ? 1 : 0)} tokens a second`,
+    result.hidden && hiddenLine({ count: result.hidden }),
   ].filter(Boolean);
   const said: Partial<Record<ColumnResult["status"], string>> = {
     cut: "It hit the token limit, so the answer stops short.",

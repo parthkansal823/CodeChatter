@@ -1,5 +1,8 @@
 import type { AuthSession } from "@codechatter/auth";
 import {
+  AiRestoreInput,
+  HIDDEN_PREFIX,
+  isPrivateFile,
   AiChatInput,
   AiCompleteInput,
   AiPromptInput,
@@ -8,6 +11,7 @@ import {
   RoomCode,
   type AiCompletion,
   type AiPromptModels,
+  type AiRestored,
   type AiStatus,
   type AiStreamEvent,
   type AiTrace,
@@ -46,6 +50,8 @@ import { buildCompletionRequest, cleanCompletion, completionLimitMessage, comple
 import type { RunContext, SummaryContext } from "./context.js";
 import { buildModelRequest, type ModelRequest } from "./prompts.js";
 import { describeAiError, logDetail, type AiProvider, type StreamPiece } from "./providers.js";
+import { ABOUT_MARKS, type SecretShield } from "./secret-shield.js";
+import { SecretShields } from "./secret-shield.service.js";
 import { MOST_TRACE_CHARS } from "./traces.js";
 import { rateLimitMessage } from "./rate-limit.js";
 import { AiTraces } from "./traces.service.js";
@@ -68,6 +74,7 @@ export class AiController {
     private readonly runner: RunnerClient,
     private readonly interviews: InterviewsService,
     private readonly traces: AiTraces,
+    private readonly shields: SecretShields,
   ) {}
 
   /** Whether AI is set up, for the panel to show the chat or the setup help: a room's, as its organisation can have its own, or the server's. Never includes keys. */
@@ -98,6 +105,8 @@ export class AiController {
     }
     await this.countRequest(session, res);
 
+    // Nothing from the room goes on from here with a secret in it.
+    const shield = await this.shields.forRoom(roomId);
     let run: RunContext | undefined;
     if (input.context.runOutput) {
       run = await this.runner.snapshot(roomId, session.user).then(
@@ -118,8 +127,18 @@ export class AiController {
         changes: input.context.summary?.changes ?? "",
       };
     }
-    const request = buildModelRequest(input, { ...(run && { run }), ...(summary && { summary }), contextChars: ai.contextChars });
-    await this.streamAnswer(session, roomId, provider, request, res, traced ? { source: "chat", mode: input.mode } : null);
+    // Piece by piece first, while it's known which file each came from and before any is cut to fit.
+    const request = buildModelRequest(shield.look(input), { ...(run && { run: shield.look(run) }), ...(summary && { summary: shield.look(summary) }), contextChars: ai.contextChars });
+    if (shield.count > 0) request.system = `${request.system}\n\n${ABOUT_MARKS}`;
+    await this.streamAnswer(session, roomId, provider, request, shield, res, traced ? { source: "chat", mode: input.mode } : null);
+  }
+
+  /** The AI's text for a file, with the secrets that file already has back where their marks are. Only for what the person has open and may edit. */
+  @Post("rooms/:roomId/ai/restore")
+  @HttpCode(200)
+  async restore(@CurrentSession() session: AuthSession, @Param("roomId", new ZodPipe(RoomCode)) roomId: string, @Body(new ZodPipe(AiRestoreInput)) input: AiRestoreInput): Promise<AiRestored> {
+    await this.rooms.require(roomId, session.user.id, "files.edit");
+    return (await this.shields.forRoom(roomId)).restoreInFile(input.path, input.current, input.text);
   }
 
   /** The models the Prompt Playground may offer here. */
@@ -144,6 +163,7 @@ export class AiController {
     const offered = await this.ai.promptModels(ai);
     if (!offered.models.includes(input.model)) throw new BadRequestException(`This room isn't offered the model "${input.model}".`);
     await this.countRequest(session, res);
+    const shield = await this.shields.forRoom(roomId);
     const request: ModelRequest = {
       system: input.system,
       messages: input.messages,
@@ -154,7 +174,7 @@ export class AiController {
         ...(input.maxTokens !== undefined && { maxTokens: input.maxTokens }),
       },
     };
-    await this.streamAnswer(session, roomId, provider, request, res, traced ? { source: "prompt", mode: null } : null);
+    await this.streamAnswer(session, roomId, provider, request, shield, res, traced ? { source: "prompt", mode: null } : null);
   }
 
   /** A room's calls to the AI. Whose text can be read is up to the traces (traces.service.ts). */
@@ -208,7 +228,8 @@ export class AiController {
     throw new HttpException(rateLimitMessage(requests, windowSeconds, limit.retryAfterSeconds), HttpStatus.TOO_MANY_REQUESTS);
   }
 
-  private async streamAnswer(session: AuthSession, roomId: string, provider: AiProvider, request: ModelRequest, res: Response, trace: { source: AiTraceSource; mode: string | null } | null): Promise<void> {
+  private async streamAnswer(session: AuthSession, roomId: string, provider: AiProvider, asked: ModelRequest, shield: SecretShield, res: Response, trace: { source: AiTraceSource; mode: string | null } | null): Promise<void> {
+    const request = shield.look(asked);
     res.status(200);
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     // no-transform: compression by a proxy would hold chunks back.
@@ -221,6 +242,7 @@ export class AiController {
     res.on("close", () => abort.abort());
     const send = (event: AiStreamEvent) => res.write(`data: ${JSON.stringify(event)}\n\n`);
     const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
+    if (shield.count > 0) send({ type: "hidden", count: shield.count, names: shield.names.slice(0, 20) });
 
     const started = Date.now();
     let firstAt: number | null = null;
@@ -308,7 +330,8 @@ export class AiController {
     await this.rooms.requireAi(room);
     const { provider, setup } = await this.ai.forOrg(room.orgId);
     if (!provider) throw new ServiceUnavailableException(setup.problem ?? "AI isn't set up on this server.");
-    if (!input.prefix.trim() && !input.suffix.trim()) return { text: "" };
+    // In .env there's nothing for the AI to finish: it isn't shown the values.
+    if ((!input.prefix.trim() && !input.suffix.trim()) || isPrivateFile(input.path)) return { text: "" };
 
     const limit = await this.ai.hitCompletion(session.user.id);
     if (!limit.allowed) {
@@ -316,7 +339,9 @@ export class AiController {
       throw new HttpException(completionLimitMessage(this.ai.completionLimit, limit.retryAfterSeconds), HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const request = buildCompletionRequest(input);
+    // Asked at every pause in someone's typing: a .env read a few seconds ago will do.
+    const shield = await this.shields.forRoom(roomId, 5_000);
+    const request = shield.look(buildCompletionRequest(shield.look(input)));
     // The person typed on (the editor cancels the request) or the model is too slow: stop paying for an answer nobody sees.
     const gone = new AbortController();
     res.on("close", () => {
@@ -327,7 +352,9 @@ export class AiController {
       const answer = await provider.complete(request, AbortSignal.any([gone.signal, deadline]));
       const tokens = answer.usage ? { ...answer.usage, estimated: false } : completionUsage(request, answer.mode, answer.text.length);
       await this.ai.record(session.user.id, tokens, roomId).catch((error) => this.logger.warn(`AI usage not recorded: ${String(error)}`));
-      return { text: cleanCompletion(answer.text, input, { truncated: answer.truncated }) };
+      const text = cleanCompletion(answer.text, input, { truncated: answer.truncated });
+      // It would type a mark into the file, not the secret.
+      return { text: text.includes(HIDDEN_PREFIX) ? "" : text };
     } catch (error) {
       if (gone.signal.aborted) return { text: "" };
       if (deadline.aborted) throw new GatewayTimeoutException("The AI took too long to suggest anything.");

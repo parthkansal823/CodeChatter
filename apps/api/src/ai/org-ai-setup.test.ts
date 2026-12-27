@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { embeddingModelOf, orgAiSetup, playableModels } from "./ai.config.js";
 import { upstreamFailure } from "./gateway.js";
 import { createProvider, describeAiError, logDetail } from "./providers.js";
+import { nothingToHide } from "./secret-shield.js";
 
 const KEY = "org-secret-key-1234";
 const own = { provider: "openai" as const, baseUrl: null, model: "their-model", completeModel: "their-quick-model", vision: true };
@@ -21,7 +22,7 @@ async function sent(setup: ReturnType<typeof orgAiSetup>) {
   }) as typeof fetch } };
   let error: unknown;
   try {
-    for await (const _ of createProvider(settings)!.stream({ system: "", messages: [{ role: "user", content: "hi" }] }, AbortSignal.timeout(5_000)));
+    for await (const _ of createProvider(settings)!.stream(nothingToHide({ system: "", messages: [{ role: "user", content: "hi" }] }), AbortSignal.timeout(5_000)));
   } catch (caught) {
     error = caught;
   }
@@ -62,7 +63,7 @@ describe("an organisation's own account", () => {
   it("notices a web page answering in a model's place", async () => {
     const page = (async () => new Response("<html>hello</html>", { headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
     const pieces = [];
-    for await (const piece of createProvider({ ...orgAiSetup(own, KEY, env, never).settings!, own: { fetch: page } })!.stream({ system: "", messages: [{ role: "user", content: "hi" }] }, AbortSignal.timeout(5_000))) pieces.push(piece);
+    for await (const piece of createProvider({ ...orgAiSetup(own, KEY, env, never).settings!, own: { fetch: page } })!.stream(nothingToHide({ system: "", messages: [{ role: "user", content: "hi" }] }), AbortSignal.timeout(5_000))) pieces.push(piece);
     expect(pieces).toEqual([{ type: "stop", stop: "end", unfinished: true }]);
   });
 

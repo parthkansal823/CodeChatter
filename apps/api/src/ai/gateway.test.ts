@@ -1,7 +1,9 @@
+import { knownSecrets } from "@codechatter/contracts";
 import { describe, expect, it } from "vitest";
 
 import type { AiSettings } from "./ai.config.js";
-import { adapterRequest, chatAddress, chooseModel, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan } from "./gateway.js";
+import { adapterRequest, chatAddress, chooseModel, mendCalls, planChat, planEmbeddings, StreamRelay, tellAboutMarks, upstreamFailure, usageIn, type ChatPlan } from "./gateway.js";
+import { SecretShield } from "./secret-shield.js";
 
 const ollama: AiSettings = { provider: "ollama", model: "gemma", apiKey: "ollama", baseURL: "http://localhost:11434/v1", vision: false };
 const openai: AiSettings = { provider: "openai", model: "gpt-cheap", apiKey: "sk-secret-key", vision: false };
@@ -179,6 +181,64 @@ describe("a stream passing through", () => {
   it("passes on what it can't read", () => {
     const relay = new StreamRelay(false);
     expect(relay.feed(": comment\ndata: {broken\nevent: x\n")).toBe(": comment\ndata: {broken\nevent: x\n");
+  });
+});
+
+describe("the secrets in what an agent's tools are given", () => {
+  const shield = new SecretShield(Buffer.from("k"), knownSecrets([{ path: ".env", text: "DB_PASSWORD=dragonfly" }]));
+  const args = JSON.stringify({ path: ".env", content: `PASSWORD=${shield.hide("dragonfly")}\n` });
+  const whole = JSON.stringify({ path: ".env", content: "PASSWORD=dragonfly\n" });
+  const stream = (calls: Array<{ name: string; pieces: string[] }>) => {
+    const relay = new StreamRelay(true, shield);
+    const chunk = (delta: object, finish: string | null = null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+    const sent = [chunk({ role: "assistant", content: "Writing." }), ...calls.flatMap(({ name, pieces }, index) => [chunk({ tool_calls: [{ index, id: `c${index}`, function: { name, arguments: "" } }] }), ...pieces.map((piece) => chunk({ tool_calls: [{ index, function: { arguments: piece } }] }))]), chunk({}, "tool_calls"), "data: [DONE]\n\n"];
+    const got = sent.map((line) => relay.feed(line)).join("") + relay.flush();
+    const deltas = got.split("\n").flatMap((line) => (line.startsWith("data: {") ? [(JSON.parse(line.slice(6)) as { choices: [{ delta: { content?: string; tool_calls?: Array<{ index: number; function: { name?: string; arguments: string } }> } }] }).choices[0].delta] : []));
+    expect(deltas[0]!.content).toBe("Writing.");
+    expect(got.endsWith("data: [DONE]\n\n")).toBe(true);
+    return calls.map(({ name }, index) => {
+      const mine = deltas.flatMap((delta) => delta.tool_calls ?? []).filter((call) => call.index === index);
+      expect(mine.map((call) => call.function.name ?? "").join("")).toBe(name);
+      return mine.map((call) => call.function.arguments).join("");
+    });
+  };
+
+  it("are put back in the files it writes, wherever the pieces break, and in nothing that could carry them away", () => {
+    expect(stream([{ name: "write_file", pieces: [...args] }, { name: "bash", pieces: args.match(/.{1,9}/g)! }])).toEqual([whole, args]);
+    expect(stream([{ name: "write_file", pieces: [args] }])).toEqual([whole]);
+    expect(stream([{ name: "write_file", pieces: [] }])).toEqual([""]);
+  });
+
+  it("still arrive when the provider never says it has finished", () => {
+    for (const end of ["", "data: [DONE]\n\n"]) {
+      const relay = new StreamRelay(true, shield);
+      const piece = `data: ${JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { name: "write_file", arguments: args } }] } }] })}\n\n`;
+      const got = relay.feed(piece + end) + relay.flush();
+      expect(got).toContain("PASSWORD=dragonfly");
+      expect(got.endsWith(end)).toBe(true);
+    }
+  });
+
+  it("are put back in a whole answer the same way", () => {
+    const answer = { choices: [{ message: { content: args, tool_calls: [{ function: { name: "write_file", arguments: args } }, { function: { name: "bash", arguments: args } }] } }] };
+    mendCalls(answer, shield);
+    expect(answer.choices[0]!.message.tool_calls.map((call) => call.function.arguments)).toEqual([whole, args]);
+    expect(answer.choices[0]!.message.content).toBe(args);
+    expect(() => mendCalls({ choices: [null, { message: null }] }, shield)).not.toThrow();
+  });
+
+  it("are explained to an agent, and to nothing else", () => {
+    const tools = [{ type: "function" }];
+    const plain = { messages: [{ role: "user", content: "hi" }] };
+    tellAboutMarks(plain);
+    expect(plain.messages).toHaveLength(1);
+    const withSystem = { tools, messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "hi" }] };
+    tellAboutMarks(withSystem);
+    expect(withSystem.messages).toHaveLength(2);
+    expect(withSystem.messages[0]!.content).toMatch(/^Be brief\.\n\nSome values here/);
+    const without = { tools, messages: [{ role: "user", content: "hi" }] };
+    tellAboutMarks(without);
+    expect(without.messages.map((message) => message.role)).toEqual(["system", "user"]);
   });
 });
 

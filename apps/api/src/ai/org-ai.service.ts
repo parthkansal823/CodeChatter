@@ -13,6 +13,7 @@ import { DB, ENV } from "../infra/tokens.js";
 import { orgAiSetup, resolveAiSetup, type AiSetup } from "./ai.config.js";
 import { AddressRefusedError, checkAddress, internetFetch, privateHosts } from "./internet-fetch.js";
 import { createProvider, describeAiError, type AiProvider } from "./providers.js";
+import { nothingToHide } from "./secret-shield.js";
 
 const PURPOSE = "org-ai-key v1";
 /** Clients kept ready, one an organisation. */
@@ -96,7 +97,7 @@ export class OrgAiService {
     try {
       let said = "";
       let ended = false;
-      for await (const piece of createProvider(setup.settings)!.stream({ system: "", messages: [{ role: "user", content: "Answer with the one word: ready" }], tuning: { model: input.model } }, AbortSignal.timeout(TEST_MS))) {
+      for await (const piece of createProvider(setup.settings)!.stream(nothingToHide({ system: "", messages: [{ role: "user" as const, content: "Answer with the one word: ready" }], tuning: { model: input.model } }), AbortSignal.timeout(TEST_MS))) {
         if (piece.type === "text") said += piece.text;
         else ended = !piece.unfinished;
       }

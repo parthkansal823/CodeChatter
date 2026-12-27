@@ -12,8 +12,10 @@ import { ENV } from "../infra/tokens.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { OrgPoliciesService } from "../orgs/org-policies.service.js";
 import { AiService, type RoomAi } from "./ai.service.js";
-import { adapterRequest, chatAddress, errorBody, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan, type GatewayFailure, type GatewayUsage } from "./gateway.js";
+import { adapterRequest, chatAddress, errorBody, mendCalls, planChat, planEmbeddings, StreamRelay, tellAboutMarks, upstreamFailure, usageIn, type ChatPlan, type GatewayFailure, type GatewayUsage } from "./gateway.js";
 import { describeAiError, logDetail, type AiProvider } from "./providers.js";
+import type { SecretShield, Shielded } from "./secret-shield.js";
+import { SecretShields } from "./secret-shield.service.js";
 import { messagesAsText, type TraceMessage } from "./traces.js";
 import { AiTraces } from "./traces.service.js";
 
@@ -23,6 +25,9 @@ const fail = (res: Response, failure: GatewayFailure, retryAfter?: number): void
   if (retryAfter) res.setHeader("Retry-After", String(retryAfter));
   res.status(failure.status).json(errorBody(failure));
 };
+
+/** A .env read this many ms ago will do: a loop in someone's code asks many times a minute. */
+const KNOWN_WITHIN_MS = 5_000;
 
 type Admitted = { roomId: string; ownerId: string | null; ai: RoomAi; provider: AiProvider; traced: boolean };
 
@@ -36,6 +41,7 @@ export class AiGatewayController {
     private readonly interviews: InterviewsService,
     private readonly traces: AiTraces,
     private readonly policies: OrgPoliciesService,
+    private readonly shields: SecretShields,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -104,7 +110,18 @@ export class AiGatewayController {
     });
   }
 
-  private send(address: string, provider: AiProvider, body: unknown, signal: AbortSignal) {
+  /** Without its secrets, or null when that couldn't be made sure of: then it has been answered. */
+  private async shielded(admitted: Admitted, body: Record<string, unknown>, res: Response): Promise<{ shield: SecretShield; body: Shielded<Record<string, unknown>> } | null> {
+    try {
+      const shield = await this.shields.forRoom(admitted.roomId, KNOWN_WITHIN_MS);
+      return { shield, body: shield.look(body) };
+    } catch (error) {
+      fail(res, { status: 503, message: error instanceof Error ? error.message : "Try again in a moment.", type: "api_error" });
+      return null;
+    }
+  }
+
+  private send(address: string, provider: AiProvider, body: Shielded<Record<string, unknown>>, signal: AbortSignal) {
     return (provider.settings.own?.fetch ?? fetch)(address, {
       method: "POST",
       headers: { authorization: `Bearer ${provider.settings.apiKey}`, "content-type": "application/json" },
@@ -143,6 +160,11 @@ export class AiGatewayController {
     const plan = planChat(raw, models, admitted.provider.settings);
     if (isFailure(plan)) return fail(res, plan);
     if (!(await this.counted(admitted, res))) return;
+    const safe = await this.shielded(admitted, plan.body, res);
+    if (!safe) return;
+    const { shield } = safe;
+    if (shield.count > 0) tellAboutMarks(safe.body);
+    plan.body = safe.body;
     const gone = new AbortController();
     res.on("close", () => {
       if (!res.writableFinished) gone.abort();
@@ -153,8 +175,8 @@ export class AiGatewayController {
     try {
       // ANTHROPIC_BASE_URL is also what Anthropic's own SDK, behind the adapter, reads.
       const address = chatAddress(admitted.provider.settings, plan.body, (!admitted.provider.settings.own && process.env.ANTHROPIC_BASE_URL) || undefined);
-      if (address) await this.passThrough(admitted, plan, address, res, gone.signal, inputChars, started, asked);
-      else await this.throughAdapter(admitted, plan, res, gone.signal, inputChars, started, asked);
+      if (address) await this.passThrough(admitted, plan, safe.body, shield, address, res, gone.signal, inputChars, started, asked);
+      else await this.throughAdapter(admitted, plan, shield, res, gone.signal, inputChars, started, asked);
     } catch (error) {
       if (gone.signal.aborted) {
         this.trace(admitted, { source: "gateway", model: plan.model, status: "stopped", usage: null, estimated: { input: inputChars, output: 0 }, started, input: asked, output: "" });
@@ -168,8 +190,8 @@ export class AiGatewayController {
     }
   }
 
-  private async passThrough(admitted: Admitted, plan: ChatPlan, address: string, res: Response, signal: AbortSignal, inputChars: number, started: number, asked: TraceMessage[]): Promise<void> {
-    const answer = await this.send(address, admitted.provider, plan.body, signal);
+  private async passThrough(admitted: Admitted, plan: ChatPlan, body: Shielded<Record<string, unknown>>, shield: SecretShield, address: string, res: Response, signal: AbortSignal, inputChars: number, started: number, asked: TraceMessage[]): Promise<void> {
+    const answer = await this.send(address, admitted.provider, body, signal);
     if (!answer.ok) {
       const error = await this.relayFailure(res, answer, admitted.provider);
       this.trace(admitted, { source: "gateway", model: plan.model, status: "error", error, usage: null, estimated: { input: inputChars, output: 0 }, started, input: asked, output: "" });
@@ -181,6 +203,7 @@ export class AiGatewayController {
       const estimated = { input: inputChars, output: written.length };
       this.record(admitted, usageIn(parsed), estimated);
       this.trace(admitted, { source: "gateway", model: plan.model, status: parsed.choices?.[0]?.finish_reason === "length" ? "cut" : "ok", usage: usageIn(parsed), estimated, started, input: asked, output: written });
+      if (shield.count > 0) mendCalls(parsed, shield);
       res.status(200).json(parsed);
       return;
     }
@@ -188,7 +211,7 @@ export class AiGatewayController {
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.flushHeaders();
-    const relay = new StreamRelay(plan.askedForUsage);
+    const relay = new StreamRelay(plan.askedForUsage, shield.count > 0 ? shield : undefined);
     let firstAt: number | null = null;
     let finished = false;
     try {
@@ -213,7 +236,7 @@ export class AiGatewayController {
   }
 
   /** For a provider that doesn't speak OpenAI's format: its text, in that format. */
-  private async throughAdapter(admitted: Admitted, plan: ChatPlan, res: Response, signal: AbortSignal, inputChars: number, started: number, asked: TraceMessage[]): Promise<void> {
+  private async throughAdapter(admitted: Admitted, plan: ChatPlan, shield: SecretShield, res: Response, signal: AbortSignal, inputChars: number, started: number, asked: TraceMessage[]): Promise<void> {
     const request = adapterRequest(plan);
     if (isFailure(request)) return fail(res, request);
     const id = `chatcmpl-${Date.now().toString(36)}`;
@@ -232,7 +255,7 @@ export class AiGatewayController {
       res.write(chunk({ role: "assistant", content: "" }, null));
     }
     try {
-      for await (const piece of admitted.provider.stream(request, signal)) {
+      for await (const piece of admitted.provider.stream(shield.look(request), signal)) {
         if (piece.type === "text") {
           firstAt ??= Date.now();
           text += piece.text;
@@ -277,8 +300,10 @@ export class AiGatewayController {
     // What's embedded can be a whole project: how much is what's worth keeping.
     const asked = [{ role: "user", content: `${inputs} ${inputs === 1 ? "text" : "texts"} to embed` }];
     const size = JSON.stringify(plan.body.input).length;
+    const safe = await this.shielded(admitted, plan.body, res);
+    if (!safe) return;
     try {
-      const answer = await this.send(`${admitted.provider.settings.baseURL ?? OPENAI_URL}/embeddings`, admitted.provider, plan.body, gone.signal);
+      const answer = await this.send(`${admitted.provider.settings.baseURL ?? OPENAI_URL}/embeddings`, admitted.provider, safe.body, gone.signal);
       if (!answer.ok) {
         const error = await this.relayFailure(res, answer, admitted.provider);
         this.trace(admitted, { source: "embedding", model: plan.model, status: "error", error, usage: null, estimated: { input: size, output: 0 }, started, input: asked, output: "" });

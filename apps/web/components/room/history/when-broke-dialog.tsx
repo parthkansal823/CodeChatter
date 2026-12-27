@@ -182,7 +182,7 @@ export function WhenBrokeDialog({ onClose }: { onClose: () => void }) {
 }
 
 function OutcomeIcon({ outcome }: { outcome: Tried["outcome"] }) {
-  if (outcome === "pass") return <Check aria-hidden className="size-3.5 shrink-0 text-success-text" />;
+  if (outcome === "pass") return <Check aria-hidden className="size-3.5 shrink-0 text-success" />;
   if (outcome === "fail") return <X aria-hidden className="size-3.5 shrink-0 text-destructive" />;
   return <CircleHelp aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />;
 }

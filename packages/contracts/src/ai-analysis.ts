@@ -4,6 +4,7 @@
  * few key files and an outline of the rest. Secrets don't go: the browser takes them out, and the server again.
  */
 import type { RoomAnalysis } from "./analysis.js";
+import { isPrivateFile, redactSecrets } from "./secrets.js";
 
 export type ProjectFile = {
   path: string;
@@ -28,9 +29,6 @@ const MOST_OUTLINE_LINE_CHARS = 140;
 const MOST_TREE = 800;
 const MOST_NAMED = 8;
 
-/** Files that hold secrets by their name (.env, keys): never read for the AI unless a person says so. */
-export const isPrivateFile = (path: string): boolean => NEVER_READ.test(path);
-const NEVER_READ = /(^|\/)\.env($|\.(?!example$|sample$|template$)[^/]*$)|\.(pem|key|p12|pfx|keystore)$|(^|\/)id_(rsa|ed25519|ecdsa)$/i;
 const NOT_THEIRS = /(^|\/)(node_modules|dist|build|target|out|\.next|\.git|\.venv|venv|__pycache__|vendor|coverage)\/|\.(lock|min\.js|map|svg|csv|tsv|log)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i;
 const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|[._-](test|spec|e2e)\.[a-z0-9]+$|(^|\/)test_[^/]+$|_test\.[a-z0-9]+$/i;
 const README = /(^|\/)readme(\.[a-z]+)?$/i;
@@ -40,36 +38,6 @@ const ENTRY = /(^|\/)(main|index|app|server|cli|__main__|manage)\.[a-z0-9]+$/i;
 const CI = /(^|\/)(\.github\/workflows\/|\.gitlab-ci\.yml|\.circleci\/|azure-pipelines\.yml|Jenkinsfile)/i;
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|sh|sql|vue|svelte)$/i;
 const LOCKFILE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/;
-
-/** What a secret looks like. The first group, when there is one, is what's kept: the name, not the value. */
-const SECRET_SHAPES: RegExp[] = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}\b/g,
-  /\bgithub_pat_[A-Za-z0-9_]{30,}\b/g,
-  /\bsk-[A-Za-z0-9_-]{20,}\b/g,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g,
-  /\bAIza[0-9A-Za-z_-]{30,}\b/g,
-  /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
-  /(\b[A-Za-z0-9_-]*(?:password|passwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|private[_-]?key)[A-Za-z0-9_-]*["']?\s*[:=]\s*)["'][^"'\n]{6,}["']/gi,
-  // A password in a connection string.
-  /(\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s:@/]{3,}(?=@)/gi,
-];
-const PLACEHOLDER = /^["'](?:\$\{?[A-Za-z_]|<|\{\{|changeme|change-me|your[_-]|example|xxx|placeholder|dummy|fake)/i;
-
-/** The same text with anything that looks like a secret taken out. Run in the browser, and again on the server. */
-export function redactSecrets(text: string): string {
-  let out = text;
-  for (const shape of SECRET_SHAPES) {
-    out = out.replace(shape, (whole: string, name: unknown) => {
-      if (typeof name !== "string") return "[removed: looks like a secret]";
-      const value = whole.slice(name.length);
-      if (PLACEHOLDER.test(value)) return whole;
-      return value.startsWith('"') || value.startsWith("'") ? `${name}"[removed: looks like a secret]"` : `${name}[removed]`;
-    });
-  }
-  return out;
-}
 
 const lineCount = (text: string) => (text ? text.replace(/\n$/, "").split("\n").length : 0);
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -110,7 +78,7 @@ function shapeFacts(paths: string[], code: string[]): string[] {
   if (own.length >= 3 && !paths.some((path) => CI.test(path))) facts.push("No CI configuration.");
   const inTree = paths.filter((path) => /(^|\/)(node_modules|\.venv|venv|__pycache__)\//.test(path));
   if (inTree.length) facts.push(`${plural(inTree.length, "installed or generated file")} ${inTree.length === 1 ? "is" : "are"} in the project.`);
-  const secretFiles = paths.filter((path) => NEVER_READ.test(path));
+  const secretFiles = paths.filter(isPrivateFile);
   if (secretFiles.length) facts.push(`${plural(secretFiles.length, "file")} that should stay private ${secretFiles.length === 1 ? "is" : "are"} in the project, and weren't read: ${named(secretFiles)}.`);
   return facts;
 }
@@ -145,7 +113,7 @@ export function analysisFacts(report: RoomAnalysis): string[] {
 export function buildProjectDigest(files: readonly ProjectFile[], report: RoomAnalysis | null = null): ProjectDigest {
   const all = [...files].sort((a, b) => a.path.localeCompare(b.path));
   const paths = all.map((file) => file.path);
-  const readable = all.filter((file): file is { path: string; text: string } => file.text !== null && !NEVER_READ.test(file.path));
+  const readable = all.filter((file): file is { path: string; text: string } => file.text !== null && !isPrivateFile(file.path));
   const useful = readable.filter((file) => !NOT_THEIRS.test(file.path));
   const code = useful.filter((file) => SOURCE.test(file.path)).map((file) => file.path);
   const chosen = [...useful]

@@ -358,9 +358,9 @@ export class RunnerClient {
     return (await response.json()) as RoomFilesOutput;
   }
 
-  /** A page of a room's files in full, from its live document: the runner neither starts nor keeps up a sandbox for it. */
-  async exportFiles(roomId: string, after: string | undefined, user: RunnerUser, signal: AbortSignal): Promise<RoomExportPage> {
-    const response = await this.call(`/rooms/${roomId}/files`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify({ op: "export", after }), signal });
+  /** A page of a room's files in full, or `only` the ones that hold secrets, from its live document: the runner neither starts nor keeps up a sandbox for it. */
+  async exportFiles(roomId: string, after: string | undefined, user: RunnerUser, signal: AbortSignal, only?: "private"): Promise<RoomExportPage> {
+    const response = await this.call(`/rooms/${roomId}/files`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify({ op: "export", after, only }), signal });
     const page = response.ok ? ((await response.json()) as RoomFilesOutput).data?.export : undefined;
     if (!page) throw new RunnerUnavailableError();
     return page;

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { checkpointBeforeAi } from "@/components/room/history/checkpoints";
 
 import { appliedToast, applyAiText, canUndoAi, fingerprint, matchTrailingNewline, resolveRange, undoAi } from "./ai-edit";
+import { withSecrets } from "./hidden-secrets";
 import type { ChatEntry } from "./history";
 import type { Review } from "./review-dialog";
 
@@ -34,10 +35,12 @@ export function EditCard({ entry, code, setReview, patch }: Props) {
     return range ? { range, before: ytext.toString().slice(range.from, range.to) } : null;
   };
 
-  const review = () => {
+  const review = async () => {
     const found = locate();
     if (!found) return void toast.error(`${target.path} or the selected code is gone. Ask again.`);
-    const after = matchTrailingNewline(found.before, code);
+    const mended = await withSecrets(room.id, target.path, found.before, matchTrailingNewline(found.before, code));
+    if (mended.problem !== undefined) return void toast.error(mended.problem);
+    const after = mended.text;
     setReview({
       title: target.range ? `Apply this change to ${target.path}?` : `Replace ${target.path}?`,
       description: target.range ? "Only the code you selected changes." : "The whole file becomes the AI's version.",

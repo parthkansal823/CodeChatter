@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { analysisFacts, buildProjectDigest, pathsNotInProject, redactSecrets, type ProjectFile } from "./ai-analysis.js";
+import { analysisFacts, buildProjectDigest, pathsNotInProject, type ProjectFile } from "./ai-analysis.js";
 import type { RoomAnalysis } from "./analysis.js";
+import { redactSecrets } from "./secrets.js";
 
 const file = (path: string, text: string | null = "x = 1\n"): ProjectFile => ({ path, text });
 const facts = (files: ProjectFile[]) => buildProjectDigest(files).facts.join("\n");

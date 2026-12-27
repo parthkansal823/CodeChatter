@@ -214,11 +214,25 @@ export type AiUsage = {
 };
 
 /**
+ * The AI writes a mark (HIDDEN_SECRET_3F9A21BC) for each secret it wasn't shown. Before its text goes into a file, the server puts back the ones that
+ * stand for something in that same file, as it is now (`current`). `left` are marks for anything else: that text shouldn't go in.
+ */
+export const AiRestoreInput = z.object({
+  path: WorkspacePath,
+  current: z.string().max(2_000_000, "The file is too large."),
+  text: z.string().max(2_000_000, "That's too long for one file."),
+});
+export type AiRestoreInput = z.infer<typeof AiRestoreInput>;
+export type AiRestored = { text: string; left: string[] };
+
+/**
  * POST /api/rooms/:roomId/ai/chat answers with Server-Sent Events, one JSON
  * object per `data:` line. Errors before streaming starts (permissions, rate
  * limit, validation) are ordinary problem+json responses instead.
  */
 export type AiStreamEvent =
+  /** Keys and passwords the AI wasn't shown: how many, and their names in .env or what kind of thing they are. Comes first, when there are any. */
+  | { type: "hidden"; count: number; names: string[] }
   | { type: "delta"; text: string }
   | { type: "done"; stop: "end" | "length" | "refusal"; usage?: AiTokenCount; timing?: AiTiming }
   | { type: "error"; message: string };

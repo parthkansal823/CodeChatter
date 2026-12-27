@@ -22,6 +22,8 @@ export type ColumnResult = {
   firstMs: number | null;
   totalMs: number | null;
   usage: AiTokenCount | null;
+  /** How many keys and passwords in the prompt the model wasn't shown. */
+  hidden?: number;
   /** Only the start of the answer was kept. */
   shortened?: boolean;
 };

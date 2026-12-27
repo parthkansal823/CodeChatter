@@ -36,6 +36,8 @@ export type ChatEntry = {
   status?: "streaming" | "done" | "stopped" | "cut" | "refused" | "error";
   error?: string;
   usage?: AiTokenCount;
+  /** The keys and passwords the AI wasn't shown for this answer, by name. */
+  hidden?: { count: number; names: string[] };
   /** Edit mode. */
   target?: EditTarget;
   edit?: "applied" | "rejected" | "undone";

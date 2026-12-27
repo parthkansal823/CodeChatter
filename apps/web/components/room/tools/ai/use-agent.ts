@@ -15,6 +15,7 @@ import { isDecided, readStep, resultsMessage, runStep, testStep, type ActionStep
 import { AI_ORIGIN, appliedToast, applyAiText, canUndoAi, fingerprint, matchTrailingNewline, undoAi } from "./ai-edit";
 import { useAiRequests } from "./ai-requests";
 import type { ChatEntry, StepState } from "./history";
+import { withSecrets } from "./hidden-secrets";
 import type { Review } from "./review-dialog";
 import type { useAiChat } from "./use-ai-chat";
 
@@ -135,7 +136,10 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
     // Someone may have typed in it since it was looked at.
     if (auto && file && !asSeen(newest.current.entries, action.path)) return outOfDate(action.path);
     const before = file ? (textOf(doc, file.id)?.toString() ?? "") : "";
-    const after = matchTrailingNewline(before, action.content);
+    const mended = await withSecrets(room.id, action.path, before, matchTrailingNewline(before, action.content));
+    if (mended.problem !== undefined) return { state: "failed", note: `${action.path}: ${mended.problem}` };
+    const after = mended.text;
+    if ((textAt(action.path) ?? "") !== before) return outOfDate(action.path);
     let id = file?.id;
     if (id) {
       if (!applyAiText(doc, id, after)) return { state: "failed", note: `${action.path} was deleted before the change could apply` };
@@ -162,18 +166,20 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
   };
 
   /** The person said yes to a step. A change is shown first. */
-  const approve = (entryId: string, step: ActionStep) => {
+  const approve = async (entryId: string, step: ActionStep) => {
     const { action, index } = step;
     if (action.kind !== "edit" && action.kind !== "create") return void perform(entryId, step, false);
     const file = fileAt(action.path);
     if (action.kind === "edit" && !file) return decide(entryId, index, { state: "failed", note: `${action.path} doesn't exist, so it can't be edited` });
     const before = textAt(action.path) ?? "";
+    const mended = await withSecrets(room.id, action.path, before, matchTrailingNewline(before, action.content));
+    if (mended.problem !== undefined) return decide(entryId, index, { state: "failed", note: `${action.path}: ${mended.problem}` });
     setReview({
       title: file ? `${action.kind === "edit" ? "Edit" : "Replace"} ${action.path}?` : `Create ${action.path}?`,
       description: file ? "The AI proposes this change. Everyone in the room will see it." : "The AI proposes a new file. Everyone in the room will see it.",
       path: action.path,
       before,
-      after: matchTrailingNewline(before, action.content),
+      after: mended.text,
       acceptLabel: file ? "Apply edit" : "Create file",
       onAccept: () => void perform(entryId, step, false),
       onReject: () => decide(entryId, index, { state: "skipped", note: "You rejected this change." }),

@@ -7,6 +7,7 @@ import { AiGatewayController } from "./ai/gateway.controller.js";
 import { AiService } from "./ai/ai.service.js";
 import { OrgAiController } from "./ai/org-ai.controller.js";
 import { OrgAiService } from "./ai/org-ai.service.js";
+import { SecretShields } from "./ai/secret-shield.service.js";
 import { AiTraces } from "./ai/traces.service.js";
 import { SessionGuard } from "./auth/session.guard.js";
 import { ProblemFilter } from "./common/problem.filter.js";
@@ -123,6 +124,7 @@ const dev = process.env.NODE_ENV !== "production";
     AiService,
     OrgAiService,
     AiTraces,
+    SecretShields,
     InterviewsService,
     InterviewTestsService,
     InterviewRecordingsService,

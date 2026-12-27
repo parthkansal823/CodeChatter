@@ -101,6 +101,14 @@ You can look at the chat while it works: it tells you when it's done, or needs y
 
 Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations), or one somebody else has open. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
 
+### Your keys stay yours
+
+Keys and passwords never go to the AI. It sees a mark such as `HIDDEN_SECRET_3F9A21BC` in their place, and the names in your `.env` without the values. Under an answer, **2 secrets kept from the AI** says which.
+
+When the AI changes a file that has a key in it, the key stays. If it tries to put one where it wasn't, nothing is changed: ask it to read the value from the environment by its name instead.
+
+Two things to remember: it can't look inside a picture, so don't paste a screenshot of a key. And keep secrets in `.env`: that's how a password that looks like an ordinary word is recognised.
+
 ### Werk, an agent that works by itself
 
 **Apps → Werk** gives a whole task to [Werk](https://github.com/n8n-io/werk), n8n's open-source agent. It works in the room's sandbox and shows each step as it goes.

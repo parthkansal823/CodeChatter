@@ -24,7 +24,7 @@ test("reads and runs by itself, and asks before changing a file", () => {
 
 test("always asks about secrets, what starts by itself, a file someone has open, and most of a file going", () => {
   for (const path of [".env", "api/.env.local", "certs/server.key", ".ssh/id_rsa"]) {
-    assert.match(whyAsk(act("read", path), world("edits"))!, /sent to the AI/);
+    assert.match(whyAsk(act("read", path), world("edits"))!, /not the values/);
     assert.match(whyAsk(act("edit", path), world("edits"))!, /secrets/);
   }
   assert.equal(whyAsk(act("read", ".env.example"), world("safe")), null);

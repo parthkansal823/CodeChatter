@@ -66,7 +66,8 @@ export const RoomFilesInput = z.discriminatedUnion("op", [
   z.object({ op: z.literal("edit"), path: RoomPath, oldText: z.string().min(1, "Say which text to replace.").max(AGENT_LIMITS.writeChars), newText: z.string().max(AGENT_LIMITS.writeChars), all: z.boolean().default(false) }),
   z.object({ op: z.literal("delete"), path: RoomPath }),
   // The API's own, for an organisation's export: every file in full, a page at a time. No agent's tool asks for it.
-  z.object({ op: z.literal("export"), after: z.string().max(20_000).optional() }),
+  // Or only the files that hold secrets, to know what to keep from an AI.
+  z.object({ op: z.literal("export"), after: z.string().max(20_000).optional(), only: z.literal("private").optional() }),
   z.object({ op: z.literal("command"), command: z.string().trim().min(1, "Say what to run.").max(AGENT_LIMITS.commandChars), folder: RoomPath.optional() }),
 ]);
 export type RoomFilesInput = z.infer<typeof RoomFilesInput>;

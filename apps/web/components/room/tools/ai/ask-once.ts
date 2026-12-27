@@ -27,7 +27,7 @@ export async function askOnce(roomId: string, input: Pick<AiChatInput, "mode" | 
       end.done = true;
       if (event.stop === "refusal") end.failure = refused;
       if (event.stop === "length") end.failure = tooLong;
-    } else end.failure = event.message;
+    } else if (event.type === "error") end.failure = event.message;
   });
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   for (;;) {

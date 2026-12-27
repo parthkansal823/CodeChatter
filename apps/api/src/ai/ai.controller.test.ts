@@ -1,4 +1,4 @@
-import { AI_OFF_BY_POLICY, can, type RoomAction, type RoomRole } from "@codechatter/contracts";
+import { AI_OFF_BY_POLICY, can, type RoomAction, type RoomRole, knownSecrets } from "@codechatter/contracts";
 import { ForbiddenException, HttpException } from "@nestjs/common";
 import { EventEmitter } from "node:events";
 import OpenAI from "openai";
@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AiSettings } from "./ai.config.js";
 import { AiController } from "./ai.controller.js";
+import { SecretShield } from "./secret-shield.js";
 import type { CompletionAnswer } from "./providers.js";
 
 // POST /rooms/:roomId/ai/complete, with the services around it stubbed.
@@ -43,11 +44,23 @@ function setup({ role = "editor", complete = async () => ({ text: "```python\nre
   };
   const res = Object.assign(new EventEmitter(), { writableFinished: false, setHeader: vi.fn() });
   const interviews = { candidateMayUseAi: vi.fn(async () => aiAllowed), noteAiUse: vi.fn(async () => {}) };
-  const controller = new AiController(ai as never, rooms as never, {} as never, interviews as never, {} as never);
+  const shields = { forRoom: vi.fn(async () => new SecretShield(Buffer.from("key"), knownSecrets([{ path: ".env", text: "DB_PASSWORD=dragonfly" }]))) };
+  const controller = new AiController(ai as never, rooms as never, {} as never, interviews as never, {} as never, shields as never);
   return { ai, rooms, res, provider, interviews, call: (body = input) => controller.complete(session, "E2ETST", body, res as never) };
 }
 
 describe("AiController.complete", () => {
+  it("shows the model no secrets, finishes nothing in .env, and never types a mark", async () => {
+    const { provider, call } = setup();
+    await call({ ...input, prefix: 'connect("dragonfly")\n' + input.prefix });
+    expect(JSON.stringify(provider!.complete.mock.calls[0]![0])).not.toContain("dragonfly");
+    expect(JSON.stringify(provider!.complete.mock.calls[0]![0])).toContain("HIDDEN_SECRET_");
+    await expect(call({ ...input, path: ".env" })).resolves.toEqual({ text: "" });
+    expect(provider!.complete).toHaveBeenCalledTimes(1);
+    const marked = setup({ complete: async () => ({ text: 'return "HIDDEN_SECRET_0A1B2C3D"', mode: "chat", truncated: false, usage: { inputTokens: 1, outputTokens: 1 } }) });
+    await expect(marked.call()).resolves.toEqual({ text: "" });
+  });
+
   it("answers editors with the cleaned suggestion and counts the usage", async () => {
     const { ai, rooms, call } = setup();
     await expect(call()).resolves.toEqual({ text: "return a + b" });

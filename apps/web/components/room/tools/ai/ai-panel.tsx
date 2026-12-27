@@ -42,6 +42,7 @@ import { describeChanges, ensureBaseline } from "./summary-changes";
 import { stepsOf, useAgent, type Agent } from "./use-agent";
 import { useAiChat } from "./use-ai-chat";
 import { readSelection, useSelectionRange } from "./use-editor-selection";
+import { HiddenSecrets, withSecrets } from "./hidden-secrets";
 import { formatTokens, UsageMeter } from "./usage-meter";
 
 /** The AI tab in the room's right panel. */
@@ -328,12 +329,14 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
   }, [chat.entries]);
 
   /** "Apply to file" on a code block: replace the whole open file, after a diff review. */
-  const applyToFile = (code: string) => {
+  const applyToFile = async (code: string) => {
     if (!activeFile) return;
     const ytext = textOf(doc, activeFile.id);
     if (!ytext) return;
     const before = ytext.toString();
-    const after = matchTrailingNewline(before, code);
+    const mended = await withSecrets(room.id, activeFile.path, before, matchTrailingNewline(before, code));
+    if (mended.problem !== undefined) return void toast.error(mended.problem);
+    const after = mended.text;
     setReview({
       title: `Replace ${activeFile.name}?`,
       description: "The whole file becomes the AI's code, for everyone in the room.",
@@ -611,6 +614,7 @@ function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetr
             </button>
           </div>
         )}
+        {entry.hidden && <HiddenSecrets hidden={entry.hidden} />}
         {entry.usage && <p className="mt-1 text-2xs text-muted-foreground tabular-nums">{formatTokens(entry.usage)}</p>}
       </div>
     </div>

@@ -8,6 +8,7 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 import { AiService } from "../ai/ai.service.js";
 import type { ModelRequest } from "../ai/prompts.js";
 import { describeAiError, logDetail, type AiProvider } from "../ai/providers.js";
+import { SecretShields } from "../ai/secret-shield.service.js";
 import { estimateUsage } from "../ai/usage.js";
 import { DB } from "../infra/tokens.js";
 import { RoomsService } from "../rooms/rooms.service.js";
@@ -27,6 +28,7 @@ export class InterviewAiReviewService {
     private readonly ai: AiService,
     private readonly interviews: InterviewsService,
     private readonly rooms: RoomsService,
+    private readonly shields: SecretShields,
   ) {}
 
   private get db() {
@@ -37,7 +39,7 @@ export class InterviewAiReviewService {
   private async ask(provider: AiProvider, userId: string, roomId: string, request: ModelRequest): Promise<string> {
     let text = "";
     let usage: { inputTokens: number; outputTokens: number } | undefined;
-    for await (const piece of provider.stream(request, AbortSignal.timeout(TIME_LIMIT_MS))) {
+    for await (const piece of provider.stream((await this.shields.forRoom(roomId, 60_000)).look(request), AbortSignal.timeout(TIME_LIMIT_MS))) {
       if (piece.type === "text") text += piece.text;
       else usage = piece.usage;
     }

@@ -13,6 +13,7 @@ import {
 } from "./complete.js";
 import { AnthropicProvider, OpenAiCompatibleProvider } from "./providers.js";
 import { RateLimiter } from "./rate-limit.js";
+import { nothingToHide } from "./secret-shield.js";
 
 const around = (prefix: string, suffix = "\n", language = "python") => ({ prefix, suffix, language });
 const clean = (raw: string, prefix: string, suffix = "\n", language = "python") => cleanCompletion(raw, around(prefix, suffix, language));
@@ -254,7 +255,7 @@ describe("OpenAiCompatibleProvider.complete", () => {
         ? { body: { capabilities: ["completion", "insert"] } }
         : { body: { id: "t1", object: "text_completion", created: 1, model: "m", choices: [{ index: 0, text: "return a + b", finish_reason: "stop", logprobs: null }], usage: { prompt_tokens: 9, completion_tokens: 4, total_tokens: 13 } } },
     );
-    const answer = await new OpenAiCompatibleProvider(ollama).complete(request, signal);
+    const answer = await new OpenAiCompatibleProvider(ollama).complete(nothingToHide(request), signal);
     expect(answer).toEqual({ text: "return a + b", mode: "fim", truncated: false, usage: { inputTokens: 9, outputTokens: 4 } });
     expect(calls.map((c) => c.url)).toEqual(["http://localhost:11434/api/show", "http://localhost:11434/v1/completions"]);
     expect(calls[1]!.body).toMatchObject({ model: "qwen2.5-coder", prompt: "def add(a, b):\n    ", suffix: "\n", max_tokens: COMPLETION.maxTokens, temperature: COMPLETION.temperature });
@@ -263,20 +264,20 @@ describe("OpenAiCompatibleProvider.complete", () => {
   it("uses the chat prompt when the Ollama model can't fill in the middle, and asks Ollama only once", async () => {
     const calls = fakeNetwork(({ url }) => (url.endsWith("/api/show") ? { body: { capabilities: ["completion", "tools"] } } : { body: chatReply("return a + b") }));
     const provider = new OpenAiCompatibleProvider({ ...ollama, model: "hermes3" });
-    const answer = await provider.complete(request, signal);
+    const answer = await provider.complete(nothingToHide(request), signal);
     expect(answer).toMatchObject({ text: "return a + b", mode: "chat", usage: { inputTokens: 120, outputTokens: 5 } });
     expect(calls[1]!.url).toBe("http://localhost:11434/v1/chat/completions");
     expect(calls[1]!.body).toMatchObject({ temperature: COMPLETION.temperature, max_tokens: COMPLETION.maxTokens });
     expect((calls[1]!.body.messages as unknown[]).length).toBe(1 + request.chat.messages.length);
-    await provider.complete(request, signal);
+    await provider.complete(nothingToHide(request), signal);
     expect(calls.filter((c) => c.url.endsWith("/api/show"))).toHaveLength(1);
   });
 
   it("drops temperature and max_tokens for a model that refuses them", async () => {
     const calls = fakeNetwork(({ body }) => ("temperature" in body ? { status: 400, body: badRequest } : { body: chatReply("return a + b") }));
     const provider = new OpenAiCompatibleProvider({ provider: "openai", model: "o-model", apiKey: "k", vision: false });
-    expect((await provider.complete(request, signal)).text).toBe("return a + b");
-    await provider.complete(request, signal);
+    expect((await provider.complete(nothingToHide(request), signal)).text).toBe("return a + b");
+    await provider.complete(nothingToHide(request), signal);
     expect(calls.map((c) => "temperature" in c.body)).toEqual([true, false, false]);
   });
 });
@@ -297,7 +298,7 @@ describe("AnthropicProvider.complete", () => {
 
   it("asks for low effort and a small answer, with no sampling settings", async () => {
     const calls = fakeNetwork(() => ({ body: message("return a + b") }));
-    const answer = await new AnthropicProvider(claude).complete(request, signal);
+    const answer = await new AnthropicProvider(claude).complete(nothingToHide(request), signal);
     expect(answer).toEqual({ text: "return a + b", mode: "chat", truncated: false, usage: { inputTokens: 300, outputTokens: 6 } });
     expect(calls[0]!.body).toMatchObject({ model: "claude-sonnet-5", max_tokens: COMPLETION.claudeMaxTokens, output_config: { effort: "low" } });
     expect(calls[0]!.body).not.toHaveProperty("temperature");
@@ -307,8 +308,8 @@ describe("AnthropicProvider.complete", () => {
   it("stops sending effort to a model that refuses it", async () => {
     const calls = fakeNetwork(({ body }) => ("output_config" in body ? { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "effort" } } } : { body: message("return a + b") }));
     const provider = new AnthropicProvider({ ...claude, model: "claude-haiku-4-5" });
-    expect((await provider.complete(request, signal)).text).toBe("return a + b");
-    await provider.complete(request, signal);
+    expect((await provider.complete(nothingToHide(request), signal)).text).toBe("return a + b");
+    await provider.complete(nothingToHide(request), signal);
     expect(calls.map((c) => "output_config" in c.body)).toEqual([true, false, false]);
   });
 });

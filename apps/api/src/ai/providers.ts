@@ -4,6 +4,7 @@ import OpenAI from "openai";
 import type { AiSettings } from "./ai.config.js";
 import { COMPLETION, type CompletionRequest } from "./complete.js";
 import type { ModelRequest } from "./prompts.js";
+import type { Shielded } from "./secret-shield.js";
 
 type TokenUsage = { inputTokens: number; outputTokens: number };
 
@@ -15,11 +16,11 @@ export type StreamPiece =
 /** An inline completion as the model wrote it (complete.ts cleans it). `usage` is the provider's own count when it reports one. */
 export type CompletionAnswer = { text: string; mode: "fim" | "chat"; truncated: boolean; usage?: TokenUsage };
 
-/** One model behind one interface: text deltas, then how the answer ended; or one short answer for inline completions. */
+/** One model behind one interface: text deltas, then how the answer ended; or one short answer for inline completions. It takes only what a room's shield has been through. */
 export interface AiProvider {
   readonly settings: AiSettings;
-  stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<StreamPiece>;
-  complete(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer>;
+  stream(request: Shielded<ModelRequest>, signal: AbortSignal): AsyncGenerator<StreamPiece>;
+  complete(request: Shielded<CompletionRequest>, signal: AbortSignal): Promise<CompletionAnswer>;
 }
 
 /**
@@ -48,7 +49,7 @@ export class AnthropicProvider implements AiProvider {
     this.client = apart(Boolean(settings.own), () => new Anthropic({ apiKey: settings.apiKey, maxRetries: 1, ...(settings.own && { baseURL: "https://api.anthropic.com", authToken: null, fetch: settings.own.fetch }) }));
   }
 
-  async complete(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer> {
+  async complete(request: Shielded<CompletionRequest>, signal: AbortSignal): Promise<CompletionAnswer> {
     const send = (effort: boolean) =>
       this.client.messages.create(
         {
@@ -78,7 +79,7 @@ export class AnthropicProvider implements AiProvider {
     };
   }
 
-  async *stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<StreamPiece> {
+  async *stream(request: Shielded<ModelRequest>, signal: AbortSignal): AsyncGenerator<StreamPiece> {
     const messages: Anthropic.MessageParam[] = request.messages.map((turn) => ({ role: turn.role, content: turn.content }));
     const last = messages.at(-1)!;
     if (request.image) {
@@ -123,7 +124,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     this.client = apart(Boolean(own), () => new OpenAI({ apiKey: settings.apiKey, maxRetries: 1, ...(settings.baseURL && { baseURL: settings.baseURL }), ...own }));
   }
 
-  async complete(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer> {
+  async complete(request: Shielded<CompletionRequest>, signal: AbortSignal): Promise<CompletionAnswer> {
     if (this.settings.provider === "ollama" && (await this.canFill(signal))) {
       try {
         return await this.fill(request, signal);
@@ -189,7 +190,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
   }
 
   /** Fill in the middle through Ollama's OpenAI-style completions endpoint, which takes a suffix. */
-  private async fill(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer> {
+  private async fill(request: Shielded<CompletionRequest>, signal: AbortSignal): Promise<CompletionAnswer> {
     const completion = await this.client.completions.create(
       {
         model: this.settings.completeModel ?? this.settings.model,
@@ -210,7 +211,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     };
   }
 
-  async *stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<StreamPiece> {
+  async *stream(request: Shielded<ModelRequest>, signal: AbortSignal): AsyncGenerator<StreamPiece> {
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
       ...(request.system ? [{ role: "system" as const, content: request.system }] : []),
       ...request.messages.map((turn): OpenAI.Chat.ChatCompletionMessageParam => ({ role: turn.role, content: turn.content })),

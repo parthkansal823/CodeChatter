@@ -10,9 +10,9 @@ import type { Agent, AgentStatus } from "./use-agent";
 
 const ICONS: Record<AgentStatus["kind"], React.ReactNode> = {
   working: <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />,
-  waiting: <Hand className="size-3.5 shrink-0 text-warning-text" aria-hidden />,
-  paused: <CirclePause className="size-3.5 shrink-0 text-warning-text" aria-hidden />,
-  finished: <Check className="size-3.5 shrink-0 text-success-text" aria-hidden />,
+  waiting: <Hand className="size-3.5 shrink-0 text-warning" aria-hidden />,
+  paused: <CirclePause className="size-3.5 shrink-0 text-warning" aria-hidden />,
+  finished: <Check className="size-3.5 shrink-0 text-success" aria-hidden />,
 };
 
 /** What the agent is doing by itself, over the message box: stop it, let it carry on, or put back what it changed. */

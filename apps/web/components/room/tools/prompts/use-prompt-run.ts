@@ -55,6 +55,8 @@ async function ask(roomId: string, prompt: Pick<PromptText, "system" | "messages
         result.usage = event.usage ?? null;
         result.firstMs = event.timing?.firstMs ?? null;
         result.totalMs = event.timing?.totalMs ?? null;
+      } else if (event.type === "hidden") {
+        result.hidden = event.count;
       } else {
         failure = event.message;
       }

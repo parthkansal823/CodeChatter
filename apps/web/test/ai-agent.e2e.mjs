@@ -163,7 +163,7 @@ try {
 
   // Secrets, and stopping a program that's running.
   await ask("Check the settings", `<read path=".env"/>`);
-  check("a file with secrets always asks", await settled("Waiting for you: Read .env. It may hold secrets, and what's read is sent to the AI."), await bar.innerText());
+  check("a file with secrets always asks", await settled("Waiting for you: Read .env. It may hold secrets. The AI would see their names, not the values."), await bar.innerText());
   await card("Read .env").getByRole("button", { name: "Skip" }).click();
   await ask("Wait for it", `${change("create", "slow.py", "import time\nprint('up', flush=True)\ntime.sleep(100)")}\n<run path="slow.py"/>`);
   await a.getByRole("log", { name: "AI conversation" }).getByText("Running…").waitFor();

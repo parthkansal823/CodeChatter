@@ -42,7 +42,7 @@ export function whyAsk(action: AgentAction, { level, text, openBy, blocked }: Su
   const cannot = blocked(action);
   if (cannot) return cannot;
   if (level === "ask") return "";
-  if (action.kind === "read") return isPrivateFile(action.path) ? "It may hold secrets, and what's read is sent to the AI." : null;
+  if (action.kind === "read") return isPrivateFile(action.path) ? "It may hold secrets. The AI would see their names, not the values." : null;
   if (!isChange(action)) return null;
   if (level !== "edits") return "";
   if (isPrivateFile(action.path)) return "It may hold secrets.";

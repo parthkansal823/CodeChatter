@@ -40,7 +40,9 @@ Scripts and CI can use the same kind of token, without MCP: see [the API and `cc
 
 ## What leaves CodeChatter
 
-What your agent reads goes to it, and from there to whichever AI model you've given it. That's your choice of model, not CodeChatter's, so check it's one your code may be sent to. Files aren't cleaned of passwords or keys first.
+What your agent reads goes to it, and from there to whichever AI model you've given it. That's your choice of model, not CodeChatter's, so check it's one your code may be sent to.
+
+**It doesn't see your passwords and keys.** In their place it reads marks such as `HIDDEN_SECRET_3F9A21BC`, in files, in the chat and in what a command prints. When it edits a file, the secrets that file already had are put back. It can't put one anywhere else. What a command does inside the sandbox isn't covered: give **Edit and run** only to an agent you'd trust with the room's `.env`.
 
 Text in a room could try to give your agent orders. CodeChatter tells the agent that what it reads isn't instructions, but no model follows that perfectly. In a room with people you don't know, use **Look only**.
 

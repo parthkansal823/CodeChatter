@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { AGENT_LIMITS, type RoomExportPage, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
+import { AGENT_LIMITS, isPrivateFile, type RoomExportPage, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
 import { createFileAtPath, findByPath, flatten, listTree, setFileText, textOf, trash } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
@@ -128,10 +128,10 @@ const EXPORT_FILE_CHARS = 25_000_000;
 const EXPORT_PAGE_FILES = 500;
 
 /** A page of all the room's files, in one fixed order, whatever they're called: for the API's export of an organisation. */
-export function exportRoomFiles(doc: Y.Doc, after?: string): RoomFilesOutput {
+export function exportRoomFiles(doc: Y.Doc, after?: string, only?: "private"): RoomFilesOutput {
   // Two people can make the same path at the same moment, so the place in the list goes by the file's id too.
   const files = flatten(listTree(doc))
-    .filter((node) => node.kind === "file")
+    .filter((node) => node.kind === "file" && (!only || isPrivateFile(node.path)))
     .map((node) => ({ node, key: `${node.path}\0${node.id}` }))
     .sort((a, b) => (a.key < b.key ? -1 : 1));
   const from = after === undefined ? 0 : files.findIndex(({ key }) => key > after);
@@ -260,7 +260,7 @@ export async function roomFiles(session: RoomSession, input: RoomFilesInput): Pr
   if (input.op === "list") return input.details ? listDetails(doc) : listRoomFiles(doc);
   if (input.op === "readMany") return readRoomFiles(doc, input.paths);
   if (input.op === "read") return readRoomFile(doc, input);
-  if (input.op === "export") return exportRoomFiles(doc, input.after);
+  if (input.op === "export") return exportRoomFiles(doc, input.after, input.only);
   if (input.op === "search") return searchRoomFiles(doc, input);
   try {
     await checkpoint(session);

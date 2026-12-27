@@ -163,6 +163,8 @@ export function useAiChat(roomId: string) {
           } else if (event.type === "done") {
             outcome.ending = event.stop === "length" ? "cut" : event.stop === "refusal" ? "refused" : "done";
             outcome.usage = event.usage;
+          } else if (event.type === "hidden") {
+            update({ hidden: { count: event.count, names: event.names } });
           } else {
             outcome.failure = event.message;
           }

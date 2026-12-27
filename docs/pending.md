@@ -11,15 +11,16 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- Nothing is half-built.
+- **Claude:** code and keys encrypted where they're stored (step 11): a room's live documents, checkpoints, imported files and chat, with a key for each room and a way to change the server's.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
-1. **Claude:** the owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
-3. **Claude, at the very end:** a video explaining every feature (step 12).
+1. **Claude:** a warning as a secret is about to get out: a key typed or pasted in code outside `.env` (with "Move to .env"), one sent in chat, a room with keys in it made public, and a `HIDDEN_SECRET_…` mark left in a file.
+2. **Claude:** the owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
+3. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
+4. **Claude, at the very end:** a video explaining every feature (step 12).
 
 ## Your actions
 

@@ -6,6 +6,7 @@ import { PROMPT_LIMITS } from "@codechatter/contracts";
 
 import type { AiSettings } from "./ai.config.js";
 import type { ModelRequest } from "./prompts.js";
+import { ABOUT_MARKS, mendCall, type SecretShield } from "./secret-shield.js";
 
 export type GatewayFailure = { status: number; message: string; type: string; code?: string };
 export const errorBody = (failure: Omit<GatewayFailure, "status">) => ({ error: { message: failure.message, type: failure.type, param: null, code: failure.code ?? null } });
@@ -122,12 +123,17 @@ export const usageIn = (answer: unknown): GatewayUsage | null => (isObject(answe
  */
 export class StreamRelay {
   private buffer = "";
+  /** What an agent's tools are being given, kept back until it's whole when there are secrets to put back in it. */
+  private readonly calls = new Map<unknown, { name: string; given: string }>();
   usage: GatewayUsage | null = null;
   outputChars = 0;
   /** The start of what was written, for the room's traces. */
   output = "";
 
-  constructor(private readonly passUsage: boolean) {}
+  constructor(
+    private readonly passUsage: boolean,
+    private readonly shield?: SecretShield,
+  ) {}
 
   feed(text: string): string {
     this.buffer += text;
@@ -141,11 +147,20 @@ export class StreamRelay {
   flush(): string {
     const rest = this.buffer;
     this.buffer = "";
-    return rest ? this.line(rest) : "";
+    return (rest ? this.line(rest) : "") + this.keptBack();
+  }
+
+  /** What's still kept back when a provider ends without saying so. */
+  private keptBack(): string {
+    if (this.calls.size === 0) return "";
+    const choice = { index: 0, delta: {}, finish_reason: "tool_calls" };
+    this.mendPiece(choice, this.shield!);
+    return `data: ${JSON.stringify({ choices: [choice] })}\n\n`;
   }
 
   private line(line: string): string {
-    if (!line.startsWith("data: ") || line.startsWith("data: [DONE]")) return line;
+    if (line.startsWith("data: [DONE]")) return this.keptBack() + line;
+    if (!line.startsWith("data: ")) return line;
     let chunk: unknown;
     try {
       chunk = JSON.parse(line.slice(6));
@@ -163,8 +178,47 @@ export class StreamRelay {
         if (this.output.length < 32_000) this.output += delta;
       }
     }
-    return usage && choices.length === 0 && !this.passUsage ? "" : line;
+    if (usage && choices.length === 0 && !this.passUsage) return "";
+    return this.shield && choices.map((choice) => this.mendPiece(choice, this.shield!)).includes(true) ? `data: ${JSON.stringify(chunk)}\n` : line;
   }
+
+  /** Whether it changed the piece. */
+  private mendPiece(choice: unknown, shield: SecretShield): boolean {
+    if (!isObject(choice)) return false;
+    const delta = isObject(choice.delta) ? choice.delta : {};
+    const pieces = Array.isArray(delta.tool_calls) ? (delta.tool_calls as unknown[]) : [];
+    for (const call of pieces) {
+      if (!isObject(call) || !isObject(call.function)) continue;
+      const known = this.calls.get(call.index) ?? { name: "", given: "" };
+      // Its name comes with its first piece.
+      if (typeof call.function.name === "string") known.name += call.function.name;
+      if (typeof call.function.arguments === "string") known.given += call.function.arguments;
+      this.calls.set(call.index, known);
+      call.function.arguments = "";
+    }
+    if (!choice.finish_reason || this.calls.size === 0) return pieces.length > 0;
+    choice.delta = { ...delta, tool_calls: [...pieces, ...[...this.calls].map(([index, { name, given }]) => ({ index, function: { arguments: mendCall(name, given, shield) } }))] };
+    this.calls.clear();
+    return true;
+  }
+}
+
+/** A whole answer, with the secrets put back in what its file-writing tools are given. */
+export function mendCalls(answer: unknown, shield: SecretShield): void {
+  for (const choice of isObject(answer) && Array.isArray(answer.choices) ? (answer.choices as unknown[]) : []) {
+    const calls = isObject(choice) && isObject(choice.message) ? choice.message.tool_calls : null;
+    for (const call of Array.isArray(calls) ? (calls as unknown[]) : []) {
+      if (!isObject(call) || !isObject(call.function) || typeof call.function.name !== "string" || typeof call.function.arguments !== "string") continue;
+      call.function.arguments = mendCall(call.function.name, call.function.arguments, shield);
+    }
+  }
+}
+
+/** An agent's request, with what the marks in it are: without knowing, it could write one into a file in place of a key. */
+export function tellAboutMarks(body: Record<string, unknown>): void {
+  if (!Array.isArray(body.tools) || body.tools.length === 0 || !Array.isArray(body.messages)) return;
+  const [first, ...rest] = body.messages as unknown[];
+  body.messages = isObject(first) && first.role === "system" && typeof first.content === "string" ? [{ ...first, content: `${first.content}\n\n${ABOUT_MARKS}` }, ...rest] : [{ role: "system", content: ABOUT_MARKS }, first, ...rest];
 }
 
 /** A provider's refusal, without anything that could carry its key. */
