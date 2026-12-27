@@ -59,7 +59,7 @@ jobs:
       - name: Write .env with secrets made for this run
         run: |
           cp .env.example .env
-          for name in BETTER_AUTH_SECRET SERVICE_SECRET; do
+          for name in BETTER_AUTH_SECRET SERVICE_SECRET DATA_KEY; do
             sed -i "s|^$name=.*|$name=$(openssl rand -hex 32)|" .env
           done
           # Werk's suites put a stand-in model on Ollama's port.

@@ -90,6 +90,7 @@ const SUITES = [
     ["api-sandbox-hours", "sandbox-hours"],
     ["api-org-ai", "org-ai"],
     ["api-secret-shield", "secret-shield"],
+    ["api-vault", "vault"],
     ["api-org-export", "org-export"],
     ["api-webhooks", "webhooks-out"],
     ["api-notifications", "notifications"],

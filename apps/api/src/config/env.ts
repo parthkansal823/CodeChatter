@@ -25,6 +25,11 @@ const Env = z.object({
   DATABASE_URL: z.string().startsWith("postgres"),
   VALKEY_URL: z.string().startsWith("redis"),
   BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+  /**
+   * Seals the code, chat and keys in the database (packages/db vault.ts). Several with commas
+   * between: the first seals, all of them open. Production doesn't start without it.
+   */
+  DATA_KEY: z.string().trim().optional().default(""),
   /** Signs service tokens for the runner (shared with collab and runner). */
   SERVICE_SECRET: z.string().min(32, "SERVICE_SECRET must be at least 32 characters (see .env.example)"),
   /** apps/runner, on the private network (never exposed through Caddy). */
@@ -117,6 +122,7 @@ const Env = z.object({
   if (env.NODE_ENV === "production" && /^(localhost|127\.|mailpit$)/.test(env.SMTP_HOST)) {
     ctx.addIssue({ code: "custom", path: ["SMTP_HOST"], message: "points at the dev mail catcher; set a real SMTP server" });
   }
+  if (env.NODE_ENV === "production" && !env.DATA_KEY) ctx.addIssue({ code: "custom", path: ["DATA_KEY"], message: "isn't set. It encrypts the code, chat and keys in the database. Make one with: openssl rand -hex 32" });
 });
 
 export type Env = z.infer<typeof Env>;

@@ -11,13 +11,13 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- **Claude:** code and keys encrypted where they're stored (step 11): a room's live documents, checkpoints, imported files and chat, with a key for each room and a way to change the server's.
+- **Claude:** a warning as a secret is about to get out: a key typed or pasted in code outside `.env` (with "Move to .env"), one sent in chat, a room with keys in it made public, and a `HIDDEN_SECRET_…` mark left in a file.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
-1. **Claude:** a warning as a secret is about to get out: a key typed or pasted in code outside `.env` (with "Move to .env"), one sent in chat, a room with keys in it made public, and a `HIDDEN_SECRET_…` mark left in a file.
+1. **Claude:** the rest of encryption at rest ([ADR 0013](adr/0013-encryption-at-rest.md)): interviews' questions, answers, runs and scorecards, and binary files and recordings, encrypted by the app before they reach the object store.
 2. **Claude:** the owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 3. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 4. **Claude, at the very end:** a video explaining every feature (step 12).
@@ -25,10 +25,12 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Your actions
 
 - **Push** the new commits (Claude commits, you push), then say how the CI run on GitHub went: it can't be read from here.
+- **Keep a copy of `DATA_KEY`** from `.env` in a password manager. Claude made one on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat and saved keys there can't be read.
 - **Say yes or no to installing `@better-auth/sso`:** single sign-on for companies needs it.
 - **Point dev mail at Mailpit:** `.env` sends through real Gmail, so tests that invite people send real mail to addresses that don't exist. Set `SMTP_HOST=localhost`, `SMTP_PORT=1025` and empty `SMTP_USER`/`SMTP_PASS` unless you're testing real delivery. `org-rules` already does this for itself; `org-members` and the interview suites don't.
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
+  - make a `DATA_KEY` for the server, and keep a copy somewhere else (`docs/deploy.md`, "The data key");
   - change every secret v1 used, where each was made: Google's and GitHub's sign-in, Gmail, and the MongoDB Atlas account (its database is already gone). Their names are in `v1-backup/server.env`, on your disk only; delete that folder once they're changed;
   - add the Google OAuth callback (`http://localhost:8080/api/auth/callback/google`);
   - choose hosting (`docs/deploy.md`).

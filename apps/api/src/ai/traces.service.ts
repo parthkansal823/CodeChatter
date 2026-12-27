@@ -1,12 +1,12 @@
 /** Keeps a room's AI calls for a while, shows them to the room, and sends them on to a tracing tool if the server's owner has set one. */
 import type { AiTrace, AiTraceSource, AiTraceStatus } from "@codechatter/contracts";
-import { schema, type DbHandle } from "@codechatter/db";
+import { schema, type DbHandle, type SealedText } from "@codechatter/db";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { desc, eq, lt } from "drizzle-orm";
 
 import type { Env } from "../config/env.js";
 import { DB, ENV } from "../infra/tokens.js";
-import { cleanTrace, otlpBody, type NewAiTrace } from "./traces.js";
+import { cleanTrace, openTraceInput, otlpBody, type NewAiTrace } from "./traces.js";
 
 const MOST_LISTED = 200;
 const SWEEP_MS = 60 * 60 * 1000;
@@ -39,6 +39,7 @@ export class AiTraces implements OnModuleInit, OnModuleDestroy {
   }
 
   private async save(trace: NewAiTrace): Promise<void> {
+    const seal = (text: string) => this.handle.vault.sealText("trace", trace.roomId, text);
     await this.handle.db.insert(schema.aiTraces).values({
       roomId: trace.roomId,
       userId: trace.userId,
@@ -46,14 +47,14 @@ export class AiTraces implements OnModuleInit, OnModuleDestroy {
       mode: trace.mode,
       model: trace.model,
       status: trace.status,
-      error: trace.error,
+      error: trace.error === null ? null : seal(trace.error),
       inputTokens: trace.inputTokens,
       outputTokens: trace.outputTokens,
       estimated: trace.estimated,
       firstMs: trace.firstMs,
       totalMs: trace.totalMs,
-      input: trace.input,
-      output: trace.output,
+      input: seal(JSON.stringify(trace.input)),
+      output: seal(trace.output),
     });
   }
 
@@ -81,6 +82,8 @@ export class AiTraces implements OnModuleInit, OnModuleDestroy {
       .where(eq(aiTraces.roomId, roomId))
       .orderBy(desc(aiTraces.id))
       .limit(MOST_LISTED);
+    const { vault } = this.handle;
+    const open = (sealed: SealedText<"trace">) => vault.readText("trace", roomId, sealed, "This can't be read.");
     return rows.map(({ trace, by }) => {
       const mine = trace.userId === viewer.userId;
       // By where it came from, not by having no person: someone who has left has no person either, and their conversation is still theirs.
@@ -96,14 +99,14 @@ export class AiTraces implements OnModuleInit, OnModuleDestroy {
         model: trace.model,
         status: trace.status as AiTraceStatus,
         // A failure can quote what was sent.
-        error: visible ? trace.error : trace.error && "It failed.",
+        error: trace.error === null ? null : visible ? open(trace.error) : "It failed.",
         inputTokens: trace.inputTokens,
         outputTokens: trace.outputTokens,
         estimated: trace.estimated,
         firstMs: trace.firstMs,
         totalMs: trace.totalMs,
-        input: visible ? trace.input : null,
-        output: visible ? trace.output : null,
+        input: visible ? openTraceInput(vault, roomId, trace.input) : null,
+        output: visible ? open(trace.output) : null,
         hidden: !visible,
       };
     });

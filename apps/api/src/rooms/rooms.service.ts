@@ -196,7 +196,7 @@ export class RoomsService {
             createdBy: userId,
           },
           userId,
-          repoRow ?? undefined,
+          repoRow ? { ...repoRow, files: this.handle.vault.sealBytes("repository", id, repoRow.files) } : undefined,
         );
         const me = { roomId: room.id, id: userId, name: session.user.name, image: session.user.image ?? null };
         const imported = repo && {

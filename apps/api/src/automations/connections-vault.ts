@@ -3,14 +3,12 @@
  * that run only, the hosts its owner turned on for its automations, and its variables. On its own, so the runner's client needn't import the services that keep them.
  */
 import { internetHostsOf, type ConnectionValue } from "@codechatter/contracts";
-import { Inject, Injectable } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 
-import type { Env } from "../config/env.js";
-import { openToken } from "../github/token-box.js";
-import { ENV } from "../infra/tokens.js";
 import { OrgPoliciesService } from "../orgs/org-policies.service.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
-import { CONNECTION_PURPOSE, entriesOf, forRun } from "./connections.js";
+import { SecretBox } from "../vault/secret-box.js";
+import { entriesOf, forRun } from "./connections.js";
 
 /** Where a room's Internet settings are kept (automation-internet.service.ts). */
 export const INTERNET = "automationInternet";
@@ -20,10 +18,13 @@ export const internetOf = (settings: unknown): StoredInternet => {
   return { services: Array.isArray(value?.services) ? value.services : [], hosts: Array.isArray(value?.hosts) ? value.hosts : [], by: value?.by ?? null, at: value?.at ?? null };
 };
 
-/** Where a room's variables are kept (automation-variables.service.ts): by name, each with who set it when. */
+/** Where a room's triggers are kept (automation-triggers.service.ts): a webhook's token and secret are sealed. */
+export const TRIGGERS = "automationTriggers";
+
+/** Where a room's variables are kept (automation-variables.service.ts): by name, each with who set it when. Their values are sealed. */
 export const VARIABLES = "automationVariables";
 export type StoredVariable = { value: string; by: string | null; at: number | null };
-export const variablesOf = (settings: unknown): Record<string, StoredVariable> => {
+export const storedVariables = (settings: unknown): Record<string, StoredVariable> => {
   const value = (settings as Record<string, unknown> | null)?.[VARIABLES];
   if (!value || typeof value !== "object") return {};
   const out: Record<string, StoredVariable> = {};
@@ -33,10 +34,19 @@ export const variablesOf = (settings: unknown): Record<string, StoredVariable> =
   return out;
 };
 
+/** A room's variables, opened. One that can't be is left out, as if it weren't set. */
+export const variablesOf = (secrets: SecretBox, roomId: string, settings: unknown): Record<string, StoredVariable> =>
+  Object.fromEntries(
+    Object.entries(storedVariables(settings)).flatMap(([name, stored]) => {
+      const value = secrets.open("variable", roomId, stored.value);
+      return value === null ? [] : [[name, { ...stored, value }]];
+    }),
+  );
+
 @Injectable()
 export class ConnectionsVault {
   constructor(
-    @Inject(ENV) private readonly env: Env,
+    private readonly secrets: SecretBox,
     private readonly repository: RoomsRepository,
     private readonly policies: OrgPoliciesService,
   ) {}
@@ -47,9 +57,9 @@ export class ConnectionsVault {
     const internet = internetOf(room.settings);
     const allowed = (await this.policies.of(room.orgId)).internet;
     return {
-      connections: forRun(entriesOf(room.settings), (sealed) => openToken(this.env.BETTER_AUTH_SECRET, sealed, CONNECTION_PURPOSE)),
+      connections: forRun(entriesOf(room.settings), (sealed) => this.secrets.open("connection", roomId, sealed)),
       internet: allowed ? internetHostsOf(internet.services, internet.hosts) : [],
-      variables: Object.fromEntries(Object.entries(variablesOf(room.settings)).map(([name, stored]) => [name, stored.value])),
+      variables: Object.fromEntries(Object.entries(variablesOf(this.secrets, roomId, room.settings)).map(([name, stored]) => [name, stored.value])),
     };
   }
 }

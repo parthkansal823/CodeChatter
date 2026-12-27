@@ -1,13 +1,12 @@
 /**
  * A room's connections for automations: the sign-ins its flows' pieces use (a Slack token, a database's password), as n8n's credentials. Kept with the room
- * (room settings, `automationConnections`), each sealed with AES-256-GCM under a key of its own (github/token-box.ts), and never shown again: what anyone
+ * (room settings, `automationConnections`), each sealed with a key of the room's own (vault/secret-box.ts), and never shown again: what anyone
  * sees is its name, its piece, and the fields that aren't secret. A run gets them opened, in memory, from the API (RunnerClient), so they never sit in the
  * room's files. Pure helpers here; automation-connections.service.ts keeps them.
  */
 import { ConnectionValue, shownOf, type AutomationConnection, type AutomationConnectionInput } from "@codechatter/contracts";
 
 export const CONNECTIONS = "automationConnections";
-export const CONNECTION_PURPOSE = "automation-connection v1";
 
 export type StoredConnection = {
   piece: string;

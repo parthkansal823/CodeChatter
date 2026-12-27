@@ -1,5 +1,5 @@
 /** Verify unread query batching, cursor validation, literal scoped search, contextual history and deletion-driven live refreshes. */
-import type { DbHandle } from "@codechatter/db";
+import { Vault, type DbHandle } from "@codechatter/db";
 import { ConflictException, NotFoundException } from "@nestjs/common";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
@@ -43,7 +43,7 @@ function setup() {
   const onConflictDoNothing = vi.fn().mockResolvedValue(undefined);
   const values = vi.fn((_input: { roomId: string; userId: string }) => ({ onConflictDoNothing }));
   const insert = vi.fn(() => ({ values }));
-  const service = new MessagesService({ db: { select, execute, update, insert } } as unknown as DbHandle);
+  const service = new MessagesService({ db: { select, execute, update, insert }, vault: new Vault("") } as unknown as DbHandle);
   return {
     service,
     execute,
@@ -75,6 +75,7 @@ describe("retried chat sends", () => {
         execute,
         query: { messages: { findFirst: vi.fn().mockResolvedValue(original) }, user: { findFirst: author } },
       },
+      vault: new Vault(""),
     } as unknown as DbHandle);
     return { service, returning, update, author, original, execute };
   }
@@ -168,26 +169,55 @@ describe("chat unread service", () => {
 });
 
 describe("room-scoped chat search and history", () => {
-  it("binds escaped AND search terms and cursor, limits to 50, and exposes a More cursor", async () => {
+  /** A chat of this many messages, newest first; the database only knows which room, and where to start. */
+  function chat(bodies: string[]) {
     const f = setup();
-    f.limit.mockResolvedValue(Array.from({ length: 51 }, (_, index) => row(100 - index)));
-    const result = await f.service.search("E2ETST", { q: "100% path_name C:\\tmp", before: id(110) });
+    const vault = new Vault("k".repeat(40));
+    const rows = bodies.map((body, index) => {
+      const one = row(bodies.length - index);
+      return { ...one, message: { ...one.message, body: vault.sealText("chat", "E2ETST", body) as unknown as string } };
+    });
+    f.limit.mockImplementation(async (count) => {
+      const before = dialect.sqlToQuery(f.where.mock.calls.at(-1)![0]).params[1] as string | undefined;
+      const from = before ? rows.findIndex((one) => one.message.id === before) + 1 : 0;
+      return rows.slice(from, from + count);
+    });
+    (f.service as unknown as { handle: { vault: Vault } }).handle.vault = vault;
+    return f;
+  }
+
+  it("finds every word of a search in sealed messages, 50 at a time, and exposes a More cursor", async () => {
+    const f = chat([...Array.from({ length: 60 }, (_, index) => `${index} 100% of PATH_NAME in C:\\tmp`), "100 percent of path_name in c:\\tmp"]);
+    const query = { q: "100% path_name C:\\tmp" };
+    const first = await f.service.search("E2ETST", query);
     const predicate = dialect.sqlToQuery(f.where.mock.calls[0]![0]);
     expect(predicate.sql).toContain('"messages"."room_id" =');
     expect(predicate.sql).toContain('"messages"."deleted_at" is null');
-    expect(predicate.sql.match(/ilike/g)).toHaveLength(3);
-    expect(predicate.params).toEqual(["E2ETST", id(110), "%100\\%%", "%path\\_name%", "%c:\\\\tmp%"]);
-    expect(f.limit).toHaveBeenCalledWith(51);
-    expect(result.messages).toHaveLength(50);
-    expect(result.hasMore).toBe(true);
-    expect(result.nextBefore).toBe(id(51));
+    // What's searched for never goes to the database.
+    expect(predicate.params).toEqual(["E2ETST"]);
+    expect(first.messages.map((message) => Number(message.body.split(" ")[0]))).toEqual(Array.from({ length: 50 }, (_, index) => index));
+    expect(first).toMatchObject({ hasMore: true, nextBefore: id(12) });
+    const second = await f.service.search("E2ETST", { ...query, before: first.nextBefore! });
+    expect(second.messages).toHaveLength(10);
+    expect(second).toMatchObject({ hasMore: false, nextBefore: null });
   });
 
   it("does not invent another search page when only 50 results exist", async () => {
-    const f = setup();
-    f.limit.mockResolvedValue(Array.from({ length: 50 }, (_, index) => row(100 - index)));
+    const f = chat(Array.from({ length: 50 }, () => "50%"));
     expect(await f.service.search("E2ETST", { q: "%" })).toMatchObject({ hasMore: false, nextBefore: null });
-    expect(dialect.sqlToQuery(f.where.mock.calls[0]![0]).params).toEqual(["E2ETST", "%\\%%"]);
+  });
+
+  it("stops after a long way back and says where to go on, though nothing was found", async () => {
+    const f = chat([...Array.from({ length: 10_400 }, () => "small talk"), "the needle"]);
+    const first = await f.service.search("E2ETST", { q: "needle" });
+    expect(first).toEqual({ messages: [], hasMore: true, nextBefore: id(402) });
+    expect((await f.service.search("E2ETST", { q: "needle", before: first.nextBefore! })).messages.map((message) => message.body)).toEqual(["the needle"]);
+  });
+
+  it("shows the rest of a chat when one message can't be opened", async () => {
+    const f = chat(["hello", "there"]);
+    f.limit.mockResolvedValue([row(2), { ...row(1), message: { ...row(1).message, body: new Vault("z".repeat(40)).sealText("chat", "E2ETST", "gone") as unknown as string } }]);
+    expect((await f.service.list("E2ETST", { limit: 10 })).map((message) => message.body)).toEqual(["Message 2", "This message can't be read."]);
   });
 
   it("refuses a missing/deleted or other-room context before asking for surrounding messages", async () => {

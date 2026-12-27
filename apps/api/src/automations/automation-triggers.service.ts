@@ -40,14 +40,14 @@ import type { Redis } from "ioredis";
 
 import { RateLimiter } from "../ai/rate-limit.js";
 import type { Env } from "../config/env.js";
-import { openToken, sealToken } from "../github/token-box.js";
 import { ENV, VALKEY } from "../infra/tokens.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
+import { SecretBox } from "../vault/secret-box.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { RECENT_AUTOMATION_ROOMS, RunnerClient } from "../runner/runner.client.js";
+import { TRIGGERS } from "./connections-vault.js";
 import { hookAuthProblem, shownAuthOf, storedAuthOf, type StoredHookAuth } from "./hook-auth.js";
 
-const TRIGGERS = "automationTriggers";
 /** When each last ran, kept apart from the trigger itself, so a run doesn't undo a change someone's just made. */
 const LAST_RUNS = "automationTriggerRuns";
 /** Runs waiting for a time (a Delay), by run: kept with the room, so they're carried on when it comes even if the sandbox has stopped meanwhile. */
@@ -119,6 +119,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     private readonly runner: RunnerClient,
     @Inject(ENV) private readonly env: Env,
     @Inject(VALKEY) private readonly redis: Redis,
+    private readonly secrets: SecretBox,
   ) {
     // Each address, 60 calls a minute: enough for a busy repository, not enough to keep a room's sandbox busy for someone else.
     this.limiter = new RateLimiter(redis, { limit: 60, windowSeconds: 60, prefix: "automations:hook" });
@@ -145,6 +146,10 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     return found;
   }
 
+  private seal(roomId: string, secret: string): string {
+    return this.secrets.seal("trigger", roomId, secret) as unknown as string;
+  }
+
   private entries<T>(settings: unknown, key: string): Record<string, T> {
     const value = (settings as Record<string, unknown> | null)?.[key];
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, T>) : {};
@@ -156,7 +161,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
   }
 
   private shown(roomId: string, trigger: Stored, last: LastRun | undefined): AutomationTrigger {
-    const token = trigger.tokenSealed ? openToken(this.env.BETTER_AUTH_SECRET, trigger.tokenSealed) : null;
+    const token = trigger.tokenSealed ? this.secrets.open("trigger", roomId, trigger.tokenSealed) : null;
     const url = token ? `${this.env.APP_URL.replace(/\/$/, "")}/api/hooks/automations/${roomId}/${token}` : null;
     let nextRunAt: number | null = null;
     if (trigger.kind === "poll" && trigger.enabled && trigger.poll) nextRunAt = Math.max(Date.now(), (trigger.polledAt ?? trigger.enabledAt ?? trigger.createdAt) + trigger.poll.everyMinutes * 60_000);
@@ -221,7 +226,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     }
     else {
       const token = randomBytes(24).toString("base64url");
-      trigger = { ...base, tokenHash: hashOf(token), tokenSealed: sealToken(this.env.BETTER_AUTH_SECRET, token) };
+      trigger = { ...base, tokenHash: hashOf(token), tokenSealed: this.seal(roomId, token) };
     }
     await this.repository.setSettingEntry(roomId, TRIGGERS, trigger.id, trigger);
     return { orgId: room.orgId, trigger: this.shown(roomId, trigger, undefined) };
@@ -245,7 +250,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
       ...(patch.schedule && { schedule: patch.schedule }),
       ...(patch.event && { event: patch.event }),
       ...(patch.poll && { poll: patch.poll }),
-      ...(patch.auth && { auth: storedAuthOf(patch.auth, (secret) => sealToken(this.env.BETTER_AUTH_SECRET, secret)) }),
+      ...(patch.auth && { auth: storedAuthOf(patch.auth, (secret) => this.seal(roomId, secret)) }),
       // Turned on again: nothing it missed while it was off is run, and why it stopped is forgotten.
       ...(turningOn && { enabledAt: Date.now(), problem: null, ...(trigger.kind === "poll" && { polledAt: Date.now() }) }),
     };
@@ -259,7 +264,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     const { room, trigger, last } = await this.one(roomId, userId, id);
     if (trigger.kind !== "webhook") throw new BadRequestException("Only a webhook has an address.");
     const token = randomBytes(24).toString("base64url");
-    const next: Stored = { ...trigger, tokenHash: hashOf(token), tokenSealed: sealToken(this.env.BETTER_AUTH_SECRET, token) };
+    const next: Stored = { ...trigger, tokenHash: hashOf(token), tokenSealed: this.seal(roomId, token) };
     await this.repository.setSettingEntry(roomId, TRIGGERS, id, next);
     return { orgId: room.orgId, trigger: this.shown(roomId, next, last) };
   }
@@ -307,7 +312,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     if (!decision.allowed) throw new HttpException(`Too many calls to this automation. Try again in ${decision.retryAfterSeconds ?? 60} seconds.`, 429);
     // What it must show besides the address: the test address says whether it did, the live one refuses it if not.
     const sealed = trigger.auth && trigger.auth.kind !== "none" ? trigger.auth.secretSealed : null;
-    const problem = hookAuthProblem(trigger.auth, sealed ? openToken(this.env.BETTER_AUTH_SECRET, sealed) : null, call);
+    const problem = hookAuthProblem(trigger.auth, sealed ? this.secrets.open("trigger", roomId, sealed) : null, call);
     if (test) {
       const { raw: _raw, ...shown } = call;
       const event: AutomationTestEvent = { ...shown, at: Date.now(), authorized: problem === null, why: problem };

@@ -181,9 +181,9 @@ every attempt. Private, loopback, link-local, metadata and other non-public
 addresses are refused, including DNS names that resolve to them. The connection
 is pinned to a vetted address. Keep receivers on public internet endpoints.
 
-Signing secrets are sealed at rest with `BETTER_AUTH_SECRET`, using the same
-encryption helper as GitHub tokens. Changing that encryption key requires a plan
-to rotate the stored webhook secrets as well.
+Signing secrets are encrypted in the database with a key worked out from `DATA_KEY`,
+one for each organisation. When `DATA_KEY` is changed, they're encrypted again with
+the new one by themselves.
 
 The end-to-end test starts its own API on port 4013 and a receiver on a free
 loopback port. Only that API enables `WEBHOOKS_ALLOW_PRIVATE=1`, and production

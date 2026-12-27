@@ -211,7 +211,8 @@ payloads. Protect that separate bucket with its own versioning/replication polic
 This is a logical database backup, not continuous WAL archiving or point-in-time
 recovery. Recovery may lose changes since the last successful nightly dump.
 Keep matching production settings and encryption/authentication keys in a secure
-secret manager separately; the dump does not back up `.env.production`, container
+secret manager separately, `DATA_KEY` above all: the code, chat and keys in the dump can't
+be read without it. The dump does not back up `.env.production`, container
 images or cluster-wide Postgres roles. A replacement server must recreate the
 `codechatter` database owner and use the original app encryption keys.
 
@@ -378,12 +379,37 @@ the shared dev database.
 
 - **The API refuses to start** if `APP_URL` is not `https://`. Production cookies are Secure, so over plain http nobody could stay signed in.
 - **The API also refuses to start** if `SMTP_HOST` points at a dev mail catcher.
+- **The API and collab refuse to start** without `DATA_KEY`, or without one that the database's code is encrypted with.
 - **Compose stops with a clear message** if a required secret is empty.
 - **Caddy exposes HTTP/HTTPS; LiveKit exposes only media and TURN.** Postgres and Valkey have no public ports, and LiveKit signalling stays behind Caddy.
 - **The app containers run as the unprivileged `node` user.**
 - **Images never contain `.env` files or spikes.** The Dockerfile has its own allow-list ignore file.
 
 **Before the first deploy, rotate every secret the old app (v1) used:** the Google and GitHub client secrets, the Gmail sign-in, and the database's. Their names are in `v1-backup/server.env` on the owner's machine, which can go once they're changed. Put the new values in `infra/.env.production` only.
+
+## The data key
+
+`DATA_KEY` encrypts the code, chat and keys in the database ([what it covers](security.md#secrets)).
+
+**Keep a copy of it in a password manager.** Without it, neither the database nor any backup of it can be read, by anyone. Don't keep it beside the backups.
+
+**To change it,** once a year or after a leak:
+
+1. Make one with `openssl rand -hex 32`, and put it before the old one in `infra/.env.production`: `DATA_KEY=new,old`.
+2. Run `dc up -d`. The API and collab restart, and the API starts encrypting everything again with the new key. Rooms work meanwhile.
+3. When **Instance admin → Health** says "An older key isn't needed any more", take the old one out and run `dc up -d` again.
+4. Keep the old key as long as you keep backups from before.
+
+With several copies of a service, restart in two steps, so that none meets a key it doesn't have: first `old,new` everywhere, then `new,old`.
+
+**On a server that ran without one,** set it and restart: what's there is encrypted in the background. Then clear what's left of the unencrypted copies:
+
+- Make a new backup, and delete the ones from before.
+- When few people are on, have Postgres write its tables afresh. Each is locked while it's done:
+
+  ```sh
+  dc exec postgres psql -U codechatter -c "vacuum full doc_updates" -c "vacuum full doc_snapshots" -c "vacuum full checkpoints" -c "vacuum full messages" -c "vacuum full ai_traces" -c "vacuum full rooms" -c "vacuum full room_repos" -c "vacuum full notifications"
+  ```
 
 ## Interviews and assessments
 

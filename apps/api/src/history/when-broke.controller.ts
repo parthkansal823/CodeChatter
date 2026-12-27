@@ -1,6 +1,6 @@
 import type { AuthSession } from "@codechatter/auth";
 import { RoomCode, WHEN_BROKE_LIMITS, WhenBrokeInput } from "@codechatter/contracts";
-import { schema, type DbHandle } from "@codechatter/db";
+import { plainLength, schema, type DbHandle } from "@codechatter/db";
 import { Body, ConflictException, Controller, ForbiddenException, Inject, Logger, NotFoundException, Param, Post, Res } from "@nestjs/common";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Response } from "express";
@@ -59,7 +59,7 @@ export class WhenBrokeController {
 
   /** Where to start (a checkpoint, or nothing) and every edit since. */
   private async history(roomId: string, since: string | null) {
-    const { db } = this.handle;
+    const { db, vault } = this.handle;
     const { checkpoints, docUpdates, user } = schema;
     const docName = `room:${roomId}:files`;
     const [base] = since
@@ -67,17 +67,18 @@ export class WhenBrokeController {
       : [];
     if (since && !base) throw new NotFoundException("That checkpoint isn't in this room (it may have been deleted).");
     const after = and(eq(docUpdates.docName, docName), gt(docUpdates.seq, base?.seq ?? 0));
+    const start = base && vault.openBytes("checkpoint", roomId, base.state);
     // Asked first, so a long history is never read only to be refused.
-    const [size] = await db.select({ edits: sql<number>`count(*)::int`, bytes: sql<string>`coalesce(sum(octet_length(${docUpdates.update})), 0)` }).from(docUpdates).where(after);
-    if ((size?.edits ?? 0) > WHEN_BROKE_LIMITS.edits || Number(size?.bytes ?? 0) + (base?.state.length ?? 0) > WHEN_BROKE_LIMITS.bytes)
+    const [size] = await db.select({ edits: sql<number>`count(*)::int`, bytes: sql<string>`coalesce(sum(${plainLength(docUpdates.update)}), 0)` }).from(docUpdates).where(after);
+    if ((size?.edits ?? 0) > WHEN_BROKE_LIMITS.edits || Number(size?.bytes ?? 0) + (start?.length ?? 0) > WHEN_BROKE_LIMITS.bytes)
       throw new ConflictException("That's too much history to look through at once. Pick a later checkpoint to start from.");
     const rows = await db.select({ seq: docUpdates.seq, ts: docUpdates.ts, userId: docUpdates.userId, update: docUpdates.update }).from(docUpdates).where(after).orderBy(asc(docUpdates.seq)).limit(WHEN_BROKE_LIMITS.edits);
     const ids = [...new Set(rows.flatMap((row) => row.userId ?? []))];
     const people = ids.length ? await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids)) : [];
     return {
-      base: base ? Buffer.from(base.state).toString("base64") : null,
+      base: start ? Buffer.from(start).toString("base64") : null,
       baseAt: base ? base.at.getTime() : null,
-      edits: rows.map((row) => ({ seq: row.seq, at: row.ts.getTime(), userId: row.userId, update: Buffer.from(row.update).toString("base64") })),
+      edits: rows.map((row) => ({ seq: row.seq, at: row.ts.getTime(), userId: row.userId, update: Buffer.from(vault.openBytes("doc", docName, row.update)).toString("base64") })),
       names: Object.fromEntries(people.map((person) => [person.id, person.name])),
     };
   }

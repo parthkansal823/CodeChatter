@@ -4,13 +4,14 @@ import type { Auth, OriginPolicy } from "@codechatter/auth";
 import { NestFactory } from "@nestjs/core";
 import { json, text, urlencoded } from "express";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { useDataKey, type DbHandle } from "@codechatter/db";
 import { toNodeHandler } from "better-auth/node";
 import { Logger } from "nestjs-pino";
 
 import { AppModule } from "./app.module.js";
 import { addressLimit } from "./common/api-limits.js";
 import type { Env } from "./config/env.js";
-import { AUTH, ENV, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./infra/tokens.js";
+import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./infra/tokens.js";
 import { httpMetrics, metricsHandler } from "./metrics/metrics.js";
 import { previewProxy, type PreviewHosts } from "./preview/preview-proxy.js";
 import { attachDebugProxy } from "./realtime/debug.proxy.js";
@@ -29,6 +30,8 @@ app.useLogger(app.get(Logger));
 app.enableShutdownHooks();
 
 const env = app.get<Env>(ENV);
+// Before anything is served: with the wrong key, rooms wouldn't open.
+await useDataKey(app.get<DbHandle>(DB), env.NODE_ENV === "production");
 const live = app.get(LiveSockets);
 const express = app.getHttpAdapter().getInstance();
 

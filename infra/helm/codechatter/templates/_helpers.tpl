@@ -68,6 +68,8 @@ capabilities: { drop: [ALL] }
   value: {{ .Values.valkey.externalUrl | default (printf "redis://%s-valkey:6379" .Release.Name) | quote }}
 - name: BETTER_AUTH_SECRET
   valueFrom: { secretKeyRef: { name: {{ include "cc.secretName" . }}, key: BETTER_AUTH_SECRET } }
+- name: DATA_KEY
+  valueFrom: { secretKeyRef: { name: {{ include "cc.secretName" . }}, key: DATA_KEY } }
 - name: SERVICE_SECRET
   valueFrom: { secretKeyRef: { name: {{ include "cc.secretName" . }}, key: SERVICE_SECRET } }
 {{- end }}

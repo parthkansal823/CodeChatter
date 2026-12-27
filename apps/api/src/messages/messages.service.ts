@@ -11,23 +11,28 @@ import {
 } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, gt, ilike, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 
 import { DB } from "../infra/tokens.js";
-import { chatUnreadQuery, escapeChatLike, markChatReadQuery, registerChatReaderQuery } from "./messages.helpers.js";
+import { chatUnreadQuery, markChatReadQuery, matchesChatSearch, registerChatReaderQuery, UNREADABLE_MESSAGE } from "./messages.helpers.js";
 
 type Row = {
   message: typeof schema.messages.$inferSelect;
   author: { id: string; name: string; image: string | null } | null;
 };
 
-const toDto = ({ message, author }: Row, clientId: string | null = null): ChatMessage => ({
+/** A page of search results, how many messages are opened at a time to fill it, and how many before asking whether to look further back. */
+const FOUND = 50;
+const SEARCH_BATCH = 500;
+const SEARCH_MOST = 10_000;
+
+const toDto = ({ message, author }: Row, body: string, clientId: string | null = null): ChatMessage => ({
   id: message.id,
   roomId: message.roomId,
   clientId: clientId ?? message.clientId ?? null,
   author,
   kind: message.kind,
-  body: message.body,
+  body,
   createdAt: message.createdAt.toISOString(),
 });
 
@@ -52,7 +57,7 @@ export class MessagesService {
     const { db } = this.handle;
     const [inserted] = await db
       .insert(schema.messages)
-      .values({ roomId: input.roomId, userId: input.userId, body: input.body, clientId: input.clientId })
+      .values({ roomId: input.roomId, userId: input.userId, body: this.handle.vault.sealText("chat", input.roomId, input.body), clientId: input.clientId })
       .onConflictDoNothing({ target: [schema.messages.roomId, schema.messages.clientId] })
       .returning();
     // A retry of a send that already landed returns the original message.
@@ -73,19 +78,20 @@ export class MessagesService {
     if (inserted) await this.invalidateRoom(input.roomId, "message");
     return toDto(
       { message, author: author ? { ...author, image: author.image ?? null } : null },
+      this.bodyOf(message),
       input.clientId,
     );
   }
 
   /** A message with no author, from the room's integrations (GitHub activity). */
   async post(roomId: string, kind: "github" | "system" | "automation", body: string): Promise<ChatMessage> {
-    const [message] = await this.handle.db.insert(schema.messages).values({ roomId, kind, body }).returning();
+    const [message] = await this.handle.db.insert(schema.messages).values({ roomId, kind, body: this.handle.vault.sealText("chat", roomId, body) }).returning();
     await this.handle.db
       .update(schema.rooms)
       .set({ lastActiveAt: new Date() })
       .where(eq(schema.rooms.id, roomId));
     await this.invalidateRoom(roomId, "message");
-    return toDto({ message: message!, author: null });
+    return toDto({ message: message!, author: null }, body);
   }
 
   /** History remains newest-first; `after` takes the nearest newer page before reversing it. */
@@ -119,14 +125,23 @@ export class MessagesService {
     return this.roomUnreadState(roomId, userId);
   }
 
+  /**
+   * The newest matches. Messages are sealed, so the database can't look inside them: they're opened
+   * here, a batch at a time. A long chat is searched as far back as one question may go, and
+   * `nextBefore` carries on from there, even when nothing was found so far.
+   */
   async search(roomId: string, query: ChatSearchQuery): Promise<ChatSearchPage> {
-    const found = await this.items(roomId, { before: query.before, search: query.q, limit: 51 });
-    const messages = found.slice(0, 50);
-    return {
-      messages,
-      hasMore: found.length > 50,
-      nextBefore: found.length > 50 ? messages.at(-1)!.id : null,
-    };
+    const terms = chatSearchTerms(query.q);
+    const found: ChatMessage[] = [];
+    let before = query.before;
+    for (let read = 0; read < SEARCH_MOST; read += SEARCH_BATCH) {
+      const batch = await this.items(roomId, { before, limit: SEARCH_BATCH });
+      found.push(...batch.filter((message) => matchesChatSearch(message.body, terms)));
+      if (found.length > FOUND) return { messages: found.slice(0, FOUND), hasMore: true, nextBefore: found[FOUND - 1]!.id };
+      if (batch.length < SEARCH_BATCH) return { messages: found, hasMore: false, nextBefore: null };
+      before = batch.at(-1)!.id;
+    }
+    return { messages: found, hasMore: true, nextBefore: before ?? null };
   }
 
   /** Validate the target in this room before returning any of its surrounding messages. */
@@ -206,7 +221,6 @@ export class MessagesService {
       before?: string;
       after?: string;
       messageId?: string;
-      search?: string;
       ascending?: boolean;
       limit: number;
     },
@@ -225,18 +239,22 @@ export class MessagesService {
           options.before ? lt(schema.messages.id, options.before) : undefined,
           options.after ? gt(schema.messages.id, options.after) : undefined,
           options.messageId ? eq(schema.messages.id, options.messageId) : undefined,
-          ...chatSearchTerms(options.search ?? "").map((term) =>
-            ilike(schema.messages.body, `%${escapeChatLike(term)}%`),
-          ),
         ),
       )
       .orderBy(options.ascending ? asc(schema.messages.id) : desc(schema.messages.id))
       .limit(options.limit);
     return rows.map((row) =>
-      toDto({
-        message: row.message,
-        author: row.author?.id ? { ...row.author, image: row.author.image ?? null } : null,
-      }),
+      toDto(
+        {
+          message: row.message,
+          author: row.author?.id ? { ...row.author, image: row.author.image ?? null } : null,
+        },
+        this.bodyOf(row.message),
+      ),
     );
+  }
+
+  private bodyOf(message: Row["message"]): string {
+    return this.handle.vault.readText("chat", message.roomId, message.body, UNREADABLE_MESSAGE);
   }
 }

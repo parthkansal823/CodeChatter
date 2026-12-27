@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { openToken, sealToken } from "../github/token-box.js";
-import { CONNECTION_PURPOSE, entriesOf, forRun, openedValue, plainConnectionError, shownConnectionOf, storedOf } from "./connections.js";
+import { openToken, sealToken } from "../vault/token-box.js";
+import { entriesOf, forRun, openedValue, plainConnectionError, shownConnectionOf, storedOf } from "./connections.js";
 
 const SECRET = "a".repeat(48);
+const CONNECTION_PURPOSE = "automation-connection v1";
 const seal = (text: string) => sealToken(SECRET, text, CONNECTION_PURPOSE);
 const open = (sealed: string) => openToken(SECRET, sealed, CONNECTION_PURPOSE);
 const asha = { id: "u1", name: "Asha" };

@@ -4,6 +4,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, desc, eq, gte, isNotNull, like, notLike, or, sql } from "drizzle-orm";
 
 import { DB } from "../infra/tokens.js";
+import { UNREADABLE_MESSAGE } from "../messages/messages.helpers.js";
 
 const DAYS = 7;
 const LIMIT = 100;
@@ -109,7 +110,7 @@ export class ActivityService {
         text: row.label ? `saved a checkpoint, “${row.label}”` : "saved a checkpoint",
       })),
       ...joined.map((row) => ({ at: row.at.toISOString(), kind: "joined" as const, who: row.who, text: `joined as ${row.role}` })),
-      ...github.map((row) => ({ at: row.at.toISOString(), kind: "github" as const, who: null, text: row.body.split("\n")[0]!.slice(0, 200) })),
+      ...github.map((row) => ({ at: row.at.toISOString(), kind: "github" as const, who: null, text: this.handle.vault.readText("chat", roomId, row.body, UNREADABLE_MESSAGE).split("\n")[0]!.slice(0, 200) })),
     ];
     return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, LIMIT);
   }

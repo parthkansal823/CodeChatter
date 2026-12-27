@@ -1,5 +1,5 @@
 import { createAuth, createOriginPolicy } from "@codechatter/auth";
-import { createDb } from "@codechatter/db";
+import { createDb, useDataKey } from "@codechatter/db";
 import { Redis as RedisExtension } from "@hocuspocus/extension-redis";
 import { Server } from "@hocuspocus/server";
 import { randomUUID } from "node:crypto";
@@ -20,7 +20,8 @@ import { revocationExtension } from "./extensions/revocation.js";
  */
 const env = loadEnv();
 const instance = `collab-${randomUUID().slice(0, 8)}`;
-const handle = createDb(env.DATABASE_URL, { max: 10 });
+const handle = createDb(env.DATABASE_URL, { max: 10, dataKey: env.DATA_KEY });
+await useDataKey(handle, env.NODE_ENV === "production");
 const redis = new Redis(env.VALKEY_URL, { maxRetriesPerRequest: 3 });
 
 // Collab only reads sessions; it never sends mail.

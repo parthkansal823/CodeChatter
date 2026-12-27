@@ -1,7 +1,7 @@
 /** Asking the AI about a sitting, for an interviewer. It reads the evidence and their work, and suggests what to check and what to ask. A person decides. */
 import type { AuthSession } from "@codechatter/auth";
 import type { AiReview, AiReviewFinding, AiReviewInput, InterviewerInterview } from "@codechatter/contracts";
-import { schema, type DbHandle } from "@codechatter/db";
+import { plainLength, schema, type DbHandle } from "@codechatter/db";
 import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, GatewayTimeoutException, HttpException, HttpStatus, Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { and, asc, count, eq, sql } from "drizzle-orm";
 
@@ -66,7 +66,7 @@ export class InterviewAiReviewService {
     const [events, edits, runs, answers] = await Promise.all([
       this.db.select().from(schema.interviewEvents).where(eq(schema.interviewEvents.interviewId, id)).orderBy(asc(schema.interviewEvents.at)),
       this.db
-        .select({ minute: sql<string>`date_trunc('minute', ${docUpdates.ts})`, edits: count(), bytes: sql<number>`sum(octet_length(${docUpdates.update}))::int` })
+        .select({ minute: sql<string>`date_trunc('minute', ${docUpdates.ts})`, edits: count(), bytes: sql<number>`sum(${plainLength(docUpdates.update)})::int` })
         .from(docUpdates)
         .where(and(eq(docUpdates.docName, `room:${row.roomId}:files`), sql`${docUpdates.origin} not like '%:seed'`))
         .groupBy(sql`1`)

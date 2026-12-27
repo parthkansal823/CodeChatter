@@ -194,6 +194,8 @@ ai:
 secrets:
   betterAuth: ""
   service: ""
+  # Encrypts the code, chat and keys in the database: keep a copy somewhere else. To change it: "new,old" (docs/deploy.md, "The data key").
+  data: ""
   postgresPassword: ""
   livekitApiKey: ""
   livekitApiSecret: ""

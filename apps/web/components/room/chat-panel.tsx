@@ -577,7 +577,7 @@ export function ChatPanel({ visible, onUnread }: { visible: boolean; onUnread: (
           )}
           {search.isSuccess && !results.length && (
             <p role="status" className="text-xs text-muted-foreground">
-              No messages found.
+              {search.hasNextPage ? "Nothing in the newest messages." : "No messages found."}
             </p>
           )}
           <ol className="grid gap-2">
@@ -629,7 +629,7 @@ export function ChatPanel({ visible, onUnread }: { visible: boolean; onUnread: (
               disabled={search.isFetchingNextPage}
               onClick={() => void search.fetchNextPage()}
             >
-              {search.isFetchingNextPage ? "Loading…" : "More results"}
+              {search.isFetchingNextPage ? "Loading…" : results.length ? "More results" : "Look further back"}
             </Button>
           )}
         </section>

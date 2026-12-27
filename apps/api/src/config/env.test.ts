@@ -40,6 +40,12 @@ describe("the API's settings", () => {
     expect(message).not.toContain("short-secret");
   });
 
+  it("won't keep production's code and keys unencrypted, and lets development", () => {
+    expect(() => loadEnv({ ...GOOD, NODE_ENV: "production" })).toThrow(/DATA_KEY: isn't set.*openssl rand/);
+    expect(loadEnv({ ...GOOD, NODE_ENV: "production", DATA_KEY: "c".repeat(32) }).DATA_KEY).toHaveLength(32);
+    expect(loadEnv(GOOD).DATA_KEY).toBe("");
+  });
+
   it.each(["localhost", "127.0.0.1", "mailpit"])("won't send production's mail to %s, where it would vanish", (host) => {
     expect(() => loadEnv({ ...GOOD, NODE_ENV: "production", SMTP_HOST: host })).toThrow(/SMTP_HOST/);
     expect(() => loadEnv({ ...GOOD, NODE_ENV: "development", SMTP_HOST: host })).not.toThrow();

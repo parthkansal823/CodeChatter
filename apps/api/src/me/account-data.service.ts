@@ -9,9 +9,12 @@ import type { Redis } from "ioredis";
 
 import { isInstanceAdmin } from "../admin/admin-policy.js";
 import { RateLimiter } from "../ai/rate-limit.js";
+import { openTraceInput } from "../ai/traces.js";
 import { AuditService } from "../audit/audit.service.js";
 import { AUTH, DB, OBJECT_STORE, VALKEY } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
+import { UNREADABLE_MESSAGE } from "../messages/messages.helpers.js";
+import { openPayload } from "../notifications/notifications.service.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { terminalSessionPrefix } from "../realtime/terminal.proxy.js";
 import { RoomsService } from "../rooms/rooms.service.js";
@@ -55,7 +58,7 @@ export class AccountDataService {
    */
   async export(user: AuthSession["user"]): Promise<Record<string, unknown>> {
     await this.limit(this.exports, user.id);
-    const { db } = this.handle;
+    const { db, vault } = this.handle;
     const { account, agentTokens, aiTraces, auditEvents, githubTokens, interviewAnswers, interviews, member, messages, notifications, organization, roomMembers, rooms, session, userSettings } = schema;
     const mine = await db.select({ id: interviews.id, mode: interviews.mode, name: interviews.candidateName, email: interviews.candidateEmail, status: interviews.status, joinedAt: interviews.candidateJoinedAt, finishedAt: interviews.finishedAt }).from(interviews).where(eq(interviews.candidateUserId, user.id));
     const [signIn, sessions, settings, github, organisations, roomRows, sent, notices, activity, ai, agents, answers] = await Promise.all([
@@ -82,10 +85,10 @@ export class AccountDataService {
       github: github[0] ?? null,
       organisations,
       rooms: roomRows,
-      messages: sent,
-      notifications: notices,
+      messages: sent.map((message) => ({ ...message, text: vault.readText("chat", message.room, message.text, UNREADABLE_MESSAGE) })),
+      notifications: notices.map(({ details, ...notice }) => ({ ...notice, details: openPayload(vault, user.id, details) })),
       activity,
-      ai,
+      ai: ai.map(({ asked, answered, ...row }) => ({ ...row, asked: openTraceInput(vault, row.room, asked), answered: vault.readText("trace", row.room, answered, "") })),
       agents,
       interviews: mine.map(({ id, ...row }) => ({ ...row, answers: answers.filter((answer) => answer.interview === id).map(({ question, choices, text }) => ({ question, choices, text })) })),
     };

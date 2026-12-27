@@ -116,7 +116,7 @@ try {
   const saved = await put({ ...own, key: KEY });
   check("the owner saves it, and is shown the key's end only", saved.status === 200 && saved.body.own.keyHint === KEY.slice(-4) && !saved.text.includes(KEY), saved.text);
   const [row] = await db.select().from(orgAi).where(eq(orgAi.orgId, org));
-  check("the database has the key sealed", row.keySealed.startsWith("v1.") && !JSON.stringify(row).includes(KEY));
+  check("the database has the key sealed", row.keySealed.startsWith("cc1:") && !JSON.stringify(row).includes(KEY));
 
   const asked = servers.asked.length;
   const answer = await ask(room, "their-model");

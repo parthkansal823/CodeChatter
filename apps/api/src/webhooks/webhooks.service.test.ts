@@ -1,6 +1,6 @@
 /** Exercise delivery safety, retry accounting and organisation scoping without making network calls. */
 import { ConflictException, ForbiddenException } from "@nestjs/common";
-import { schema, type DbHandle } from "@codechatter/db";
+import { schema, Vault, type DbHandle, type SealedText } from "@codechatter/db";
 import { WebhookPatch } from "@codechatter/contracts";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { sql, type SQL } from "drizzle-orm";
@@ -8,7 +8,8 @@ import { performance } from "node:perf_hooks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Env } from "../config/env.js";
-import { openToken, sealToken } from "../github/token-box.js";
+import { SecretBox } from "../vault/secret-box.js";
+import { openToken, sealToken } from "../vault/token-box.js";
 import { transport } from "../http-studio/transport.js";
 import { verify } from "./signature.js";
 import { RETRY_MS, WebhooksService } from "./webhooks.service.js";
@@ -22,7 +23,7 @@ const key = "a".repeat(40);
 const now = new Date("2026-01-01T00:00:00Z");
 const hook: Hook = {
   id: "019b76da-a800-7000-8000-000000000001", orgId: "org", url: "https://receiver.example/events", events: ["room.create"],
-  secretSealed: sealToken(key, "webhook-secret"), privateTestOwner: null, active: true, description: "", createdBy: "owner", createdAt: now, updatedAt: now,
+  secretSealed: sealToken(key, "webhook-secret") as unknown as SealedText<"webhook">, privateTestOwner: null, active: true, description: "", createdBy: "owner", createdAt: now, updatedAt: now,
 };
 const delivery: Delivery = {
   id: "019b76da-a800-7000-8000-000000000002", webhookId: hook.id, event: "room.create",
@@ -90,7 +91,7 @@ function setup(selectRows: unknown[][] = [], overrides: Partial<Env> = {}) {
     }),
   };
   const env = { NODE_ENV: "test", BETTER_AUTH_SECRET: key, WEBHOOKS_ALLOW_PRIVATE: false, ...overrides } as Env;
-  const service = new WebhooksService({ db } as unknown as DbHandle, env);
+  const service = new WebhooksService({ db } as unknown as DbHandle, env, new SecretBox(new Vault(""), key));
   return { service, db, selected, sets, inserted, returns, claims, predicates, cleanupLimits, deleted, acknowledgements, inTransaction: () => inTransaction };
 }
 
@@ -116,7 +117,7 @@ describe("outgoing webhook administration", () => {
     const result = await service.create("org", "owner", { url: hook.url, events: ["room.create"], description: "", active: true });
     expect(Buffer.from(result.secret, "base64url")).toHaveLength(32);
     const saved = inserted[0] as Record<string, unknown>;
-    expect(openToken(key, saved.secretSealed as string)).toBe(result.secret);
+    expect(openToken(key, saved.secretSealed as unknown as string)).toBe(result.secret);
     expect(JSON.stringify(result.webhook)).not.toContain("secret");
     expect(JSON.stringify(result.webhook)).not.toContain("privateTestOwner");
   });

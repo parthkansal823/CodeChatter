@@ -10,7 +10,7 @@ import { performance } from "node:perf_hooks";
 
 import type { AuditEntry } from "../audit/audit.service.js";
 import type { Env } from "../config/env.js";
-import { openToken, sealToken } from "../github/token-box.js";
+import { SecretBox } from "../vault/secret-box.js";
 import { BlockedTargetError, InvalidTargetError, parseInternetUrl, UnresolvedHostError, vetTarget, type Resolver, type VettedTarget } from "../http-studio/ssrf-guard.js";
 import { transport } from "../http-studio/transport.js";
 import { DB, ENV } from "../infra/tokens.js";
@@ -43,7 +43,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   private stopping = false;
   private cleanupAfter = 0;
 
-  constructor(@Inject(DB) private readonly handle: DbHandle, @Inject(ENV) private readonly env: Env) {}
+  constructor(@Inject(DB) private readonly handle: DbHandle, @Inject(ENV) private readonly env: Env, private readonly secrets: SecretBox) {}
 
   onModuleInit() {
     this.timer = setInterval(() => void this.runWorker(), 5000);
@@ -76,7 +76,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     const secret = randomBytes(32).toString("base64url");
     const [row] = await this.handle.db.insert(schema.webhooks).values({
       orgId, createdBy: userId, ...input, url: target.url.href, privateTestOwner: target.privateTestOwner,
-      secretSealed: sealToken(this.env.BETTER_AUTH_SECRET, secret),
+      secretSealed: this.secrets.seal("webhook", orgId, secret),
     }).returning();
     return { webhook: this.item(row!), secret };
   }
@@ -118,7 +118,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   async rotateSecret(orgId: string, userId: string, id: string): Promise<{ secret: string }> {
     await this.requireAdmin(orgId, userId);
     const secret = randomBytes(32).toString("base64url");
-    const rows = await this.handle.db.update(schema.webhooks).set({ secretSealed: sealToken(this.env.BETTER_AUTH_SECRET, secret), updatedAt: new Date() })
+    const rows = await this.handle.db.update(schema.webhooks).set({ secretSealed: this.secrets.seal("webhook", orgId, secret), updatedAt: new Date() })
       .where(and(eq(schema.webhooks.id, id), eq(schema.webhooks.orgId, orgId))).returning({ id: schema.webhooks.id });
     if (!rows.length) throw new NotFoundException("That webhook doesn't exist in this organisation.");
     return { secret };
@@ -268,7 +268,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     let error: string | null = null;
     try {
       const target = await this.deliveryTarget(hook, 10_000);
-      const secret = openToken(this.env.BETTER_AUTH_SECRET, hook.secretSealed);
+      const secret = this.secrets.open("webhook", hook.orgId, hook.secretSealed);
       if (!secret) throw new Error("The signing secret could not be opened. Rotate this webhook's secret.");
       const body = Buffer.from(JSON.stringify(delivery.payload), "utf8");
       const timestamp = Math.floor(Date.now() / 1000);

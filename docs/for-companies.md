@@ -40,7 +40,7 @@ Your rooms use the AI that whoever runs the server set up, on their bill. In **S
 - Keys and passwords in your rooms' code never go to it, whoever's account it is ([how](security.md#what-goes-to-an-ai-provider)).
 - Everything that uses the AI in your rooms changes with it, from the next question: the AI panel, suggestions, interview reviews, automations and code that calls the model. Your code then goes to your provider and nowhere else.
 - **Test it** asks the model one short question, before you save or after.
-- The key is encrypted and never shown again, only its last four characters. A saved key is never sent to another provider's address: changing the provider asks for its key.
+- The key is [encrypted](security.md#secrets) and never shown again, only its last four characters. A saved key is never sent to another provider's address: changing the provider asks for its key.
 - The rules above still count: the AI can be off, and the month's tokens are counted the same way.
 - Ask the codebase searches by words, not by meaning, as the account has no model for that.
 - A provider's address has to be on the public internet, over https. For one inside your own network, whoever runs the server names it in `AI_ORG_PRIVATE_HOSTS` ([settings](configuration.md)).
@@ -138,7 +138,7 @@ pnpm --filter @codechatter/api admin:grant someone@example.com
 
 - [Deploying](deploy.md): one server, or Kubernetes, with backups and restoring
 - [Settings](configuration.md): every one, and its default
-- [Security](security.md): how rooms and data are kept apart
+- [Security](security.md): how rooms and data are kept apart, and what's encrypted. Code, chat and keys are, in the database and its backups, with a key only the server has.
 - [Metrics](metrics.md): what to watch, with a dashboard and alerts
 
 ## Not there yet
@@ -147,4 +147,3 @@ Said plainly, so you can plan:
 
 - Single sign-on (SAML or OIDC) and SCIM. Today people sign in with an email and password, Google or GitHub.
 - Rooms' pages, whiteboards, designs, tasks and other tools in the organisation's export. It has their files and chat.
-- Deleting rooms nobody opens any more after a set time.

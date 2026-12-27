@@ -2,7 +2,7 @@ import { AiEditNote, can, LineStoryRequest, type LineStory, type LineStoryReply 
 import { schema, type DbHandle } from "@codechatter/db";
 import { parseDocName } from "@codechatter/workspace-model";
 import type { Extension, onStatelessPayload } from "@hocuspocus/server";
-import { and, asc, desc, eq, gt, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 
 import type { CollabContext } from "./access.js";
 import { Authorship, CHAT_AROUND, chatAround, chatOnce, momentsOf, type Moment } from "./authorship.js";
@@ -12,6 +12,9 @@ const PAGE = 500;
 const OVERLAP_MS = 10_000;
 /** A message is cut to this. */
 const MESSAGE = 280;
+/** Chat is looked through this much at a time, and no further back than this. */
+const CHAT_PAGE = 500;
+const CHAT_READ = 5_000;
 const DAY = 86_400_000;
 
 /**
@@ -25,7 +28,7 @@ const DAY = 86_400_000;
  * Who made what is kept in memory while the document is open, and only new edits are read.
  */
 export function lineStoryExtension(handle: DbHandle): Extension {
-  const { db } = handle;
+  const { db, vault } = handle;
   const { aiEdits, auditEvents, checkpoints, docUpdates, messages, user } = schema;
   const open = new Set<string>();
   const known = new Map<string, Authorship>();
@@ -59,7 +62,7 @@ export function lineStoryExtension(handle: DbHandle): Extension {
         .where(and(eq(docUpdates.docName, docName), gt(docUpdates.seq, after)))
         .orderBy(asc(docUpdates.seq))
         .limit(PAGE);
-      for (const row of rows) index.add({ seq: row.seq, at: row.ts.getTime(), userId: row.userId, origin: row.origin, update: row.update });
+      for (const row of rows) index.add({ seq: row.seq, at: row.ts.getTime(), userId: row.userId, origin: row.origin, update: vault.openBytes("doc", docName, row.update) });
       if (rows.length < PAGE) break;
       after = rows.at(-1)!.seq;
     }
@@ -126,27 +129,41 @@ export function lineStoryExtension(handle: DbHandle): Extension {
   }
 
   async function chatOf(roomId: string, moment: Moment, words: string[]) {
-    const between = (from: number, to: number, naming: string[] | null, limit: number) =>
-      db
+    const between = async (from: string, to: string, limit: number) => {
+      const rows = await db
         .select({ id: messages.id, by: user.name, at: messages.createdAt, text: messages.body })
         .from(messages)
         .leftJoin(user, eq(messages.userId, user.id))
         .where(
           and(
             eq(messages.roomId, roomId),
-            gte(messages.id, idAt(from)),
-            lt(messages.id, idAt(to)),
+            gte(messages.id, from),
+            lt(messages.id, to),
             inArray(messages.kind, ["text", "code"]),
             isNull(messages.deletedAt),
-            naming ? or(...naming.map((word) => ilike(messages.body, `%${word.replace(/[\\%_]/g, "\\$&")}%`))) : undefined,
           ),
         )
         .orderBy(desc(messages.id))
         .limit(limit);
-    const start = moment.from - CHAT_AROUND.before;
+      return rows.map((row) => ({ ...row, text: vault.readText("chat", roomId, row.text, "") }));
+    };
+    /** Messages naming one of the words, newest first. They're sealed, so they're read here rather than searched by the database. */
+    const naming = async (from: string, to: string) => {
+      const found: Awaited<ReturnType<typeof between>> = [];
+      const wanted = words.map((word) => word.toLowerCase());
+      let before = to;
+      for (let read = 0; read < CHAT_READ && found.length < 50; read += CHAT_PAGE) {
+        const page = await between(from, before, CHAT_PAGE);
+        found.push(...page.filter((one) => wanted.some((word) => one.text.toLowerCase().includes(word))));
+        if (page.length < CHAT_PAGE) break;
+        before = page.at(-1)!.id;
+      }
+      return found.slice(0, 50);
+    };
+    const start = idAt(moment.from - CHAT_AROUND.before);
     const [near, earlier] = await Promise.all([
-      between(start, moment.to + CHAT_AROUND.after, null, 300),
-      words.length ? between(moment.from - CHAT_AROUND.days * DAY, start, words, 50) : [],
+      between(start, idAt(moment.to + CHAT_AROUND.after), 300),
+      words.length ? naming(idAt(moment.from - CHAT_AROUND.days * DAY), start) : [],
     ]);
     const said = [...near, ...earlier].map((one) => ({ id: one.id, by: one.by ?? "Someone", at: one.at.getTime(), text: one.text }));
     return chatAround(said, moment, words).map((one) => ({ ...one, text: one.text.length > MESSAGE ? `${one.text.slice(0, MESSAGE)}…` : one.text }));

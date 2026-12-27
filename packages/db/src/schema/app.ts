@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
-  customType,
   date,
   index,
   integer,
@@ -16,13 +15,19 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { sealedBytes, sealedText } from "../sealed-columns.js";
+import type { SealedText } from "../vault.js";
 import { organization, user } from "./auth.js";
 
-/** Postgres `bytea` as a Node Buffer (Yjs updates and snapshots). */
-export const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
-  dataType: () => "bytea",
-  toDriver: (value) => Buffer.from(value),
-  fromDriver: (value) => new Uint8Array(value),
+/**
+ * The keys (DATA_KEY) that something here is sealed with, by an id that says nothing about them
+ * (vault.ts). A server that doesn't have one of them doesn't start (data-keys.ts). `doneAt` is when
+ * the API last found everything under the newest.
+ */
+export const dataKeys = pgTable("data_keys", {
+  id: text().primaryKey(),
+  firstUsedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  doneAt: timestamp({ withTimezone: true }),
 });
 
 const timestamps = {
@@ -117,7 +122,7 @@ export const docUpdates = pgTable(
     ts: timestamp({ withTimezone: true }).notNull().defaultNow(),
     origin: text().notNull(),
     userId: text(),
-    update: bytea().notNull(),
+    update: sealedBytes<"doc">().notNull(),
   },
   (t) => [primaryKey({ columns: [t.docName, t.seq] }), index().on(t.docName, t.ts)],
 );
@@ -126,7 +131,7 @@ export const docUpdates = pgTable(
 export const docSnapshots = pgTable("doc_snapshots", {
   docName: text().primaryKey(),
   seq: bigint({ mode: "number" }).notNull(),
-  state: bytea().notNull(),
+  state: sealedBytes<"doc">().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -164,7 +169,7 @@ export const checkpoints = pgTable(
     kind: text().$type<"manual" | "auto" | "pre_restore" | "pre_ai" | "pre_github" | "interview" | "import">().notNull(),
     label: text(),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
-    state: bytea().notNull(),
+    state: sealedBytes<"checkpoint">().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.roomId, t.createdAt.desc())],
@@ -179,7 +184,7 @@ export const messages = pgTable(
       .references(() => rooms.id, { onDelete: "cascade" }),
     userId: text().references(() => user.id, { onDelete: "set null" }),
     kind: text().$type<"text" | "code" | "file" | "system" | "github" | "automation">().notNull().default("text"),
-    body: text().notNull(),
+    body: sealedText<"chat">().notNull(),
     /** Sender-chosen id: a send retried after a reconnect lands once. */
     clientId: uuid(),
     replyToId: uuid(),
@@ -206,7 +211,8 @@ export const notifications = pgTable(
     type: text().notNull(),
     actorId: text().references(() => user.id, { onDelete: "set null" }),
     roomId: text().references(() => rooms.id, { onDelete: "cascade" }),
-    payload: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /** What it says (contracts' NotificationPayload), with the words it quotes sealed. */
+    payload: jsonb().$type<Record<string, unknown> & { excerpt?: SealedText<"notification"> }>().notNull().default({}),
     readAt: timestamp({ withTimezone: true }),
     /** When it went out in an email digest (api: notifications/notifications.service.ts); each goes once. */
     emailedAt: timestamp({ withTimezone: true }),
@@ -250,7 +256,7 @@ export const orgAi = pgTable("org_ai", {
   model: text().notNull(),
   completeModel: text(),
   vision: boolean().notNull(),
-  keySealed: text().notNull(),
+  keySealed: sealedText<"org-ai">().notNull(),
   keyHint: text().notNull(),
   updatedBy: text().references(() => user.id, { onDelete: "set null" }),
   ...timestamps,
@@ -283,7 +289,7 @@ export const webhooks = pgTable(
     id: uuidv7Pk(),
     orgId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
     url: text().notNull(),
-    secretSealed: text().notNull(),
+    secretSealed: sealedText<"webhook">().notNull(),
     /** Local E2E fixtures belong to one opted-in dev worker; ordinary workers must not claim them. */
     privateTestOwner: text(),
     events: text().array().notNull(),
@@ -358,11 +364,11 @@ export const roomRepos = pgTable("room_repos", {
   /** The repository's default branch, where pull requests from the room go (null for rooms imported before it was kept). */
   defaultBranch: text(),
   commitSha: text().notNull(),
-  files: bytea().notNull(),
+  files: sealedBytes<"repository">().notNull(),
   importedBy: text().references(() => user.id, { onDelete: "set null" }),
   importedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   /** The secret GitHub signs the room's webhook deliveries with, sealed like tokens; null when activity isn't posted to chat. */
-  webhookSecret: text(),
+  webhookSecret: sealedText<"github-webhook">(),
   /** The webhook's id on GitHub when the room made it (so it can remove it); null when it was added by hand. */
   webhookId: bigint({ mode: "number" }),
 });
@@ -376,7 +382,7 @@ export const githubTokens = pgTable("github_tokens", {
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
   login: text().notNull(),
-  sealed: text().notNull(),
+  sealed: sealedText<"github-token">().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -706,14 +712,15 @@ export const aiTraces = pgTable(
     mode: text(),
     model: text().notNull(),
     status: text().notNull(),
-    error: text(),
+    error: sealedText<"trace">(),
     inputTokens: integer().notNull().default(0),
     outputTokens: integer().notNull().default(0),
     estimated: boolean().notNull().default(false),
     firstMs: integer(),
     totalMs: integer().notNull(),
-    input: jsonb().$type<Array<{ role: string; content: string }>>().notNull(),
-    output: text().notNull().default(""),
+    /** Sealed JSON, as one string. Traces from before that are the list itself. */
+    input: jsonb().$type<SealedText<"trace"> | Array<{ role: string; content: string }>>().notNull(),
+    output: sealedText<"trace">().notNull().default(sql`''`),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.roomId, t.id.desc()), index().on(t.createdAt)],

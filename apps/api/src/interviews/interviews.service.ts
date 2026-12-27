@@ -23,7 +23,8 @@ import {
   type InterviewScorecards,
   type ScorecardInterviewer,
 } from "@codechatter/contracts";
-import { schema, type DbHandle } from "@codechatter/db";
+import { plainLength, schema, type DbHandle } from "@codechatter/db";
+import { UNREADABLE_MESSAGE } from "../messages/messages.helpers.js";
 import { BadRequestException, ConflictException, ForbiddenException, GoneException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -404,7 +405,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     const rows = await this.db
       .select({ docName: docUpdates.docName, n: count() })
       .from(docUpdates)
-      .where(and(inArray(docUpdates.docName, roomIds.map((id) => `room:${id}:files`)), sql`octet_length(${docUpdates.update}) > ${BIG_EDIT_BYTES}`, sql`${docUpdates.origin} not like '%:seed'`))
+      .where(and(inArray(docUpdates.docName, roomIds.map((id) => `room:${id}:files`)), sql`${plainLength(docUpdates.update)} > ${BIG_EDIT_BYTES}`, sql`${docUpdates.origin} not like '%:seed'`))
       .groupBy(docUpdates.docName);
     return new Map(rows.map((row) => [row.docName.split(":")[1]!, row.n]));
   }
@@ -951,7 +952,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       .limit(2000);
     const events: InterviewReplay["events"] = [
       ...runs.map(({ run, byName }) => ({ kind: "run" as const, at: run.createdAt.toISOString(), passed: run.passed, total: run.total, by: byName, compileError: run.compileError !== null })),
-      ...chat.map((message) => ({ kind: "chat" as const, at: message.at.toISOString(), by: message.by, text: message.body.slice(0, 500) })),
+      ...chat.map((message) => ({ kind: "chat" as const, at: message.at.toISOString(), by: message.by, text: this.handle.vault.readText("chat", row.roomId, message.body, UNREADABLE_MESSAGE).slice(0, 500) })),
     ].sort((a, b) => a.at.localeCompare(b.at));
     return { startedAt: row.startedAt?.toISOString() ?? null, finishedAt: row.finishedAt?.toISOString() ?? null, moments, events };
   }
@@ -962,17 +963,19 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
    */
   async replayUpdates(id: string, userId: string): Promise<Buffer> {
     const row = await this.asInterviewer(id, userId);
+    const docName = `room:${row.roomId}:files`;
     const updates = await this.db
       .select({ ts: schema.docUpdates.ts, update: schema.docUpdates.update })
       .from(schema.docUpdates)
-      .where(eq(schema.docUpdates.docName, `room:${row.roomId}:files`))
+      .where(eq(schema.docUpdates.docName, docName))
       .orderBy(asc(schema.docUpdates.seq));
     const frames: Uint8Array[] = [];
-    for (const update of updates) {
+    for (const row of updates) {
+      const update = this.handle.vault.openBytes("doc", docName, row.update);
       const head = Buffer.alloc(12);
-      head.writeDoubleBE(update.ts.getTime(), 0);
-      head.writeUInt32BE(update.update.byteLength, 8);
-      frames.push(head, update.update);
+      head.writeDoubleBE(row.ts.getTime(), 0);
+      head.writeUInt32BE(update.byteLength, 8);
+      frames.push(head, update);
     }
     return Buffer.concat(frames);
   }

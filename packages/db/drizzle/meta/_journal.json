@@ -176,6 +176,13 @@
       "when": 1798342252364,
       "tag": "0024_ai_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798363442102,
+      "tag": "0025_sealed_data",
+      "breakpoints": true
     }
   ]
 }

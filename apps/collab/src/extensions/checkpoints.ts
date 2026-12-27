@@ -5,7 +5,7 @@ import {
   type CheckpointSummary,
   type CheckpointsChanged,
 } from "@codechatter/contracts";
-import { schema, type DbHandle } from "@codechatter/db";
+import { plainLength, schema, type DbHandle } from "@codechatter/db";
 import { parseDocName } from "@codechatter/workspace-model";
 import type { Document, Extension, onChangePayload, onStatelessPayload } from "@hocuspocus/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -27,7 +27,7 @@ import { AUTO_EVERY_MS, needsCompare, prunable, shouldMake } from "./checkpoint-
  * makes them take turns, and each decides against the newest row.
  */
 export function checkpointsExtension(handle: DbHandle, options: { every?: number; tickMs?: number } = {}): Extension {
-  const { db } = handle;
+  const { db, vault } = handle;
   const every = options.every ?? AUTO_EVERY_MS;
   const loaded = new Map<string, Document>();
   /** Files documents with edits made through this instance since its last automatic check. */
@@ -57,7 +57,7 @@ export function checkpointsExtension(handle: DbHandle, options: { every?: number
       const due = needsCompare(kind, newest, { now, every });
       if (latest && due) {
         const [row] = await tx.select({ state: schema.checkpoints.state }).from(schema.checkpoints).where(eq(schema.checkpoints.id, latest.id));
-        changed = !row || !sameVector(Y.encodeStateVectorFromUpdate(row.state), Y.encodeStateVector(document));
+        changed = !row || !sameVector(Y.encodeStateVectorFromUpdate(vault.openBytes("checkpoint", roomId, row.state)), Y.encodeStateVector(document));
       }
       if (!shouldMake(kind, newest, { now, changed, every })) return { id: latest?.id ?? null, made: false, due };
       const [{ seq } = { seq: 0 }] = await tx
@@ -66,7 +66,7 @@ export function checkpointsExtension(handle: DbHandle, options: { every?: number
         .where(eq(schema.docUpdates.docName, docName));
       const [row] = await tx
         .insert(schema.checkpoints)
-        .values({ roomId, docName, seq: Number(seq), kind, label, createdBy: userId, state: Y.encodeStateAsUpdate(document) })
+        .values({ roomId, docName, seq: Number(seq), kind, label, createdBy: userId, state: vault.sealBytes("checkpoint", roomId, Y.encodeStateAsUpdate(document)) })
         .returning({ id: schema.checkpoints.id });
       const all = await tx
         .select({ id: schema.checkpoints.id, kind: schema.checkpoints.kind, label: schema.checkpoints.label })
@@ -91,7 +91,7 @@ export function checkpointsExtension(handle: DbHandle, options: { every?: number
         seq: schema.checkpoints.seq,
         byId: schema.user.id,
         byName: schema.user.name,
-        size: sql<number>`octet_length(${schema.checkpoints.state})::int`,
+        size: plainLength(schema.checkpoints.state),
       })
       .from(schema.checkpoints)
       .leftJoin(schema.user, eq(schema.checkpoints.createdBy, schema.user.id))

@@ -20,7 +20,7 @@ import { and, eq } from "drizzle-orm";
 import type { Env } from "../config/env.js";
 import { DB, ENV } from "../infra/tokens.js";
 import { GithubService } from "./github.service.js";
-import { openToken, sealToken } from "./token-box.js";
+import { SecretBox } from "../vault/secret-box.js";
 import type { ImportedFile } from "./import-files.js";
 
 const stale = () => new ConflictException("Someone in the room synced with GitHub a moment ago. Look over the changes again, then retry.");
@@ -40,6 +40,7 @@ export class SourceControlService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ENV) private readonly env: Env,
+    private readonly secrets: SecretBox,
     private readonly github: GithubService,
   ) {}
 
@@ -107,7 +108,7 @@ export class SourceControlService {
     const id = await this.github.createHook(userId, row, { url, secret });
     await this.handle.db
       .update(schema.roomRepos)
-      .set({ webhookSecret: sealToken(this.env.BETTER_AUTH_SECRET, secret), webhookId: id })
+      .set({ webhookSecret: this.secrets.seal("github-webhook", roomId, secret), webhookId: id })
       .where(eq(schema.roomRepos.roomId, roomId));
     return id ? { made: "github" } : { made: "manual", url, secret };
   }
@@ -124,7 +125,7 @@ export class SourceControlService {
       .select({ sealed: schema.roomRepos.webhookSecret, owner: schema.roomRepos.owner, name: schema.roomRepos.name })
       .from(schema.roomRepos)
       .where(eq(schema.roomRepos.roomId, roomId));
-    const secret = row?.sealed ? openToken(this.env.BETTER_AUTH_SECRET, row.sealed) : null;
+    const secret = row?.sealed ? this.secrets.open("github-webhook", roomId, row.sealed) : null;
     return row && secret ? { secret, repo: `${row.owner}/${row.name}` } : null;
   }
 
@@ -141,7 +142,7 @@ export class SourceControlService {
         branch: made.branch,
         defaultBranch: made.branch,
         commitSha: made.commit,
-        files: gzipSync(JSON.stringify(input.files)),
+        files: this.sealed(roomId, input.files),
         importedBy: userId,
       });
       return { repo: `${made.owner}/${made.name}`, url: made.url, branch: made.branch, commit: made.commit };
@@ -153,10 +154,10 @@ export class SourceControlService {
     return this.github.commentOnPull(userId, row, number, input);
   }
 
-  /** The base's files as stored: gzipped JSON, sent as it is. */
+  /** The base's files as gzipped JSON, sent as it is. */
   async files(roomId: string): Promise<{ commit: string; gzipped: Uint8Array }> {
     const row = await this.row(roomId);
-    return { commit: row.commitSha, gzipped: row.files };
+    return { commit: row.commitSha, gzipped: this.handle.vault.openBytes("repository", roomId, row.files) };
   }
 
   async branches(roomId: string, userId: string): Promise<string[]> {
@@ -176,7 +177,7 @@ export class SourceControlService {
         message: input.message,
         changes: input.changes,
       });
-      const files = new Map(readFiles(row.files).map((file) => [file.path, file.content]));
+      const files = new Map(readFiles(this.handle.vault.openBytes("repository", roomId, row.files)).map((file) => [file.path, file.content]));
       for (const change of input.changes) {
         if (change.content === null) files.delete(change.path);
         else files.set(change.path, change.content);
@@ -203,10 +204,14 @@ export class SourceControlService {
   private async save(roomId: string, since: string, branch: string, commitSha: string, files: ImportedFile[]): Promise<void> {
     const saved = await this.handle.db
       .update(schema.roomRepos)
-      .set({ branch, commitSha, files: gzipSync(JSON.stringify(files)), importedAt: new Date() })
+      .set({ branch, commitSha, files: this.sealed(roomId, files), importedAt: new Date() })
       .where(and(eq(schema.roomRepos.roomId, roomId), eq(schema.roomRepos.commitSha, since)))
       .returning({ roomId: schema.roomRepos.roomId });
     if (!saved.length) throw stale();
+  }
+
+  private sealed(roomId: string, files: ReadonlyArray<{ path: string; content: string }>) {
+    return this.handle.vault.sealBytes("repository", roomId, gzipSync(JSON.stringify(files)));
   }
 
   private async exclusive<T>(roomId: string, work: () => Promise<T>): Promise<T> {

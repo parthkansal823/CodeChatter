@@ -17,17 +17,20 @@ import type { CollabContext } from "./access.js";
  *    persisted, so a crash of the originating instance loses nothing.
  *  - Snapshots are compacted from the log (never from a live replica) under an
  *    advisory lock, so a snapshot can't claim a seq whose update it lacks.
+ *  - Everything written is sealed with the room's key, and opened as it's read
+ *    (packages/db vault.ts). What can't be opened stops the document from
+ *    loading, so nothing is ever seeded or saved over it.
  *  - A new room is seeded from its template, or the GitHub repository it was
  *    made from, exactly once, even when two instances load it at the same moment.
  */
 export function persistenceExtension(handle: DbHandle, instance: string): Extension {
-  const { db } = handle;
+  const { db, vault } = handle;
   const pending = new Map<string, Array<{ update: Uint8Array; userId: string | null }>>();
   const persistedSV = new Map<string, Uint8Array>();
 
   async function flush() {
     const rows = [...pending].flatMap(([docName, updates]) =>
-      updates.map(({ update, userId }) => ({ docName, origin: instance, userId, update })),
+      updates.map(({ update, userId }) => ({ docName, origin: instance, userId, update: vault.sealBytes("doc", docName, update) })),
     );
     pending.clear();
     if (rows.length) await db.insert(schema.docUpdates).values(rows);
@@ -37,13 +40,13 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
 
   async function loadInto(doc: Y.Doc, docName: string) {
     const snap = await db.query.docSnapshots.findFirst({ where: eq(schema.docSnapshots.docName, docName) });
-    if (snap) Y.applyUpdate(doc, snap.state);
+    if (snap) Y.applyUpdate(doc, vault.openBytes("doc", docName, snap.state));
     const rows = await db
       .select({ update: schema.docUpdates.update })
       .from(schema.docUpdates)
       .where(and(eq(schema.docUpdates.docName, docName), gt(schema.docUpdates.seq, snap?.seq ?? 0)))
       .orderBy(asc(schema.docUpdates.seq));
-    for (const row of rows) Y.applyUpdate(doc, row.update);
+    for (const row of rows) Y.applyUpdate(doc, vault.openBytes("doc", docName, row.update));
   }
 
   async function seedIfEmpty(doc: Y.Doc, docName: string) {
@@ -56,7 +59,7 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       if ((existing[0]?.n ?? 0) > 0) {
         // Another instance seeded while we waited: load its work instead.
         const rows = await tx.select({ update: schema.docUpdates.update }).from(schema.docUpdates).where(eq(schema.docUpdates.docName, docName)).orderBy(asc(schema.docUpdates.seq));
-        for (const row of rows) Y.applyUpdate(doc, row.update);
+        for (const row of rows) Y.applyUpdate(doc, vault.openBytes("doc", docName, row.update));
         return;
       }
       const room = await tx.query.rooms.findFirst({ where: eq(schema.rooms.id, parsed.roomId), columns: { templateId: true } });
@@ -64,11 +67,11 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       const repo = await tx.query.roomRepos.findFirst({ where: eq(schema.roomRepos.roomId, parsed.roomId), columns: { files: true } });
       // An interview's room starts with its question's files.
       const interview = repo ? null : await tx.query.interviews.findFirst({ where: eq(schema.interviews.roomId, parsed.roomId), columns: { question: true } });
-      const files = interview ? interview.question.starterFiles : repo ? (JSON.parse(gunzipSync(repo.files).toString("utf8")) as Array<{ path: string; content: string }>) : templateFiles(room?.templateId);
+      const files = interview ? interview.question.starterFiles : repo ? (JSON.parse(gunzipSync(vault.openBytes("repository", parsed.roomId, repo.files)).toString("utf8")) as Array<{ path: string; content: string }>) : templateFiles(room?.templateId);
       const seeded = new Y.Doc();
       initDoc(seeded, room?.templateId ?? "blank", files);
       const update = Y.encodeStateAsUpdate(seeded);
-      await tx.insert(schema.docUpdates).values({ docName, origin: `${instance}:seed`, update });
+      await tx.insert(schema.docUpdates).values({ docName, origin: `${instance}:seed`, update: vault.sealBytes("doc", docName, update) });
       Y.applyUpdate(doc, update);
     });
   }
@@ -86,14 +89,14 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       const snap = await tx.query.docSnapshots.findFirst({ where: eq(schema.docSnapshots.docName, docName) });
       if (Number(max) <= (snap?.seq ?? 0)) return;
       const doc = new Y.Doc();
-      if (snap) Y.applyUpdate(doc, snap.state);
+      if (snap) Y.applyUpdate(doc, vault.openBytes("doc", docName, snap.state));
       const rows = await tx
         .select({ update: schema.docUpdates.update })
         .from(schema.docUpdates)
         .where(and(eq(schema.docUpdates.docName, docName), gt(schema.docUpdates.seq, snap?.seq ?? 0), lte(schema.docUpdates.seq, Number(max))))
         .orderBy(asc(schema.docUpdates.seq));
-      for (const row of rows) Y.applyUpdate(doc, row.update);
-      const state = Y.encodeStateAsUpdate(doc);
+      for (const row of rows) Y.applyUpdate(doc, vault.openBytes("doc", docName, row.update));
+      const state = vault.sealBytes("doc", docName, Y.encodeStateAsUpdate(doc));
       await tx
         .insert(schema.docSnapshots)
         .values({ docName, seq: Number(max), state })
@@ -135,7 +138,7 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       const missing = known ? Y.encodeStateAsUpdate(document, known) : Y.encodeStateAsUpdate(document);
       // An empty diff encodes to 2 bytes (no structs, empty delete set).
       if (missing.length > 2) {
-        await db.insert(schema.docUpdates).values({ docName: documentName, origin: `${instance}:store`, update: missing });
+        await db.insert(schema.docUpdates).values({ docName: documentName, origin: `${instance}:store`, update: vault.sealBytes("doc", documentName, missing) });
       }
       persistedSV.set(documentName, Y.encodeStateVector(document));
       await compact(documentName);

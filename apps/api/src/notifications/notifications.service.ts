@@ -1,5 +1,5 @@
 import { mentionedIn, notificationPath, notificationText, type MarkReadInput, type NotificationItem, type NotificationPayload, type NotificationType } from "@codechatter/contracts";
-import { schema, type DbHandle } from "@codechatter/db";
+import { schema, type DbHandle, type SealedText, type Vault } from "@codechatter/db";
 import { notificationDigestEmail } from "@codechatter/emails";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { and, count, desc, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
@@ -11,6 +11,18 @@ import { MailService } from "../mail/mail.service.js";
 
 const PAGE = 30;
 const DIGEST_ITEMS = 20;
+
+type StoredPayload = Omit<NotificationPayload, "excerpt"> & { excerpt?: SealedText<"notification"> };
+
+/** The words a notification quotes are chat or a comment, so they're sealed, with the key of the person told. */
+export const sealPayload = (vault: Vault, userId: string, { excerpt, ...rest }: NotificationPayload): StoredPayload =>
+  excerpt === undefined ? rest : { ...rest, excerpt: vault.sealText("notification", userId, excerpt) };
+
+/** What was kept, as people see it. Words that can't be opened are left out, and the notification stands. */
+export function openPayload(vault: Vault, userId: string, { excerpt, ...rest }: StoredPayload): NotificationPayload {
+  const words = excerpt === undefined ? null : vault.readText("notification", userId, excerpt, null);
+  return words === null ? rest : { ...rest, excerpt: words };
+}
 
 /**
  * Notifications: written for the people they're for (never the one who caused them),
@@ -52,7 +64,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (!userIds.length) return;
     const rows = await this.handle.db
       .insert(schema.notifications)
-      .values(userIds.map((userId) => ({ userId, type: input.type, actorId: input.actorId, roomId: input.roomId, payload: input.payload })))
+      .values(userIds.map((userId) => ({ userId, type: input.type, actorId: input.actorId, roomId: input.roomId, payload: sealPayload(this.handle.vault, userId, input.payload) })))
       .returning({ id: schema.notifications.id });
     const items = await this.items(inArray(schema.notifications.id, rows.map((row) => row.id)));
     for (const { userId, item } of items) this.push?.(userId, item);
@@ -151,7 +163,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         type: row.type as NotificationType,
         actor: row.actorId && row.actorName ? { id: row.actorId, name: row.actorName, image: row.actorImage ?? null } : null,
         room: row.roomId && row.roomName ? { id: row.roomId, name: row.roomName } : null,
-        payload: row.payload as NotificationPayload,
+        payload: openPayload(this.handle.vault, row.userId, row.payload),
         readAt: row.readAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
       },

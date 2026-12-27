@@ -6,6 +6,7 @@ import type { Redis } from "ioredis";
 
 import type { Env } from "../config/env.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
+import { ResealService, type VaultState } from "../vault/reseal.service.js";
 
 type Check = AdminHealth["checks"][number];
 
@@ -24,6 +25,14 @@ export function runnerDetail(body: { driver?: unknown; runtime?: unknown; ownKer
   if (body.ownKernel === false) return `Driver: ${driver}. Rooms share the server's kernel.`;
   if (body.ownKernel === true && typeof body.runtime === "string" && /^[\w.-]{1,64}$/.test(body.runtime)) return `Driver: ${driver}. Rooms run with ${body.runtime}, behind a kernel of their own.`;
   return `Driver: ${driver}`;
+}
+
+/** Whether what the database keeps is encrypted, and with which key, in words. */
+export function vaultDetail(state: VaultState): string {
+  if (!state.on) return "Not encrypted in the database: DATA_KEY isn't set.";
+  const key = `with the DATA_KEY ${state.keyId}`;
+  if (!state.doneAt || state.olderKeys.length) return `Encrypted ${key}. What was written before is still being encrypted with it${state.olderKeys.length ? ", so keep the older key in DATA_KEY" : ""}.`;
+  return `All encrypted ${key}. An older key isn't needed any more.`;
 }
 
 export async function deadline<T>(operation: Promise<T>, ms = 3_000): Promise<T> {
@@ -48,7 +57,7 @@ async function responseText(response: Response): Promise<string> {
 
 @Injectable()
 export class AdminHealthService {
-  constructor(@Inject(DB) private readonly handle: DbHandle, @Inject(VALKEY) private readonly redis: Redis, @Inject(ENV) private readonly env: Env) {}
+  constructor(@Inject(DB) private readonly handle: DbHandle, @Inject(VALKEY) private readonly redis: Redis, @Inject(ENV) private readonly env: Env, private readonly reseal: ResealService) {}
 
   private check(id: string, label: string, status: Check["status"], detail: string | null = null, value: number | null = null): Check {
     return { id, label, status, checkedAt: new Date().toISOString(), detail, value };
@@ -80,17 +89,25 @@ export class AdminHealthService {
     } catch { return this.check("runner", "Runner", "down", "The runner health check could not be reached."); }
   }
 
+  private async vault(): Promise<Check> {
+    try {
+      const state = await deadline(this.reseal.state());
+      return this.check("vault", "Code and keys", state.on ? "up" : "down", vaultDetail(state));
+    } catch { return this.check("vault", "Code and keys", "unknown", "The check did not complete successfully."); }
+  }
+
   async read(): Promise<AdminHealth> {
     // COLLAB_INTERNAL_URL already exists in the runner configuration. Operators
     // may supply it to the API too; never invent a production service hostname.
     const collab = process.env.COLLAB_INTERNAL_URL?.replace(/^ws:/, "http:").replace(/^wss:/, "https:") || (this.env.NODE_ENV !== "production" ? "http://127.0.0.1:4100" : undefined);
-    const [database, valkey, runner, runnerMetrics, collabMetrics] = await Promise.all([
+    const [database, vault, valkey, runner, runnerMetrics, collabMetrics] = await Promise.all([
       this.probe("database", "Database", () => this.handle.sql`select 1`),
+      this.vault(),
       this.probe("valkey", "Valkey", () => this.redis.ping()),
       this.runner(),
       this.metrics(this.env.RUNNER_URL, [["sandboxes", "Sandboxes running", "codechatter_runner_sandboxes"]]),
       this.metrics(collab, [["documents", "Documents open", "codechatter_collab_documents_loaded"], ["connections", "Live connections", "codechatter_collab_connections"]]),
     ]);
-    return { checkedAt: new Date().toISOString(), checks: [this.check("api", "API", "up", "Serving this request."), database, valkey, runner, ...runnerMetrics, ...collabMetrics] };
+    return { checkedAt: new Date().toISOString(), checks: [this.check("api", "API", "up", "Serving this request."), database, vault, valkey, runner, ...runnerMetrics, ...collabMetrics] };
   }
 }

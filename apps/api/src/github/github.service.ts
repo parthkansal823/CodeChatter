@@ -20,7 +20,7 @@ import type { Env } from "../config/env.js";
 import { DB, ENV } from "../infra/tokens.js";
 import { pickTextFiles, type ImportedFile } from "./import-files.js";
 import { readTar } from "./tar.js";
-import { openToken, sealToken } from "./token-box.js";
+import { SecretBox } from "../vault/secret-box.js";
 
 /** A tarball bigger than this, gzipped, is too big to import (it's held in memory while it's read). */
 const MAX_TARBALL_BYTES = 60 * 1024 * 1024;
@@ -49,6 +49,7 @@ export class GithubService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ENV) private readonly env: Env,
+    private readonly secrets: SecretBox,
   ) {}
 
   async connection(userId: string): Promise<GithubConnection> {
@@ -62,7 +63,7 @@ export class GithubService {
     if (response.status === 401) throw new BadRequestException("GitHub didn't accept that token. Check it hasn't expired, or make a new one.");
     if (!response.ok) throw this.failure(response, "check the token");
     const { login } = (await response.json()) as { login: string };
-    const values = { userId, login, sealed: sealToken(this.env.BETTER_AUTH_SECRET, token), updatedAt: new Date() };
+    const values = { userId, login, sealed: this.secrets.seal("github-token", userId, token), updatedAt: new Date() };
     await this.handle.db.insert(schema.githubTokens).values(values).onConflictDoUpdate({ target: schema.githubTokens.userId, set: values });
     return { login };
   }
@@ -73,7 +74,7 @@ export class GithubService {
 
   async tokenFor(userId: string): Promise<string | null> {
     const [row] = await this.handle.db.select({ sealed: schema.githubTokens.sealed }).from(schema.githubTokens).where(eq(schema.githubTokens.userId, userId));
-    return row ? openToken(this.env.BETTER_AUTH_SECRET, row.sealed) : null;
+    return row ? this.secrets.open("github-token", userId, row.sealed) : null;
   }
 
   /** A repository's text files at a branch, tag or commit (its default branch when none is given). */

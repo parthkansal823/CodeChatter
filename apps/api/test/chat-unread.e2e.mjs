@@ -55,7 +55,7 @@ try {
         { id: id(6), roomId, userId: reader.id, body: `${body} own`, kind: "text" },
         { id: id(7), roomId, userId: author.id, body: `${body} deleted`, kind: "text", deletedAt: new Date() },
       ]);
-      const messages = new MessagesService({ db: tx });
+      const messages = new MessagesService({ db: tx, vault: handle.vault });
 
       stage = "unread eligibility";
       const unread = await messages.unreadInRoom(roomId, reader.id);

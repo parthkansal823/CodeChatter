@@ -10,8 +10,12 @@ const Env = z.object({
   DATABASE_URL: z.string().startsWith("postgres"),
   VALKEY_URL: z.string().startsWith("redis"),
   BETTER_AUTH_SECRET: z.string().min(32),
+  /** Seals the code and chat in the database (packages/db vault.ts); the same as the API's. Production doesn't start without it. */
+  DATA_KEY: z.string().trim().optional().default(""),
   /** Verifies the runner's service tokens (shared with api and runner). */
   SERVICE_SECRET: z.string().min(32),
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV === "production" && !env.DATA_KEY) ctx.addIssue({ code: "custom", path: ["DATA_KEY"], message: "isn't set. It encrypts the code, chat and keys in the database. Make one with: openssl rand -hex 32" });
 });
 export type Env = z.infer<typeof Env>;
 

@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 
 import { redactSecrets, type AiTraceSource, type AiTraceStatus } from "@codechatter/contracts";
+import type { SealedText, Vault } from "@codechatter/db";
 
 export const MOST_TRACE_CHARS = 16_000;
 const MOST_TRACE_MESSAGES = 20;
@@ -28,6 +29,13 @@ export type NewAiTrace = {
   input: TraceMessage[];
   output: string;
 };
+
+/** What was asked, from how it's kept: sealed JSON, or the list itself in a trace from before that. */
+export function openTraceInput(vault: Vault, roomId: string, stored: SealedText<"trace"> | TraceMessage[]): TraceMessage[] {
+  if (Array.isArray(stored)) return stored;
+  const text = vault.readText("trace", roomId, stored, null);
+  return text === null ? [{ role: "system", content: "This can't be read." }] : (JSON.parse(text) as TraceMessage[]);
+}
 
 /** The start and end of a long text, with what was left out in between. */
 export function clipText(text: string, most = MOST_TRACE_CHARS): string {

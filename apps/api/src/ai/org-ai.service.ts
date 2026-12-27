@@ -1,6 +1,6 @@
 /**
  * An organisation's own AI (Settings, AI account): its provider, model and key, used in its rooms in place of the server's. The key is sealed with the
- * server's secret (github/token-box.ts), opened only to call the provider, and never sent to a page.
+ * server's key (vault/secret-box.ts), opened only to call the provider, and never sent to a page.
  */
 import { keyHint, sameDestination, type OrgAiInput, type OrgAiProvider, type OrgAiTest, type OrgAiView } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
@@ -8,14 +8,13 @@ import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 
 import type { Env } from "../config/env.js";
-import { openToken, sealToken } from "../github/token-box.js";
 import { DB, ENV } from "../infra/tokens.js";
+import { SecretBox } from "../vault/secret-box.js";
 import { orgAiSetup, resolveAiSetup, type AiSetup } from "./ai.config.js";
 import { AddressRefusedError, checkAddress, internetFetch, privateHosts } from "./internet-fetch.js";
 import { createProvider, describeAiError, type AiProvider } from "./providers.js";
 import { nothingToHide } from "./secret-shield.js";
 
-const PURPOSE = "org-ai-key v1";
 /** Clients kept ready, one an organisation. */
 const KEPT = 200;
 const TEST_MS = 20_000;
@@ -32,6 +31,7 @@ export class OrgAiService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ENV) private readonly env: Env,
+    private readonly secrets: SecretBox,
   ) {
     this.hosts = privateHosts(env.AI_ORG_PRIVATE_HOSTS);
     this.fetch = internetFetch(this.hosts);
@@ -46,7 +46,7 @@ export class OrgAiService {
     }
     const known = this.ready.get(orgId);
     if (known?.saved === row.updatedAt.getTime()) return known;
-    const setup = this.setup(row, openToken(this.env.BETTER_AUTH_SECRET, row.keySealed, PURPOSE));
+    const setup = this.setup(row, this.secrets.open("org-ai", orgId, row.keySealed));
     const made = { setup, provider: createProvider(setup.settings), saved: row.updatedAt.getTime() };
     if (this.ready.size >= KEPT) this.ready.delete(this.ready.keys().next().value!);
     this.ready.set(orgId, made);
@@ -66,7 +66,7 @@ export class OrgAiService {
             completeModel: found.row.completeModel,
             vision: found.row.vision,
             keyHint: found.row.keyHint,
-            unreadable: openToken(this.env.BETTER_AUTH_SECRET, found.row.keySealed, PURPOSE) === null,
+            unreadable: this.secrets.open("org-ai", orgId, found.row.keySealed) === null,
             updatedBy: found.by,
             updatedAt: found.row.updatedAt.toISOString(),
           }
@@ -78,7 +78,7 @@ export class OrgAiService {
   async save(orgId: string, userId: string, input: OrgAiInput): Promise<void> {
     const key = await this.usable(orgId, input);
     const { provider, baseUrl, model, completeModel, vision } = input;
-    const values = { provider, baseUrl, model, completeModel, vision, keySealed: sealToken(this.env.BETTER_AUTH_SECRET, key, PURPOSE), keyHint: keyHint(key), updatedBy: userId, updatedAt: new Date() };
+    const values = { provider, baseUrl, model, completeModel, vision, keySealed: this.secrets.seal("org-ai", orgId, key), keyHint: keyHint(key), updatedBy: userId, updatedAt: new Date() };
     await this.handle.db.insert(schema.orgAi).values({ orgId, ...values }).onConflictDoUpdate({ target: schema.orgAi.orgId, set: values });
   }
 
@@ -127,7 +127,7 @@ export class OrgAiService {
     if (!row) throw new BadRequestException("Enter the provider's API key.");
     // A saved key is never sent somewhere it wasn't given for.
     if (!sameDestination(input, { provider: row.provider as OrgAiProvider, baseUrl: row.baseUrl })) throw new BadRequestException("Enter the key for this provider: the saved one is for another.");
-    const key = openToken(this.env.BETTER_AUTH_SECRET, row.keySealed, PURPOSE);
+    const key = this.secrets.open("org-ai", orgId, row.keySealed);
     if (!key) throw new BadRequestException("The saved key can't be read any more. Enter it again.");
     return key;
   }

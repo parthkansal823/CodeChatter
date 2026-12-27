@@ -39,6 +39,7 @@ Browsers reach one address. Caddy sends each path to its service: `/` to web, `/
 
 - **Browser to services:** the session cookie, checked on every request.
 - **Service to service:** short-lived tokens signed with `SERVICE_SECRET`, made for one receiver.
+- **Services to the database:** the API and collab encrypt code, chat and keys before they write them, with `DATA_KEY`, which the database never sees ([ADR 0013](adr/0013-encryption-at-rest.md)).
 - **Room rules:** a role gives a fixed set of actions, written once in `packages/contracts/src/permissions.ts`. The API and collab enforce them; the web app reads the same table to hide what you can't do.
 - **Organisation rules:** `packages/contracts/src/org-policy.ts`, also enforced by both.
 
@@ -60,8 +61,9 @@ Browsers reach one address. Caddy sends each path to its service: `/` to web, `/
 
 | Data | Where |
 |---|---|
-| Accounts, organisations, rooms, chat, audit log, usage | PostgreSQL |
-| Live documents (files, docs, designs, boards) and checkpoints | PostgreSQL, as Yjs updates |
+| Accounts, organisations, rooms, audit log, usage | PostgreSQL |
+| Chat, and the keys people save | PostgreSQL, encrypted |
+| Live documents (files, docs, designs, boards) and checkpoints | PostgreSQL, as Yjs updates, encrypted |
 | Sessions, rate limits, messages between API instances | Valkey |
 | Images, PDFs, fonts, interview recordings | An S3-compatible object store |
 | A room's installed packages and home folder | A Docker volume or a Kubernetes volume claim |

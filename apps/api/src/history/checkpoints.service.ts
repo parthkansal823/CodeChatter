@@ -1,5 +1,5 @@
 import type { CheckpointSummary } from "@codechatter/contracts";
-import { schema, type DbHandle } from "@codechatter/db";
+import { plainLength, schema, type DbHandle } from "@codechatter/db";
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, sql } from "drizzle-orm";
 
@@ -24,7 +24,7 @@ export class CheckpointsService {
     seq: schema.checkpoints.seq,
     byId: schema.user.id,
     byName: schema.user.name,
-    size: sql<number>`octet_length(${schema.checkpoints.state})::int`,
+    size: plainLength(schema.checkpoints.state),
   };
 
   async list(roomId: string): Promise<CheckpointSummary[]> {
@@ -44,7 +44,7 @@ export class CheckpointsService {
       .from(schema.checkpoints)
       .where(and(eq(schema.checkpoints.roomId, roomId), eq(schema.checkpoints.id, id)));
     if (!row) throw new NotFoundException("That checkpoint isn't in this room (it may have been deleted).");
-    return row.state;
+    return this.handle.vault.openBytes("checkpoint", roomId, row.state);
   }
 
   /** Name it, or take its name away; a named one is never let go automatically. */

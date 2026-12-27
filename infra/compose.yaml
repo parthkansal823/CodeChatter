@@ -27,6 +27,7 @@ x-server-env: &server-env
   DATABASE_URL: postgres://codechatter:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/codechatter
   VALKEY_URL: redis://valkey:6379
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+  DATA_KEY: ${DATA_KEY:?set DATA_KEY}
   SERVICE_SECRET: ${SERVICE_SECRET:?set SERVICE_SECRET}
 
 # Binary room files (images, PDFs, fonts) live in an S3-compatible bucket, which the API

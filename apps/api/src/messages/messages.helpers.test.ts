@@ -9,7 +9,7 @@ import {
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { chatUnreadQuery, escapeChatLike, markChatReadQuery, registerChatReaderQuery } from "./messages.helpers.js";
+import { chatUnreadQuery, markChatReadQuery, matchesChatSearch, registerChatReaderQuery } from "./messages.helpers.js";
 
 const dialect = new PgDialect({ casing: "snake_case" });
 
@@ -35,7 +35,11 @@ describe("chat display and literal search helpers", () => {
   it("splits literal AND terms without dropping symbol-only queries", () => {
     expect(chatSearchTerms("  HELLO\nworld hello % _  ")).toEqual(["hello", "world", "%", "_"]);
     expect(chatSearchTerms("   ")).toEqual([]);
-    expect(escapeChatLike("100% path_name c:\\code")).toBe("100\\% path\\_name c:\\\\code");
+    expect(matchesChatSearch("Hello, WORLD", chatSearchTerms("world HELLO"))).toBe(true);
+    expect(matchesChatSearch("Hello", chatSearchTerms("hello world"))).toBe(false);
+    // As text, not as a pattern.
+    expect(matchesChatSearch("100 percent", chatSearchTerms("100%"))).toBe(false);
+    expect(matchesChatSearch("100% of path_name", chatSearchTerms("100% path_name"))).toBe(true);
   });
 
   it("marks literal words case-insensitively and merges overlapping matches", () => {

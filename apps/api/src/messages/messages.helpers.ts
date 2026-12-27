@@ -1,9 +1,13 @@
-/** Build bounded unread queries and literal LIKE patterns without sharing mutable counters between devices. */
+/** Build bounded unread queries without sharing mutable counters between devices, and match a search against messages once they're opened. */
 import { sql, type SQL } from "drizzle-orm";
 
-/** PostgreSQL LIKE treats these three characters specially; chat search treats them as text. */
-export function escapeChatLike(term: string): string {
-  return term.replace(/[\\%_]/g, (character) => `\\${character}`);
+/** In place of a message that can't be opened (vault.ts), so one doesn't hide the rest of the chat. */
+export const UNREADABLE_MESSAGE = "This message can't be read.";
+
+/** Every word somewhere in the text, whatever the case. The words come from chatSearchTerms, already in lower case. */
+export function matchesChatSearch(text: string, terms: string[]): boolean {
+  const lower = text.toLowerCase();
+  return terms.every((term) => lower.includes(term));
 }
 
 /**

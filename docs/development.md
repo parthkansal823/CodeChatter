@@ -8,7 +8,7 @@ You need Node 24, pnpm (the version in `package.json`) and Docker.
 
 ```sh
 pnpm install
-cp .env.example .env    # then set BETTER_AUTH_SECRET and SERVICE_SECRET, as the file shows
+cp .env.example .env    # then set BETTER_AUTH_SECRET, DATA_KEY and SERVICE_SECRET, as the file shows
 pnpm setup              # databases, migrations, test data, the sandbox image
 pnpm dev                # http://localhost:8080
 ```
