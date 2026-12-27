@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { addTools, commandFor, JAIL, judgeStepsFor, planFor } from "./plans.js";
+import { addTools, commandFor, giveEnv, JAIL, judgeStepsFor, planFor } from "./plans.js";
+
+describe("a program's .env", () => {
+  const env = [
+    { name: "TOKEN", value: "it's $HOME; rm -rf /" },
+    { name: "OPENAI_API_KEY", value: "own" },
+  ];
+
+  it("is set as it's written, and leaves what's there already", () => {
+    const { script } = planFor("app.py", { env })!;
+    expect(script).toBe(`[ -n "\${TOKEN+x}" ] || export TOKEN='it'\\''s $HOME; rm -rf /'; export OPENAI_API_KEY='own'; ${planFor("app.py")!.script}`);
+    expect(judgeStepsFor("app.py", { env })!.env).toBe(giveEnv(env));
+    expect(judgeStepsFor("app.py", {})).not.toHaveProperty("env");
+  });
+
+  it("stays short enough to be a command", () => {
+    expect(giveEnv([{ name: "A", value: "'".repeat(60_000) }, { name: "B", value: "b" }])).toBe(`[ -n "\${B+x}" ] || export B='b'; `);
+  });
+});
 
 describe("run plans", () => {
   it("picks a command per language", () => {
@@ -18,7 +36,8 @@ describe("run plans", () => {
     expect(cmd.slice(0, 3)).toEqual([JAIL, "sh", "-c"]);
     expect(cmd[3]).not.toContain(path);
     expect(cmd.at(-1)).toBe(path);
-    expect(cmd[3]).toContain("/tmp/cc-run-abc123.pid");
+    // The shell's own number, which the program keeps: Stop ends it by that.
+    expect(cmd[3]).toContain("echo $$ > /tmp/cc-run-abc123.pid;");
   });
 });
 

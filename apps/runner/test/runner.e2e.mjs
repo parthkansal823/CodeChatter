@@ -237,6 +237,24 @@ try {
   });
   record("stopEndsRun", stopped.exit?.reason === "stopped" && stopped.output.includes("tick"), JSON.stringify(stopped.exit));
 
+  // 10b. Also one that takes no notice of Ctrl-C and the terminal going away.
+  put("stubborn.py", "import signal, time\nfor s in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):\n    signal.signal(s, signal.SIG_IGN)\nprint('here I stay', flush=True)\ntime.sleep(300)\n");
+  const stubborn = await run(`${dir}/stubborn.py`, {
+    onStarted: async () => {
+      await sleep(1200);
+      await post("/runs/stop", {});
+    },
+  });
+  put("who.sh", "ps -eo args | grep -c '[s]tubborn.py'\n");
+  const survivors = await run(`${dir}/who.sh`);
+  record("stopEndsStubbornRun", stubborn.exit?.reason === "stopped" && stubborn.output.includes("here I stay") && survivors.output.trim() === "0", `${JSON.stringify(stubborn.exit)}; still there: ${survivors.output}`);
+
+  // 10c. A program is given the .env beside it. What the sandbox sets already stays, but for what it only fills in.
+  put(".env", "GREETING='hi $HOME there' # for the test\nHOME=/nowhere\nOPENAI_API_KEY=mine\n");
+  put("settings.py", "import os\nprint('|'.join(os.environ[name] for name in ('GREETING', 'HOME', 'OPENAI_API_KEY')))\n");
+  const settings = await run(`${dir}/settings.py`);
+  record("runGetsDotEnv", settings.output.includes("hi $HOME there|/home/ccuser|mine"), settings.error ?? settings.output);
+
   // 11. A fork bomb can't take the sandbox down for good.
   // setsid escapes the run's session, so Stop's Ctrl-C and the hangup at exit can't reach it.
   put("bomb.sh", "setsid bash -c ':(){ :|:& };:' >/dev/null 2>&1 &\nsleep 2\necho bomb planted\n");

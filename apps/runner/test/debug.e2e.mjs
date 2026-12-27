@@ -91,7 +91,9 @@ doc.transact(() => {
   ids.argv = createFileAtPath(doc, `${dir}/argv.c`, ["#include <stdio.h>", "int main(int argc, char **argv) {", '  printf("argc %d %s\\n", argc, argv[1]);', "  return 0;", "}", ""].join("\n"));
   ids.js = createFileAtPath(doc, `${dir}/prog.js`, ["const x = 1;", "const y = x + 1;", 'console.log("js y is", y);', 'process.stdout.write("js done\\n");', ""].join("\n"));
   ids.ts = createFileAtPath(doc, `${dir}/prog.ts`, ["const n: number = 20;", "const total: number = n * 2 + 2;", 'console.log("ts total", total);', ""].join("\n"));
-  ids.jsArgs = createFileAtPath(doc, `${dir}/args.js`, ['console.log("js args", process.argv[2], process.env.MODE);', ""].join("\n"));
+  ids.jsArgs = createFileAtPath(doc, `${dir}/args.js`, ['console.log("js args", process.argv[2], process.env.MODE, process.env.FROM_ENV);', ""].join("\n"));
+  // The .env beside it, as Run gives it: launch.json's own settings come on top.
+  createFileAtPath(doc, `${dir}/.env`, "MODE=from-the-env-file\nFROM_ENV=yes\n");
   if (GO) {
     ids.goMod = createFileAtPath(doc, `${dir}/gomod/go.mod`, "module example.com/dbg\n\ngo 1.24\n");
     ids.goMain = createFileAtPath(doc, `${dir}/gomod/main.go`, ["package main", "", 'import "fmt"', "", "func main() {", "\tx := 1", "\ty := double(x)", '\tfmt.Println("go y is", y)', "}", ""].join("\n"));

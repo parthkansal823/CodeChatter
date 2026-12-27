@@ -1,4 +1,4 @@
-import { ROOM_CONFIG_PATH, RoomConfig, type DevServerStatus } from "@codechatter/contracts";
+import { envForFile, ROOM_CONFIG_PATH, RoomConfig, type DevServerStatus } from "@codechatter/contracts";
 import { findByPath, textOf } from "@codechatter/workspace-model";
 import type { Duplex } from "node:stream";
 
@@ -15,13 +15,20 @@ import { MANIFESTS, warmArchive, warmFolder, type WarmIndex } from "./warm-cache
  */
 export const DEV_SESSION = "dev";
 
-/** What Run asks of a room before running a file: its room.json (one that can't be read says nothing) and the file's own text. */
+/** What Run asks of a room before running a file: its room.json (one that can't be read says nothing), the file's own text, and its .env. */
 export function runContext(session: RoomSession, path: string): RunContext {
   const config = readRoomConfig(session);
   const node = findByPath(session.sync.doc, path);
   const text = node?.kind === "file" ? (textOf(session.sync.doc, node.id)?.toString().slice(0, 300) ?? "") : "";
-  return { config: config && !("error" in config) ? config : null, text };
+  return { config: config && !("error" in config) ? config : null, text, env: roomEnvFor(session, path) };
 }
+
+/** The settings a file's program is given: the .env beside it and those above it, as they are in the editor. */
+export const roomEnvFor = (session: RoomSession, path: string) =>
+  envForFile(path, (one) => {
+    const node = findByPath(session.sync.doc, one);
+    return node?.kind === "file" ? (textOf(session.sync.doc, node.id)?.toString() ?? null) : null;
+  });
 
 /** Ports already open when the room's dev server last started: a database's own tools, say. They aren't its app. */
 const openBefore = new WeakMap<RoomSession, ReadonlySet<number>>();

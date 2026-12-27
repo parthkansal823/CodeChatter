@@ -35,6 +35,18 @@ Something worked yesterday and fails today? In History, press **When did it brea
 
 Wondering why a line is the way it is? Right-click it, or select a few, and pick **Why is this code here?** It's also in the command palette. You see who wrote which part and when, what was said in chat around then (messages that name the file or something in the code are marked), whether an AI wrote it and who accepted that, the comments on it, and the next commit to GitHub. **See the file before this** compares the file with how it was, and **Ask the AI to explain** sends the AI these lines and what's shown. It all comes from what the room already keeps, which everyone in the room can see. In an interview's room, only the interviewers can ask.
 
+## Keep keys out of the code
+
+Keys and passwords go in a file called `.env`, one on each line: `STRIPE_KEY=…`. Everyone in the room can still open it, but it doesn't travel with your code: `.env` stays out of git, and [the AI never sees the values](#use-the-ai).
+
+When a key ends up somewhere else, the room says so:
+
+- **In code:** it's underlined, and listed in Problems. Press `Ctrl+.` on it and pick **Move it to .env**: the key goes there, and the code reads it from there. **Not a secret** stops the warning for a test value.
+- **In chat or a comment:** you're asked before it's sent, and can send it with the key hidden.
+- **Before the room is public:** you see which files have keys in them.
+
+A key that others could have seen is best replaced with a new one: the room's History remembers the old one.
+
 ## Run code
 
 Press **Run**, or `Ctrl+Enter`. The output is shared, so everyone sees the same result. The panel under the editor has:
@@ -45,6 +57,8 @@ Press **Run**, or `Ctrl+Enter`. The output is shared, so everyone sees the same 
 - **Ports:** what's listening in the sandbox, its preview, and package installs.
 - **Dev server:** start your app, for everyone.
 - **Terminals:** up to four of your own. Don't know the command? Press `Ctrl+I`, say what you want, and the AI suggests one. It runs only when you say so, and warns you when something could be lost.
+
+Run, Tests and Debug give your program the settings in `.env`: the one beside the file, then those in the folders above. The dev server and terminals leave that to your framework.
 
 Common languages work straight away. When Run doesn't know a file, it asks how to run it and can remember the answer for the room. [room.json](room-config.md) has every option.
 
@@ -148,7 +162,7 @@ A few worth knowing:
 
 ## GitHub
 
-Start a room from a repository, then commit, push to a branch and open pull requests from **Source control** (`Ctrl+Shift+G`). Add your GitHub token in Settings first. Before anything is sent, the changes are checked for passwords and keys.
+Start a room from a repository, then commit, push to a branch and open pull requests from **Source control** (`Ctrl+Shift+G`). Add your GitHub token in Settings first. Before anything is sent, the changes are checked for passwords and keys. A new `.env`, and anything your `.gitignore` names, stays in the room: the panel says what was left out.
 
 ## Keys worth knowing
 

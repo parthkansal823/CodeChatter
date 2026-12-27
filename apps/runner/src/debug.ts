@@ -9,7 +9,8 @@ import { z } from "zod";
 import { Collector, ended } from "./databases.js";
 import { log, messageOf } from "./log.js";
 import { frame, LspFrames } from "./lsp.js";
-import { JAIL } from "./plans.js";
+import { roomEnvFor } from "./dev-server.js";
+import { giveEnv, JAIL } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
 import { exitCodeOnceEnded } from "./sandbox.js";
 
@@ -614,7 +615,9 @@ class DebugSession {
 
   private async launchAdapter(cwd: string, file: string | null): Promise<void> {
     const adapter = typeof this.debuggerInfo.adapter === "function" ? this.debuggerInfo.adapter(file) : this.debuggerInfo.adapter;
-    const script = `umask 002; echo $$ > ${this.pidFile}; cd "$1"; shift; exec "$@"`;
+    // The program gets its settings from the debugger, which has them from here: the room's .env, as Run gives it. launch.json's own come on top.
+    const env = giveEnv(roomEnvFor(this.room, this.options.path ?? ""));
+    const script = `umask 002; echo $$ > ${this.pidFile}; ${env}cd "$1"; shift; exec "$@"`;
     const handle = await this.room.sandbox.exec([JAIL, "sh", "-c", script, "cc-debug", cwd, ...adapter], { tty: false, stdin: true });
     this.stream = handle.stream;
     const stdout = new PassThrough();

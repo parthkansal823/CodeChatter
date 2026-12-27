@@ -164,6 +164,7 @@ const SUITES = [
     "history",
     "when-broke",
     "line-story",
+    "secret-warnings",
     "code-comments",
     "notes",
     "notifications",

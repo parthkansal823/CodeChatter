@@ -11,16 +11,15 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- **Claude:** a warning as a secret is about to get out: a key typed or pasted in code outside `.env` (with "Move to .env"), one sent in chat, a room with keys in it made public, and a `HIDDEN_SECRET_…` mark left in a file.
+- **Claude:** the rest of encryption at rest ([ADR 0013](adr/0013-encryption-at-rest.md)): interviews' questions, answers, runs and scorecards, and binary files and recordings, encrypted by the app before they reach the object store.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
-1. **Claude:** the rest of encryption at rest ([ADR 0013](adr/0013-encryption-at-rest.md)): interviews' questions, answers, runs and scorecards, and binary files and recordings, encrypted by the app before they reach the object store.
-2. **Claude:** the owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-3. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
-4. **Claude, at the very end:** a video explaining every feature (step 12).
+1. **Claude:** the owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
+2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
+3. **Claude, at the very end:** a video explaining every feature (step 12).
 
 ## Your actions
 

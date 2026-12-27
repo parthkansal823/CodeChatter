@@ -413,3 +413,37 @@ export function swapSecrets(text: string, places: readonly SecretPlace[], mark: 
 export const REMOVED_SECRET = "[removed: looks like a secret]";
 /** The same text with anything that looks like a secret taken out, where nothing has to be put back. */
 export const redactSecrets = (text: string): string => swapSecrets(text, secretPlaces(text), () => REMOVED_SECRET);
+
+/** A secret written in code, for a warning about it. `from` is the setting it's the value of, when the room's own .env has it. */
+export type CodeSecret = { start: number; end: number; kind: string; preview: string; from: string | null };
+
+/** Whether a value the room keeps is one to warn about in code: not a password that's an ordinary word, unless it's the whole of a string. */
+function isWrittenOut(text: string, value: string, at: number): boolean {
+  if (value.length < 8 || NOT_ONE.test(value) || COMMON.has(value.toLowerCase())) return false;
+  const quoted = /["'`]/.test(text[at - 1] ?? "") && text[at + value.length] === text[at - 1];
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return quoted && (secretsInUrl(value) ?? []).some((part) => !COMMON.has(part.toLowerCase()));
+  return isTellingSecret(value) || (quoted && !WORDS_ONLY.test(value));
+}
+
+/** The keys in a file that isn't one for keeping them: what the scan before a push finds, and what the room's .env has, written out again. */
+export function secretsInCode(path: string, text: string, known?: KnownSecrets): CodeSecret[] {
+  if (isPrivateFile(path)) return [];
+  const found: CodeSecret[] = placeSecrets([{ path, content: text }]).map(({ start, end, kind, preview }) => ({ start, end, kind, preview, from: null }));
+  for (const [value, name] of known?.values ?? []) {
+    const at = text.indexOf(value);
+    if (at === -1 || !isWrittenOut(text, value, at)) continue;
+    const [from, to] = [text.lastIndexOf("\n", at) + 1, text.indexOf("\n", at)];
+    if (ALLOW_LINE.test(text.slice(from, to === -1 ? undefined : to))) continue;
+    const same = found.find((one) => one.start < at + value.length && one.end > at);
+    if (same) same.from ??= name;
+    else found.push({ start: at, end: at + value.length, kind: "Hard-coded secret", preview: maskSecret(value), from: name });
+  }
+  return found.sort((a, b) => a.start - b.start).slice(0, MAX_FINDINGS);
+}
+
+/** What to ask somebody about before they send it to other people: a real key's shape, or a value the room's .env has. A word after "password:" isn't enough. */
+export const secretsToPeople = (text: string, known: KnownSecrets): SecretPlace[] =>
+  secretPlaces(text, { known }).filter(({ start, end, what }) => {
+    const secret = text.slice(start, end);
+    return !/^(?:Password or key|Hard-coded secret|Password in a URL|Sign-in header)$/.test(what) || isTellingSecret(secret);
+  });

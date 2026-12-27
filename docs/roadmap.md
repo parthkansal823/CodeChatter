@@ -15,12 +15,11 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting, and changing the old secrets.
 
 **Happening now**
-- Warnings as a secret is about to get out: a key typed or pasted in code (with "Move to .env"), one sent in chat, or a room with keys made public.
+- Encrypting what's left: interviews' questions and answers, and the files and recordings in the object store.
 
 **Next, in this order**
-1. Interviews' questions and answers encrypted too, and the files in the object store.
-2. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
-3. At the very end, a video explaining every feature (step 12).
+1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
+2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - A yes to installing `@better-auth/sso`, for single sign-on.
@@ -30,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | A key written in code, chat, a comment or a room going public is pointed out before it gets out, and moves to `.env` in one click |
 | 27 Dec | Code, chat and keys are encrypted in the database: a stolen copy or backup can't be read, and the key can be changed while the app runs |
 | 27 Dec | No AI is shown a key or password: each is swapped for a mark on the way out, and put back when the AI edits its file |
 | 27 Dec | The AI's agent can work by itself: read, run and change files without asking, fix what fails, and stop when it's going round in circles |
@@ -208,6 +208,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Sandbox security: rooms' code can run behind gVisor (`SANDBOX_RUNTIME`, off until a server has it)
 - ✅ No AI is shown a room's keys and passwords, whichever way it's asked ([why and how](adr/0012-secrets-and-ai.md))
 - ✅ Code, chat and keys encrypted in the database, with keys of its own for each room ([why and how](adr/0013-encryption-at-rest.md))
+- ✅ Warnings as a key is about to get out, with "Move to .env"; programs get the room's `.env`; `.env` and ignored files stay out of GitHub commits
 - ✅ A security review of every way in, with what it found fixed and tested ([what and how](security.md#the-review-before-launch))
 - ✅ Packages with published security problems updated (`ws`, `engine.io`, `nodemailer` and ten more)
 - ✅ Wrong passwords limited for each account, as well as for each address

@@ -95,8 +95,23 @@ export const LANGUAGES = Object.keys(RECIPES);
 /** Tools a room got for itself (cc-tool) come before the image's, in what people run. */
 export const ROOM_TOOLS_PATH = 'PATH="$HOME/.cc-tools/bin:$PATH"; export PATH; ';
 
-/** What a room says about running files: its room.json, and the file's text (for its #! line). */
-export type RunContext = { config?: Pick<RoomConfig, "run" | "tools"> | null; text?: string };
+/** What a room says about running files: its room.json, the file's text (for its #! line), and the settings in its .env. */
+export type RunContext = { config?: Pick<RoomConfig, "run" | "tools"> | null; text?: string; env?: ReadonlyArray<{ name: string; value: string }> };
+
+/** One argument of a command can be 128 KB. */
+const MOST_ENV = 100_000;
+/** What the sandbox only fills in so that SDKs start (sandbox.ts): a room's own value is better. */
+const FILLED_IN = new Set(["OPENAI_API_KEY"]);
+
+/** The room's .env for a program, before its command. As with dotenv, what the sandbox sets already stays: PATH, and the room's databases. */
+export function giveEnv(env: RunContext["env"] = []): string {
+  let script = "";
+  for (const { name, value } of env) {
+    const set = `${FILLED_IN.has(name) ? "" : `[ -n "\${${name}+x}" ] || `}export ${name}=${quote(value.replace(/\0/g, ""))}; `;
+    if (script.length + set.length <= MOST_ENV) script += set;
+  }
+  return script;
+}
 
 type Steps = { display: string; check?: string; build?: string; run: string; own?: boolean };
 
@@ -144,7 +159,7 @@ function toolCheck({ tool, from }: Pick<Recipe, "tool" | "from">, label: string)
 export function planFor(path: string, context: RunContext = {}): RunPlan | null {
   const steps = stepsFor(path, "/tmp/cc-prog", context);
   if (!steps) return null;
-  return { display: steps.display, script: [steps.check, steps.build, steps.run].filter(Boolean).join(" && ") };
+  return { display: steps.display, script: giveEnv(context.env) + [steps.check, steps.build, steps.run].filter(Boolean).join(" && ") };
 }
 
 /**
@@ -152,13 +167,13 @@ export function planFor(path: string, context: RunContext = {}): RunPlan | null 
  * `run` once per test. Its binary is separate from Run's, so judging while a
  * program runs doesn't replace the program.
  */
-export function judgeStepsFor(path: string, context: RunContext = {}): { build?: string; run: string } | null {
+export function judgeStepsFor(path: string, context: RunContext = {}): { build?: string; run: string; env?: string } | null {
   const steps = stepsFor(path, "/tmp/cc-judge", context);
   if (!steps) return null;
   const build = [steps.check, steps.build].filter(Boolean).join(" && ");
   // A room's own command may be several, so a shell of its own keeps the time limit on all of them.
   const run = steps.own ? `sh -c ${quote(steps.run)} cc-judge "$1"` : steps.run.replace(/^exec /, "");
-  return { ...(build && { build }), run };
+  return { ...(build && { build }), run, ...(context.env?.length && { env: giveEnv(context.env) }) };
 }
 
 /**
@@ -167,5 +182,5 @@ export function judgeStepsFor(path: string, context: RunContext = {}): { build?:
  * group-writable umask so the sync agent can update files the program creates.
  */
 export function commandFor(plan: RunPlan, path: string, runId: string): string[] {
-  return [JAIL, "sh", "-c", `umask 002; ${ROOM_TOOLS_PATH}echo $ > /tmp/cc-run-${runId}.pid; ${plan.script}`, "cc-run", path];
+  return [JAIL, "sh", "-c", `umask 002; ${ROOM_TOOLS_PATH}echo $$ > /tmp/cc-run-${runId}.pid; ${plan.script}`, "cc-run", path];
 }

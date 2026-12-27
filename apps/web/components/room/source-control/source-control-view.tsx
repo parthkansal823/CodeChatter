@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+import { leaveOut, leftOutNote } from "./left-out";
 import { changesOf, mergeFiles, type Change, type ChangeKind } from "./merge";
 import { PublishSection } from "./publish-section";
 import { PullRequestsSection } from "./pull-requests-section";
@@ -74,7 +75,7 @@ function Linked({ repo, onOpen }: { repo: RoomRepo; onOpen: (node: TreeNode) => 
   const client = useQueryClient();
   const base = useBaseFiles(repo.commit);
   const texts = useRoomTexts();
-  const changes = useMemo(() => (base ? changesOf(base, texts) : null), [base, texts]);
+  const { goes: changes, leftOut } = useMemo(() => (base ? leaveOut(changesOf(base, texts), texts) : { goes: null, leftOut: [] }), [base, texts]);
   const [message, setMessage] = useState("");
   const [toNewBranch, setToNewBranch] = useState(false);
   const [newBranch, setNewBranch] = useState("");
@@ -365,6 +366,7 @@ function Linked({ repo, onOpen }: { repo: RoomRepo; onOpen: (node: TreeNode) => 
             ))}
           </ul>
         )}
+        {leftOut.length > 0 && <p className="px-3 py-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">Left out: {leftOutNote(leftOut)}.</p>}
       </div>
       <PullRequestsSection repo={repo} />
       {can("room.manage") && <WebhookSection repo={repo} />}

@@ -81,8 +81,6 @@ Organisation policies (two-factor, outsiders, public rooms, AI, internet) are en
 | Tokens between services | Signed with `SERVICE_SECRET`, for one receiver, valid for about a minute |
 | Your settings | `.env` files, which Git ignores and images never contain |
 
-Before a commit goes to GitHub, the changes are checked for passwords and keys.
-
 So a stolen backup, or a copy of the database, shows who uses the app and what their rooms are called, but not their code, chat or keys. The key's own rules:
 - In production the app doesn't start without one, or with the wrong one.
 - It can be changed while the app runs: [how](deploy.md#the-data-key).
@@ -90,7 +88,15 @@ So a stolen backup, or a copy of the database, shows who uses the app and what t
 
 **Not encrypted by the app:** names and emails, interviews' questions and answers, binary files and recordings (in the object store), and the files in a running sandbox (on the server's disk). Turn on your store's and your disk's own encryption for the last two. [ADR 0013](adr/0013-encryption-at-rest.md) has the reasons.
 
-*Tests:* `vault`, in `apps/api/test`, reads every table as someone with a copy of the database would.
+**The room says so when one is about to get out:**
+- A key written in code is marked in the editor and in Problems, whether by its shape or because the room's `.env` has it. **Move to .env** puts it there and has the code read it from there, in twenty languages. In code that goes to a page's visitors it says that no key can be kept there.
+- A chat message or a comment with a key in it is asked about before it's sent.
+- Making a room public lists the files with keys in them first, by name.
+- A commit, a new repository and a gist are looked through before they go to GitHub. New `.env` and key files, and what `.gitignore` names, are left out of commits and new repositories.
+
+These are warnings: the person decides. Two things they don't cover: visitors to a public room can open every file in it, `.env` too, and chat that's already sent isn't looked through.
+
+*Tests:* `vault`, in `apps/api/test`, reads every table as someone with a copy of the database would. `secret-warnings`, in `apps/web/test`.
 
 **If a secret leaks,** replace it and restart:
 - `BETTER_AUTH_SECRET`: everyone is signed out, and has to set up two-factor sign-in again.

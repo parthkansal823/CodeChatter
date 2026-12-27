@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPrivateFile, knownSecrets, maskSecret, MAX_FINDINGS, placeSecrets, readSettings, scanSecrets, secretPlaces, swapSecrets, type KnownSecrets } from "./secrets.js";
+import { isPrivateFile, knownSecrets, maskSecret, MAX_FINDINGS, placeSecrets, readSettings, scanSecrets, secretPlaces, secretsInCode, secretsToPeople, swapSecrets, type KnownSecrets } from "./secrets.js";
 
 // Made-up secrets in each provider's shape; built from parts so this file isn't one itself.
 const AWS_ID = ["AKIA", "Z7QK2M4XW9PLR3TB"].join("");
@@ -238,5 +238,35 @@ describe("what an AI is sent", () => {
       placeSecrets([{ path: ".env", content: text }]);
       expect(performance.now() - started, text.slice(0, 20)).toBeLessThan(1500);
     }
+  });
+});
+
+describe("a warning to people", () => {
+  const known = knownSecrets([{ path: ".env", text: `STRIPE_KEY=${STRIPE}\nADMIN_PASSWORD=dragonfly\nDATABASE_URL=postgres://postgres:postgres@db/app\nREPORTS_URL=postgres://rep:dragonfly9@db/app\nPORT=3000\n` }]);
+  const inCode = (text: string, path = "app.ts") => secretsInCode(path, text, known).map(({ kind, from }) => [kind, from]);
+
+  it("finds a key by its shape, and says when it's the room's own", () => {
+    expect(inCode(`const token = "${GITHUB}";`)).toEqual([["GitHub token", null]]);
+    expect(inCode(`charge("${STRIPE}")`)).toEqual([["Stripe live key", "STRIPE_KEY"]]);
+    expect(inCode(`STRIPE_KEY=${STRIPE}`, ".env")).toEqual([]);
+  });
+
+  it("takes an ordinary word for a password only when it's a whole string", () => {
+    expect(inCode(`login("admin", "dragonfly")`)).toEqual([["Hard-coded secret", "ADMIN_PASSWORD"]]);
+    expect(inCode("// a dragonfly lands\nclass Dragonfly { dragonfly = 1 }")).toEqual([]);
+    expect(inCode(`login("admin", "dragonfly") // gitleaks:allow`)).toEqual([]);
+  });
+
+  it("leaves an address with everyone's password alone", () => {
+    expect(inCode(`connect("postgres://postgres:postgres@db/app")`)).toEqual([]);
+    expect(inCode(`connect("postgres://rep:dragonfly9@db/app")`)).toEqual([["Hard-coded secret", "REPORTS_URL"]]);
+  });
+
+  it("asks about a message with a key in it, not about the word password", () => {
+    const what = (text: string) => secretsToPeople(text, known).map((place) => place.what);
+    expect(what(`use ${GITHUB} for now`)).toEqual(["GitHub token"]);
+    expect(what("the admin one is dragonfly")).toEqual(["ADMIN_PASSWORD"]);
+    expect(what(`API_KEY=${["q7Zp2Lx9", "Vn4Rt8Kd"].join("")}`)).toEqual(["Password or key"]);
+    expect(what("password: you set it in settings, API_KEY=changeme, basic authentication works, PORT is 3000")).toEqual([]);
   });
 });

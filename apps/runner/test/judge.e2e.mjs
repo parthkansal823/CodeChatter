@@ -50,6 +50,12 @@ try {
   put("echo.py", "import sys\nprint(sys.stdin.read().upper(), end='')\n");
   const py = await judge(`${dir}/echo.py`, [{ input: "héllo 'quotes' $HOME\n", expected: "HÉLLO 'QUOTES' $HOME" }]);
   check("inputPassedByteForByte", py.find((e) => e.type === "case")?.verdict === "passed", JSON.stringify(py.find((e) => e.type === "case")?.stdout));
+
+  // The .env beside the file, as Run gives it, and never in the way of the test's input.
+  put(".env", "RATE=7\nCC_INPUT=mine\n");
+  put("rate.py", "import os\nprint(int(input()) * int(os.environ['RATE']))\n");
+  const rate = await judge(`${dir}/rate.py`, [{ input: "6", expected: "42" }]);
+  check("testsGetDotEnv", rate.find((e) => e.type === "case")?.verdict === "passed", JSON.stringify(rate.find((e) => e.type === "case")));
 } finally {
   const folder = findByPath(doc, dir); if (folder) trash(doc, folder.id);
   await new Promise((r) => setTimeout(r, 600)); provider.destroy(); socket.destroy();

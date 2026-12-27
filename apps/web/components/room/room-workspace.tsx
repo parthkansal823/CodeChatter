@@ -70,6 +70,7 @@ import { buildTask, readTasks, taskInput, TASKS_PATH, type Task } from "@/compon
 import { clearRoomFiles, mirrorRoomFiles } from "@/components/room/editor/workspace-fs";
 import { useEditorShortcuts, useKeyCommands, type KeyCommand } from "@/components/room/editor/shortcuts";
 import { useInlineCompletions } from "@/components/room/editor/use-inline-completions";
+import { useSecretWatch } from "@/components/room/secrets/use-secret-watch";
 import { keyLabel, keysFor } from "@/components/room/editor/keybindings";
 import { Explorer, type Draft } from "@/components/room/explorer";
 import { runAll } from "@/components/room/notebook/kernel";
@@ -146,6 +147,7 @@ type Sidebar = "files" | "search" | "outline" | "scm" | "history" | "comments" |
 function Workspace() {
   const { room, doc, provider, synced, can } = useRoom();
   useInlineCompletions();
+  useSecretWatch();
   // Your editor settings and themes, from and to your account.
   useSettingsSync();
   // What the language servers and TypeScript report: the Problems tab and the status bar's counts.

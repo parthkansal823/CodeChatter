@@ -9,9 +9,10 @@ const MAX_OUTPUT = 64 * 1024;
 /**
  * How to judge a file: an optional build step (compiled languages build
  * once, not per test) and the command that runs one test. Both get the
- * file's path as "$1"; the test's input arrives in $CC_INPUT.
+ * file's path as "$1"; the test's input arrives in $CC_INPUT. `env` is the
+ * room's .env, for both.
  */
-export type JudgePlan = { build?: string; run: string };
+export type JudgePlan = { build?: string; run: string; env?: string };
 
 /** Same languages and commands as Run (plans.ts), with the judge's own binary. */
 export const judgePlanFor = (path: string, context?: RunContext): JudgePlan | null => judgeStepsFor(path, context);
@@ -67,9 +68,10 @@ export async function* judge(sandbox: Pick<RoomSandbox, "exec">, path: string, c
     yield { type: "error", message: `CodeChatter can't test ${path} yet.` };
     return;
   }
+  const env = plan.env ?? "";
   if (plan.build) {
     yield { type: "compiling" };
-    const built = await capture(sandbox, plan.build, path, []);
+    const built = await capture(sandbox, env + plan.build, path, []);
     if (built.exitCode !== 0) {
       yield { type: "compile-error", output: (built.stderr || built.stdout).trim() };
       return;
@@ -80,7 +82,7 @@ export async function* judge(sandbox: Pick<RoomSandbox, "exec">, path: string, c
   let passed = 0;
   for (const [index, testCase] of cases.entries()) {
     // printf keeps the input byte for byte; timeout's KILL makes TLE unambiguous (exit 137).
-    const result = await capture(sandbox, `printf '%s' "$CC_INPUT" | timeout -s KILL ${seconds}s ${plan.run}`, path, [`CC_INPUT=${testCase.input}`]);
+    const result = await capture(sandbox, `${env}printf '%s' "$CC_INPUT" | timeout -s KILL ${seconds}s ${plan.run}`, path, [`CC_INPUT=${testCase.input}`]);
     const timedOut = result.exitCode === 137 && result.timeMs >= seconds * 1000 - 200;
     let verdict: "passed" | "failed" | "error" | "timeout" | "ran";
     if (timedOut) verdict = "timeout";

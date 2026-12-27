@@ -50,4 +50,5 @@ export * from "./web-telemetry.js";
 export * from "./org-export.js";
 export * from "./when-broke.js";
 export * from "./line-story.js";
+export * from "./env-file.js";
 export * from "./secrets.js";

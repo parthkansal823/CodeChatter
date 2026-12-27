@@ -14,6 +14,7 @@ import { Check, ChevronUp, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { useRoom } from "@/components/room/room-context";
+import { SecretAsk, useSecretAsk } from "@/components/room/secrets/secret-ask";
 import { Button } from "@/components/ui/button";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -159,11 +160,15 @@ function Composer({
   onSubmit: (text: string) => boolean;
   onCancel?: () => void;
 }) {
+  const { room, doc } = useRoom();
   const [text, setText] = useState(initial);
   const box = useRef<HTMLTextAreaElement>(null);
+  const post = (words: string) => {
+    if (onSubmit(words)) setText("");
+  };
+  const secretAsk = useSecretAsk(doc, post);
   const send = () => {
-    if (!text.trim()) return;
-    if (onSubmit(text)) setText("");
+    if (text.trim() && secretAsk.clear(text)) post(text);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -176,6 +181,7 @@ function Composer({
   };
   return (
     <div className="grid gap-1.5">
+      <SecretAsk ask={secretAsk} where={room.visibility === "public" ? "This room is public: anyone signed in can read its comments." : "Everyone in the room can read comments."} />
       <textarea
         ref={box}
         aria-label={label}
@@ -184,7 +190,10 @@ function Composer({
         maxLength={MAX_COMMENT_LENGTH}
         rows={text.includes("\n") ? Math.min(8, text.split("\n").length) : 1}
         autoFocus={autoFocus}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          secretAsk.edited();
+        }}
         onKeyDown={onKeyDown}
         className="w-full resize-none rounded-sm border bg-background px-2 py-1 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />

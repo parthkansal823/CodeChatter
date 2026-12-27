@@ -22,6 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { presenceVar, slotFor } from "@/components/presence/presence";
 import { refreshChatUnread, useChatUnread } from "@/components/room/chat-unread";
 import { useRoom } from "@/components/room/room-context";
+import { SecretAsk, useSecretAsk } from "@/components/room/secrets/secret-ask";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/lib/api";
@@ -36,7 +37,7 @@ const PAGE = 50;
 export function ChatPanel({ visible, onUnread }: { visible: boolean; onUnread: (count: number) => void }) {
   "use no memo";
   // Visibility and the contiguous read prefix come from mutable DOM observers, not a render-time guess.
-  const { room, me, can } = useRoom();
+  const { room, me, doc, can } = useRoom();
   const queryClient = useQueryClient();
   const unread = useChatUnread(me.user.id, room.id);
   const key = ["messages", room.id] as const;
@@ -488,9 +489,13 @@ export function ChatPanel({ visible, onUnread }: { visible: boolean; onUnread: (
     } else if (stickToBottom.current && !conversation) element.scrollTop = element.scrollHeight;
   }, [messages, pending.length, visible, divider, searchQuery, conversation]);
 
+  const secretAsk = useSecretAsk(doc, post);
   function send() {
     const body = draft.trim();
-    if (!body || !can("room.chat")) return;
+    if (body && can("room.chat") && secretAsk.clear(body)) post(body);
+  }
+
+  function post(body: string) {
     const item: Pending = {
       clientId: randomId(),
       body,
@@ -815,10 +820,17 @@ export function ChatPanel({ visible, onUnread }: { visible: boolean; onUnread: (
             Reconnecting… messages will send when you’re back.
           </p>
         )}
+        <SecretAsk
+          ask={secretAsk}
+          where={room.visibility === "public" ? "This room is public: anyone signed in can read its chat." : "Everyone in the room can read the chat, and it’s kept."}
+        />
         <div className="flex items-end gap-2 rounded-md border bg-background p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
           <textarea
             value={draft}
-            onChange={(event) => setDraft(event.target.value.slice(0, MAX_MESSAGE_LENGTH))}
+            onChange={(event) => {
+              setDraft(event.target.value.slice(0, MAX_MESSAGE_LENGTH));
+              secretAsk.edited();
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
