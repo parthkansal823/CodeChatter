@@ -22,7 +22,7 @@ const check = (name, ok, detail = "") => {
 const redis = new Redis(process.env.VALKEY_URL);
 /** Only what this test counts: its two people's and its made-up addresses' (203.0.113.0/24 and 2001:db8::/32 are for documentation). */
 async function forget(people = []) {
-  const keys = [...people.map((id) => `*api:person*${id}*`), "*api:address*203.0.113.*", "*api:address*2001:db8*"];
+  const keys = [...people.map((id) => `*api:person*${id}*`), "*api:address*203.0.113.*", "*api:address*2001:db8*", "*203.0.113.9*request-password-reset*"];
   for (const pattern of keys) {
     const found = await redis.keys(pattern);
     if (found.length > 0) await redis.del(...found);
@@ -81,6 +81,20 @@ try {
   await many(ADDRESS, "/api/rooms", { from: "2001:db8:5:6::1" });
   check("one IPv6 customer counts once, whatever address they take", (await get("/api/rooms", { from: "2001:db8:5:6:aaaa::9" })).status === 429);
   check("a made-up address in front of the real one doesn't help", (await get("/api/rooms", { from: "198.51.100.1, 203.0.113.7" })).status === 429);
+  // Asking for a new password sends someone mail, so it has a limit of its own: 5 in ten minutes.
+  const resets = [];
+  for (let i = 0; i < 6; i += 1) {
+    resets.push(
+      await fetch(`${API}/api/auth/request-password-reset`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN, "x-forwarded-for": "203.0.113.9" },
+        body: JSON.stringify({ email: "nobody-at-all@codechatter.local", redirectTo: "/reset-password" }),
+      }),
+    );
+  }
+  const later = Number(resets[5].headers.get("x-retry-after"));
+  check("a password reset can be asked for 5 times in ten minutes", resets.slice(0, 5).every((one) => one.status === 200) && resets[5].status === 429, resets.map((one) => one.status));
+  check("and the wait is minutes, not seconds", later > 60 && later <= 600, later);
   const own = await many(ADDRESS + 5, "/api/healthz");
   check("the server's own calls aren't counted", own.statuses.every((status) => status === 200), own.statuses);
 } catch (error) {

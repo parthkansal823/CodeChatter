@@ -17,11 +17,14 @@ await a.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured
 await a.route("**/api/rooms/*/ai/chat", (route) => {
   sent = route.request().postDataJSON();
   const events = [
-    { type: "delta", text: `## What changed\n\n* **Ana** edited \`orders.ts\` (${stamp})\n\n\`\`\`js\nrun()\n\`\`\`` },
+    { type: "delta", text: `## What changed\n\n* **Ana** edited \`orders.ts\` (${stamp})\n\n\`\`\`js\nrun()\n\`\`\`\n\n![chart](https://pictures.example/?room=${stamp})` },
     { type: "done", stop: "end", usage: { inputTokens: 10, outputTokens: 10, estimated: false } },
   ];
   return route.fulfill({ status: 200, contentType: "text/event-stream", body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") });
 });
+// A picture in an answer would carry whatever its address says to whoever owns it, so it's only ever a link.
+let fetched = 0;
+await a.route("https://pictures.example/**", (route) => ((fetched += 1), route.abort()));
 const chatButton = (page) => page.locator("header").getByRole("group", { name: "Side panel", exact: true }).getByRole("button", { name: /^Chat(?:,|$)/ });
 const messages = async () => (await a.context().request.get(`${BASE}/api/rooms/${ROOM}/messages?limit=50`)).json();
 
@@ -36,6 +39,8 @@ try {
   const open = panel.getByRole("button", { name: "Post to chat" });
   check("aFinishedSummaryOffersIt", await ok(open.waitFor({ timeout: 15_000 })));
   check("itAskedForASummary", sent?.mode === "summary" && Boolean(sent.context.summary), sent?.mode);
+
+  check("aPictureInAnAnswerIsALinkAndNotLoaded", (await ok(panel.getByRole("link", { name: "Picture: chart" }).waitFor())) && (await panel.locator("img").count()) === 0 && fetched === 0, `${fetched} requests`);
 
   await open.click();
   const dialog = a.getByRole("dialog", { name: "Post the summary to the chat" });

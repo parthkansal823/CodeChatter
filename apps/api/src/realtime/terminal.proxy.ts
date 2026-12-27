@@ -8,6 +8,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import type { RunnerClient } from "../runner/runner.client.js";
 import type { LiveSockets } from "./live-sockets.js";
+import { acceptSocket, upgradeUrl } from "./upgrades.js";
 
 /** Most terminals one person may have open in a room. */
 export const MAX_TERMINALS = 4;
@@ -28,8 +29,8 @@ export function attachTerminalProxy(server: Server, deps: { auth: Auth; origins:
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url ?? "/", "http://api");
-    if (url.pathname !== "/ws/terminal") return; // Socket.IO handles its own path
+    const url = upgradeUrl(req);
+    if (url?.pathname !== "/ws/terminal") return; // Socket.IO handles its own path
     const reject = (status: string) => {
       socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
@@ -55,7 +56,7 @@ export function attachTerminalProxy(server: Server, deps: { auth: Auth; origins:
       const you = terminalSessionPrefix(session.user.id);
       const name = shared === "dev" ? "dev" : `${you}-${shared === "task" ? "task" : n}`.slice(0, 40);
       const user = { id: session.user.id, name: session.user.name, sessionId: session.session.id };
-      wss.handleUpgrade(req, socket, head, (client) => pipe(client, room.data, name, cols, rows, user));
+      acceptSocket(wss, req, socket, head, (client) => pipe(client, room.data, name, cols, rows, user));
     })().catch((error: unknown) => {
       logger.warn(`terminal upgrade failed: ${String(error)}`);
       reject("500 Internal Server Error");

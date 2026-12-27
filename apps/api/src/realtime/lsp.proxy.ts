@@ -8,6 +8,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import type { RunnerClient } from "../runner/runner.client.js";
 import type { LiveSockets } from "./live-sockets.js";
+import { acceptSocket, upgradeUrl } from "./upgrades.js";
 
 /** Languages with a language server in the sandbox image (the runner's lsp.ts has the same list). */
 export const LSP_LANGUAGES = new Set(["python", "c", "cpp", "go", "rust", "java"]);
@@ -25,8 +26,8 @@ export function attachLspProxy(server: Server, deps: { auth: Auth; origins: Orig
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
 
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url ?? "/", "http://api");
-    if (url.pathname !== "/ws/lsp") return;
+    const url = upgradeUrl(req);
+    if (url?.pathname !== "/ws/lsp") return;
     const reject = (status: string) => {
       socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
@@ -44,7 +45,7 @@ export function attachLspProxy(server: Server, deps: { auth: Auth; origins: Orig
         return reject("403 Forbidden");
       }
       const user = { id: session.user.id, name: session.user.name, sessionId: session.session.id };
-      wss.handleUpgrade(req, socket, head, (client) => pipe(client, room.data, language, user));
+      acceptSocket(wss, req, socket, head, (client) => pipe(client, room.data, language, user));
     })().catch((error: unknown) => {
       logger.warn(`language server upgrade failed: ${String(error)}`);
       reject("500 Internal Server Error");

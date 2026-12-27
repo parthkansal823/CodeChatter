@@ -8,6 +8,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import type { RunnerClient } from "../runner/runner.client.js";
 import type { LiveSockets } from "./live-sockets.js";
+import { acceptSocket, upgradeUrl } from "./upgrades.js";
 
 /** Biggest message either way: a long variables list, a big output chunk. */
 const MAX_MESSAGE = 8 * 1024 * 1024;
@@ -24,8 +25,8 @@ export function attachDebugProxy(server: Server, deps: { auth: Auth; origins: Or
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
 
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url ?? "/", "http://api");
-    if (url.pathname !== "/ws/debug") return;
+    const url = upgradeUrl(req);
+    if (url?.pathname !== "/ws/debug") return;
     const reject = (status: string) => {
       socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
@@ -44,7 +45,7 @@ export function attachDebugProxy(server: Server, deps: { auth: Auth; origins: Or
         return reject("403 Forbidden");
       }
       const user = { id: session.user.id, name: session.user.name, sessionId: session.session.id };
-      wss.handleUpgrade(req, socket, head, (client) => pipe(client, room.data, drive, user));
+      acceptSocket(wss, req, socket, head, (client) => pipe(client, room.data, drive, user));
     })().catch((error: unknown) => {
       logger.warn(`debugger upgrade failed: ${String(error)}`);
       reject("500 Internal Server Error");

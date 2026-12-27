@@ -53,7 +53,8 @@ const userChannel = (userId: string) => `user:${userId}`;
  */
 // destroyUpgrade off: other WebSocket paths (/ws/terminal) share this HTTP
 // server, and engine.io would otherwise drop their upgrades after 1 s.
-@WebSocketGateway({ path: "/socket.io", serveClient: false, destroyUpgrade: false })
+// WebSocket only, as the browser asks for (lib/socket): without long polling there's no request body of someone else's to hold in memory.
+@WebSocketGateway({ path: "/socket.io", serveClient: false, destroyUpgrade: false, transports: ["websocket"] })
 export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
   private readonly logger = new Logger(EventsGateway.name);
   private accessChanges: Redis | null = null;
@@ -286,10 +287,12 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
     if (!input.success) return;
     const { roomId, runId, data } = input.data;
     const previous = this.inputQueues.get(socket.id) ?? Promise.resolve();
-    const next = previous.then(async () => {
-      const user = await this.allowedCached(socket, roomId, "code.run");
-      if (user) await this.runner.input(roomId, user, runId, data).catch(() => {});
-    });
+    const next = previous
+      .then(async () => {
+        const user = await this.allowedCached(socket, roomId, "code.run");
+        if (user) await this.runner.input(roomId, user, runId, data);
+      })
+      .catch(() => {});
     this.inputQueues.set(socket.id, next);
     void next.finally(() => this.inputQueues.get(socket.id) === next && this.inputQueues.delete(socket.id));
   }

@@ -15,6 +15,10 @@
 	handle @preview {
 		reverse_proxy {{ include "cc.host" (dict "root" . "name" "api") }}:4000
 	}
+	# Between our own services only: the runner goes straight to the API, never through here.
+	handle /api/internal/* {
+		respond 404
+	}
 	# NestJS: REST, Better Auth, Socket.IO, terminals
 	handle /api/* {
 		reverse_proxy {{ include "cc.host" (dict "root" . "name" "api") }}:4000

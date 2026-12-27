@@ -802,7 +802,13 @@ What's left is in `docs/pending.md` under step 11.
   Still to do:
   - the workflow's first run on GitHub.
 - ⬜ **Cutover from v1:** move the data from MongoDB, then delete `client/` and `server/`.
-- ⬜ **Security review:** a final pass over everything above.
+- ✅ **Security review** (2026-12-27): every way in read as an attacker would, and tried on a running app where it was in doubt. The list of what was found, and what it didn't cover, is in `docs/security.md`.
+  - WebSocket requests: `apps/api/src/realtime/upgrades.ts` (`guardUpgrades`, first in `main.ts`; `upgradeUrl`; `acceptSocket`), and the same in the runner's `server.ts`. Node hands such a connection over with nobody listening for its errors, and an error nobody listens for ends the process; so did `new URL("//")`. The broken address went through Caddy too, tried with a throwaway one. Socket.IO takes WebSockets only, as the browser asks for.
+  - Previews: `apps/api/src/runner/preview-path.ts` judges a path by where the URL parser takes it, for previews and for API Studio's calls to the sandbox; `requestUrl` in `apps/runner/src/preview.ts` checks again.
+  - Requests from other websites: `SessionGuard` checks the Origin of everything that isn't a read.
+  - The AI's pictures are links (`ai-markdown.tsx`), the password reset's limit is on the address Better Auth really has (`packages/auth/src/index.ts`), and the Helm chart's edge keeps `/api/internal` in, as Compose's does.
+  - Tests: `apps/api/test/upgrades.e2e.mjs` 34/34 (an API, a collab server and a runner of its own), `preview-paths.e2e.mjs` 17/17, `route-access.e2e.mjs` 17/17 (now with other websites' pages), `api-limits.e2e.mjs` 14/14, `apps/web/test/ai-summary-chat.e2e.mjs` 15/15, and unit tests for the paths.
+  - The packages' published problems were looked up with osv-scanner; the updates wait for the owner (`docs/pending.md`).
 
 ## 11. Advanced features ⬜
 

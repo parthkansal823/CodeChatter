@@ -1,6 +1,8 @@
 import type { HttpHeaderInput } from "@codechatter/contracts";
 import { isIP } from "node:net";
 
+import { previewPath } from "../runner/preview-path.js";
+
 /**
  * What stops API Studio from being a way into our own network (SSRF). Pure,
  * so every rule is unit-tested; the transport connects only to an address
@@ -190,8 +192,9 @@ export function sandboxRunnerPath(roomId: string, port: number, path: string): s
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new InvalidTargetError("The port must be between 1 and 65535.");
   const pathname = path.split("?")[0]!;
   const climbs = pathname.split("/").some((segment) => /^(\.|%2e){1,2}$/i.test(segment));
-  if (!pathname.startsWith("/") || climbs) throw new InvalidTargetError("That path can't be sent to the sandbox. Remove any ./ or ../ segments.");
-  return `/rooms/${roomId}/preview/${port}${path}`;
+  const whole = pathname.startsWith("/") && !climbs ? previewPath(roomId, port, path) : null;
+  if (!whole) throw new InvalidTargetError("That path can't be sent to the sandbox. Remove any ./ or ../ segments.");
+  return whole;
 }
 
 // ---------------------------------------------------------------------------

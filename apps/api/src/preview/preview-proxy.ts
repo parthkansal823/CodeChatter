@@ -12,6 +12,7 @@ import type { Env } from "../config/env.js";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import type { LiveSockets } from "../realtime/live-sockets.js";
 import type { RunnerClient } from "../runner/runner.client.js";
+import { previewPath } from "../runner/preview-path.js";
 import { previewBridge } from "./preview-bridge.js";
 
 /**
@@ -176,9 +177,7 @@ export function previewProxy(deps: Deps) {
     return headers;
   }
 
-  function runnerPath(target: PreviewTarget, url: string | undefined) {
-    return `/rooms/${target.roomId}/preview/${target.port}${url && url.startsWith("/") ? url : "/"}`;
-  }
+  const runnerPath = (target: PreviewTarget, url: string | undefined) => previewPath(target.roomId, target.port, url?.startsWith("/") ? url : "/");
 
   const runnerUrl = new URL(deps.env.RUNNER_URL);
 
@@ -216,6 +215,11 @@ export function previewProxy(deps: Deps) {
         res.status(403).type("text/plain").send("Open this preview from the room (you need access to the room).");
         return;
       }
+      const path = runnerPath(target, req.url);
+      if (!path) {
+        res.status(400).type("text/plain").send("That address leaves the preview.");
+        return;
+      }
       // A page shown in the room's browser: asked for uncompressed, so the bridge can go in it.
       const framed = req.headers["sec-fetch-dest"] === "iframe" && req.method === "GET";
       const headers = forwardHeaders(req, target, user);
@@ -225,7 +229,7 @@ export function previewProxy(deps: Deps) {
         hostname: runnerUrl.hostname,
         port: runnerUrl.port,
         method: req.method,
-        path: runnerPath(target, req.url),
+        path,
         headers,
       });
       upstream.on("response", (answer) => {
@@ -295,12 +299,17 @@ export function previewProxy(deps: Deps) {
           socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
           return;
         }
+        const path = runnerPath(target, req.url);
+        if (!path) {
+          socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+          return;
+        }
         const upstream = request({
           protocol: runnerUrl.protocol,
           hostname: runnerUrl.hostname,
           port: runnerUrl.port,
           method: req.method,
-          path: runnerPath(target, req.url),
+          path,
           headers: forwardHeaders(req, target, user),
         });
         upstream.on("upgrade", (answer, upstreamSocket, upstreamHead) => {

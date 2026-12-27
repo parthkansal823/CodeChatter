@@ -8,6 +8,18 @@ import { SandboxUnavailableError } from "./sandbox.js";
 /** /rooms/:id/preview/:port/<path> — the API forwards preview-origin traffic here. */
 export const PREVIEW_PATH = /^\/rooms\/([A-Z0-9]{6})\/preview\/(\d{2,5})(\/.*)?$/;
 
+const PREVIEW_START = /^\/rooms\/[A-Z0-9]{6}\/preview\/\d{2,5}(?=\/|$)/;
+
+/**
+ * Where a request goes, or null for an address that isn't one, or for one sent to a room's preview that a URL parser would take somewhere else ("…/preview/3000/../../terminal").
+ * People who may only look reach previews, so the API refuses these too (apps/api/src/runner/preview-path.ts); this is in case it's ever missed.
+ */
+export function requestUrl(raw: string | undefined): URL | null {
+  const url = URL.parse(raw ?? "/", "http://runner");
+  const asked = PREVIEW_START.exec((raw ?? "").split("?")[0]!)?.[0];
+  return url && asked && PREVIEW_START.exec(url.pathname)?.[0] !== asked ? null : url;
+}
+
 const HOP_BY_HOP = new Set(["authorization", "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade"]);
 
 /** Request headers for the dev server: our auth removed, Host rewritten so Vite and friends accept it. */

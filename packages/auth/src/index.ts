@@ -268,7 +268,7 @@ export function createAuth(options: CreateAuthOptions) {
       customRules: {
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 3600, max: 10 },
-        "/forget-password": { window: 600, max: 5 },
+        "/request-password-reset": { window: 600, max: 5 },
         "/send-verification-email": { window: 600, max: 5 },
         "/two-factor/verify-totp": { window: 60, max: 10 },
       },

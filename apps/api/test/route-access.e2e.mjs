@@ -76,22 +76,22 @@ const VIEWER_MAY = {
   "POST /api/rooms/:roomId/duckdb/preview": "a table's rows",
 };
 
-async function request(route, params, cookie) {
+async function request(route, params, cookie, origin = ORIGIN) {
   const path = route.path.replace(/:([A-Za-z0-9]+)/g, (_, name) => encodeURIComponent(params[name] ?? params.other[name] ?? "x"));
   const method = route.method === "ALL" ? "POST" : route.method;
   const body = method === "GET" || method === "HEAD" ? undefined : "{}";
-  const response = await fetch(`${API}${path}`, { method, body, redirect: "manual", signal: AbortSignal.timeout(30_000), headers: { origin: ORIGIN, ...(body && { "content-type": "application/json" }), ...(cookie && { cookie }) } });
+  const response = await fetch(`${API}${path}`, { method, body, redirect: "manual", signal: AbortSignal.timeout(30_000), headers: { origin, ...(body && { "content-type": "application/json" }), ...(cookie && { cookie }) } });
   const text = await response.text();
   return { status: response.status, text: text.slice(0, 120) };
 }
 /** Several at a time; the wrong ones come back as readable lines. */
-async function wrongOnes(routes, params, cookie, right) {
+async function wrongOnes(routes, params, cookie, right, origin) {
   const wrong = [];
   const queue = [...routes];
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let route = queue.shift(); route; route = queue.shift()) {
-      const { status, text } = await request(route, params, cookie);
-      if (!right(status, route)) wrong.push(`\n        ${route.method} ${route.path}: ${status} ${text}`);
+      const { status, text } = await request(route, params, cookie, origin);
+      if (!right(status, text)) wrong.push(`\n        ${route.method} ${route.path}: ${status} ${text}`);
     }
   }));
   return wrong;
@@ -154,6 +154,12 @@ try {
   const admin = await wrong(routes.filter(isAdmin), other.cookie, (status) => status === 404);
   check("instance admin's routes don't exist for anyone else", admin.length === 0, admin.join(""));
 
+  // The owner's cookie, sent along by a page that isn't ours: what a room's own preview is, for one.
+  const changing = guarded.filter((route) => route.method !== "GET");
+  for (const origin of ["http://p3000-e2etst.preview.localhost:8080", "https://example.com", "null"]) {
+    const elsewhere = await wrongOnes(changing, params, owner.cookie, (status, text) => status === 403 && text.includes("another website"), origin);
+    check(`a page at ${origin} can't use someone's session on any of the ${changing.length} routes that change something`, elsewhere.length === 0, elsewhere.join(""));
+  }
   const refused = (status) => status === 403 || status === 404;
   const outsider = await wrong(inRooms, other.cookie, refused);
   check(`someone from outside is refused by all ${inRooms.length} of a room's routes`, outsider.length === 0, outsider.join(""));

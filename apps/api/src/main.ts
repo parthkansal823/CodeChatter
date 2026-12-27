@@ -17,6 +17,7 @@ import { attachDebugProxy } from "./realtime/debug.proxy.js";
 import { LiveSockets } from "./realtime/live-sockets.js";
 import { attachLspProxy } from "./realtime/lsp.proxy.js";
 import { attachTerminalProxy } from "./realtime/terminal.proxy.js";
+import { guardUpgrades } from "./realtime/upgrades.js";
 import { ValkeyIoAdapter } from "./realtime/valkey-io.adapter.js";
 import { RoomsService } from "./rooms/rooms.service.js";
 import { RunnerClient } from "./runner/runner.client.js";
@@ -79,6 +80,9 @@ express.use("/api/rooms/:roomId/data/summary", json({ limit: "12mb" }));
 app.useBodyParser("json", { limit: "1mb" });
 app.useWebSocketAdapter(new ValkeyIoAdapter(app, env.VALKEY_URL));
 app.setGlobalPrefix("api");
+// First of all: what keeps a WebSocket request from being able to end the process.
+const SOCKETS = new Set(["/ws/terminal", "/ws/lsp", "/ws/debug"]);
+guardUpgrades(app.getHttpServer(), (req, url) => SOCKETS.has(url.pathname) || req.url!.startsWith("/socket.io/") || app.get<PreviewHosts>(PREVIEW_HOSTS).parse(req.headers.host) !== null);
 preview.attach(app.getHttpServer());
 // Browser terminals (/ws/terminal) share the HTTP server with Socket.IO.
 attachTerminalProxy(app.getHttpServer(), {

@@ -72,6 +72,13 @@ const components: Components = {
       {children}
     </a>
   ),
+  // Never loaded by itself: an address can carry what's in the room to whoever owns it, and a file the AI read may have told it to write one.
+  img: ({ src, alt }) =>
+    typeof src === "string" && src ? (
+      <a href={src} target="_blank" rel="noopener noreferrer" className="underline decoration-border underline-offset-4 hover:decoration-foreground">
+        {alt ? `Picture: ${alt}` : "Picture"}
+      </a>
+    ) : null,
   table: ({ children }) => (
     <div className="my-2 overflow-x-auto">
       <table className="w-full border-collapse text-xs">{children}</table>

@@ -62,7 +62,9 @@ Organisation policies (two-factor, outsiders, public rooms, AI, internet) are en
 ## In the browser
 
 - Every page has a Content-Security-Policy with a new nonce for each response. Injected scripts don't run.
-- An app's preview is on another site than CodeChatter, so its pages can't read your session.
+- An app's preview is on an address of its own, so its pages can't read your session. What it asks for only ever reaches the dev server it names: a path that climbs out ("/../../terminal") is refused, by the API and again by the runner.
+- A request that changes something has to come from one of the app's own pages. One from another website is refused, even with your session's cookie on it.
+- A picture in an AI's answer is shown as a link and never loaded by itself. Its address could otherwise carry what's in the room to someone else, if a file the AI read told it to write one.
 - An HTML file's preview runs in a sandboxed frame with no access to the app.
 - Uploaded files are served so that they can't run as a page.
 
@@ -106,7 +108,26 @@ An organisation's audit log says who did what, when and from which address. Inst
 - A room's disk use has no limit on Docker.
 - Signing out doesn't end a video call that's under way, or a preview that's already open (its own cookie lasts up to 12 hours, and stops working when the person leaves the room).
 - There's no single sign-on or SCIM.
-- An outside security review hasn't been done.
+- An outside security review hasn't been done. Claude has done [one from the inside](#the-review-before-launch).
+- Wrong passwords are limited for each address (10 a minute), not for each account. Someone with many addresses can keep guessing at one account, so turn on two-factor sign-in.
+- On Kubernetes, previews are by default under the app's own domain (`preview.<host>`), where a page can set cookies that the app also gets. Give them a domain of their own with `previewOrigin`.
+
+## The review before launch
+
+On 27 December 2026, Claude read every way into the app as an attacker would, and tried what looked doubtful on a running one. These were found and fixed:
+
+| What could happen | Who could do it | Now |
+|---|---|---|
+| One WebSocket request with a broken address, or one dropped at the wrong moment, stopped the API for everyone | Anyone, without signing in | It only closes that connection. The runner had the same problem and is fixed too |
+| Someone who may only look at a room could open a terminal in its sandbox, or delete the sandbox, through a preview's address | Anyone with a room open, a public one included, where previews are on | Refused by the API and by the runner |
+| A message over the size limit on a terminal, debugger or language server stopped the API | Anyone signed in | It closes that person's connection |
+| A file could get the AI to put a picture in its answer, and loading it sent what was in the room elsewhere | Whoever can put a file in a room | Pictures in answers are links |
+| A page on the app's own domain that isn't the app could make some changes as you | Whoever controls such a page | Refused |
+| Asking for a new password was limited to 3 a minute, not to 5 in ten minutes as meant | Anyone | 5 in ten minutes |
+
+It covered the API's public routes and WebSockets, live documents, the runner, previews, requests to addresses people type, notebooks, Markdown and files in the browser, sign-in, webhooks, agents' tokens, the production Compose and Helm files, and the packages' published problems. It didn't cover breaking out of a sandbox on a real Linux server, being flooded from many addresses, or LiveKit, draw.io and the other programs we use as they come.
+
+*Tests:* `upgrades`, `preview-paths`, `route-access` and `api-limits`, in `apps/api/test`.
 
 ## Before you open it to people
 

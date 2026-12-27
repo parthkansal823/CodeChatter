@@ -17,7 +17,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Claude:** a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
+1. **Claude:** the package updates below, once the owner says yes, and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
 2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
@@ -176,7 +176,11 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - installing packages is slower with it: look for a way round that;
   - "When did it break?" isn't on Kubernetes yet, with or without it.
 - ⬜ Cutover from v1: move the data from MongoDB, then delete `client/` and `server/`
-- ⬜ A final security review
+- ⬜ Packages with published security problems, found by the security review (needs the owner's yes, as it changes the shared lockfile):
+  - `ws` 8.21.3 to 8.23.0 or later, and `engine.io` 6.6.11 to 6.6.13 or later: both are on the public side, and rated high, so CI's `pnpm audit` will probably fail until they're in;
+  - `nodemailer` 10.0.10 to 10.1.4 or later: only the mail server it talks to could use most of them;
+  - `dompurify`, `qs`, `fast-uri`, `seroval`, `cross-spawn`, `domutils`, `vite`: none was found to be reachable from outside, but update them at the same time.
+- ⬜ A limit on wrong passwords for each account, beside the one for each address
 
 ## Bugs to look at
 

@@ -47,8 +47,8 @@ import { findByPath, textOf } from "@codechatter/workspace-model";
 import type Docker from "dockerode";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { Readable } from "node:stream";
-import { WebSocketServer } from "ws";
+import { Readable, type Duplex } from "node:stream";
+import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 
 import { analyseRoom } from "./analysis.js";
@@ -72,7 +72,7 @@ import { callMcp } from "./mcp.js";
 import { runWerk, WerkError } from "./werk.js";
 import { roomFiles } from "./room-files.js";
 import { RagError, searchCodebase } from "./rag.js";
-import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade } from "./preview.js";
+import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade, requestUrl } from "./preview.js";
 import type { RoomRegistry } from "./room-session.js";
 import { RunError } from "./runs.js";
 import { hasOwnKernel } from "./runtime.js";
@@ -178,7 +178,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
   });
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? "/", "http://runner");
+    const url = requestUrl(req.url);
+    if (!url) return json(res, 400, { error: "That isn't an address here." });
     if (url.pathname === "/metrics") return serveMetrics(req, res, env);
     // Housekeeping from the API: the rooms that exist, so what's left of the others can go.
     if (req.method === "POST" && url.pathname === "/maintenance/prune") {
@@ -1056,8 +1057,20 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
   });
   // Language servers send and take whole files: their own server, with room for that.
   const lspWss = new WebSocketServer({ noServer: true, maxPayload: MAX_LSP_MESSAGE });
+  /** What someone breaks on their own socket (a message over the limit, a bad frame) closes it; ws sees to that. */
+  const accept = (sockets: WebSocketServer, req: IncomingMessage, socket: Duplex, head: Buffer, use: (ws: WebSocket) => void) =>
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      ws.on("error", () => {});
+      use(ws);
+    });
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url ?? "/", "http://runner");
+    // Nothing else listens for its errors yet, and one nobody listens for would end the runner.
+    socket.on("error", () => socket.destroy());
+    const url = requestUrl(req.url);
+    if (!url) {
+      socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+      return;
+    }
     const lsp = /^\/rooms\/([A-Z0-9]{6})\/lsp$/.exec(url.pathname);
     if (lsp) {
       const language = url.searchParams.get("language") ?? "";
@@ -1066,7 +1079,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
         socket.destroy();
         return;
       }
-      lspWss.handleUpgrade(req, socket, head, (ws) => void openLanguageServer(ws, rooms.get(lsp[1]!), language));
+      accept(lspWss, req, socket, head, (ws) => void openLanguageServer(ws, rooms.get(lsp[1]!), language));
       return;
     }
     const debug = /^\/rooms\/([A-Z0-9]{6})\/debug$/.exec(url.pathname);
@@ -1080,7 +1093,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       const session = rooms.get(debug[1]!);
       // The API says who may drive (Run rights); everyone else in the room watches.
       const drive = url.searchParams.get("mode") === "drive";
-      lspWss.handleUpgrade(req, socket, head, (ws) => session.debugger.join(ws, { name: claims.name ?? "Someone", drive }));
+      accept(lspWss, req, socket, head, (ws) => session.debugger.join(ws, { name: claims.name ?? "Someone", drive }));
       return;
     }
     const preview = PREVIEW_PATH.exec(url.pathname);
@@ -1100,7 +1113,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       return;
     }
     const roomId = match[1]!;
-    wss.handleUpgrade(req, socket, head, (ws) => {
+    accept(wss, req, socket, head, (ws) => {
       void openTerminal(ws, rooms.get(roomId), {
         name: name.data,
         cols: Number(url.searchParams.get("cols")) || 80,
