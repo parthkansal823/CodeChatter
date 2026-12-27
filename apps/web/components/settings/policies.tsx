@@ -50,7 +50,7 @@ const KEPT: Array<{
   {
     key: "unusedRoomDays",
     title: "Unused rooms",
-    description: "Rooms nobody has opened, with their files and chat. Interviews and rooms with automations are always kept.",
+    description: "Rooms nobody has opened, with their files and chat. Interviews, and rooms with automations or pipelines that start by themselves, are always kept.",
     choices: UNUSED_ROOM_CHOICES,
     effect: (days, now) => {
       const count = now.unusedRooms[days];

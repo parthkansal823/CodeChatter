@@ -18,6 +18,7 @@ import {
   LakehouseInput,
   LatexInput,
   LighthouseInput,
+  PipelineRunnerInput,
   McpInput,
   RoomFilesInput,
   AGENT_LIMITS,
@@ -35,6 +36,8 @@ import {
   SqliteTarget,
   TablePreviewInput,
   type EvalEvent,
+  type PipelineRun,
+  type PipelineStatus,
   type JudgeEvent,
   type RunnerEvent,
   type SandboxStatus,
@@ -66,6 +69,8 @@ import { DataSummaryError, summarizeData } from "./data-summary.js";
 import { EvalError, runEvals } from "./evals.js";
 import { askAutomations, AutomationError } from "./automations.js";
 import { askFlow, FlowError } from "./flow.js";
+import { askPipelines, PipelineError, PipelineWatch } from "./pipelines.js";
+import { sendPipelineEnd } from "./room-events.js";
 import { askLakehouse, LakehouseError } from "./lakehouse.js";
 import { askLatex, LatexError } from "./latex.js";
 import { askLighthouse, LighthouseError } from "./lighthouse.js";
@@ -118,6 +123,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/databases/:kind/change  { name, schema?, change } RowChangeResult: a row added, changed or deleted
  *   POST /rooms/:id/lakehouse                LakehouseInput      a room's Delta tables and MLflow runs
  *   POST /rooms/:id/flow                     FlowInput           a room's dbt project: its graph, builds and data
+ *   POST /rooms/:id/pipelines                PipelineRunnerInput a room's pipelines: their files, runs, output, and answers to what they ask
  *   POST /rooms/:id/latex                    LatexInput          a .tex file built with TeX Live, its result and its PDF
  *   POST /rooms/:id/lighthouse               LighthouseInput     Lighthouse on one of the room's servers: scores, what failed, its report
  *   POST /rooms/:id/automations              AutomationRunnerInput  a flow run by Activepieces' engine, its progress and its history
@@ -159,6 +165,7 @@ const MAX_CHANGE_BYTES = 1024 * 1024;
 
 export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: RoomRegistry }) {
   const { env, rooms } = deps;
+  const pipelines = new PipelineWatch();
 
   const authorize = (req: IncomingMessage, roomId: string): ServiceClaims | null => {
     const header = req.headers.authorization ?? "";
@@ -233,6 +240,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (lakehouse && req.method === "POST") return handleLakehouse(req, res, lakehouse[1]!);
     const flow = /^\/rooms\/([A-Z0-9]{6})\/flow$/.exec(url.pathname);
     if (flow && req.method === "POST") return handleFlow(req, res, flow[1]!);
+    const pipeline = /^\/rooms\/([A-Z0-9]{6})\/pipelines$/.exec(url.pathname);
+    if (pipeline && req.method === "POST") return handlePipelines(req, res, pipeline[1]!);
     const automations = /^\/rooms\/([A-Z0-9]{6})\/automations$/.exec(url.pathname);
     if (automations && req.method === "POST") return handleAutomations(req, res, automations[1]!);
     const latex = /^\/rooms\/([A-Z0-9]{6})\/latex$/.exec(url.pathname);
@@ -612,6 +621,58 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     } catch (error) {
       if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
       if (error instanceof FlowError) return json(res, 422, { error: error.message });
+      throw error;
+    }
+  }
+
+  /** Sees a pipeline's run to its end: keeps its sandbox up, and tells the API how it went. */
+  function watchPipeline(roomId: string, id: string): void {
+    const sandbox = () => {
+      const session = rooms.peek(roomId);
+      return session?.sandbox.agent?.alive ? session : null;
+    };
+    pipelines.watch(roomId, id, {
+      status: async () => {
+        const session = sandbox();
+        return session ? ((await askPipelines(session.sandbox, { op: "status" }, "")) as PipelineStatus) : null;
+      },
+      run: async (run) => {
+        const session = sandbox();
+        if (!session) throw new PipelineError("The sandbox has stopped.");
+        return (await askPipelines(session.sandbox, { op: "run", id: run }, "")) as PipelineRun;
+      },
+      touch: () => sandbox()?.touch(),
+      ended: (run) => sendPipelineEnd({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId, run),
+    });
+  }
+
+  /** The room's pipelines (pipelines.ts). */
+  async function handlePipelines(req: IncomingMessage, res: ServerResponse, roomId: string): Promise<void> {
+    const claims = authorize(req, roomId);
+    if (!claims) return json(res, 401, { error: "Not allowed." });
+    const input = PipelineRunnerInput.safeParse(await readJson(req));
+    if (!input.success) return json(res, 400, { error: input.error.issues[0]?.message ?? "That isn't a request." });
+    const by = claims.name ?? "";
+    try {
+      // Asked all the time the tool's open. Looking doesn't wake a room; a run going on keeps it up by itself (watchPipeline).
+      if (input.data.op === "status") {
+        const running = rooms.peek(roomId);
+        if (!running?.sandbox.agent?.alive) return json(res, 200, { running: null, waiting: [], last: null } satisfies PipelineStatus);
+        const status = (await askPipelines(running.sandbox, input.data, by)) as PipelineStatus;
+        // After this server has restarted, its runs are watched again from here.
+        const going = status.running?.id ?? status.waiting[0]?.id;
+        if (going && !pipelines.watches(roomId)) watchPipeline(roomId, going);
+        return json(res, 200, status);
+      }
+      const session = rooms.get(roomId);
+      session.touch();
+      await session.ready();
+      const answer = await askPipelines(session.sandbox, input.data, by);
+      if (input.data.op === "start") watchPipeline(roomId, (answer as { id: string }).id);
+      return json(res, 200, answer);
+    } catch (error) {
+      if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
+      if (error instanceof PipelineError) return json(res, 422, { error: error.message });
       throw error;
     }
   }

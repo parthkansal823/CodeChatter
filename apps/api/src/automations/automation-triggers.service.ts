@@ -44,6 +44,7 @@ import { ENV, VALKEY } from "../infra/tokens.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
 import { SecretBox } from "../vault/secret-box.js";
 import { RoomsService } from "../rooms/rooms.service.js";
+import { PipelineStartsService } from "../pipelines/pipeline-starts.service.js";
 import { RECENT_AUTOMATION_ROOMS, RunnerClient } from "../runner/runner.client.js";
 import { TRIGGERS } from "./connections-vault.js";
 import { hookAuthProblem, shownAuthOf, storedAuthOf, type StoredHookAuth } from "./hook-auth.js";
@@ -120,6 +121,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     @Inject(ENV) private readonly env: Env,
     @Inject(VALKEY) private readonly redis: Redis,
     private readonly secrets: SecretBox,
+    private readonly pipelines: PipelineStartsService,
   ) {
     // Each address, 60 calls a minute: enough for a busy repository, not enough to keep a room's sandbox busy for someone else.
     this.limiter = new RateLimiter(redis, { limit: 60, windowSeconds: 60, prefix: "automations:hook" });
@@ -371,6 +373,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
           if (await this.runScheduled(room.id, trigger, slot, last[trigger.id])) started += 1;
         }
       }
+      started += await this.pipelines.tick(now);
       started += await this.pollDue(now);
       started += await this.carryOnWaits(now);
     } finally {
@@ -538,14 +541,17 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     // A Run or tests that failed are listened for as finished, and as failed.
     const heard = eventNamesOf(event);
     const listening = Object.values(this.entries<Stored>(room.settings, TRIGGERS)).filter((trigger) => trigger.kind === "event" && trigger.enabled && trigger.event && heard.includes(trigger.event.event));
-    if (listening.length === 0) return 0;
+    if (listening.length === 0 && !this.pipelines.has(room.settings)) return 0;
     const last = this.entries<LastRun>(room.settings, LAST_RUNS);
     // The audit log knows who by their id; collab already says their name.
     const people = Array.isArray(event.by) ? (event.by as Array<string | RoomEventPerson>) : [];
     const ids = people.filter((each): each is string => typeof each === "string");
     const names = ids.length ? await this.repository.userNames(ids) : new Map<string, string>();
     const by: RoomEventPerson[] = people.map((each) => (typeof each === "string" ? { id: each, name: names.get(each) ?? "Someone" } : { id: each.id ?? null, name: String(each.name ?? "Someone") }));
-    let started = 0;
+    let started = await this.pipelines.onEvent(room, event, by).catch((error: unknown) => {
+      this.logger.warn(`A room event wasn't handled for pipelines: ${String(error)}`);
+      return 0;
+    });
     for (const trigger of listening) {
       const listens = trigger.event!;
       let files = event.files;

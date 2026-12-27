@@ -1,6 +1,6 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
-import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
+import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, PipelineRunnerInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
   RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunSnapshot, SandboxStatus, WhenBrokeRunnerInput } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { Redis } from "ioredis";
@@ -262,6 +262,14 @@ export class RunnerClient {
   async flow(roomId: string, input: FlowInput, user: RunnerUser): Promise<unknown> {
     const response = await this.call(`/rooms/${roomId}/flow`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input) });
     if (response.status === 409 || response.status === 422) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "It couldn't read the project.");
+    if (!response.ok) throw new RunnerUnavailableError();
+    return response.json();
+  }
+
+  /** A room's pipelines (apps/runner/src/pipelines.ts). */
+  async pipelines(roomId: string, input: PipelineRunnerInput, user: RunnerUser): Promise<unknown> {
+    const response = await this.call(`/rooms/${roomId}/pipelines`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input) });
+    if (response.status === 409 || response.status === 422) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "It couldn't read the pipelines.");
     if (!response.ok) throw new RunnerUnavailableError();
     return response.json();
   }

@@ -189,7 +189,7 @@ try {
       await step(page, `${theme} room, ${tab} tab`, () => panelTabs.getByRole("tab", { name: new RegExp(`^${tab}`) }).click());
     }
     await step(page, `${theme} room, a terminal`, () => page.getByRole("button", { name: "New terminal" }).click());
-    for (const app of ["Docs", "API", "Tasks", "Tours", "Analysis", "Prompts", "MCP", "Databases", "Lakehouse", "Flow", "Automations", "Design", "Whiteboard", "Diagrams"]) {
+    for (const app of ["Docs", "API", "Tasks", "Tours", "Analysis", "Prompts", "MCP", "Databases", "Lakehouse", "Flow", "Automations", "Pipelines", "Design", "Whiteboard", "Diagrams"]) {
       await step(page, `${theme} room, ${app}`, () => openApp(page, app));
     }
     await auditDatabases(page, `${theme} room`);
@@ -271,6 +271,45 @@ try {
     await step(page, `${theme} room, a lakehouse table and its versions`, () => lakehouse.getByRole("group", { name: "Versions of gold" }).waitFor({ timeout: 15_000 }));
     await lakehouse.getByRole("button", { name: "Experiments" }).click();
     await step(page, `${theme} room, a lakehouse's runs`, () => lakehouse.getByRole("group", { name: "MLflow runs" }).waitFor({ timeout: 15_000 }));
+    // Pipelines: a run in every state a stage can be in, one that asks, a failed step's output, and one whose file has a mistake. What the sandbox says is stood in for.
+    const pipelineStep = (name, state, more = {}) => ({ name, run: `npm run ${name}`, optional: false, state, startedAt: ["waiting", "skipped"].includes(state) ? null : 1794037625000, finishedAt: 1794037628000, tries: 1, message: null, ...more });
+    const pipelineStage = (name, state, steps, more = {}) => ({ name, ask: null, answer: null, last: false, state, startedAt: 1794037625000, finishedAt: 1794037628000, steps, ...more });
+    const pipelineRun = (id, state, more = {}) => ({ id, path: "pipelines/check.yaml", name: "Check", state, by: "Test One", trigger: "manual", queuedAt: 1794037625000, startedAt: 1794037625000, finishedAt: 1794037630000, message: null, ...more });
+    const pipelineStarts = { schedule: "0 2 * * *", timezone: "UTC", commit: true, push: false, files: null, chat: null };
+    const failedRun = {
+      ...pipelineRun("20261107-101500-aaaaaa", "failed", { message: "“Check” failed: exit code 2." }),
+      stopping: null,
+      stages: [
+        pipelineStage("Install", "succeeded", [pipelineStep("Install", "succeeded")]),
+        pipelineStage("Check", "failed", [pipelineStep("lint", "warned", { optional: true, message: "It ended with exit code 1." }), pipelineStep("types", "failed", { message: "It ended with exit code 2.", tries: 2 }), pipelineStep("style", "stopped")]),
+        pipelineStage("Go live", "skipped", [pipelineStep("ship", "skipped")], { ask: "Put it live?", startedAt: null, finishedAt: null }),
+        pipelineStage("Clean up", "succeeded", [pipelineStep("clean", "succeeded")], { last: true }),
+      ],
+    };
+    const askingRun = { ...failedRun, ...pipelineRun("20261107-102000-bbbbbb", "asking", { finishedAt: null, trigger: "commit" }), stages: [pipelineStage("Test", "succeeded", [pipelineStep("test", "succeeded")]), pipelineStage("Go live", "asking", [pipelineStep("ship", "waiting")], { ask: "Put it live?", finishedAt: null })] };
+    let pipelineAsks = false;
+    await page.route("**/api/rooms/*/pipelines", (route) => {
+      const { op, id } = route.request().postDataJSON();
+      const last = pipelineRun(failedRun.id, "failed");
+      const answers = {
+        list: { more: 0, pipelines: [{ path: "pipelines/check.yaml", name: "Check", problem: null, on: pipelineStarts, stages: [], last }, { path: "pipelines/broken.yaml", name: "broken", problem: "“Test” can’t have “rnu”.", on: null, stages: [], last: null }] },
+        status: { running: pipelineAsks ? askingRun : null, waiting: [], last: pipelineAsks ? pipelineRun(askingRun.id, "asking") : last },
+        runs: { runs: [...(pipelineAsks ? [pipelineRun(askingRun.id, "asking", { trigger: "commit" })] : []), last, pipelineRun("20261107-100000-cccccc", "warned", { trigger: "schedule" }), pipelineRun("20261107-090000-dddddd", "stopped"), pipelineRun("20261107-080000-eeeeee", "lost")] },
+        run: id === askingRun.id ? askingRun : failedRun,
+        log: { text: "src/a.ts:3:1 - error TS2322\n", from: 40, next: 68, size: 68 },
+      };
+      return route.fulfill({ json: answers[op] });
+    });
+    await page.route("**/api/rooms/*/pipelines/starts", (route) => route.fulfill({ json: [{ path: "pipelines/check.yaml", enabled: true, on: { ...pipelineStarts, commit: false }, by: null, nextRunAt: 1794100000000, lastRunAt: null, problem: "It was set off too often." }] }));
+    await openApp(page, "Pipelines");
+    const pipelines = page.getByRole("region", { name: "Pipelines", exact: true });
+    await step(page, `${theme} room, a pipeline's failed run`, () => pipelines.getByText("error TS2322", { exact: false }).waitFor({ timeout: 20_000 }));
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/a11y-pipelines-${theme}.png` });
+    pipelineAsks = true;
+    await step(page, `${theme} room, a pipeline asking`, () => pipelines.getByRole("button", { name: "Yes, go on" }).waitFor({ timeout: 20_000 }));
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/a11y-pipelines-asks-${theme}.png` });
+    await pipelines.getByRole("button", { name: /^broken/ }).click();
+    await step(page, `${theme} room, a pipeline with a mistake`, () => pipelines.getByText("Its file can’t be read").waitFor({ timeout: 10_000 }));
     // The Flow tool: its chart with each kind of result, a dataset's rows, profile and checks, a recipe, a new recipe and a failed build. What dbt says is stood in for.
     const ran = (status, failures = null, message = null) => ({ status, at: 1794037625000, ms: 12, failures, message });
     const flowDataset = (name, over) => ({ id: `model.p.${name}`, kind: "model", name, language: "sql", file: `flow/models/${name}.sql`, description: "", materialized: "table", dependsOn: [], result: ran("success"), changed: false, ...over });

@@ -124,7 +124,7 @@ People can also download their data or delete their account themselves. An accou
 
 - A room's owners are told 14 days before, in their inbox, and by email if they leave it unread. If the room has no owner left, the organisation's owners and admins are told. Opening the room keeps it.
 - What counts as use is opening it, writing in its chat, editing its files, or an agent or `cc` working in it. Seeing it in a list doesn't.
-- Interviews are never deleted this way, nor rooms with automations.
+- Interviews are never deleted this way, nor rooms with automations or pipelines that start by themselves.
 - The page says how many rooms have been unused that long before you save. At most 200 are deleted in a day, and each one is in the audit log by name.
 - To keep a copy first, use **Settings → Export**.
 

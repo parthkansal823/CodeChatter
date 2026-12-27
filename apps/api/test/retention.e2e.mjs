@@ -92,7 +92,7 @@ try {
   // Unused rooms, after 90 days.
   const org = orgs[2];
   const old = { orgId: org, createdBy: owner.id, lastOpenedAt: ago(200), lastActiveAt: ago(200) };
-  const [idle, chatty, edited, interview, automated, waiting, opened, alone] = "ACEIWTRN".split("").map(code);
+  const [idle, chatty, edited, interview, automated, waiting, opened, alone, piped] = "ACEIWTRNP".split("").map(code);
   await db.insert(schema.rooms).values([
     { ...old, id: idle, name: "Idle" },
     { ...old, id: chatty, name: "Chatty", lastActiveAt: ago(5) },
@@ -101,6 +101,7 @@ try {
     { ...old, id: automated, name: "Automated", settings: { automationTriggers: { flow: { kind: "schedule" } } } },
     { ...old, id: waiting, name: "Waiting", settings: { automationWaits: { run: {} } } },
     { ...old, id: opened, name: "Opened" },
+    { ...old, id: piped, name: "Piped", settings: { pipelineStarts: { "pipelines/nightly.yaml": { enabled: true } } } },
     { ...old, id: alone, name: "Nobody's", settings: { automationTriggers: {} } },
   ]);
   await db.insert(schema.roomMembers).values([idle, opened].map((roomId) => ({ roomId, userId: owner.id, role: "owner" })));
@@ -132,7 +133,7 @@ try {
   check("and a day short of two weeks, all are there", (await day(13))?.rooms === 0 && (await left()) === all);
   await repository.markOpened([opened]);
   const gone = await day(14.1);
-  check("then the unused ones go, and not one that's been opened, used in any way, an interview or with automations", gone?.rooms === 2 && (await left()) === "Automated,Chatty,Edited,Interview,Opened,Waiting", await left());
+  check("then the unused ones go, and not one that's been opened, used in any way, an interview, or with automations or pipelines that start by themselves", gone?.rooms === 2 && (await left()) === "Automated,Chatty,Edited,Interview,Opened,Piped,Waiting", await left());
   check("with their files, history and sandbox", cleared.includes(`sandbox ${idle}`) && cleared.includes(`access ${idle}`) && cleared.includes(`files ${idle}`) && (await db.$count(schema.docUpdates, eq(schema.docUpdates.docName, `room:${idle}:files`))) === 0, cleared.join(" "));
   check("each in the audit log by name", written.map((entry) => `${entry.action} ${entry.data.name}`).sort().join() === "room.delete Idle,room.delete Nobody's", JSON.stringify(written));
 

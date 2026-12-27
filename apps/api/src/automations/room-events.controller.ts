@@ -1,12 +1,12 @@
 /**
  * The API's side of what a room's sandbox asks for itself, through the runner (its token says which room; no session):
- * - room events the runner sees for automations: commits made in the sandbox, read from its git's reflog by the agent (sandbox/agent/src/git-log.ts),
+ * - room events the runner sees for automations: how a pipeline's run ended (pipelines.ts there), and commits made in the sandbox, read from its git's reflog by the agent (sandbox/agent/src/git-log.ts),
  *   queued like the rest (room-activity.ts);
  * - a message in the room's chat from a flow's "Post to the room's chat" step (sandbox/image/automation/builtins.mjs), which reaches here through the
  *   agent's gateway door and the runner (apps/runner/src/gateway.ts). It's marked as the automations', never as a person's.
  */
 import { verifyServiceToken } from "@codechatter/auth/service-token";
-import { RoomCode, type GitEventData, type RoomEventPerson } from "@codechatter/contracts";
+import { PIPELINE_TRIGGERS, PipelinePath, RoomCode, type GitEventData, type PipelineEventData, type RoomEventPerson } from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, HttpException, HttpStatus, Inject, NotFoundException, Post, Req, UnauthorizedException } from "@nestjs/common";
 import type { Request } from "express";
 import type { Redis } from "ioredis";
@@ -39,6 +39,19 @@ const SandboxCommits = z.object({
     .min(1)
     .max(20),
 });
+const PipelineEnd = z.object({
+  event: z.literal("pipeline.finished"),
+  id: z.string().max(64),
+  path: PipelinePath,
+  name: z.string().max(80),
+  state: z.enum(["succeeded", "warned", "failed", "stopped", "lost"]),
+  failed: z.boolean(),
+  message: z.string().max(2000).nullable(),
+  trigger: z.enum(PIPELINE_TRIGGERS),
+  startedBy: z.string().max(80).nullable(),
+  durationMs: z.number().int().min(0),
+});
+const RunnerEvent = z.discriminatedUnion("event", [SandboxCommits, PipelineEnd]);
 const ChatPost = z.object({ text: z.string().trim().min(1, "Say something to post.").max(4000, "A message is up to 4,000 characters.") });
 
 @Public()
@@ -87,8 +100,12 @@ export class RoomEventsController {
     const claims = verifyServiceToken(this.env.SERVICE_SECRET, req.headers.authorization?.replace(/^Bearer /, ""), "api");
     if (!claims) throw new UnauthorizedException("This address is only for CodeChatter's own services.");
     const room = RoomCode.safeParse(claims.sub);
-    const input = SandboxCommits.safeParse(body);
+    const input = RunnerEvent.safeParse(body);
     if (!room.success || !input.success) throw new BadRequestException("That isn't a room event.");
+    if (input.data.event === "pipeline.finished") {
+      const { event, ...run } = input.data;
+      return queueRoomEvent(this.redis, { room: room.data, event, at: Date.now(), by: [{ id: null, name: run.startedBy ?? "The room" }], data: run satisfies PipelineEventData });
+    }
     // Who git says made them: a name and an email, not an account.
     const by: RoomEventPerson[] = [...new Set(input.data.commits.map((each) => each.author.name || each.author.email))].map((name) => ({ id: null, name }));
     const data: GitEventData = { branch: input.data.branch, commits: input.data.commits };

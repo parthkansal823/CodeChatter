@@ -1007,6 +1007,20 @@ What's left is in `docs/pending.md` under step 11.
 - `apps/web/test/research.e2e.mjs` (51 checks in a browser: the template, the layout, a real build, a mistake and going to it, as I type, citing, `\cite` completion, adding by DOI with the lookup stood in for, the notebook's figure in the paper, two people, and the code layout)
 - `a11y.e2e.mjs` includes the layout with a paper's problems, what LaTeX said and the References tool
 
+### Pipelines ✅ (2026-12-27)
+
+The owner's idea of 2026-11-06: what Jenkins does, in a room. Our own rather than Jenkins itself, which is heavy, and hard to make safe for many rooms. Guide: `docs/pipelines.md`.
+
+- **A file each,** `pipelines/*.yaml`: stages that run one after another, each a command or up to ten side by side; `ask` (someone in the room answers first), `retry`, `optional`, `timeout`, `in` and `env`; and `finally`, which runs whatever happened. The sandbox reads it (`sandbox/image/pipeline.py`, with the PyYAML dbt brings), so there's one reader; `apps/web/public/schemas/pipeline.json` completes and checks it in the editor.
+- **A run** goes on in the sandbox by itself, one at a time in a room, with up to ten waiting. Its record and each step's output are files in `~/pipelines`, so everyone's tool reads the same thing, live. The lock is the kernel's, so a run cut off (the sandbox stopped, out of memory) is seen as that and holds nothing up. A step gets the room's `.env` as Run does, the room's own tools, and what started the run.
+- **Stop** ends what's running and leaves `finally` to run; again, and that ends too.
+- **By themselves:** `on` in the file says what starts one (a schedule, a commit in the sandbox, a commit to GitHub from the room, files, a chat message), and it counts once someone who can run code turns it on, as a file can come with a pull. It's kept in the room's settings, so it works while the sandbox sleeps, and follows the file from the next run. Each time on a schedule is claimed in Valkey, so several API servers start it once. Whoever turned it on is told when it starts failing, once. On and off are in the audit log.
+- **The tool** makes the first pipeline from the room's files (JavaScript, Python, Go, Rust, Maven, Gradle), shows each stage and step as it goes, a step's output as it comes, and the runs before. **Ask the AI why** hands it a failed step's command and the end of its output.
+- **With it:** a notification can open an app of its room (`?tool=pipelines`), and automations can start when a pipeline fails or finishes. A room with a pipeline that starts by itself is never deleted as unused, and the AI's agent asks before it changes one.
+- **Where:** `packages/contracts/src/pipelines.ts`, `apps/runner/src/pipelines.ts`, `apps/api/src/pipelines/`, `apps/web/components/room/tools/pipelines/`.
+- **Tests:** `apps/runner/test/pipelines.e2e.mjs` (27, real runs in a sandbox) and `pipeline-starts.e2e.mjs` (20, with two API servers), `apps/web/test/pipelines.e2e.mjs` (32, two people), three screens in `a11y`, and unit tests beside the code.
+- **Limits:** the runs are on the sandbox's own disk, so they go if it's made again from nothing. A pipeline that commits, started by commits, would start itself again: the guide says so.
+
 ### Automations, part one: Activepieces' engine in the sandbox, and the chart ✅ (2026-11-08)
 
 **What:** the owner's "n8n jaisa" automations, with nothing paid. A flow is a file in the room (`automations/<name>.flow.json`, in Activepieces' own format), drawn as a chart of boxes and arrows. Running it runs Activepieces' real engine and pieces (MIT) inside the room's sandbox, and the chart lights up step by step: what ran, which branch was taken, what failed, and what each step took in and gave out.

@@ -1,0 +1,430 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "A CodeChatter pipeline",
+  "description": "Stages that run one after another in the room's sandbox. Open Pipelines to run it.",
+  "type": "object",
+  "required": [
+    "stages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the pipeline is called. The file's name if it isn't said.",
+      "maxLength": 80
+    },
+    "on": {
+      "type": "object",
+      "description": "What starts it by itself, once it's turned on in Pipelines.",
+      "additionalProperties": false,
+      "properties": {
+        "schedule": {
+          "type": "string",
+          "minLength": 1,
+          "description": "When, as cron, in quotes: minute, hour, day, month, weekday.",
+          "maxLength": 100,
+          "examples": [
+            "0 2 * * *",
+            "0 9 * * 1-5",
+            "*/30 * * * *"
+          ]
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The schedule's timezone. UTC if it isn't said.",
+          "maxLength": 64,
+          "examples": [
+            "UTC",
+            "Asia/Kolkata",
+            "Europe/London",
+            "America/New_York"
+          ]
+        },
+        "commit": {
+          "type": "boolean",
+          "description": "After a commit made in the sandbox."
+        },
+        "push": {
+          "type": "boolean",
+          "description": "After the room's files are committed to GitHub from Source Control."
+        },
+        "files": {
+          "description": "When files matching these change. A list, or one with commas.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "examples": [
+            "src/**",
+            "**/*.py"
+          ]
+        },
+        "chat": {
+          "type": "string",
+          "minLength": 1,
+          "description": "When a chat message starts with this.",
+          "maxLength": 100,
+          "examples": [
+            "/deploy",
+            "/test"
+          ]
+        }
+      }
+    },
+    "env": {
+      "type": "object",
+      "description": "Variables every command gets. Don't write secrets here: they belong in .env.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$"
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "timeout": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 240,
+      "description": "Minutes the whole run may take. 30 if it isn't said."
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "description": "What it does, in order. A stage starts once the one before it has passed.",
+      "items": {
+        "$ref": "#/definitions/stage"
+      }
+    },
+    "finally": {
+      "type": "array",
+      "maxItems": 30,
+      "description": "What runs at the end whatever happened, to clean up or to tell someone.",
+      "items": {
+        "$ref": "#/definitions/last"
+      }
+    }
+  },
+  "definitions": {
+    "step": {
+      "type": "object",
+      "required": [
+        "run"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it's called. Its command if it isn't said.",
+          "maxLength": 80
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The command, in bash. More than one line goes under a |, and it stops at the first that fails.",
+          "maxLength": 8000
+        },
+        "in": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The folder it runs in, from the room's top. The room's top if it isn't said."
+        },
+        "env": {
+          "type": "object",
+          "description": "Variables for its commands, over the pipeline's own.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "timeout": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 240,
+          "description": "Minutes it may take before it's stopped, and counts as failed."
+        },
+        "retry": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "How many more times to try it if it fails."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "If it fails, the pipeline goes on, and ends as passed with warnings."
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the stage is called.",
+          "maxLength": 80
+        },
+        "ask": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A question someone in the room answers before it goes on. No answer in an hour, or a no, stops the run.",
+          "maxLength": 300
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The command, in bash. More than one line goes under a |, and it stops at the first that fails.",
+          "maxLength": 8000
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/definitions/step"
+          },
+          "description": "Commands that run side by side. The stage passes once they all have."
+        },
+        "in": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The folder it runs in, from the room's top. The room's top if it isn't said."
+        },
+        "env": {
+          "type": "object",
+          "description": "Variables for its commands, over the pipeline's own.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "timeout": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 240,
+          "description": "Minutes it may take before it's stopped, and counts as failed."
+        },
+        "retry": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "How many more times to try it if it fails."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "If it fails, the pipeline goes on, and ends as passed with warnings."
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "run"
+          ],
+          "not": {
+            "required": [
+              "steps"
+            ]
+          }
+        },
+        {
+          "required": [
+            "steps"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "run"
+                ]
+              },
+              {
+                "required": [
+                  "in"
+                ]
+              },
+              {
+                "required": [
+                  "timeout"
+                ]
+              },
+              {
+                "required": [
+                  "retry"
+                ]
+              },
+              {
+                "required": [
+                  "optional"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "ask"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "run"
+                ]
+              },
+              {
+                "required": [
+                  "steps"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "last": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the stage is called.",
+          "maxLength": 80
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The command, in bash. More than one line goes under a |, and it stops at the first that fails.",
+          "maxLength": 8000
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/definitions/step"
+          },
+          "description": "Commands that run side by side. The stage passes once they all have."
+        },
+        "in": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The folder it runs in, from the room's top. The room's top if it isn't said."
+        },
+        "env": {
+          "type": "object",
+          "description": "Variables for its commands, over the pipeline's own.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "timeout": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 240,
+          "description": "Minutes it may take before it's stopped, and counts as failed."
+        },
+        "retry": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "How many more times to try it if it fails."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "If it fails, the pipeline goes on, and ends as passed with warnings."
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "run"
+          ],
+          "not": {
+            "required": [
+              "steps"
+            ]
+          }
+        },
+        {
+          "required": [
+            "steps"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "run"
+                ]
+              },
+              {
+                "required": [
+                  "in"
+                ]
+              },
+              {
+                "required": [
+                  "timeout"
+                ]
+              },
+              {
+                "required": [
+                  "retry"
+                ]
+              },
+              {
+                "required": [
+                  "optional"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

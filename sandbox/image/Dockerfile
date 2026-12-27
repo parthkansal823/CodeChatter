@@ -211,6 +211,8 @@ RUN set -eu; \
     rm -rf "$target/bin"; \
     PYTHONPATH="$target" python3 -c "import dbt.cli.main"
 COPY image/flow.py /out/lib/codechatter/flow.py
+# The Pipelines tool (apps/runner/src/pipelines.ts), which reads YAML with dbt's own PyYAML.
+COPY image/pipeline.py /out/lib/codechatter/pipeline.py
 COPY image/flow-profiles.yml /out/lib/codechatter/flow-profile/profiles.yml
 COPY --chmod=755 image/dbt /out/bin/dbt
 

@@ -28,6 +28,7 @@ A collaborative IDE in the browser. People in a room edit the same files live, a
 - **Tools beside the code.**
   - Docs, a task board, a whiteboard, a design canvas and diagrams.
   - An HTTP client, an MCP inspector, a prompt playground and code analysis.
+  - [Pipelines](docs/pipelines.md): checks, tests and builds, stage by stage, by hand, on a schedule or after a commit.
   - Automations: flows that run on a schedule, a webhook or an event in the room.
   - For data: notebooks, dbt, Spark with Delta Lake, and MLflow.
 - **Interviews.** Question papers, a timer, hidden tests, scorecards, and a fair record of what happened.

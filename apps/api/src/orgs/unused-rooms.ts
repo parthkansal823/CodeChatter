@@ -13,4 +13,5 @@ export const editedSince = (at: SQL) => sql`exists (select 1 from ${docUpdates} 
 /** Rooms of this organisation that nobody has used since then, and that may be deleted for it. */
 export const unusedSince = (orgId: string, since: Date): SQL => sql`(${rooms.orgId} = ${orgId} and ${rooms.kind} = 'workspace' and ${lastUsed} < ${time(since)} and not ${editedSince(time(since))}
   and coalesce(${rooms.settings} -> 'automationTriggers', '{}'::jsonb) in ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb)
-  and coalesce(${rooms.settings} -> 'automationWaits', '{}'::jsonb) in ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb))`;
+  and coalesce(${rooms.settings} -> 'automationWaits', '{}'::jsonb) in ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb)
+  and coalesce(${rooms.settings} -> 'pipelineStarts', '{}'::jsonb) in ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb))`;

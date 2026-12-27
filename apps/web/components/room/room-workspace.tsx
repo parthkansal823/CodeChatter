@@ -27,6 +27,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { usePanelRef } from "react-resizable-panels";
@@ -233,6 +234,20 @@ function Workspace() {
   const togglePin = (id: string) =>
     useEditorSettings.getState().update({ pinnedApps: pinnedApps.includes(id) ? pinnedApps.filter((each) => each !== id) : [...pinnedApps, id] });
   const mainTool = tools.find((tool) => tool.id === mainToolId && tool.placement === "main") ?? null;
+
+  // A link to an app of the room, from a notification: ?tool=pipelines opens it, once, and leaves the address as it was.
+  const linkedTool = useSearchParams().get("tool");
+  const [openedLink, setOpenedLink] = useState<string | null>(null);
+  if (linkedTool !== openedLink) {
+    setOpenedLink(linkedTool);
+    if (mainTools.some((tool) => tool.id === linkedTool)) setMainToolId(linkedTool);
+  }
+  useEffect(() => {
+    if (!linkedTool) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tool");
+    window.history.replaceState(null, "", url);
+  }, [linkedTool]);
 
   const files = useMemo(() => new Map(flatten(tree).map((n) => [n.id, n])), [tree]);
   const openTabs = tabs.open.map((id) => files.get(id)).filter((n): n is TreeNode => Boolean(n));

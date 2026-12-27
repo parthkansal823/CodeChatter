@@ -28,7 +28,7 @@ export type Surroundings = {
 
 const isChange = (action: AgentAction): action is Extract<AgentAction, { content: string }> => action.kind === "edit" || action.kind === "create";
 /** Files that start things when they're saved: the room's setup, automations, GitHub's workflows. */
-const STARTS_THINGS = /(^|\/)room\.json$|\.flow\.json$|^\.github\/|^\.devcontainer(\/|\.json$)/i;
+const STARTS_THINGS = /(^|\/)room\.json$|\.flow\.json$|^pipelines\/|^\.github\/|^\.devcontainer(\/|\.json$)/i;
 /** Models sometimes write "the rest stays the same" instead of the rest. Shorter files are quick to put back. */
 const WORTH_CHECKING_LINES = 20;
 

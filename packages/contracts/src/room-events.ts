@@ -16,6 +16,8 @@ export const ROOM_EVENTS = {
   "tests.finished": { label: "Tests are run", about: "Someone runs a file's tests in the Tests tab, whatever the result. The flow gets each test's result." },
   "git.commit": { label: "A commit is made in the sandbox", about: "Someone commits with git in a terminal, or with Git in the sandbox in Source control. The flow gets the branch and each commit's message and author." },
   "chat.message": { label: "A chat message", about: "Someone posts in the room's chat. Choose what it starts with, such as /deploy, to make it a command." },
+  "pipeline.failed": { label: "A pipeline fails", about: "A run of one of the room's pipelines fails, however it was started. The flow gets which one, why, and who or what started it." },
+  "pipeline.finished": { label: "A pipeline finishes", about: "A run of one of the room's pipelines ends, whatever the result." },
   "repo.commit": { label: "A commit is pushed", about: "Someone commits and pushes from Source control." },
   "repo.pull-request": { label: "A pull request is opened", about: "Someone opens a pull request from Source control." },
   "repo.publish": { label: "The room is published to GitHub", about: "Someone makes a GitHub repository of the room." },
@@ -70,6 +72,7 @@ export function keptRoomEvent(settings: RoomEventSettings): RoomEventSettings {
 export function eventNamesOf(event: { event: RoomEventName; data?: Record<string, unknown> }): RoomEventName[] {
   if (event.event === "run.finished" && event.data?.failed === true) return ["run.finished", "run.failed"];
   if (event.event === "tests.finished" && event.data?.failed === true) return ["tests.finished", "tests.failed"];
+  if (event.event === "pipeline.finished" && event.data?.failed === true) return ["pipeline.finished", "pipeline.failed"];
   return [event.event];
 }
 
@@ -111,6 +114,8 @@ export type TestsEventData = {
 export type SandboxCommit = { commit: string; parent: string | null; kind: "commit" | "initial" | "amend" | "merge" | "cherry-pick" | "revert"; message: string; author: { name: string; email: string }; at: string };
 /** What a flow on a commit in the sandbox is given as `data`. */
 export type GitEventData = { branch: string | null; commits: SandboxCommit[] };
+/** What a flow on a pipeline's run is given as `data` (from the runner, as the run ends). */
+export type PipelineEventData = { id: string; path: string; name: string; state: string; failed: boolean; message: string | null; trigger: string; startedBy: string | null; durationMs: number };
 /** What a flow on a chat message is given as `data`: the message, and what follows the start it listens for. */
 export type ChatEventData = { id: string; text: string; args: string };
 

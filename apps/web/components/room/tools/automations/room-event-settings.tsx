@@ -77,6 +77,11 @@ export function exampleOf(event: RoomEventName, me: { id: string; name: string }
       by: [{ id: null, name: me.name }],
       data: { branch: "main", commits: [{ commit: "4f2a9c1…", parent: "9b1e0d7…", kind: "commit", message: "Fix the parser", author: { name: me.name, email: "you@example.com" }, at: base.at }] },
     };
+  if (event === "pipeline.failed" || event === "pipeline.finished")
+    return {
+      ...base,
+      data: { id: "20261117-101500-a1b2c3", path: "pipelines/check.yaml", name: "Check", state: "failed", failed: true, message: "“Test” failed: exit code 1.", trigger: "commit", startedBy: me.name, durationMs: 41_200 },
+    };
   if (event === CHAT_EVENT) return { ...base, data: { id: "msg_…", text: "/deploy staging", args: "staging" } };
   if (event === "repo.commit") return { ...base, data: { branch: "main", sha: "4f2a9c1", files: 3 } };
   if (event === "repo.pull-request") return { ...base, data: { number: 42, url: "https://github.com/you/repo/pull/42" } };

@@ -113,7 +113,7 @@ While it works, the bar over the message box says what it's doing. **Stop** ends
 
 You can look at the chat while it works: it tells you when it's done, or needs you. If you close the panel it stops, and offers to **Carry on** when you open it again.
 
-Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations), or one somebody else has open. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
+Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations, pipelines), or one somebody else has open. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
 
 ### Your keys stay yours
 
@@ -146,7 +146,7 @@ Open them from **Apps**.
 | For | Tools |
 |---|---|
 | Writing and planning | Docs, Tasks, Design, Whiteboard, Diagrams |
-| Building and running | API (send and keep requests), Automations (flows that run by themselves), MCP, Kubernetes |
+| Building and running | API (send and keep requests), Pipelines (checks, tests and builds, stage by stage), Automations (flows that run by themselves), MCP, Kubernetes |
 | Checking | Analysis (linters, security, secrets), Prompts, Dependencies |
 | Data | Databases, Lakehouse (Spark, Delta Lake, MLflow), Flow (dbt) |
 | Beside the code | AI, Werk, Notes, Tours, Activity, References |
@@ -157,6 +157,7 @@ A few worth knowing:
 - **Tours** walks someone new through the code, one stop at a time, with your notes. Each person plays it at their own pace.
 - **API** runs small scripts before and after a request, keeps cookies, and imports from cURL, OpenAPI and Postman.
 - **Prompts** tries one prompt on several models side by side. Its test cases give a pass rate, so you see whether a change helped.
+- **Pipelines** runs your lint, tests and build stage by stage, as Jenkins does: by hand, on a schedule, after a commit or from the chat. It makes the first one from the room's files, and can ask someone before a step such as a deploy. See [Pipelines](pipelines.md).
 - **Automations** starts a flow on a schedule, from a webhook, or when something happens in the room, such as a failed test. It can import n8n's workflows.
 - **References** finds a paper by its DOI or arXiv id, for papers written in LaTeX with the PDF beside them.
 

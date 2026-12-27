@@ -1,7 +1,7 @@
 import type { RoomAction, RoomSummary } from "@codechatter/contracts";
 import type { TreeNode } from "@codechatter/workspace-model";
 import type { LucideIcon } from "lucide-react";
-import { Activity, BookMarked, Bot, Boxes, ClipboardList, Database, FlaskConical, GitFork, NotebookPen, NotebookText, PenTool, Plug, Presentation, ScanSearch, Send, ShieldAlert, Sparkles, Warehouse, Workflow, Zap } from "lucide-react";
+import { Activity, BookMarked, Bot, Boxes, ClipboardList, Database, FlaskConical, GitFork, ListChecks, NotebookPen, NotebookText, PenTool, Plug, Presentation, ScanSearch, Send, ShieldAlert, Sparkles, Warehouse, Workflow, Zap } from "lucide-react";
 import type { ComponentType } from "react";
 
 import type { Tone } from "@/components/ui/icon-tile";
@@ -136,6 +136,15 @@ export const ROOM_TOOLS: RoomTool[] = [
     // A flow runs in the sandbox, and an interview isn't the place for it.
     visible: (can, room) => can("code.run") && room.kind !== "interview",
     load: () => import("./automations/automations-tool"),
+  },
+  {
+    id: "pipelines",
+    label: "Pipelines",
+    icon: ListChecks, description: "Checks, tests and builds, stage by stage, like Jenkins", group: "Build and run",
+    placement: "main",
+    // Its commands run in the sandbox, and an interview isn't the place for it.
+    visible: (can, room) => can("code.run") && room.kind !== "interview",
+    load: () => import("./pipelines/pipelines-tool"),
   },
   {
     id: "kubernetes",

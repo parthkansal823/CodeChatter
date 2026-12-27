@@ -28,7 +28,7 @@ test("always asks about secrets, what starts by itself, a file someone has open,
     assert.match(whyAsk(act("edit", path), world("edits"))!, /secrets/);
   }
   assert.equal(whyAsk(act("read", ".env.example"), world("safe")), null);
-  for (const path of ["room.json", ".github/workflows/ci.yml", "flows/nightly.flow.json", ".devcontainer/devcontainer.json"]) assert.match(whyAsk(act("edit", path), world("edits"))!, /starts by itself/);
+  for (const path of ["room.json", ".github/workflows/ci.yml", "flows/nightly.flow.json", "pipelines/check.yaml", ".devcontainer/devcontainer.json"]) assert.match(whyAsk(act("edit", path), world("edits"))!, /starts by itself/);
   assert.equal(whyAsk(act("edit"), world("edits", { openBy: () => ["Priya"] })), "Priya has this file open.");
   assert.equal(whyAsk(act("edit"), world("edits", { openBy: () => ["Priya", "Sam"] })), "Priya and Sam have this file open.");
   assert.equal(whyAsk(act("edit"), world("edits", { openBy: () => ["Priya", "Sam", "Lee"] })), "Priya and 2 others have this file open.");

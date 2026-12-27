@@ -53,6 +53,8 @@ function yamlMonaco(): typeof monaco {
   return { ...monaco, editor: { ...monaco.editor, createWebWorker } } as unknown as typeof monaco;
 }
 
+const PIPELINE_FILES = ["workspace/pipelines/*.yaml", "workspace/pipelines/*.yml"];
+
 let ready: Promise<void> | null = null;
 let workspaceFiles: RegisteredFileSystemProvider | null = null;
 
@@ -112,9 +114,13 @@ export function ensureMonaco(): Promise<void> {
     // YAML: completions, hover and checks, and for Kubernetes manifests the schemas of the
     // playground's Kubernetes (scripts/kubernetes-schema.mjs). A kind's schema applies only
     // to a document whose apiVersion and kind name it, so other YAML just gets the syntax.
+    // The room's pipelines have a schema of their own (sandbox/image/pipeline.py reads them).
     configureMonacoYaml(yamlMonaco(), {
       enableSchemaRequest: true,
-      schemas: [{ uri: new URL("/schemas/kubernetes.json", window.location.origin).href, fileMatch: ["**/*.yaml", "**/*.yml"] }],
+      schemas: [
+        { uri: new URL("/schemas/kubernetes.json", window.location.origin).href, fileMatch: ["**/*.yaml", "**/*.yml", ...PIPELINE_FILES.map((files) => `!${files}`)] },
+        { uri: new URL("/schemas/pipeline.json", window.location.origin).href, fileMatch: PIPELINE_FILES },
+      ],
     });
     registerInlineCompletions();
     registerSnippets();

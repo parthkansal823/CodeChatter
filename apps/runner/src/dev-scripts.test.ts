@@ -9,7 +9,7 @@ describe("devScriptMounts", () => {
     const mounts = devScriptMounts({ NODE_ENV: "development", SANDBOX_DEV_SCRIPTS: "../../sandbox/image" }, () => true);
     expect(mounts).toHaveLength(DEV_SCRIPTS.length);
     expect(mounts[0]).toEqual({ Type: "bind", Source: join(resolve("../../sandbox/image"), "automation/host.mjs"), Target: "/usr/local/lib/codechatter/automation/host.mjs", ReadOnly: true });
-    expect(mounts.at(-1)?.Target).toBe("/usr/local/lib/codechatter/automation.py");
+    expect(mounts.at(-1)?.Target).toBe("/usr/local/lib/codechatter/pipeline.py");
   });
 
   it("leaves out a script the repo doesn't have", () => {

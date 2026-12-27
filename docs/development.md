@@ -99,6 +99,7 @@ Use this script even for one suite. It clears the sign-in limit between suites, 
 | Accounts | `account-security`, `api-wrong-passwords`, `account-data-rules`, `account-data`, `two-factor-replay` |
 | Interviews | `interview-rules`, `interview-papers`, `interviews`, `interview-modes` |
 | Automations | `automations-runner`, `automation-hooks`, `automations` |
+| Pipelines | `pipelines-runner`, `pipeline-starts`, `pipelines` |
 | Any screen | `a11y`, `csp` |
 
 Some suites aren't in that list, because they need more than the dev stack. Each says what it needs at the top of its file:

@@ -42,6 +42,8 @@ const LABELS: Record<string, string> = {
   "org.sso.connect": "Connected their account to single sign-on",
   "repo.commit": "Committed to GitHub",
   "repo.gist": "Published a gist",
+  "pipeline.off": "Turned off a pipeline's own starts",
+  "pipeline.on": "Turned on a pipeline's own starts",
   "repo.publish": "Published to GitHub",
   "repo.pull-request": "Opened a pull request",
   "room.create": "Created a room",

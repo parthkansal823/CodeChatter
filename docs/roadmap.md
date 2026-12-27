@@ -28,6 +28,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Pipelines: a room's checks, tests and builds, stage by stage, by hand, on a schedule, after a commit, when files change or from the chat |
 | 27 Dec | Single sign-on: an organisation's people sign in with its own accounts (Okta, Entra ID, Google Workspace, Keycloak), and it can ask for nothing else |
 | 27 Dec | A room can't fill the server's disk: past its limit it stops, and opens only to be cleaned up |
 | 27 Dec | Signing out a device, from there or another, ends its video call and its previews too |
@@ -62,7 +63,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
 | 8 · Teams and admin | 🟡 | SCIM |
-| 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
+| 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; files kept from pipelines |
 | 10 · Hardening and launch | 🟡 | Deploying, when the owner chooses where; traces |
 | 11 · Interviews and assessments | ✅ | |
 | 12 · Recruiter kit | 🟡 | A GIF and the video |
@@ -196,7 +197,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
   - ✅ 195 examples for coding (93 run here), and importing n8n's workflows
   - ⬜ an AI agent step, forms, signing in to services with OAuth, services calling in, more services' pieces
 - ✅ Public REST API and the `cc` tool: a room's files in a folder of your own, kept the same both ways, and its commands from a terminal or CI
-- ⬜ Pipelines, Jenkins-style; browser sign-in for the MCP server
+- ✅ Pipelines, Jenkins-style: stages and side-by-side steps in a file, live output, a question before a stage, starting by themselves, and told when they fail
+- ⬜ Files kept from a pipeline's run, a push to GitHub from outside starting one; browser sign-in for the MCP server
 
 ## Step 10 · Hardening and launch 🟡 ← now
 
