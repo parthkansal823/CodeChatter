@@ -8,6 +8,7 @@ import type { Redis } from "ioredis";
 import { uuidv7 } from "./ids.js";
 import type { OriginPolicy } from "./origins.js";
 import { schemaShapingOptions } from "./options.js";
+import { passwordGuardHooks } from "./password-guard.js";
 import { hashPassword, isLegacyHash, verifyPassword } from "./password.js";
 import { valkeyStorage } from "./storage.js";
 import { totpReplayHooks } from "./totp-replay.js";
@@ -177,6 +178,7 @@ export function isLoopback(url: string): boolean {
 export function createAuth(options: CreateAuthOptions) {
   const { db, redis, mail, appUrl, secret, production, oauth, origins } = options;
   const totpReplay = totpReplayHooks(redis, secret);
+  const passwordGuard = passwordGuardHooks(redis, secret);
   // Production cookies are Secure; over plain http the browser drops them and
   // every sign-in "succeeds" without a session. Refuse to boot instead, unless
   // it's this machine: browsers treat http://localhost as secure and keep the
@@ -266,6 +268,7 @@ export function createAuth(options: CreateAuthOptions) {
       window: 60,
       max: 120,
       customRules: {
+        // For each address. For each account: password-guard.ts.
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 3600, max: 10 },
         "/request-password-reset": { window: 600, max: 5 },
@@ -301,6 +304,7 @@ export function createAuth(options: CreateAuthOptions) {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         await totpReplay.before(ctx);
+        await passwordGuard.before(ctx);
         // The normal hook also protects new invitations; this covers the plugin's resend fast path.
         if (ctx.path !== "/organization/invite-member") return;
         const session = await getSessionFromCtx(ctx);
@@ -317,6 +321,7 @@ export function createAuth(options: CreateAuthOptions) {
       // proven correct; the plaintext exists only during this request.
       after: createAuthMiddleware(async (ctx) => {
         await totpReplay.after(ctx, ctx.context.returned);
+        await passwordGuard.after(ctx, ctx.context.returned);
         if (ctx.path !== "/sign-in/email") return;
         const session = ctx.context.newSession;
         const password = (ctx.body as { password?: unknown } | undefined)?.password;

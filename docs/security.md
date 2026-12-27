@@ -47,6 +47,7 @@ A room's owner can also turn on services its automations call. They go through t
 - Two-factor sign-in uses an authenticator app. A code works once, and an organisation can require it.
 - A session lasts 30 days, renewed as it's used. Sessions are kept on the server, so signing out ends one at once, along with the documents, chat and terminals it had open.
 - Cookies are Secure in production, and the API won't start in production without HTTPS.
+- Guessing at one account stops after 10 wrong passwords in 15 minutes, from however many addresses they come. The account's owner isn't kept out: a browser that has signed in to it before is counted separately, and a new password from the link in their mail lets them in at once. Two-factor codes have the same limit.
 - Sign-in, sign-up, password reset, verification mails and two-factor codes all have rate limits: for example, 10 sign-in attempts a minute from one address. The API as a whole has one for each person and each address.
 
 ## Who can do what
@@ -109,7 +110,7 @@ An organisation's audit log says who did what, when and from which address. Inst
 - Signing out doesn't end a video call that's under way, or a preview that's already open (its own cookie lasts up to 12 hours, and stops working when the person leaves the room).
 - There's no single sign-on or SCIM.
 - An outside security review hasn't been done. Claude has done [one from the inside](#the-review-before-launch).
-- Wrong passwords are limited for each address (10 a minute), not for each account. Someone with many addresses can keep guessing at one account, so turn on two-factor sign-in.
+- While someone is guessing at your account, signing in with a password from a browser you've never used for it is refused as well. Set a new password from the link in your mail, or use Google or GitHub if you've connected them.
 - On Kubernetes, previews are by default under the app's own domain (`preview.<host>`), where a page can set cookies that the app also gets. Give them a domain of their own with `previewOrigin`.
 
 ## The review before launch

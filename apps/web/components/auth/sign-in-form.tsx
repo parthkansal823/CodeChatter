@@ -14,6 +14,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { TryDemoButton } from "@/components/marketing/try-demo-button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { tooManyTries } from "@/lib/too-many-tries";
 
 const Schema = z.object({
   email: z.email("Enter a valid email address."),
@@ -49,11 +50,8 @@ export function SignInForm({
     }
     form.setError("root", {
       message:
-        error.status === 429
-          ? "Too many attempts. Wait a minute, then try again."
-          : error.code === "INVALID_EMAIL_OR_PASSWORD"
-            ? "That email and password don't match."
-            : (error.message ?? "Couldn't sign in. Try again."),
+        tooManyTries(error) ??
+        (error.code === "INVALID_EMAIL_OR_PASSWORD" ? "That email and password don't match." : (error.message ?? "Couldn't sign in. Try again.")),
     });
   }
 

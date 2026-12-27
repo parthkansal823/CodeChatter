@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { tooManyTries } from "@/lib/too-many-tries";
 
 import { navigateFresh } from "./org-actions";
 
@@ -61,10 +62,10 @@ export function InvitationAuth({ mode, returnTo, google, github, showUnconfigure
         : await invitationAuthClient.signIn.email({ email: normalEmail, password, callbackURL: returnTo, rememberMe: true });
       if (result.error) {
         if (result.error.code === "EMAIL_NOT_VERIFIED") { setVerification(normalEmail); return; }
-        setError(result.error.status === 429 ? "Too many attempts. Wait a minute, then try again."
-          : result.error.code === "INVALID_EMAIL_OR_PASSWORD" ? "That email and password don't match."
+        setError(tooManyTries(result.error)
+          ?? (result.error.code === "INVALID_EMAIL_OR_PASSWORD" ? "That email and password don't match."
             : result.error.code?.startsWith("USER_ALREADY_EXISTS") ? "An account with this email already exists. Sign in instead."
-              : result.error.message ?? "Couldn't finish the request. Try again.");
+              : result.error.message ?? "Couldn't finish the request. Try again."));
         return;
       }
       if (!signUp && result.data && "twoFactorRedirect" in result.data && result.data.twoFactorRedirect) {

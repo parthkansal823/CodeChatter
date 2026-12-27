@@ -180,7 +180,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - `minimatch` (through `vscode-languageclient`, in the browser): a bad file pattern could slow down the tab it's in;
   - `katex` (through `mermaid`): low;
   - `esbuild` 0.18 (through `drizzle-kit`): only on a developer's machine.
-- ⬜ A limit on wrong passwords for each account, beside the one for each address
 
 ## Bugs to look at
 

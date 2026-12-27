@@ -100,6 +100,7 @@ const SUITES = [
     ["api-prompts", "prompts"],
     ["api-route-access", "route-access"],
     ["api-limits", "api-limits"],
+    ["api-wrong-passwords", "wrong-passwords"],
     ["api-preview-paths", "preview-paths"],
     ["api-upgrades", "upgrades"],
     ["api-ai-gateway", "gateway"],

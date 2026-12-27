@@ -13,6 +13,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { authClient } from "@/lib/auth-client";
+import { tooManyTries } from "@/lib/too-many-tries";
 
 type Action = "enable" | "disable" | "regenerate";
 type Setup = { uri: string; secret: string; backupCodes: string[] };
@@ -54,7 +55,7 @@ function TwoFactorControls({ hasPassword, enabled, changed }: { hasPassword: boo
     try {
       if (action === "enable") {
         const result = await authClient.twoFactor.enable({ password, method: "totp" });
-        if (result.error) { setError(result.error.status === 429 ? "Too many attempts. Wait a minute, then try again." : "Couldn't start setup. Check your password and try again."); return; }
+        if (result.error) { setError(tooManyTries(result.error) ?? "Couldn't start setup. Check your password and try again."); return; }
         if (!result.data || result.data.method !== "totp") throw new Error("Setup unavailable");
         const uri = new URL(result.data.totpURI);
         const secret = uri.searchParams.get("secret") ?? "";
@@ -63,7 +64,7 @@ function TwoFactorControls({ hasPassword, enabled, changed }: { hasPassword: boo
         setAction(null);
       } else if (action === "disable") {
         const result = await authClient.twoFactor.disable({ password });
-        if (result.error) { setError(result.error.status === 429 ? "Too many attempts. Wait a minute, then try again." : "Couldn't turn off two-factor sign-in. Check your password and try again."); return; }
+        if (result.error) { setError(tooManyTries(result.error) ?? "Couldn't turn off two-factor sign-in. Check your password and try again."); return; }
         setAction(null);
         setSetup(null);
         setBackupCodes(null);
@@ -71,7 +72,7 @@ function TwoFactorControls({ hasPassword, enabled, changed }: { hasPassword: boo
         await changed();
       } else {
         const result = await authClient.twoFactor.generateBackupCodes({ password });
-        if (result.error || !result.data?.backupCodes.length) { setError(result.error?.status === 429 ? "Too many attempts. Wait a minute, then try again." : "Couldn't create backup codes. Check your password and try again."); return; }
+        if (result.error || !result.data?.backupCodes.length) { setError((result.error && tooManyTries(result.error)) ?? "Couldn't create backup codes. Check your password and try again."); return; }
         setBackupCodes(result.data.backupCodes);
         setAction(null);
         toast.success("New backup codes created. The old codes no longer work.");

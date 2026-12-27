@@ -13,6 +13,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { tooManyTries } from "@/lib/too-many-tries";
 
 export function AccountProfile({ user, providers }: { user: { id: string; name: string; email: string }; providers: string[] }) {
   const router = useRouter();
@@ -76,7 +77,7 @@ export function PasswordSettings({ userId, email, hasPassword }: { userId: strin
       if (result.error) {
         setError(result.error.code === "INVALID_PASSWORD" ? "Your current password is incorrect."
           : result.error.status === 401 || result.error.status === 403 ? "Sign in again before changing your password."
-            : result.error.status === 429 ? "Too many attempts. Wait a minute, then try again." : "Couldn't change your password. Try again.");
+            : tooManyTries(result.error) ?? "Couldn't change your password. Try again.");
         return;
       }
       changed = true;

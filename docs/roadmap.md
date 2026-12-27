@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Guessing at one account's password stops after ten, from however many addresses, without keeping its owner out |
 | 27 Dec | Packages with published security problems updated: none rated high is left |
 | 27 Dec | The security review before launch: every way in tried as an attacker would, six problems fixed |
 | 27 Dec | gVisor: a server can run rooms' code behind a kernel of its own, on Docker or Kubernetes |
@@ -203,6 +204,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Sandbox security: rooms' code can run behind gVisor (`SANDBOX_RUNTIME`, off until a server has it)
 - ✅ A security review of every way in, with what it found fixed and tested ([what and how](security.md#the-review-before-launch))
 - ✅ Packages with published security problems updated (`ws`, `engine.io`, `nodemailer` and ten more)
+- ✅ Wrong passwords limited for each account, as well as for each address
 - ⬜ Cutover from v1
 
 ## Step 11 · Interviews and assessments ✅
