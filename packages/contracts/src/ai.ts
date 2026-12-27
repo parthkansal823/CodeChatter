@@ -171,6 +171,8 @@ export type AiStatus = {
   configured: boolean;
   provider: AiProviderName;
   model: string | null;
+  /** It's the account of the room's organisation (Settings, AI account), not this server's. */
+  own: boolean;
   /** The model accepts pasted images. */
   vision: boolean;
   /** Why AI isn't usable yet, in plain words (never contains a secret). */

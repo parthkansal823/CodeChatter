@@ -42,6 +42,7 @@ export function settingsPages(me: Me): Array<{ href: Route; label: string }> {
     ...(manages
       ? ([
           { href: "/settings/policies", label: "Policies" },
+          { href: "/settings/ai", label: "AI account" },
           { href: "/settings/usage", label: "Usage" },
           { href: "/settings/audit", label: "Audit log" },
           { href: "/settings/webhooks", label: "Webhooks" },

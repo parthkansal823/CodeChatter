@@ -11,9 +11,9 @@ import type { Env } from "../config/env.js";
 import { ENV } from "../infra/tokens.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { OrgPoliciesService } from "../orgs/org-policies.service.js";
-import { AiService } from "./ai.service.js";
+import { AiService, type RoomAi } from "./ai.service.js";
 import { adapterRequest, chatAddress, errorBody, planChat, planEmbeddings, StreamRelay, upstreamFailure, usageIn, type ChatPlan, type GatewayFailure, type GatewayUsage } from "./gateway.js";
-import { describeAiError, type AiProvider } from "./providers.js";
+import { describeAiError, logDetail, type AiProvider } from "./providers.js";
 import { messagesAsText, type TraceMessage } from "./traces.js";
 import { AiTraces } from "./traces.service.js";
 
@@ -24,7 +24,7 @@ const fail = (res: Response, failure: GatewayFailure, retryAfter?: number): void
   res.status(failure.status).json(errorBody(failure));
 };
 
-type Admitted = { roomId: string; ownerId: string | null; provider: AiProvider; traced: boolean };
+type Admitted = { roomId: string; ownerId: string | null; ai: RoomAi; provider: AiProvider; traced: boolean };
 
 @Public()
 @Controller("internal/ai-gateway/v1")
@@ -52,10 +52,10 @@ export class AiGatewayController {
       return null;
     };
     if (this.env.AI_GATEWAY_RATE_LIMIT === 0) return refuse(403, "This server doesn't let code in rooms use the AI.");
-    const provider = this.ai.provider;
-    if (!provider) return refuse(503, this.ai.setup.problem ?? "AI isn't set up on this server.");
     const room = await this.ai.gatewayRoom(claims.sub);
     if (!room) return refuse(404, "This room doesn't exist any more.");
+    const ai = await this.ai.forOrg(room.orgId);
+    if (!ai.provider) return refuse(503, ai.setup.problem ?? "AI isn't set up on this server.");
     const refusal = await this.policies.aiRefusal(room.orgId);
     if (refusal) return refuse(refusal.status, refusal.message);
     if (room.guest) return refuse(403, "Demo rooms can't use the AI from code.");
@@ -65,7 +65,7 @@ export class AiGatewayController {
       void this.interviews.noteAiUse(claims.sub).catch(() => {});
     }
     // An interview keeps its own record: this shouldn't be another about a candidate.
-    return { roomId: claims.sub, ownerId: room.ownerId, provider, traced: room.kind !== "interview" };
+    return { roomId: claims.sub, ownerId: room.ownerId, ai, provider: ai.provider, traced: room.kind !== "interview" };
   }
 
   /** A loop in someone's code shouldn't get far. It's the room's limit, as anyone's code in it comes through here. */
@@ -105,7 +105,7 @@ export class AiGatewayController {
   }
 
   private send(address: string, provider: AiProvider, body: unknown, signal: AbortSignal) {
-    return fetch(address, {
+    return (provider.settings.own?.fetch ?? fetch)(address, {
       method: "POST",
       headers: { authorization: `Bearer ${provider.settings.apiKey}`, "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -121,15 +121,16 @@ export class AiGatewayController {
     } catch {
       // Not JSON (a proxy's error page): its text is what there is.
     }
-    const failure = upstreamFailure(answer.status, parsed, provider.settings.apiKey);
+    const failure = upstreamFailure(answer.status, parsed, provider.settings.apiKey, Boolean(provider.settings.own));
     fail(res, failure, Number(answer.headers.get("retry-after")) || undefined);
     return failure.message;
   }
 
   @Get("models")
   async models(@Req() req: Request, @Res() res: Response): Promise<void> {
-    if (!(await this.admit(req, res))) return;
-    const { models, embedding } = await this.ai.promptModels();
+    const admitted = await this.admit(req, res);
+    if (!admitted) return;
+    const { models, embedding } = await this.ai.promptModels(admitted.ai);
     res.json({ object: "list", data: [...models, ...(embedding ? [embedding] : [])].map((id) => ({ id, object: "model", created: 0, owned_by: "codechatter" })) });
   }
 
@@ -138,7 +139,7 @@ export class AiGatewayController {
   async chat(@Req() req: Request, @Body() raw: unknown, @Res() res: Response): Promise<void> {
     const admitted = await this.admit(req, res);
     if (!admitted) return;
-    const { models } = await this.ai.promptModels();
+    const { models } = await this.ai.promptModels(admitted.ai);
     const plan = planChat(raw, models, admitted.provider.settings);
     if (isFailure(plan)) return fail(res, plan);
     if (!(await this.counted(admitted, res))) return;
@@ -151,7 +152,7 @@ export class AiGatewayController {
     const asked = messagesAsText(plan.body.messages);
     try {
       // ANTHROPIC_BASE_URL is also what Anthropic's own SDK, behind the adapter, reads.
-      const address = chatAddress(admitted.provider.settings, plan.body, process.env.ANTHROPIC_BASE_URL || undefined);
+      const address = chatAddress(admitted.provider.settings, plan.body, (!admitted.provider.settings.own && process.env.ANTHROPIC_BASE_URL) || undefined);
       if (address) await this.passThrough(admitted, plan, address, res, gone.signal, inputChars, started, asked);
       else await this.throughAdapter(admitted, plan, res, gone.signal, inputChars, started, asked);
     } catch (error) {
@@ -159,7 +160,7 @@ export class AiGatewayController {
         this.trace(admitted, { source: "gateway", model: plan.model, status: "stopped", usage: null, estimated: { input: inputChars, output: 0 }, started, input: asked, output: "" });
         return;
       }
-      this.logger.warn(`AI gateway failed for room ${admitted.roomId}: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`AI gateway failed for room ${admitted.roomId}: ${logDetail(error, admitted.provider.settings)}`);
       const message = describeAiError(error, { ...admitted.provider.settings, model: plan.model }, false) ?? "The AI request failed. Try again.";
       this.trace(admitted, { source: "gateway", model: plan.model, status: "error", error: message, usage: null, estimated: { input: inputChars, output: 0 }, started, input: asked, output: "" });
       if (!res.headersSent) fail(res, { status: 502, message, type: "api_error" });
@@ -263,7 +264,7 @@ export class AiGatewayController {
   async embeddings(@Req() req: Request, @Body() raw: unknown, @Res() res: Response): Promise<void> {
     const admitted = await this.admit(req, res);
     if (!admitted) return;
-    const { models, embedding } = await this.ai.promptModels();
+    const { models, embedding } = await this.ai.promptModels(admitted.ai);
     const plan = planEmbeddings(raw, models, admitted.provider.settings, embedding);
     if (isFailure(plan)) return fail(res, plan);
     if (!(await this.counted(admitted, res))) return;
@@ -289,7 +290,7 @@ export class AiGatewayController {
       res.status(200).json(parsed);
     } catch (error) {
       if (gone.signal.aborted) return;
-      this.logger.warn(`AI gateway failed for room ${admitted.roomId}: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`AI gateway failed for room ${admitted.roomId}: ${logDetail(error, admitted.provider.settings)}`);
       if (!res.headersSent) fail(res, { status: 502, message: describeAiError(error, { ...admitted.provider.settings, model: plan.model }, false) ?? "The AI request failed. Try again.", type: "api_error" });
     }
   }

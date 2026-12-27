@@ -19,7 +19,7 @@ const { page: a } = await signIn("test1@codechatter.local");
 // The AI's review is stood in for: what's under test is what it's sent. Set up before the room asks whether there's an AI (it keeps
 // the answer), so it's the same here, where an AI may be set up, and on CI, where none is.
 let sent = null;
-await a.route("**/api/ai/status", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+await a.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
 await a.route("**/api/rooms/*/ai/chat", (route) => {
   sent = route.request().postDataJSON();
   const events = [
@@ -76,7 +76,7 @@ try {
   check("thePlaceInTheAnswerOpensTheFile", await answer.getByRole("button", { name: `${name}:3` }).isVisible());
   check("aFileThatIsntThereIsFlagged", await answer.getByText("src/invented.py", { exact: true }).first().isVisible() && (await answer.getByText(/Not in this project/).isVisible()));
   check("itsNotALink", (await answer.getByRole("button", { name: "src/invented.py" }).count()) === 0);
-  await a.unroute("**/api/ai/status");
+  await a.unroute("**/api/ai/status*");
   await a.unroute("**/api/rooms/*/ai/chat");
 
   // It stays when you look away and come back.

@@ -11,18 +11,23 @@ import { MessagesService } from "../messages/messages.service.js";
 import { aiStatus, embeddingModelOf, ollamaUrl, playableModels, resolveAiSetup, type AiSetup } from "./ai.config.js";
 import { COMPLETION } from "./complete.js";
 import { createProvider, type AiProvider } from "./providers.js";
+import { OrgAiService } from "./org-ai.service.js";
 import { OrgUsageService } from "../orgs/org-usage.service.js";
 import { RateLimiter, type RateDecision } from "./rate-limit.js";
 import type { ActivityRow, ChatLine } from "./summary.js";
 import { UsageTracker } from "./usage.js";
 
+/** The AI an organisation's rooms use: its own account, or the server's. */
+export type RoomAi = { setup: AiSetup; provider: AiProvider | null; contextChars: number };
+/** Hosted models take far more; a room's own share of it is this. */
+const HOSTED_CONTEXT_CHARS = 48_000;
+
 /** The configured model (if any), the per-person limit and usage counters. Settings are read once at boot, so .env changes need an API restart. */
 @Injectable()
 export class AiService {
   private readonly logger = new Logger("AI");
-  readonly setup: AiSetup;
-  readonly provider: AiProvider | null;
-  readonly contextChars: number;
+  private readonly setup: AiSetup;
+  private readonly server: RoomAi;
   private readonly limiter: RateLimiter;
   private readonly completionLimiter: RateLimiter;
   private readonly gatewayLimiter: RateLimiter;
@@ -34,18 +39,28 @@ export class AiService {
     @Inject(DB) private readonly handle: DbHandle,
     private readonly messages: MessagesService,
     private readonly orgUsage: OrgUsageService,
+    private readonly orgAi: OrgAiService,
   ) {
     this.setup = resolveAiSetup(env);
-    this.provider = createProvider(this.setup.settings);
-    // Ollama's default context window is small; a longer prompt loses its start (the instructions) silently.
-    this.contextChars = env.AI_CONTEXT_CHARS ?? (this.setup.provider === "ollama" ? 8_000 : 48_000);
+    this.server = {
+      setup: this.setup,
+      provider: createProvider(this.setup.settings),
+      // Ollama's default context window is small; a longer prompt loses its start (the instructions) silently.
+      contextChars: env.AI_CONTEXT_CHARS ?? (this.setup.provider === "ollama" ? 8_000 : HOSTED_CONTEXT_CHARS),
+    };
     this.limiter = new RateLimiter(redis, { limit: env.AI_RATE_LIMIT, windowSeconds: env.AI_RATE_WINDOW_SECONDS });
     // Inline completions come many to a minute while someone types, so they count in a bucket of their own.
     this.completionLimiter = new RateLimiter(redis, { limit: env.AI_COMPLETE_RATE_LIMIT, windowSeconds: COMPLETION.windowSeconds, prefix: "ai:complete" });
     this.gatewayLimiter = new RateLimiter(redis, { limit: Math.max(1, env.AI_GATEWAY_RATE_LIMIT), windowSeconds: env.AI_RATE_WINDOW_SECONDS, prefix: "ai:gateway" });
     this.usageTracker = new UsageTracker(redis);
-    if (this.provider) this.logger.log(`AI copilot: ${this.setup.provider} (${this.setup.model})`);
+    if (this.server.provider) this.logger.log(`AI copilot: ${this.setup.provider} (${this.setup.model})`);
     else this.logger.log(`AI copilot off: ${this.setup.problem}`);
+  }
+
+  /** The AI for an organisation's rooms. Ask for it with each request: an owner or admin can change it at any time. */
+  async forOrg(orgId: string): Promise<RoomAi> {
+    const own = await this.orgAi.of(orgId);
+    return own ? { setup: own.setup, provider: own.provider, contextChars: HOSTED_CONTEXT_CHARS } : this.server;
   }
 
   private local: { at: number; value: AiStatus["ollama"] } | null = null;
@@ -73,24 +88,30 @@ export class AiService {
     return value;
   }
 
-  async promptModels(): Promise<AiPromptModels> {
-    const local = await this.localOllama();
-    const anthropic = this.setup.provider === "anthropic";
+  async promptModels({ setup, contextChars }: RoomAi): Promise<AiPromptModels> {
+    const local = setup === this.setup ? await this.localOllama() : null;
+    const anthropic = setup.provider === "anthropic";
     return {
-      models: playableModels(this.setup, this.env, local?.models ?? []),
-      default: this.setup.settings ? this.setup.model : null,
+      models: playableModels(setup, this.env, local?.models ?? []),
+      default: setup.settings ? setup.model : null,
       // Current Claude models refuse sampling settings, and it has no JSON switch.
       temperature: !anthropic,
       json: !anthropic,
-      oneAtATime: this.setup.provider === "ollama",
-      contextChars: this.contextChars,
-      gateway: { on: Boolean(this.setup.settings) && this.env.AI_GATEWAY_RATE_LIMIT > 0, requests: this.env.AI_GATEWAY_RATE_LIMIT, windowSeconds: this.env.AI_RATE_WINDOW_SECONDS },
-      embedding: embeddingModelOf(this.setup, this.env, local?.models ?? []),
+      oneAtATime: setup.provider === "ollama",
+      contextChars,
+      gateway: { on: Boolean(setup.settings) && this.env.AI_GATEWAY_RATE_LIMIT > 0, requests: this.env.AI_GATEWAY_RATE_LIMIT, windowSeconds: this.env.AI_RATE_WINDOW_SECONDS },
+      embedding: embeddingModelOf(setup, this.env, local?.models ?? []),
     };
   }
 
-  status(): AiStatus {
-    return aiStatus(this.setup, this.env);
+  /** What a page is told: about the server's AI, or a room's. Never a key. */
+  async status(ai: RoomAi = this.server): Promise<AiStatus> {
+    return { ...aiStatus(ai.setup, this.env), ...(ai === this.server ? { ollama: await this.localOllama() } : { own: true }) };
+  }
+
+  /** Requests to the AI allowed for each person in a while. */
+  get limit(): AiStatus["limit"] {
+    return { requests: this.env.AI_RATE_LIMIT, windowSeconds: this.env.AI_RATE_WINDOW_SECONDS };
   }
 
   hit(userId: string): Promise<RateDecision> {

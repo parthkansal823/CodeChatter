@@ -71,7 +71,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## Step 4 · AI copilot and agent
 
-- ⬜ Per-organisation AI keys, encrypted at rest
+- ⬜ An organisation's own AI account, later: a model for embeddings (Ask the codebase searches by words with one now), and one for work nobody waits on
 - ⬜ Agent: auto-approve safe steps, and a loop that reads errors and tries again
 - ⬜ Agent-written code in its own typeface (Monaspace Krypton)
 

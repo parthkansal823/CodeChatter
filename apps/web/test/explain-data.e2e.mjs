@@ -18,7 +18,7 @@ const { page: a } = await signIn("test1@codechatter.local");
 const row = (name) => a.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: new RegExp(`^${escape(name)}`) });
 
 let sent = null;
-await a.route("**/api/ai/status", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+await a.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
 await a.route("**/api/rooms/*/ai/chat", (route) => {
   sent = route.request().postDataJSON();
   const events = [

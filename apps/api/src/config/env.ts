@@ -86,6 +86,8 @@ const Env = z.object({
   // work nobody waits on (automations' AI steps, which ask for "task") can have a larger, better, slower one.
   AI_COMPLETE_MODEL: z.string().trim().optional().default(""),
   AI_TASK_MODEL: z.string().trim().optional().default(""),
+  // Hosts inside this server's own network that an organisation's own AI account may use, comma-separated ("litellm.internal", "10.0.0.5:8000"). Others have to be on the public internet.
+  AI_ORG_PRIVATE_HOSTS: z.string().trim().optional().default(""),
   ANTHROPIC_API_KEY: z.string().trim().optional().default(""),
   OPENAI_API_KEY: z.string().trim().optional().default(""),
   /** Any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, Gemini, a local Ollama… */

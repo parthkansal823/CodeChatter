@@ -122,6 +122,7 @@ One private Docker container per room (ADR 0003). It has no network, no secrets,
 
 **Terminal and preview:**
 - ✅ **Terminals:** tmux sessions that survive a closed tab or a reconnect, up to 4 per person, editors only.
+  - **A connection that's checked** (fixed 2026-12-26): under load, Docker sometimes never answers the runner's attach to a new sandbox, or opens a connection that loses what's written to it. A room then waited a minute and said "sandbox agent timed out on reconcile". Now a connection is only used once the agent has answered on it, and another is tried when it hasn't (`apps/runner/src/agent-connect.ts`, with unit tests). Of 784 throwaway sandboxes started 12 at a time on Docker Desktop, 4 needed it, and all 784 worked.
   - **Ready means typing is safe** (fixed 2026-12-26): the runner said so before tmux had drawn anything, and a task's Ctrl+C, sent at once, ended the new terminal. So the first task in a room said "Terminal disconnected". Waiting for tmux to draw wasn't enough: it can draw an empty screen while bash is still starting, and a Ctrl+C then ended bash in 9 of 36 new terminals. Now a new session is attached to once its prompt is there (`ATTACH` in `apps/runner/src/terminal.ts`): 48 of 48, about 0.1 s later. Test: `readyTerminalSurvivesCtrlC` in `apps/runner/test/runner.e2e.mjs`.
 - ✅ **Terminals, Run and the judge stay inside the workspace:**
   - `cc-jail` confines them with Landlock, a Linux kernel feature: listing `/` or reading `/opt`, `/var` and the rest gives "Permission denied", even from Python
@@ -1861,6 +1862,21 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 **Where:** `apps/api/src/config/env.ts`, `ai/ai.config.ts` (`resolveAiSetup` adds `completeModel` and `taskModel`), `ai/providers.ts` (completions use `completeModel`), `ai/gateway.ts` (`"task"`), `.env.example`; `sandbox/image/automation/builtins.mjs` (the AI steps' default).
 
 **Tests:** `ai.config.test.ts` and `gateway.test.ts` (69/69 with `complete.test.ts`: each model set or not, and `"task"` with and without a task model); `apps/runner/test/automation-ai-steps.e2e.mjs` on `gemma4:12b` (8/8).
+
+### An organisation's own AI account ✅ (2026-12-26)
+
+**What:** in Settings, AI account, an organisation's owners and admins choose which AI their rooms use: the server's, or their own provider (Anthropic, OpenAI, or any with OpenAI's API), model and key. Their code then goes to a provider they chose, on their bill. It works on a server with no AI of its own too.
+- **Everything changes with it**, from the next question: the AI panel, suggestions, the Prompt Playground, interview reviews, and the gateway that code and automations call. The room says which model it has (`GET /api/ai/status?room=ID`, only for people in it). The AI policy, the month's tokens and each person's limits count as before. The Playground offers only the models it names.
+- **The key** is sealed (`github/token-box.ts`, AES-256-GCM under a key from `BETTER_AUTH_SECRET`), opened only to call the provider, and never sent to a page, the audit log (`org.ai`) or a webhook: only its last four characters, for keys long enough. A saved key goes only where it was given for: another provider or address needs its key typed. If it can't be opened any more, the AI pauses and says to enter it again, and never falls back to the server's account.
+- **Kept apart from the server's settings:** Anthropic's and OpenAI's SDKs read an address, a token and an organisation from the environment by themselves. For an organisation's account those are all set, and the custom headers they add are left out, so neither key can reach the other's provider (`ai/providers.ts`, `gateway.controller.ts`).
+- **An address someone typed** is only called on the public internet, over https: every address its name has is checked, the connection goes to the one that was checked, and redirects aren't followed (`ai/internet-fetch.ts`, on the API Studio's guard). `AI_ORG_PRIVATE_HOSTS` names model servers inside the network that are allowed.
+- **Test it** asks one short question with what's in the form, before anything is saved: 20 in ten minutes for each person.
+
+**Where:** `packages/contracts/src/org-ai.ts`; the `org_ai` table (`packages/db/drizzle/0022_org_ai.sql`); `apps/api/src/ai/org-ai.{service,controller}.ts`, `AiService.forOrg` in `ai.service.ts`, `orgAiSetup` in `ai.config.ts`; `apps/web/components/settings/org-ai.tsx`.
+
+**Tests:** `apps/api/test/org-ai.e2e.mjs` (22: its own API with two stand-in providers, and which one gets which key), `apps/web/test/org-ai.e2e.mjs` (17), and unit tests `org-ai.test.ts` (contracts), `org-ai-setup.test.ts` and `internet-fetch.test.ts` (API). Not tried with a real provider's account.
+
+**Left:** a model for embeddings and one for work nobody waits on, for an organisation's account.
 
 ### Code analysis and the AI's project review ✅
 

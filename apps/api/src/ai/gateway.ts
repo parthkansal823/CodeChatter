@@ -168,8 +168,10 @@ export class StreamRelay {
 }
 
 /** A provider's refusal, without anything that could carry its key. */
-export function upstreamFailure(status: number, answer: unknown, apiKey: string): GatewayFailure {
-  if (status === 401 || status === 403) return { status: 502, message: "The AI provider refused this server's key. Ask the server's owner to check it.", type: "api_error" };
+export function upstreamFailure(status: number, answer: unknown, apiKey: string, own = false): GatewayFailure {
+  if (status === 401 || status === 403) {
+    return { status: 502, message: own ? "The AI provider refused your organisation's key. An owner or admin can change it in Settings, AI account." : "The AI provider refused this server's key. Ask the server's owner to check it.", type: "api_error" };
+  }
   const error = isObject(answer) && isObject(answer.error) ? answer.error : isObject(answer) ? answer : {};
   const said = typeof error.message === "string" ? error.message : typeof answer === "string" ? answer : "";
   const message = (said || `The AI provider answered ${status}.`).split(apiKey).join("[key]").slice(0, 500);

@@ -2,6 +2,7 @@
 
 import type { AiStatus } from "@codechatter/contracts";
 import { Check, Copy, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -59,8 +60,22 @@ const HOSTED: Option[] = [
   },
 ];
 
-/** Shown instead of the chat while the server has no AI provider. */
+/** Shown instead of the chat while the room has no AI: the organisation's own account needs its key again, or the server has none. */
 export function SetupPanel({ status }: { status: AiStatus }) {
+  return status.own ? <OwnAccountPanel problem={status.problem} /> : <ServerPanel status={status} />;
+}
+
+function OwnAccountPanel({ problem }: { problem: string | null }) {
+  return (
+    <div className="h-full overflow-y-auto p-4 text-sm">
+      <h2 className="flex items-center gap-2 font-medium"><Sparkles aria-hidden className="size-4 text-muted-foreground" /> The AI is paused here</h2>
+      <p className="mt-1.5 text-muted-foreground">{problem}</p>
+      <Button asChild size="sm" variant="outline" className="mt-3"><Link href="/settings/ai">Open the AI account</Link></Button>
+    </div>
+  );
+}
+
+function ServerPanel({ status }: { status: AiStatus }) {
   const options = [ollamaOption(status.ollama), ...HOSTED];
   const [chosen, setChosen] = useState(options[0]!.id);
   const [copied, setCopied] = useState(false);
@@ -80,6 +95,9 @@ export function SetupPanel({ status }: { status: AiStatus }) {
       </div>
       <p className="mt-1.5 text-muted-foreground">
         Whoever runs this server can turn it on. Several providers are free. Keys stay on the server and never reach the browser.
+      </p>
+      <p className="mt-1.5 text-muted-foreground">
+        The organisation&apos;s owners and admins can also use their own provider and key, in <Link href="/settings/ai" className="text-foreground underline underline-offset-2">Settings, AI account</Link>.
       </p>
       {status.problem && <p className="mt-2 rounded-md border bg-background px-2.5 py-2 text-xs">{status.problem}</p>}
 

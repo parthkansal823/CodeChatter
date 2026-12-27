@@ -28,7 +28,7 @@ function setup({ role = "editor", complete = async () => ({ text: "```python\nre
   const rooms = {
     require: vi.fn(async (_roomId: string, _userId: string, action: RoomAction) => {
       if (!can(role, action)) throw new ForbiddenException("You don't have access to do that in this room.");
-      return { room: {}, role };
+      return { room: { orgId: "o1" }, role };
     }),
     requireAi: vi.fn(async () => {
       if (aiOff) throw new ForbiddenException(AI_OFF_BY_POLICY);
@@ -36,8 +36,7 @@ function setup({ role = "editor", complete = async () => ({ text: "```python\nre
   };
   const provider = complete && { settings, complete: vi.fn((_request: unknown, signal: AbortSignal) => complete(signal)) };
   const ai = {
-    provider,
-    setup: { problem: "AI is off on this server." },
+    forOrg: vi.fn(async () => ({ provider, setup: { problem: "AI is off on this server." }, contextChars: 48_000 })),
     hitCompletion: vi.fn(async () => (allowed ? { allowed: true, retryAfterSeconds: 0 } : { allowed: false, retryAfterSeconds: 12 })),
     completionLimit: 30,
     record: vi.fn(async () => {}),

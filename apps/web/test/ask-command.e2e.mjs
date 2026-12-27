@@ -17,7 +17,7 @@ try {
   const asked = [];
   let answers = [];
   let configured = true;
-  await page.route("**/api/ai/status", (route) => route.fulfill({ json: { configured, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+  await page.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
   await page.route("**/api/rooms/*/ai/chat", async (route) => {
     asked.push(route.request().postDataJSON());
     const answer = answers.shift();

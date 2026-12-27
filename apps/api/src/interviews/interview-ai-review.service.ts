@@ -7,7 +7,7 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 
 import { AiService } from "../ai/ai.service.js";
 import type { ModelRequest } from "../ai/prompts.js";
-import { describeAiError, type AiProvider } from "../ai/providers.js";
+import { describeAiError, logDetail, type AiProvider } from "../ai/providers.js";
 import { estimateUsage } from "../ai/usage.js";
 import { DB } from "../infra/tokens.js";
 import { RoomsService } from "../rooms/rooms.service.js";
@@ -49,8 +49,8 @@ export class InterviewAiReviewService {
     const row = await this.interviews.asInterviewer(id, session.user.id);
     if (!row.startedAt) throw new ConflictException("It hasn't started, so there's nothing to review.");
     await this.rooms.requireAi(row);
-    const provider = this.ai.provider;
-    if (!provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
+    const { provider, setup, contextChars } = await this.ai.forOrg(row.orgId);
+    if (!provider) throw new ServiceUnavailableException(setup.problem ?? "AI isn't set up on this server.");
     // The candidate was told what the AI would look at, before they agreed. Nothing beyond that.
     if ((input.webcam && !(row.aiReviewRecording && row.recordWebcam)) || (input.screen && !(row.aiReviewRecording && row.recordScreen))) {
       throw new ForbiddenException("The candidate wasn't told the AI would look at their recording, so it can't.");
@@ -95,13 +95,13 @@ export class InterviewAiReviewService {
         provider,
         session.user.id,
         row.roomId,
-        reviewRequest(facts, this.ai.contextChars),
+        reviewRequest(facts, contextChars),
       );
       found = parseReview(text, row.startedAt, { words: theirWords(facts), minutes: row.durationMinutes });
     } catch (error) {
       if (error instanceof ReviewUnreadable) throw new BadGatewayException("The AI's answer couldn't be read. Try again.");
       if ((error as Error).name === "TimeoutError") throw new GatewayTimeoutException("The AI took too long. Try again.");
-      this.logger.warn(`AI review failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`AI review failed for ${id}: ${logDetail(error, provider.settings)}`);
       throw new BadGatewayException(describeAiError(error, provider.settings, false) ?? "The AI request failed. Try again.");
     }
 
@@ -114,7 +114,7 @@ export class InterviewAiReviewService {
           stills.push(...parseSheet(await this.ask(provider, session.user.id, row.roomId, sheetRequest(source, sheet!.data, sheet!.times, row.startedAt)), source, sheet!.times));
           looked[source] = true;
         } catch (error) {
-          this.logger.warn(`AI review of ${source} stills failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+          this.logger.warn(`AI review of ${source} stills failed for ${id}: ${logDetail(error, provider.settings)}`);
           notes.push(`The AI couldn't look at the ${source === "camera" ? "camera" : "screen"} recording this time.`);
         }
       }

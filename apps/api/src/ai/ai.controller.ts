@@ -30,6 +30,7 @@ import {
   Logger,
   Param,
   Post,
+  Query,
   Res,
   ServiceUnavailableException,
 } from "@nestjs/common";
@@ -40,11 +41,11 @@ import { ZodPipe } from "../common/zod.pipe.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
-import { AiService } from "./ai.service.js";
+import { AiService, type RoomAi } from "./ai.service.js";
 import { buildCompletionRequest, cleanCompletion, completionLimitMessage, completionTimeoutMs, completionUsage } from "./complete.js";
 import type { RunContext, SummaryContext } from "./context.js";
 import { buildModelRequest, type ModelRequest } from "./prompts.js";
-import { describeAiError, type AiProvider, type StreamPiece } from "./providers.js";
+import { describeAiError, logDetail, type AiProvider, type StreamPiece } from "./providers.js";
 import { MOST_TRACE_CHARS } from "./traces.js";
 import { rateLimitMessage } from "./rate-limit.js";
 import { AiTraces } from "./traces.service.js";
@@ -69,10 +70,12 @@ export class AiController {
     private readonly traces: AiTraces,
   ) {}
 
-  /** Whether AI is set up, for the panel to show the chat or the setup help. Never includes keys. */
+  /** Whether AI is set up, for the panel to show the chat or the setup help: a room's, as its organisation can have its own, or the server's. Never includes keys. */
   @Get("ai/status")
-  async status(): Promise<AiStatus> {
-    return { ...this.ai.status(), ollama: await this.ai.localOllama() };
+  async status(@CurrentSession() session: AuthSession, @Query("room", new ZodPipe(RoomCode.optional())) roomId?: string): Promise<AiStatus> {
+    if (!roomId) return this.ai.status();
+    const { room } = await this.rooms.require(roomId, session.user.id, "room.view");
+    return this.ai.status(await this.ai.forOrg(room.orgId));
   }
 
   /** Your own request and token counts, and where you stand against the rate limit. */
@@ -89,7 +92,7 @@ export class AiController {
     @Body(new ZodPipe(AiChatInput)) input: AiChatInput,
     @Res() res: Response,
   ): Promise<void> {
-    const { provider, traced } = await this.mayAsk(session, roomId);
+    const { provider, traced, ai } = await this.mayAsk(session, roomId);
     if (input.context.image && !provider.settings.vision) {
       throw new BadRequestException("This AI model can't read images. Remove the image and ask in words.");
     }
@@ -110,20 +113,20 @@ export class AiController {
       const now = Date.now();
       summary = {
         minutes,
-        chat: formatChat(chat, now, Math.floor(this.ai.contextChars * 0.4)),
+        chat: formatChat(chat, now, Math.floor(ai.contextChars * 0.4)),
         activity: formatActivity(activity, roomId, now),
         changes: input.context.summary?.changes ?? "",
       };
     }
-    const request = buildModelRequest(input, { ...(run && { run }), ...(summary && { summary }), contextChars: this.ai.contextChars });
+    const request = buildModelRequest(input, { ...(run && { run }), ...(summary && { summary }), contextChars: ai.contextChars });
     await this.streamAnswer(session, roomId, provider, request, res, traced ? { source: "chat", mode: input.mode } : null);
   }
 
   /** The models the Prompt Playground may offer here. */
   @Get("rooms/:roomId/ai/models")
   async models(@CurrentSession() session: AuthSession, @Param("roomId", new ZodPipe(RoomCode)) roomId: string): Promise<AiPromptModels> {
-    await this.rooms.require(roomId, session.user.id, "room.chat");
-    return this.ai.promptModels();
+    const { room } = await this.rooms.require(roomId, session.user.id, "room.chat");
+    return this.ai.promptModels(await this.ai.forOrg(room.orgId));
   }
 
   /**
@@ -137,9 +140,9 @@ export class AiController {
     @Body(new ZodPipe(AiPromptInput)) input: AiPromptInput,
     @Res() res: Response,
   ): Promise<void> {
-    const { provider, traced } = await this.mayAsk(session, roomId);
-    const offered = await this.ai.promptModels();
-    if (!offered.models.includes(input.model)) throw new BadRequestException(`This server doesn't offer the model "${input.model}".`);
+    const { provider, traced, ai } = await this.mayAsk(session, roomId);
+    const offered = await this.ai.promptModels(ai);
+    if (!offered.models.includes(input.model)) throw new BadRequestException(`This room isn't offered the model "${input.model}".`);
     await this.countRequest(session, res);
     const request: ModelRequest = {
       system: input.system,
@@ -171,8 +174,9 @@ export class AiController {
     const { room, role } = await this.rooms.require(roomId, session.user.id, "code.run");
     if (!can(role, "room.chat") || room.kind === "interview") throw new ForbiddenException("You can't search the code with the AI in this room.");
     await this.rooms.requireAi(room);
-    if (!this.ai.provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
-    const { embedding } = await this.ai.promptModels();
+    const ai = await this.ai.forOrg(room.orgId);
+    if (!ai.provider) throw new ServiceUnavailableException(ai.setup.problem ?? "AI isn't set up on this server.");
+    const { embedding } = await this.ai.promptModels(ai);
     try {
       return await this.runner.retrieve(roomId, { ...input, model: embedding }, session.user);
     } catch (error) {
@@ -182,7 +186,7 @@ export class AiController {
   }
 
   /** The model to ask, if this person may ask it in this room. */
-  private async mayAsk(session: AuthSession, roomId: string): Promise<{ provider: AiProvider; traced: boolean }> {
+  private async mayAsk(session: AuthSession, roomId: string): Promise<{ provider: AiProvider; traced: boolean; ai: RoomAi }> {
     const { room, role } = await this.rooms.require(roomId, session.user.id, "room.chat");
     await this.rooms.requireAi(room);
     if (role === "candidate") {
@@ -190,16 +194,16 @@ export class AiController {
       if (!(await this.interviews.candidateMayUseAi(roomId))) throw new ForbiddenException(NO_AI_IN_INTERVIEWS);
       void this.interviews.noteAiUse(roomId).catch(() => {});
     }
-    const provider = this.ai.provider;
-    if (!provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
+    const ai = await this.ai.forOrg(room.orgId);
+    if (!ai.provider) throw new ServiceUnavailableException(ai.setup.problem ?? "AI isn't set up on this server.");
     // An interview keeps its own record: this shouldn't be another about a candidate.
-    return { provider, traced: room.kind !== "interview" };
+    return { provider: ai.provider, traced: room.kind !== "interview", ai };
   }
 
   private async countRequest(session: AuthSession, res: Response): Promise<void> {
     const limit = await this.ai.hit(session.user.id);
     if (limit.allowed) return;
-    const { requests, windowSeconds } = this.ai.status().limit;
+    const { requests, windowSeconds } = this.ai.limit;
     res.setHeader("Retry-After", String(limit.retryAfterSeconds));
     throw new HttpException(rateLimitMessage(requests, windowSeconds, limit.retryAfterSeconds), HttpStatus.TOO_MANY_REQUESTS);
   }
@@ -253,7 +257,7 @@ export class AiController {
       if (!abort.signal.aborted) {
         const settings = request.tuning ? { ...provider.settings, model: request.tuning.model } : provider.settings;
         const message = describeAiError(error, settings, Boolean(request.image));
-        this.logger.warn(`AI request failed in room ${roomId}: ${error instanceof Error ? error.message : String(error)}`);
+        this.logger.warn(`AI request failed in room ${roomId}: ${logDetail(error, provider.settings)}`);
         failure = message ?? "The AI request failed.";
         if (message) send({ type: "error", message });
       }
@@ -302,8 +306,8 @@ export class AiController {
     if (role === "candidate" && !(await this.interviews.candidateMayUseAi(roomId))) throw new ForbiddenException(NO_AI_IN_INTERVIEWS);
     if (!can(role, "room.chat")) throw new ForbiddenException("You don't have access to do that in this room.");
     await this.rooms.requireAi(room);
-    const provider = this.ai.provider;
-    if (!provider) throw new ServiceUnavailableException(this.ai.setup.problem ?? "AI isn't set up on this server.");
+    const { provider, setup } = await this.ai.forOrg(room.orgId);
+    if (!provider) throw new ServiceUnavailableException(setup.problem ?? "AI isn't set up on this server.");
     if (!input.prefix.trim() && !input.suffix.trim()) return { text: "" };
 
     const limit = await this.ai.hitCompletion(session.user.id);
@@ -327,7 +331,7 @@ export class AiController {
     } catch (error) {
       if (gone.signal.aborted) return { text: "" };
       if (deadline.aborted) throw new GatewayTimeoutException("The AI took too long to suggest anything.");
-      this.logger.warn(`AI completion failed in room ${roomId}: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`AI completion failed in room ${roomId}: ${logDetail(error, provider.settings)}`);
       throw new BadGatewayException(describeAiError(error, provider.settings, false) ?? "The AI request failed. Try again.");
     }
   }

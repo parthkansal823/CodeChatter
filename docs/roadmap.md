@@ -97,7 +97,7 @@ flowchart TD
 
 *Goal: help that understands the room.* Details: §4.
 
-- 🟡 Provider router: Ollama (local, free), Claude, any OpenAI-compatible server; per-organisation keys ⬜
+- ✅ Provider router: Ollama (local, free), Claude, any OpenAI-compatible server; an organisation's own provider and key for its rooms
 - ✅ AI panel: streamed answers with context chips and images. Modes: assistant, explain error, tutor, mock interviewer, complexity, screenshot to code, edit, agent, room summary (which can be posted to the chat), project review
 - ✅ Inline completions; AI edit with review; Explain this error and Fix
 - ✅ The agent plans and proposes steps that wait for approve or skip

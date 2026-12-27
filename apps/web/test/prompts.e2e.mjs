@@ -18,7 +18,7 @@ const sent = [];
 const MODELS = { models: ["first", "second", "breaks"], default: "first", temperature: true, json: true, oneAtATime: false, contextChars: 32000, gateway: { on: true, requests: 120, windowSeconds: 600 } };
 let hold = null;
 for (const page of [a, b]) {
-  await page.route("**/api/ai/status", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "first", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+  await page.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "first", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
   await page.route("**/api/rooms/*/ai/models", (route) => route.fulfill({ json: MODELS }));
   await page.route("**/api/rooms/*/ai/prompt", async (route) => {
     const body = route.request().postDataJSON();

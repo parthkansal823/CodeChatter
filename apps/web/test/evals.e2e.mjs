@@ -22,7 +22,7 @@ const cell = (body, testIndex, columnIndex, pass, extra = {}) => ({ caseId: body
 const report = (cells) => ({ cells, passed: cells.filter((item) => item.pass).length, failed: cells.filter((item) => !item.pass && !item.error).length, errors: cells.filter((item) => item.error).length, inputTokens: cells.length * 10, outputTokens: cells.length * 5, ms: 4000 });
 
 for (const page of [a, b]) {
-  await page.route("**/api/ai/status", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "first", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+  await page.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "first", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
   await page.route("**/api/rooms/*/ai/models", (route) => route.fulfill({ json: MODELS }));
   await page.route("**/api/rooms/*/evals", async (route) => {
     const body = route.request().postDataJSON();

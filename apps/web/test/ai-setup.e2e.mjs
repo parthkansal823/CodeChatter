@@ -16,7 +16,7 @@ await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 const asked = [];
 let answers = [];
 let configured = true;
-await a.route("**/api/ai/status", (route) => route.fulfill({ json: { configured, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+await a.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
 await a.route("**/api/rooms/*/ai/chat", async (route) => {
   asked.push(route.request().postDataJSON());
   const answer = answers.shift();

@@ -111,7 +111,7 @@ async function auditDatabases(page, name) {
 const { browser, signIn } = await launch();
 const themed = (context, theme) => context.addInitScript((value) => localStorage.setItem("theme", value), theme);
 const PUBLIC = ["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=none", "/verify-email", "/two-factor", "/invite/none", "/interview/none"];
-const SIGNED_IN = ["/dashboard", "/explore", "/new", "/interviews", "/interviews?tab=assessments", "/interviews/new", "/interviews/questions/new", "/orgs/new", "/settings", "/settings/account", "/settings/preferences", "/settings/agents", "/settings/members", "/settings/audit", "/settings/policies", "/settings/usage", "/settings/webhooks", "/admin"];
+const SIGNED_IN = ["/dashboard", "/explore", "/new", "/interviews", "/interviews?tab=assessments", "/interviews/new", "/interviews/questions/new", "/orgs/new", "/settings", "/settings/account", "/settings/preferences", "/settings/agents", "/settings/members", "/settings/audit", "/settings/policies", "/settings/ai", "/settings/usage", "/settings/webhooks", "/admin"];
 
 try {
   for (const theme of ["light", "dark"]) {

@@ -62,18 +62,18 @@ Organisation policies (two-factor, outsiders, public rooms, AI, internet) are en
 
 | Secret | How it's kept |
 |---|---|
-| GitHub tokens, automations' connections, webhook signing secrets | Encrypted with AES-256-GCM, with keys derived from `BETTER_AUTH_SECRET` |
+| GitHub tokens, organisations' own AI keys, automations' connections, webhook signing secrets | Encrypted with AES-256-GCM, with keys derived from `BETTER_AUTH_SECRET` |
 | Room database passwords | Never stored: worked out from `SERVICE_SECRET` and the room |
 | Tokens between services | Signed with `SERVICE_SECRET`, for one receiver, valid for about a minute |
 | Your settings | `.env` files, which Git ignores and images never contain |
 
 Before a commit goes to GitHub, the changes are checked for passwords and keys.
 
-If `BETTER_AUTH_SECRET` or `SERVICE_SECRET` leaks, replace it and restart. A new `BETTER_AUTH_SECRET` signs everyone out, and what was encrypted with the old one has to be set up again: GitHub tokens, connections and webhook secrets. A new `SERVICE_SECRET` changes room database passwords.
+If `BETTER_AUTH_SECRET` or `SERVICE_SECRET` leaks, replace it and restart. A new `BETTER_AUTH_SECRET` signs everyone out, and what was encrypted with the old one has to be set up again: GitHub tokens, organisations' AI keys, connections and webhook secrets. A new `SERVICE_SECRET` changes room database passwords.
 
 ## What goes to an AI provider
 
-Nothing, unless an AI provider is set up. Then questions go to it with the code they need: open files, and what the person attached. When a question carries the whole project, search results or table data, what looks like a secret is taken out first. **Open files aren't cleaned that way**, so don't keep real secrets in them.
+Nothing, unless an AI provider is set up: the server's, or an organisation's own account for its rooms, which is then the only one they use. Then questions go to it with the code they need: open files, and what the person attached. When a question carries the whole project, search results or table data, what looks like a secret is taken out first. **Open files aren't cleaned that way**, so don't keep real secrets in them.
 
 **Werk** (Apps → Werk) reads whichever of the room's files its task needs, and they go to the same provider. It isn't cleaned of secrets either. When it's told to make changes it runs commands without asking, with what a terminal in that room has and no more; its network and its limits are the sandbox's.
 

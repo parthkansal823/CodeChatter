@@ -214,6 +214,21 @@ export const orgPolicies = pgTable("org_policies", {
   ...timestamps,
 });
 
+/** An organisation's own AI account, used in its rooms in place of the server's. The key is sealed (api: github/token-box.ts); `keyHint` is its last few characters. */
+export const orgAi = pgTable("org_ai", {
+  orgId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  /** "anthropic", "openai", or "compatible": another with OpenAI's API, at `baseUrl`. */
+  provider: text().notNull(),
+  baseUrl: text(),
+  model: text().notNull(),
+  completeModel: text(),
+  vision: boolean().notNull(),
+  keySealed: text().notNull(),
+  keyHint: text().notNull(),
+  updatedBy: text().references(() => user.id, { onDelete: "set null" }),
+  ...timestamps,
+});
+
 /**
  * What an organisation's rooms used in a UTC day, by kind ("run", "tests", "ai", "ai-code" for the model called from code and automations, or "sandbox" for how long
  * the room's sandbox was up), room and person. Counts only. The room and the person are plain ids, so a month's total holds when either is deleted; `userId` is "" for nobody in particular.

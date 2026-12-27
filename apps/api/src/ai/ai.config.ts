@@ -1,4 +1,4 @@
-import type { AiProviderName, AiStatus } from "@codechatter/contracts";
+import type { AiProviderName, AiStatus, OrgAiInput } from "@codechatter/contracts";
 
 import type { Env } from "../config/env.js";
 
@@ -35,6 +35,8 @@ export type AiSettings = {
   completeModel?: string;
   /** The model for work nobody waits on (AI_TASK_MODEL): the gateway's "task", which automations' AI steps ask for; `model` when unset. */
   taskModel?: string;
+  /** Set for an organisation's own account (org-ai.service.ts): how its provider is called, which is never where this server's settings point. */
+  own?: { fetch: typeof fetch };
 };
 
 export type AiSetup = {
@@ -141,9 +143,33 @@ function resolveProvider(env: AiEnv): AiSetup {
   return off("none", null, `AI_PROVIDER must be ollama, anthropic, openai or none (it is "${provider.slice(0, 40)}").`);
 }
 
+/** An organisation's own account as a setup like the server's. Without its key (it couldn't be opened) the AI is off, saying what to do. */
+export function orgAiSetup(own: Omit<OrgAiInput, "key">, key: string | null, env: Pick<Env, "AI_MAX_TOKENS">, guarded: typeof fetch): AiSetup {
+  const provider = own.provider === "anthropic" ? "anthropic" : "openai";
+  if (!key) return { settings: null, provider, model: own.model, problem: "Your organisation's AI key can't be read any more. An owner or admin can enter it again in Settings, AI account." };
+  return {
+    settings: {
+      provider,
+      model: own.model,
+      apiKey: key,
+      ...(own.baseUrl && { baseURL: own.baseUrl }),
+      vision: own.vision,
+      ...(provider === "anthropic" && { maxTokens: env.AI_MAX_TOKENS ?? DEFAULT_ANTHROPIC_MAX_TOKENS }),
+      ...(own.completeModel && { completeModel: own.completeModel }),
+      // Anthropic's and OpenAI's own addresses need no checking; one that was typed does.
+      own: { fetch: own.baseUrl ? guarded : fetch },
+    },
+    provider,
+    model: own.model,
+    problem: null,
+  };
+}
+
 /** What the Playground may offer: the server's model, the ones named for it, and what Ollama has pulled, since those cost nothing. */
 export function playableModels(setup: Pick<AiSetup, "settings" | "model">, env: Pick<Env, "AI_PLAYGROUND_MODELS" | "AI_EMBEDDING_MODEL">, pulled: readonly string[]): string[] {
   if (!setup.settings) return [];
+  // An organisation's own: the models it named. The server's list is for the server's provider.
+  if (setup.settings.own) return [...new Set([setup.settings.model, setup.settings.completeModel ?? setup.settings.model])];
   const named = env.AI_PLAYGROUND_MODELS.split(",").map((model) => model.trim()).filter(Boolean);
   // A model that only makes embeddings can't answer a prompt.
   const local = setup.settings.provider === "ollama" ? pulled.filter((model) => model !== env.AI_EMBEDDING_MODEL && !/embed/i.test(model)) : [];
@@ -152,7 +178,7 @@ export function playableModels(setup: Pick<AiSetup, "settings" | "model">, env: 
 
 /** The model that makes embeddings here, if any: the one named for it, or with Ollama, one that's pulled and says so in its name. */
 export function embeddingModelOf(setup: Pick<AiSetup, "settings">, env: Pick<Env, "AI_EMBEDDING_MODEL">, pulled: readonly string[]): string | null {
-  if (!setup.settings || setup.settings.provider === "anthropic") return null;
+  if (!setup.settings || setup.settings.own || setup.settings.provider === "anthropic") return null;
   if (env.AI_EMBEDDING_MODEL) return env.AI_EMBEDDING_MODEL;
   return setup.settings.provider === "ollama" ? (pulled.find((model) => /embed/i.test(model)) ?? null) : null;
 }
@@ -162,6 +188,7 @@ export function aiStatus(setup: AiSetup, env: Pick<AiEnv, "AI_RATE_LIMIT" | "AI_
     configured: setup.settings !== null,
     provider: setup.provider,
     model: setup.model,
+    own: false,
     vision: setup.settings?.vision ?? false,
     problem: setup.problem,
     limit: { requests: env.AI_RATE_LIMIT, windowSeconds: env.AI_RATE_WINDOW_SECONDS },

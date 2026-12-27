@@ -10,7 +10,7 @@ type TokenUsage = { inputTokens: number; outputTokens: number };
 export type StreamPiece =
   | { type: "text"; text: string }
   /** `usage` is the provider's own count when it reports one. */
-  | { type: "stop"; stop: "end" | "length" | "refusal"; usage?: TokenUsage };
+  | { type: "stop"; stop: "end" | "length" | "refusal"; usage?: TokenUsage; /** The provider never said the answer had ended. */ unfinished?: true };
 
 /** An inline completion as the model wrote it (complete.ts cleans it). `usage` is the provider's own count when it reports one. */
 export type CompletionAnswer = { text: string; mode: "fim" | "chat"; truncated: boolean; usage?: TokenUsage };
@@ -22,13 +22,30 @@ export interface AiProvider {
   complete(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer>;
 }
 
+/**
+ * Makes an SDK's client for an organisation's own account without the headers this server adds to its own requests. The SDKs read them from the
+ * environment by themselves, after the key, and take no option against it; making a client is synchronous, so nothing else sees them gone.
+ */
+function apart<T>(own: boolean, make: () => T): T {
+  if (!own) return make();
+  const names = ["OPENAI_CUSTOM_HEADERS", "ANTHROPIC_CUSTOM_HEADERS"];
+  const kept = names.map((name) => [name, process.env[name]] as const);
+  for (const name of names) delete process.env[name];
+  try {
+    return make();
+  } finally {
+    for (const [name, value] of kept) if (value !== undefined) process.env[name] = value;
+  }
+}
+
 export class AnthropicProvider implements AiProvider {
   private readonly client: Anthropic;
   /** Older models (Haiku 4.5, Sonnet 4.5) refuse `effort`; after one refusal it isn't sent again. */
   private effort = true;
 
   constructor(readonly settings: AiSettings) {
-    this.client = new Anthropic({ apiKey: settings.apiKey, maxRetries: 1 });
+    // The SDKs also read this server's environment (an address, a token, an organisation): an organisation's own account mustn't.
+    this.client = apart(Boolean(settings.own), () => new Anthropic({ apiKey: settings.apiKey, maxRetries: 1, ...(settings.own && { baseURL: "https://api.anthropic.com", authToken: null, fetch: settings.own.fetch }) }));
   }
 
   async complete(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer> {
@@ -102,7 +119,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
   private fills: boolean | undefined;
 
   constructor(readonly settings: AiSettings) {
-    this.client = new OpenAI({ apiKey: settings.apiKey, maxRetries: 1, ...(settings.baseURL && { baseURL: settings.baseURL }) });
+    const own = settings.own && { baseURL: settings.baseURL ?? "https://api.openai.com/v1", organization: null, project: null, fetch: settings.own.fetch };
+    this.client = apart(Boolean(own), () => new OpenAI({ apiKey: settings.apiKey, maxRetries: 1, ...(settings.baseURL && { baseURL: settings.baseURL }), ...own }));
   }
 
   async complete(request: CompletionRequest, signal: AbortSignal): Promise<CompletionAnswer> {
@@ -228,7 +246,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       if (choice?.finish_reason) finish = choice.finish_reason;
       if (chunk.usage) usage = { inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens };
     }
-    yield { type: "stop", stop: finish === "length" ? "length" : finish === "content_filter" ? "refusal" : "end", ...(usage && { usage }) };
+    yield { type: "stop", stop: finish === "length" ? "length" : finish === "content_filter" ? "refusal" : "end", ...(usage && { usage }), ...(finish === null && { unfinished: true as const }) };
   }
 }
 
@@ -260,14 +278,40 @@ function classify(error: unknown): Failure {
   return "other";
 }
 
-/** The provider's own explanation, without the status prefix or the JSON wrapper. */
-function providerDetail(error: unknown): string {
+/** The provider's own explanation, without the status prefix or the JSON wrapper, or the key if it repeats it. */
+function providerDetail(error: unknown, key: string): string {
   if (!(error instanceof Anthropic.APIError || error instanceof OpenAI.APIError)) return "";
   const body = error.error as { message?: unknown; error?: { message?: unknown } } | undefined;
   const message = body?.error?.message ?? body?.message ?? error.message;
   return String(message ?? "")
     .replace(/^\d{3}\s+/, "")
+    .replaceAll(key, "[key]")
     .slice(0, 240);
+}
+
+/** An error for the server's log: a provider's words can repeat the key, and be as long as it likes. */
+export function logDetail(error: unknown, { apiKey }: Pick<AiSettings, "apiKey">): string {
+  return (error instanceof Error ? error.message : String(error)).replaceAll(apiKey, "[key]").slice(0, 300);
+}
+
+/** The same, for what's different about an organisation's own account: who can put it right, and where. */
+function describeOwn(failure: Failure, settings: AiSettings): string | null {
+  const where = settings.baseURL ? ` at ${new URL(settings.baseURL).host}` : "";
+  const change = "An owner or admin can change it in Settings, AI account.";
+  switch (failure) {
+    case "auth":
+      return `The AI provider${where} rejected your organisation's API key. ${change}`;
+    case "permission":
+      return `Your organisation's API key isn't allowed to use the model "${settings.model}". ${change}`;
+    case "not-found":
+      return `The AI provider${where} has no model called "${settings.model}". ${change}`;
+    case "rate-limit":
+      return "The AI provider is limiting your organisation's requests. Wait a minute and try again.";
+    case "connection":
+      return `Couldn't reach your organisation's AI provider${where}. Try again, and if it goes on, ask an owner or admin to check it in Settings, AI account.`;
+    default:
+      return null;
+  }
 }
 
 /**
@@ -275,6 +319,8 @@ function providerDetail(error: unknown): string {
  * Names the setting to check; never includes a key.
  */
 export function describeAiError(error: unknown, settings: AiSettings, withImage: boolean): string | null {
+  const own = settings.own && describeOwn(classify(error), settings);
+  if (own) return own;
   const keyName = settings.provider === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
   const where = settings.baseURL ? ` at ${new URL(settings.baseURL).host}` : "";
   switch (classify(error)) {
@@ -292,7 +338,7 @@ export function describeAiError(error: unknown, settings: AiSettings, withImage:
     case "rate-limit":
       return "The AI provider is limiting requests from this server (free tiers allow only a few per minute). Wait a minute and try again.";
     case "bad-request": {
-      const detail = providerDetail(error);
+      const detail = providerDetail(error, settings.apiKey);
       const hint = withImage ? " If you attached an image, this model may not read images: try without it." : "";
       return `The AI provider couldn't handle this request${detail ? `: ${detail}` : "."}${hint}`;
     }
@@ -304,7 +350,7 @@ export function describeAiError(error: unknown, settings: AiSettings, withImage:
     case "server":
       return "The AI provider is having trouble right now. Try again in a moment.";
     default: {
-      const detail = providerDetail(error);
+      const detail = providerDetail(error, settings.apiKey);
       return detail ? `The AI request failed: ${detail}` : "The AI request failed. Try again.";
     }
   }

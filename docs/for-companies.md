@@ -32,6 +32,18 @@ The hours are counted every few minutes, so a month can end a little over its li
 
 A careful starting point: require two-factor sign-in, turn off public rooms, and set an AI budget and a limit on sandbox hours.
 
+## Your own AI account
+
+Your rooms use the AI that whoever runs the server set up, on their bill. In **Settings → AI account**, an owner or admin can use your own instead: Anthropic, OpenAI, or any provider with OpenAI's API (Groq, OpenRouter, Mistral, a model server of yours).
+
+- Everything that uses the AI in your rooms changes with it, from the next question: the AI panel, suggestions, interview reviews, automations and code that calls the model. Your code then goes to your provider and nowhere else.
+- **Test it** asks the model one short question, before you save or after.
+- The key is encrypted and never shown again, only its last four characters. A saved key is never sent to another provider's address: changing the provider asks for its key.
+- The rules above still count: the AI can be off, and the month's tokens are counted the same way.
+- Ask the codebase searches by words, not by meaning, as the account has no model for that.
+- A provider's address has to be on the public internet, over https. For one inside your own network, whoever runs the server names it in `AI_ORG_PRIVATE_HOSTS` ([settings](configuration.md)).
+- Going back to the server's AI deletes the key. Each change is in the audit log, without the key.
+
 ## Usage
 
 **Settings → Usage** shows runs, time running, how long sandboxes were up and AI tokens for each day, and the rooms and people using the most. It covers the last 7, 30 or 90 days, and downloads as CSV.
@@ -100,6 +112,5 @@ pnpm --filter @codechatter/api admin:grant someone@example.com
 Said plainly, so you can plan:
 
 - Single sign-on (SAML or OIDC) and SCIM. Today people sign in with an email and password, Google or GitHub.
-- An AI key for each organisation. One key serves the whole installation.
 - Exporting a whole organisation at once.
 - Deleting rooms nobody opens any more after a set time.

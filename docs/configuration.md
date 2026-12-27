@@ -19,7 +19,7 @@ In the tables, **Services** says who reads a setting. "Fixed" means `infra/compo
 | Setting | What it is | Services |
 |---|---|---|
 | `APP_URL` | The address people open. In production Compose makes it from `DOMAIN`, and it has to be `https://`. | api, collab |
-| `BETTER_AUTH_SECRET` | Signs sessions, and encrypts stored GitHub tokens, automation connections and webhook secrets. 32 characters or more. Changing it signs everyone out, and those have to be set up again. | api, collab |
+| `BETTER_AUTH_SECRET` | Signs sessions, and encrypts stored GitHub tokens, organisations' AI keys, automation connections and webhook secrets. 32 characters or more. Changing it signs everyone out, and those have to be set up again. | api, collab |
 | `SERVICE_SECRET` | Signs tokens between services, and room database passwords come from it. 32 characters or more. | api, collab, runner |
 | `DATABASE_URL` | PostgreSQL. Compose makes it from `POSTGRES_PASSWORD`. | api, collab |
 | `VALKEY_URL` | Valkey (or Redis). Fixed. | api, collab |
@@ -69,6 +69,7 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 | `AI_TASK_MODEL` | `AI_MODEL` | Automations' AI steps, where nobody is waiting. |
 | `AI_EMBEDDING_MODEL` | found by itself with Ollama | Ask the codebase. Without one it searches by words. |
 | `AI_PLAYGROUND_MODELS` | empty | More models the Prompts tool offers, separated by commas. |
+| `AI_ORG_PRIVATE_HOSTS` | empty | Model servers inside your own network that an organisation's own AI account may use, separated by commas (`litellm.internal`, `10.0.0.5:8000`). Any other address has to be public, over https. |
 | `AI_VISION` | on; off with Ollama | Whether the model can read images: `true` or `false`. |
 | `AI_MAX_TOKENS` | set by the code for Anthropic, otherwise the provider's | The longest answer. |
 | `AI_CONTEXT_CHARS` | 48000, or 8000 with Ollama | How much code goes with a question. |

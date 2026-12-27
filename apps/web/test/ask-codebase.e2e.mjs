@@ -19,7 +19,7 @@ let searched = null;
 let sent = null;
 let hits = null;
 let holdSearch = 0;
-await a.route("**/api/ai/status", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
+await a.route("**/api/ai/status*", (route) => route.fulfill({ json: { configured: true, provider: "openai", model: "stand-in", vision: false, problem: null, limit: { requests: 30, windowSeconds: 600 }, ollama: null } }));
 await a.route("**/api/rooms/*/ai/retrieve", async (route) => {
   searched = route.request().postDataJSON();
   if (holdSearch) await sleep(holdSearch);

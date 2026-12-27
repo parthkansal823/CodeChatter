@@ -5,6 +5,8 @@ import { LoggerModule } from "nestjs-pino";
 import { AiController } from "./ai/ai.controller.js";
 import { AiGatewayController } from "./ai/gateway.controller.js";
 import { AiService } from "./ai/ai.service.js";
+import { OrgAiController } from "./ai/org-ai.controller.js";
+import { OrgAiService } from "./ai/org-ai.service.js";
 import { AiTraces } from "./ai/traces.service.js";
 import { SessionGuard } from "./auth/session.guard.js";
 import { ProblemFilter } from "./common/problem.filter.js";
@@ -105,7 +107,7 @@ const dev = process.env.NODE_ENV !== "production";
     }),
     InfraModule,
   ],
-  controllers: [HealthController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, NotificationsController, CallsController, AiController, AiGatewayController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController],
+  controllers: [HealthController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, NotificationsController, CallsController, AiController, AiGatewayController, OrgAiController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController],
   providers: [
     AccountDataService,
     AgentsService, AgentDoor,
@@ -115,6 +117,7 @@ const dev = process.env.NODE_ENV !== "production";
     AutomationVariablesService,
     ConnectionsVault,
     AiService,
+    OrgAiService,
     AiTraces,
     InterviewsService,
     InterviewTestsService,

@@ -371,7 +371,7 @@ function AiChat({ status, activeFile }: { status: AiStatus; activeFile: TreeNode
             ))}
           </SelectContent>
         </Select>
-        <span className="min-w-0 flex-1 truncate text-right font-mono text-2xs text-muted-foreground" title={`Model: ${status.model}`}>
+        <span className="min-w-0 flex-1 truncate text-right font-mono text-2xs text-muted-foreground" title={`Model: ${status.model}${status.own ? ", on your organisation's own account" : ""}`}>
           {status.model}
         </span>
         <UsageMeter />
