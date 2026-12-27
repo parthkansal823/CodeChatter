@@ -17,10 +17,9 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Claude:** "Why is this code here?", a line's own story from the edits, the chat and the commits around it (step 13).
-2. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
-3. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
-4. **Claude, at the very end:** a video explaining every feature (step 12).
+1. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
+2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
+3. **Claude, at the very end:** a video explaining every feature (step 12).
 
 ## Your actions
 
@@ -198,13 +197,14 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 ## Step 13 · Advanced features
 
 - ⬜ "When did it break?", later: on Kubernetes, with the packages a version asked for, and from a failing Run or test in one click
+- ⬜ "Why is this code here?", later: what a line said before it was changed; marking completions taken with Tab as the AI's (only accepted changes are now); commits made in the sandbox's terminal; and an AI-code ledger, how much of a project an AI wrote and who accepted it, from the same record
 - ⬜ **More for researchers:** clicking in the PDF to go to that line of the paper (SyncTeX, which needs a PDF viewer of our own rather than the browser's), other LaTeX engines for Hindi and other scripts (XeLaTeX, chosen with `% !TEX program`), and citation styles to pick from. The layout, LaTeX and references themselves are done.
 - ⬜ **The AI gateway on Kubernetes:** run `apps/runner/test/gateway.e2e.mjs` on the Kubernetes driver. It hasn't been yet, as Docker Desktop's cluster doesn't have the sandbox images loaded. The agent channel it uses is the same on both drivers.
 - ⬜ **Opengrep in the Analysis tool:** only once its rules' licence is checked. Semgrep's rules don't allow SaaS use, so it may need rules of our own.
 - ⬜ **A connection to a real Databricks workspace,** for people who have one, once rooms have secrets. The lakehouse itself is done, with the same open-source tools.
 - ⬜ **Using a trained model on new rows** (a scoring recipe, as Dataiku has): an AutoML recipe predicts for the dataset it learned from, and doesn't keep the model. The Flow and AutoML themselves are done.
 - ⬜ **dbt v2, when it can:** dbt's new engine says it's the default for new installs. The Flow stays on dbt Core 1.12 (Apache-2.0), as no DuckDB adapter for v2 could be confirmed, and Python recipes need dbt-duckdb. To look at again once v2 has one.
-- ⬜ **Together:** suggestion mode, room branches, live authorship, session recording and replay, smarter calls (captions, AI notes)
+- ⬜ **Together:** suggestion mode, room branches, authorship shown beside every line, session recording and replay, smarter calls (captions, AI notes)
 - ⬜ **Developer tools:**
   - a test explorer with coverage;
   - a profiler (flame graphs);

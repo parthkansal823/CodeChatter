@@ -2,6 +2,7 @@
 
 import type { TreeNode } from "@codechatter/workspace-model";
 import { AiDiagramDialog } from "@/components/room/ai-diagram/ai-diagram-dialog";
+import { LineStoryDialog } from "@/components/room/line-story/line-story-dialog";
 import { HowToRunDialog } from "@/components/room/setup/how-to-run-dialog";
 import { ToursBridge } from "@/components/room/tools/tours/tours-bridge";
 
@@ -60,6 +61,7 @@ export function EditorOverlays({ openFile, activeFile, commands }: Props) {
         />
       )}
       {overlay?.kind === "aiDiagram" && <AiDiagramDialog activeFile={activeFile} onClose={close} />}
+      {overlay?.kind === "lineStory" && <LineStoryDialog asked={overlay.asked} onClose={close} />}
       {overlay?.kind === "howToRun" && activeFile && <HowToRunDialog file={activeFile} onRun={() => commands.find((command) => command.id === "run")?.run()} onClose={close} />}
       {overlay?.kind === "quickOpen" && (
         <FilePicker open onOpenChange={onOpenChange} title="Open file" onPick={openFile} />

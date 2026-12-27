@@ -130,6 +130,28 @@ export const docSnapshots = pgTable("doc_snapshots", {
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Characters of a room's files that an AI wrote and someone accepted, by their Yjs ids: a client,
+ * from which of its characters, how many. Who wrote what is in doc_updates; this says which of it
+ * was the AI's ("Why is this code here?").
+ */
+export const aiEdits = pgTable(
+  "ai_edits",
+  {
+    id: uuidv7Pk(),
+    roomId: text()
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    /** Who accepted it. */
+    userId: text().references(() => user.id, { onDelete: "set null" }),
+    client: bigint({ mode: "number" }).notNull(),
+    clock: bigint({ mode: "number" }).notNull(),
+    length: bigint({ mode: "number" }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.roomId, t.client)],
+);
+
 export const checkpoints = pgTable(
   "checkpoints",
   {

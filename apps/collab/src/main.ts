@@ -9,6 +9,7 @@ import { loadEnv } from "./env.js";
 import { accessExtension } from "./extensions/access.js";
 import { automationEventsExtension } from "./extensions/automation-events.js";
 import { checkpointsExtension } from "./extensions/checkpoints.js";
+import { lineStoryExtension } from "./extensions/line-story.js";
 import { metricsExtension } from "./extensions/metrics.js";
 import { persistenceExtension } from "./extensions/persistence.js";
 import { revocationExtension } from "./extensions/revocation.js";
@@ -58,6 +59,7 @@ const server = new Server({
     accessExtension({ auth, db: handle.db, origins, serviceSecret: env.SERVICE_SECRET }),
     persistenceExtension(handle, instance),
     checkpointsExtension(handle),
+    lineStoryExtension(handle),
     automationEventsExtension(redis),
   ],
 });

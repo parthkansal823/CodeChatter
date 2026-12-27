@@ -118,5 +118,5 @@ const KIND_NAME: Record<CheckpointSummary["kind"], string> = {
 };
 
 /** What to call a checkpoint: its name, else what made it. */
-export const checkpointTitle = (checkpoint: CheckpointSummary): string => checkpoint.label ?? KIND_NAME[checkpoint.kind];
+export const checkpointTitle = (checkpoint: Pick<CheckpointSummary, "label" | "kind">): string => checkpoint.label ?? KIND_NAME[checkpoint.kind];
 export const kindName = (kind: CheckpointSummary["kind"]): string => KIND_NAME[kind];

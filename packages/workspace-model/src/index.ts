@@ -3,6 +3,7 @@ export * from "./templates.js";
 export * from "./languages.js";
 export * from "./notebook.js";
 export * from "./breakpoints.js";
+export * from "./authorship.js";
 export * from "./comments.js";
 export * from "./tasks.js";
 export * from "./task-scan.js";

@@ -3,6 +3,8 @@
 import type { TreeNode } from "@codechatter/workspace-model";
 import { create } from "zustand";
 
+import type { AskedLines } from "@/components/room/line-story/describe";
+
 export type FilePreviewMode = "off" | "side" | "full";
 
 /** Ctrl+K V and Ctrl+Shift+V: the same key again turns the preview off. */
@@ -20,6 +22,7 @@ export type Overlay =
   | { kind: "quickOpen" }
   | { kind: "aiDiagram" }
   | { kind: "howToRun" }
+  | { kind: "lineStory"; asked: AskedLines & { fileId: string } }
   | { kind: "palette"; page: PalettePage }
   | { kind: "pickFile"; title: string; exclude: string | null; onPick: (file: TreeNode) => void };
 

@@ -18,6 +18,7 @@ import { currentSettings, useSettingsValues } from "@/components/room/editor/set
 import { useEditorUi } from "@/components/room/editor/ui-store";
 import { wireEditor } from "@/components/room/editor/wire-editor";
 import { EditorComments } from "@/components/room/code-comments/editor-comments";
+import { useLineStoryAction } from "@/components/room/line-story/ask";
 import { ensureMonaco, monaco } from "@/components/room/monaco-setup";
 import { useRoom } from "@/components/room/room-context";
 
@@ -147,6 +148,8 @@ function TextEditor({ file, role }: Props) {
 
   // Vim or Emacs key bindings, for people who turn them on (Settings, Key bindings).
   const keymapStatus = useRef<HTMLDivElement>(null);
+  useLineStoryAction(editor);
+
   const keymap = settings.keymap;
   useEffect(() => {
     const status = keymapStatus.current;

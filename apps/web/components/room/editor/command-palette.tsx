@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { usePeers } from "@/components/room/hooks";
+import { askAboutLines, useMayAskAboutLines } from "@/components/room/line-story/ask";
 import { monaco } from "@/components/room/monaco-setup";
 import {
   CommandEmpty,
@@ -68,6 +69,7 @@ const dialogProps = (onClose: () => void) => ({
 /** The editor's commands for the palette, and for keys (registered by EditorOverlays while the room is open). */
 export function useEditorCommands(activeFile: ActiveFile, onCompare: () => void): PaletteCommand[] {
   const settings = useEditorSettings();
+  const mayAskAboutLines = useMayAskAboutLines();
   const preview = activeFile ? previewKindOf(activeFile.name) : null;
   return [
     { id: "quick-open", label: "Go to file…", run: openQuickOpen },
@@ -81,6 +83,7 @@ export function useEditorCommands(activeFile: ActiveFile, onCompare: () => void)
     { id: "snippet", label: "Insert snippet…", run: () => openPalette("snippets") },
     { id: "format", label: "Format document", run: () => void formatDocument() },
     { id: "ai-diagram", label: "Draw a diagram with the AI…", run: () => useEditorUi.getState().open({ kind: "aiDiagram" }) },
+    ...(mayAskAboutLines ? [{ id: "line-story", label: "Why is this code here?", run: () => askAboutLines() }] : []),
     {
       id: "split",
       label: "Split editor",
@@ -150,8 +153,8 @@ function Commands({ editor, extra, onClose }: { editor: PaletteCommand[]; extra:
   const builtIn = useMemo(() => {
     const active = getActiveEditor();
     return (active?.getSupportedActions() ?? [])
-      // Our chords are on the editor as actions too ("<editor id>:cc.chord…", shortcuts.ts); they're listed as themselves, and so is drawing a diagram.
-      .filter((action) => action.label && !action.id.includes(":cc.chord.") && !action.id.endsWith(":cc.drawDiagram"))
+      // Our chords are on the editor as actions too ("<editor id>:cc.chord…", shortcuts.ts); they're listed as themselves, and so are these two.
+      .filter((action) => action.label && !action.id.includes(":cc.chord.") && !/:cc\.(drawDiagram|lineStory)$/.test(action.id))
       .map((action) => ({
         id: action.id,
         label: action.label,

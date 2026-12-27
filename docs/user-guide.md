@@ -33,6 +33,8 @@ Add a comment to a line with `Ctrl+Alt+M`. **Tours** walk someone through the co
 
 Something worked yesterday and fails today? In History, press **When did it break?** and type the command that fails, such as `npm test`. It's tried on earlier versions of the files, in a separate copy, until the edit that broke it is found: whose it was, when, and the lines it changed. **Put back** returns a file to how it was before that edit; later edits to that file go too, and History keeps the files from just before. There's no internet or database in the copy, and it has the packages installed now, so a command that needs others can't be judged fairly.
 
+Wondering why a line is the way it is? Right-click it, or select a few, and pick **Why is this code here?** It's also in the command palette. You see who wrote which part and when, what was said in chat around then (messages that name the file or something in the code are marked), whether an AI wrote it and who accepted that, the comments on it, and the next commit to GitHub. **See the file before this** compares the file with how it was, and **Ask the AI to explain** sends the AI these lines and what's shown. It all comes from what the room already keeps, which everyone in the room can see. In an interview's room, only the interviewers can ask.
+
 ## Run code
 
 Press **Run**, or `Ctrl+Enter`. The output is shared, so everyone sees the same result. The panel under the editor has:

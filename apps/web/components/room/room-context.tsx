@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import * as Y from "yjs";
 
 import { slotFor, type PresenceSlot } from "@/components/presence/presence";
+import { noteAiEdits } from "@/components/room/line-story/ai-edits";
 import type { Me } from "@/lib/me";
 
 export type ConnectionStatus = "connecting" | "connected" | "offline";
@@ -108,7 +109,9 @@ export function RoomProvider({ room: loaded, me, children }: { room: RoomSummary
     commentsProvider.attach();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- publishing an external resource this effect owns
     setState({ doc, provider, comments });
+    const stopNoting = noteAiEdits(doc, provider);
     return () => {
+      stopNoting();
       setState(null);
       setSynced(false);
       setDenied(false);

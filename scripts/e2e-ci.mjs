@@ -63,6 +63,7 @@ const SUITES = [
   ...service("apps/collab", [
     ["collab", "collab"],
     ["checkpoints", "checkpoints"],
+    ["line-story-rules", "line-story"],
     ["notes-access", "notes-access"],
     ["interview-rules", "interviews"],
     ["room-people-access", "room-people"],
@@ -151,6 +152,7 @@ const SUITES = [
     "csp",
     "history",
     "when-broke",
+    "line-story",
     "code-comments",
     "notes",
     "notifications",

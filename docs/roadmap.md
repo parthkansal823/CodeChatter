@@ -18,9 +18,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Nothing is half-built: what's next is below.
 
 **Next, in this order**
-1. "Why is this code here?": a line's own story, from the edits, the chat and the commits around it (step 13).
-2. Before launch: gVisor for the sandbox, a final security review, and the cutover from v1 (step 10).
-3. At the very end, a video explaining every feature (step 12).
+1. Before launch: gVisor for the sandbox, a final security review, and the cutover from v1 (step 10).
+2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - A yes to installing `@better-auth/sso`, for single sign-on.
@@ -30,13 +29,13 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | "Why is this code here?": who wrote a line, when, whether an AI did, and what was said in chat around then |
 | 27 Dec | An organisation can have rooms nobody uses deleted, after telling their owners |
 | 27 Dec | "When did it break?": the edit after which a command stopped working, whose it was and what it changed |
 | 27 Dec | Exporting an organisation as one zip, for its owners |
 | 27 Dec | An organisation's own AI account: its provider, model and key for its rooms |
 | 27 Dec | A new sandbox no longer hangs when Docker loses its connection |
 | 26 Dec | A monthly limit on an organisation's sandbox hours |
-| 26 Dec | A new Databases console: rows to edit, a query editor, a diagram, queries from the AI |
 
 ### Every step at a glance
 
@@ -228,6 +227,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 *Goal: what most IDEs don't have.* Details: §11.
 
 - ✅ "When did it break?": a command that fails now is tried on the room's earlier versions until the edit that broke it is found, with no commits needed
+- ✅ "Why is this code here?": right-click a line for its story: who wrote which part and when, what was said in chat around then, which part an AI wrote, the comments on it, and the file as it was before
 - ✅ Multiplayer debugger; Problems panel, database playground and HTTP client (done in steps 3 and 5)
 - ✅ Code analysis with real tools (scc, lizard, gitleaks, bandit, the project's checkers), and the AI's project review written from their results
 - ✅ Prompt Playground: a prompt written together, tried on several models and settings side by side, with tokens and speed, and its runs kept
@@ -244,7 +244,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ A visual Flow as Dataiku does it: datasets and recipes on a chart, on real dbt and DuckDB, with data checks and a profile of each dataset
 - ✅ AutoML recipes in the Flow: FLAML tries models and keeps the best, scored on rows it never saw, and logged to MLflow on the full image
 - ✅ A layout for researchers: a paper in real LaTeX with its PDF beside it, references by DOI or arXiv id, notebooks and data
-- ⬜ Suggestion mode, room branches, live authorship, session replay, smarter calls
+- ⬜ Suggestion mode, room branches, authorship shown beside every line, session replay, smarter calls
 - ⬜ Test explorer, profiler, package search, room secrets, deploy previews
 - ✅ A terminal command in your own words: the AI suggests one, says what it does and what it could harm, and you run it or not
 - ⬜ AI team, generated tests and docs, AI code review of a change
