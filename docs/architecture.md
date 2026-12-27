@@ -54,7 +54,7 @@ Browsers reach one address. Caddy sends each path to its service: `/` to web, `/
 
 **Install a package.** The sandbox has no internet. When a room's owner allows installs, the runner starts a proxy beside the sandbox for an hour. It passes HTTPS to a fixed list of package registries and refuses everything else.
 
-**Ask the AI.** The API checks the person's limit and the organisation's budget, builds the question from what the browser sent, and calls the provider. When a question carries the whole project, search results or table data, anything that looks like a secret is taken out first. The answer streams back. Edits arrive as a diff to accept or refuse.
+**Ask the AI.** The API checks the person's limit and the organisation's budget, builds the question from what the browser sent, and calls the provider: the server's, or the organisation's own account when it has one. When a question carries the whole project, search results or table data, anything that looks like a secret is taken out first. The answer streams back. Edits arrive as a diff to accept or refuse.
 
 ## Where data lives
 

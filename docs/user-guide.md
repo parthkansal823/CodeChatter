@@ -73,10 +73,11 @@ The **AI** panel answers questions about the code, writes changes you accept or 
 - finishes the line you're typing (Settings, **AI suggestions**);
 - explains an error from a run;
 - draws a diagram from the code;
+- suggests a terminal command from your own words (Ctrl+I in a terminal), which you run or not;
 - sums up a room for someone who's just arrived;
 - answers from the whole codebase, with the places it found.
 
-If the panel says the AI is off, whoever runs your CodeChatter hasn't set it up, or your organisation has turned it off.
+If the panel says the AI is off, whoever runs your CodeChatter hasn't set it up, or your organisation has turned it off. If it's paused, your organisation's own key needs entering again: an owner or admin does that in **Settings → AI account**.
 
 ### Werk, an agent that works by itself
 
@@ -105,6 +106,15 @@ Open them from **Apps**.
 | Checking | Analysis (linters, security, secrets), Prompts, Dependencies |
 | Data | Databases, Lakehouse (Spark, Delta Lake, MLflow), Flow (dbt) |
 | Beside the code | AI, Werk, Notes, Tours, Activity, References |
+
+A few worth knowing:
+
+- **Tasks** turns the code's TODO and FIXME comments into cards on a board.
+- **Tours** walks someone new through the code, one stop at a time, with your notes. Each person plays it at their own pace.
+- **API** runs small scripts before and after a request, keeps cookies, and imports from cURL, OpenAPI and Postman.
+- **Prompts** tries one prompt on several models side by side. Its test cases give a pass rate, so you see whether a change helped.
+- **Automations** starts a flow on a schedule, from a webhook, or when something happens in the room, such as a failed test. It can import n8n's workflows.
+- **References** finds a paper by its DOI or arXiv id, for papers written in LaTeX with the PDF beside them.
 
 ## GitHub
 
@@ -137,5 +147,6 @@ Settings has your theme and editor preferences, your password, two-factor sign-i
 - **"This room has no internet":** package installs are off. Ask the room's owner.
 - **The first Run is slow:** the room was asleep, or is fetching a language for the first time.
 - **You can't type:** your role is Runner or Viewer. Ask an owner.
+- **Run or the terminal says this month's sandbox hours are used up:** your organisation set a limit. You can still edit, chat and call; an owner or admin can raise it.
 - **The preview is blank:** look at **Ports** to see whether your app is listening, and at its terminal for errors.
 - **Everything looks stuck:** restart the sandbox from **Ports**. Your files are safe.

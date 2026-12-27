@@ -22,16 +22,16 @@ A collaborative IDE in the browser. People in a room edit the same files live, a
   - An agent that runs commands in the sandbox, with your approval.
   - [Werk](https://github.com/n8n-io/werk), n8n's open-source agent: give it a task, and it works through it in the sandbox by itself.
   - [Your own agent](docs/nod.md), such as n8n's [Nod](https://github.com/n8n-io/nod), in your rooms: you choose where, and how much it may do.
-- **From your own terminal.** [`cc`](docs/api.md) keeps a folder on your computer the same as the room, for working in your own editor, and runs the room's tests from CI. There's a REST API under it.
   - Answers from the whole codebase, diagrams from code, and a summary for whoever just joined.
-  - Runs on Ollama, Claude, Gemini or any OpenAI-compatible API.
+  - Runs on Ollama, Claude, Gemini or any OpenAI-compatible API. An organisation can use its own account.
+- **From your own terminal.** [`cc`](docs/api.md) keeps a folder on your computer the same as the room, for working in your own editor, and runs the room's tests from CI. There's a REST API under it.
 - **Tools beside the code.**
   - Docs, a task board, a whiteboard, a design canvas and diagrams.
   - An HTTP client, an MCP inspector, a prompt playground and code analysis.
   - Automations: flows that run on a schedule, a webhook or an event in the room.
   - For data: notebooks, dbt, Spark with Delta Lake, and MLflow.
 - **Interviews.** Question papers, a timer, hidden tests, scorecards, and a fair record of what happened.
-- **Ready for a company.** Organisations with policies, usage and AI budgets, an audit log, signed webhooks, two-factor sign-in, and people's own data to download or delete.
+- **Ready for a company.** Organisations with policies, their own AI account, monthly limits on AI and sandbox hours, usage, an audit log, signed webhooks, two-factor sign-in, and people's own data to download or delete.
 
 | One-click databases | The design canvas |
 |---|---|
