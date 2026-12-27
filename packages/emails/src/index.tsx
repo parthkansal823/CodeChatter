@@ -84,6 +84,22 @@ export function addedByDirectoryEmail(input: { name: string; orgName: string; ur
   );
 }
 
+export function joinOrganisationEmail(input: { name: string; orgName: string; url: string }) {
+  return build(
+    `Join ${input.orgName} on CodeChatter`,
+    <EmailLayout preview={`Confirm your address to join ${input.orgName}`}>
+      <Heading>Join {input.orgName}</Heading>
+      <Paragraph>
+        Hi {input.name || "there"}, you asked to join <strong>{input.orgName}</strong> on CodeChatter. It’s open to people with an address like yours, so open this link to show that it’s
+        still yours. It works once, for an hour.
+      </Paragraph>
+      <Action href={input.url}>Join {input.orgName}</Action>
+      <Paragraph>If you didn’t ask for this, there’s nothing to do.</Paragraph>
+      <FallbackLink href={input.url} />
+    </EmailLayout>,
+  );
+}
+
 export function orgInvitationEmail(input: { inviterName: string; orgName: string; url: string }) {
   return build(
     `${input.inviterName} invited you to ${input.orgName} on CodeChatter`,

@@ -11,7 +11,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- Step 8's teams: joining an organisation with an address at its domain.
+- Step 5's Docs: Mermaid diagrams, maths, images and code that runs.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -119,7 +119,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Step 8 · Teams and admin
 
-- ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
+- ⬜ Teams, later: a guest role, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
 - ⬜ The organisation's export, later: carrying on a download that was cut short, and saved API requests in Postman's format too
 - ⬜ Usage, later: a limit on runs, and limits for one room or person rather than the whole organisation
 

@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
   "kube.down": "Stopped the Kubernetes playground",
   "kube.up": "Started the Kubernetes playground",
   "org.ai": "Changed the organisation's AI account",
+  "org.member.join": "Joined with an address at the company's domain",
   "org.member.leave": "Left the organisation",
   "org.member.remove": "Removed someone from the organisation",
   "org.ai-budget": "Reached a part of the month's AI budget",

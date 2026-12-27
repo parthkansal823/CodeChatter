@@ -10,6 +10,12 @@ An organisation always keeps at least one owner. Owners and admins manage people
 
 Being an owner or admin of the organisation is separate from being the owner of a room. A room's owners decide who's in it, within the organisation's rules.
 
+## Joining with a company address
+
+People with an address at your domain can join by themselves, without an invitation. Prove the domain in **Settings → Single sign-on**, then turn on **Let people here join without an invitation**. You don't need single sign-on for it.
+
+They see your organisation on their Rooms page and confirm their address from an email. They come in as members. Someone who left, or was removed, needs an invitation to come back. [How it works](sso.md#let-people-join-without-an-invitation).
+
 ## Single sign-on
 
 **Settings → Single sign-on** lets people sign in with your company's own accounts: Okta, Microsoft Entra ID, Google Workspace, Keycloak, or anything else with OpenID Connect. [Setting it up](sso.md) takes a record in your domain's DNS and an application at your provider.

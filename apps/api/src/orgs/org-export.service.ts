@@ -295,7 +295,7 @@ export class OrgExportService {
         .from(orgSso)
         .where(eq(orgSso.orgId, org.id))
         .limit(1),
-      this.db.select({ domain: orgSsoDomains.domain, provedAt: orgSsoDomains.verifiedAt }).from(orgSsoDomains).where(eq(orgSsoDomains.orgId, org.id)).orderBy(asc(orgSsoDomains.domain)),
+      this.db.select({ domain: orgSsoDomains.domain, provedAt: orgSsoDomains.verifiedAt, joinWithoutInvitation: orgSsoDomains.joinable }).from(orgSsoDomains).where(eq(orgSsoDomains.orgId, org.id)).orderBy(asc(orgSsoDomains.domain)),
       this.db.select({ connectedAt: orgScim.createdAt, adminGroupId: orgScim.adminGroupId }).from(orgScim).where(eq(orgScim.orgId, org.id)).limit(1),
       this.db.select({ member: scimUser.userId, userName: scimUser.userName, email: scimUser.primaryEmail, name: scimUser.displayName, active: scimUser.active, since: scimUser.createdAt }).from(scimUser).where(eq(scimUser.provisioningDomainId, org.id)).orderBy(asc(scimUser.userName)),
       this.db

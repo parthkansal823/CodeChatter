@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { OrgSsoDomainInput, OrgSsoInput, SSO_SESSION_HOURS, type OrgSsoDomainView, type OrgSsoRules, type OrgSsoView } from "@codechatter/contracts";
+import { OrgSsoDomainInput, OrgSsoInput, SSO_SESSION_HOURS, type OrgSsoDomainRules, type OrgSsoDomainView, type OrgSsoRules, type OrgSsoView } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleDashed, Loader2, Lock, Trash2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
@@ -113,7 +113,7 @@ function Domains({ path, view, said }: { path: Path; view: OrgSsoView; said: Sai
     add.mutate(read.data);
   }
   return (
-    <Section title="1. Your email domains" about="People with an address at one of these can sign in through your provider. A record in the domain's DNS proves it's yours.">
+    <Section title="1. Your email domains" about="People with an address at one of these can sign in through your provider, and join without an invitation if you let them. A record in the domain's DNS proves it's yours.">
       {view.domains.length > 0 && (
         <ul aria-label="Domains" className="surface divide-y px-5">
           {view.domains.map((one) => <Domain key={one.domain} path={path} one={one} required={view.required} said={said} />)}
@@ -132,9 +132,15 @@ function Domains({ path, view, said }: { path: Path; view: OrgSsoView; said: Sai
 }
 
 function Domain({ path, one, required, said }: { path: Path; one: OrgSsoDomainView; required: boolean; said: Said }) {
+  const id = useId();
   const [asking, setAsking] = useState(false);
   const here = `${path}/domains/${encodeURIComponent(one.domain)}` as const;
   const check = useMutation({ mutationFn: () => api<OrgSsoView>(`${here}/check`, { method: "POST" }), onSuccess: (next) => said(next, `${one.domain} is proved`) });
+  const open = useMutation({
+    mutationFn: (joinable: boolean) => api<OrgSsoView>(here, { method: "PUT", json: { joinable } satisfies OrgSsoDomainRules }),
+    onSuccess: (next, joinable) => said(next, joinable ? `People at ${one.domain} can join` : `People at ${one.domain} need an invitation`),
+    onError: (error) => toast.error(detail(error)),
+  });
   const remove = useMutation({ mutationFn: () => api<OrgSsoView>(here, { method: "DELETE" }), onSuccess: (next) => said(next, `${one.domain} removed`), onError: (error) => toast.error(detail(error)), onSettled: () => setAsking(false) });
   return (
     <li aria-label={one.domain} className="grid gap-4 py-4">
@@ -154,11 +160,22 @@ function Domain({ path, one, required, said }: { path: Path; one: OrgSsoDomainVi
           {check.isError && <Banner kind="warning" role="alert">{detail(check.error)}</Banner>}
         </div>
       )}
+      {one.verifiedAt && (
+        <div className="flex items-start justify-between gap-6">
+          <div className="grid min-w-0 gap-1">
+            <label htmlFor={`${id}-open`}>Let people here join without an invitation</label>
+            <p id={`${id}-open-about`} className="text-sm text-muted-foreground">
+              {required ? "They join by signing in through your provider, as you ask everyone to. This is for when you don't." : "They see your organisation on their Rooms page, confirm their address, and join as members. Anyone who left, or was removed, still needs an invitation."}
+            </p>
+          </div>
+          <Switch id={`${id}-open`} aria-describedby={`${id}-open-about`} checked={open.isPending ? open.variables : one.joinable} disabled={open.isPending} onCheckedChange={(joinable) => open.mutate(joinable)} />
+        </div>
+      )}
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {one.domain}?</AlertDialogTitle>
-            <AlertDialogDescription>People with an address there can&apos;t sign in through your provider any more{required ? ", and aren't asked to" : ""}. Anyone who&apos;s in stays in until their sign-in ends.</AlertDialogDescription>
+            <AlertDialogDescription>People with an address there can&apos;t sign in through your provider{one.joinable ? " or join without an invitation" : ""} any more{required ? ", and aren't asked to" : ""}. Anyone who&apos;s in stays in until their sign-in ends.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel size="sm">Cancel</AlertDialogCancel><AlertDialogAction size="sm" variant="destructive" onClick={() => remove.mutate()}>Remove domain</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>

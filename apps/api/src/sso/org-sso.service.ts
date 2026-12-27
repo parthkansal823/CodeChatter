@@ -52,7 +52,7 @@ export class OrgSsoService {
     ]);
     const proved = domains.find((one) => one.verifiedAt);
     return {
-      domains: domains.map((one) => ({ domain: one.domain, record: proofOf(one.domain, one.token), verifiedAt: one.verifiedAt?.toISOString() ?? null })),
+      domains: domains.map((one) => ({ domain: one.domain, record: proofOf(one.domain, one.token), verifiedAt: one.verifiedAt?.toISOString() ?? null, joinable: one.joinable })),
       provider: found
         ? {
             name: found.row.name,
@@ -125,6 +125,17 @@ export class OrgSsoService {
     return gone.length > 0;
   }
 
+  async setJoinable(orgId: string, domain: string, joinable: boolean): Promise<boolean> {
+    const { db } = this.handle;
+    const which = and(eq(orgSsoDomains.orgId, orgId), eq(orgSsoDomains.domain, domain));
+    const [row] = await db.select({ joinable: orgSsoDomains.joinable }).from(orgSsoDomains).where(which).limit(1);
+    if (!row) throw new NotFoundException("That domain isn't on the list.");
+    if (row.joinable === joinable) return false;
+    const done = await db.update(orgSsoDomains).set({ joinable }).where(joinable ? and(which, isNotNull(orgSsoDomains.verifiedAt)) : which).returning({ domain: orgSsoDomains.domain });
+    if (!done.length) throw new ConflictException("Prove that the domain is yours first.");
+    return true;
+  }
+
   /**
    * Looks for the record. A domain is one organisation's at a time, and DNS says whose: when another had proved it and its record is gone, it moves.
    * `from` is that other one.
@@ -143,7 +154,7 @@ export class OrgSsoService {
     const moved = await db.transaction(async (tx) => {
       const [other] = await tx.select().from(orgSsoDomains).where(and(eq(orgSsoDomains.domain, domain), ne(orgSsoDomains.orgId, orgId), isNotNull(orgSsoDomains.verifiedAt))).for("update");
       if (other && tokens.includes(other.token)) throw new ConflictException("Another organisation here has proved that domain too. Remove its record from your DNS, then check again.");
-      if (other) await tx.update(orgSsoDomains).set({ verifiedAt: null }).where(and(eq(orgSsoDomains.domain, domain), eq(orgSsoDomains.orgId, other.orgId)));
+      if (other) await tx.update(orgSsoDomains).set({ verifiedAt: null, joinable: false }).where(and(eq(orgSsoDomains.domain, domain), eq(orgSsoDomains.orgId, other.orgId)));
       await tx.update(orgSsoDomains).set({ verifiedAt: new Date() }).where(and(eq(orgSsoDomains.domain, domain), eq(orgSsoDomains.orgId, orgId)));
       return other?.orgId ?? null;
     });

@@ -25,6 +25,9 @@ export const SsoDomain = z
   });
 export const OrgSsoDomainInput = z.strictObject({ domain: SsoDomain });
 export type OrgSsoDomainInput = z.infer<typeof OrgSsoDomainInput>;
+/** Whether people with an address there may join without an invitation. */
+export const OrgSsoDomainRules = z.strictObject({ joinable: z.boolean() });
+export type OrgSsoDomainRules = z.infer<typeof OrgSsoDomainRules>;
 
 const issuer = z
   .string()
@@ -58,7 +61,7 @@ export const OrgSsoRules = z.strictObject({
 });
 export type OrgSsoRules = z.infer<typeof OrgSsoRules>;
 
-export type OrgSsoDomainView = { domain: string; /** What to add to its DNS. */ record: { name: string; value: string }; verifiedAt: string | null };
+export type OrgSsoDomainView = { domain: string; /** What to add to its DNS. */ record: { name: string; value: string }; verifiedAt: string | null; joinable: boolean };
 
 /** GET orgs/:orgId/sso. */
 export type OrgSsoView = OrgSsoRules & {

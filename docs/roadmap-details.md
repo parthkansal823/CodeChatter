@@ -555,7 +555,7 @@ What's left is in `docs/pending.md` under step 11.
   - Checking it found one bug, fixed: someone removed from a team, or whose team was deleted, kept it as their session's active organisation, so New room and Interviews refused them. `/api/me`, `RoomsService.create` and `InterviewsService.orgOf` now fall back to their personal workspace.
   - Tests: `apps/web/test/org-members.e2e.mjs` (51, the pages) and `org-rules.e2e.mjs` (74, the same rules tried directly against the API, on its own API with mail going to Mailpit), both in CI. An owner invitation accepted after its inviter was demoted is refused by `beforeAcceptInvitation`, read but not run: it needs a third account.
   - roles: owner, admin, member, guest
-  - invitations, and auto-join by email domain
+  - invitations, and joining with an address at the organisation's domain
   - organisation templates and policies
 - ✅ **Room roles:** owner, editor, runner, viewer, interviewer, candidate. One permission matrix drives all of them, and interview mode (§7) gives the last two their use.
 - ✅ **Accessibility** (2026-11-07): `apps/web/test/a11y.e2e.mjs` runs axe's WCAG 2.2 AA rules on 93 screens: every kind of page, each room panel, tool and tab, in light and dark, and the main ones on a phone. It's in CI. Monaco, xterm and draw.io are other people's, so what's inside them is left out. No violations (97 of 97 checks, with three by keyboard).
@@ -2126,6 +2126,15 @@ Also: the step panel's "it works on a list of items" now shows only for the step
   - **Found while testing:** changes sent at the same time deadlocked in Postgres, and a large import could have taken every database connection the API has. One organisation's changes now run one at a time, and past 100 waiting the directory is told to come back.
   - **Where:** `packages/auth/src/scim.ts` and `scim-body.ts`, `apps/api/src/scim/`, `packages/contracts/src/org-scim.ts`, `apps/web/components/settings/org-directory.tsx`, tables `org_scim` and `scim_*` (migration 0029). Package: `@better-auth/scim`.
   - **Tests:** `apps/api/test/scim.e2e.mjs` (63, with requests written as Okta and Entra ID write them) and the directory's part of `apps/web/test/sso.e2e.mjs` (39 in all). Not tried with a real Okta or Entra ID, which need accounts there.
+- ✅ **Joining with an address at the company's domain** (2026-12-27): a switch on each proved domain (Settings, Single sign-on), off until an owner turns it on. Guide: `docs/sso.md`.
+  - **What people see:** "Join Acme" on their Rooms page, if their confirmed address is at exactly that domain. They come in as members, or as what a waiting invitation says.
+  - **Why there's a second email:** an address confirmed long ago may have been given to someone else since, and the account would still have it. So a link goes to the address now, and works once, for an hour, for the account that asked. An account under an hour old skips it.
+  - **Who isn't offered it:** anyone who left or was removed (`org_left`, migration 0030, written by `afterLeaving`), anyone the directory took out, and everyone while single sign-on is required. Asking anyway gets the same answer as for an organisation that isn't there. All of it is asked again, with the organisation held, when the link is opened.
+  - **A domain that moves** to another organisation is closed until its new owner opens it.
+  - **The audit log** has `org.member.join` with the domain, and the export says which domains are open.
+  - **Found while testing, an older bug:** two first requests at once, for an account with no personal workspace yet, could answer 500, which showed as "This page stopped working". `ensurePersonalOrg` now uses the one that was made first.
+  - **Where:** `apps/api/src/orgs/join-by-domain.{service,controller}.ts`, `packages/contracts/src/join-by-domain.ts`, `packages/auth/src/{membership,personal-org}.ts`, `apps/web/components/app/join-your-organisation.tsx`, `apps/web/components/settings/members/join-from-email.tsx`, `apps/web/app/(auth)/join-organisation`.
+  - **Tests:** `apps/api/test/join-by-domain.e2e.mjs` (32) and its part of `apps/web/test/sso.e2e.mjs` (52 in all: the switch, a phone, the dark theme, the emailed link).
 - ⬜ **SAML,** if a customer has nothing else.
 - ⬜ **Plans and billing:** Stripe in test mode, with quotas per plan.
 - ✅ **Your data** (2026-12-26): Settings, Account.

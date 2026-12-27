@@ -137,7 +137,7 @@ export { hashPassword, verifyPassword } from "./password.js";
 export { uuidv7 } from "./ids.js";
 export { ensurePersonalOrg } from "./personal-org.js";
 export { createScim, type DirectoryChange, type Scim, type ScimOptions } from "./scim.js";
-export type { Left } from "./membership.js";
+export { joinOrganisation, takenOutByDirectory, type Left } from "./membership.js";
 export { createOriginPolicy, type OriginPolicy } from "./origins.js";
 export { domainOf, ssoForDomain, ssoLapsed, ssoOrgId, ssoProviderId, ssoRedirectUri, SSO_TOKEN_DAYS, type SsoOptions } from "./sso.js";
 

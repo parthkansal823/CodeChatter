@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Step 8, teams: people with an address at a company's domain joining it without an invitation.
+- Step 5, the workspace suite: Docs gets Mermaid diagrams, maths, images and code that runs.
 
 **Next, in this order**
 1. The other improvements in [pending.md](pending.md), one at a time.
@@ -28,6 +28,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | People with an address at a company's own domain can join its organisation without an invitation, if its owner lets them |
 | 27 Dec | API Studio sends forms with files, connects to WebSockets, and shows server-sent events as they come |
 | 27 Dec | Automations and pipelines that start when files change no longer miss changes after a reload; and with gVisor, databases and runs come back at once |
 | 27 Dec | Demo guests and a fresh database's seed work again: single sign-on had broken both for some hours |
@@ -184,6 +185,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the rooms they can open: files, chat, pages, drawings, tasks and the rest. The others are listed by name only
 - ✅ Rooms nobody uses deleted after a time the organisation sets, off unless it's chosen: owners are told 14 days before, and opening a room keeps it
 - ✅ Single sign-on with OpenID Connect: a domain proved by DNS, members who sign in this way only, and sign-ins that end on time
+- ✅ Joining without an invitation, for people with an address at the organisation's proved domain, when an owner allows it
 - ✅ Leaving an organisation takes someone out of its rooms too, closes what they have open there, and gives a room only they owned to the longest-standing owner
 - ✅ SCIM: people added and taken out by the company's identity provider, and its group for the organisation's admins
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health

@@ -51,6 +51,18 @@ You can give people a link that goes straight to your sign-in: `/sign-in?sso=exa
 
 **Sign in again after** 12 hours, a day, a week or 30 days, however much someone uses it. This decides how long someone can stay in after your provider has shut them out.
 
+## Let people join without an invitation
+
+Once a domain is proved, its row has a switch: **Let people here join without an invitation**. It's off until you turn it on, and works with no provider connected.
+
+- Someone with a confirmed address at that domain sees your organisation on their **Rooms** page, and can join as a member. If they'd been invited, they get the role they were invited with.
+- We send a link to their address first, which works once, for an hour. So an address that used to be theirs isn't enough. An account made within the last hour confirmed its address just now, and joins at once.
+- Only the domain itself counts: `example.com` doesn't let in `mail.example.com`.
+- Someone who left, or was removed, isn't offered it again. Invite them in **Settings → Members**.
+- While members have to sign in through your provider, that's how people join, and the switch waits.
+
+If another organisation proves the domain, the switch goes off with it.
+
 ## When someone leaves
 
 With [your company directory](scim.md) connected, taking them off CodeChatter at your provider is enough. Without it:

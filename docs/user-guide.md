@@ -8,6 +8,10 @@ A room is a project that several people work in at once: the same files, a compu
 2. Start from a template, a GitHub repository, or an empty room. A framework template (React, Vue, Svelte, Next.js, FastAPI, Django, Spring Boot and more) comes ready to start.
 3. The room opens. What you type is saved as you type; there's no Save to remember.
 
+## Your company's organisation
+
+If your company is on CodeChatter and lets its people join, your Rooms page offers it: **Join**. Unless your account is new, we send a link to your address first, to be sure it's yours. **Not now** puts the offer away on this device.
+
 ## Bring people in
 
 **Share** in the title bar has an invite link and a room code. People who open the link join as editors. In the same menu the owner chooses whether they join straight away or wait to be approved.

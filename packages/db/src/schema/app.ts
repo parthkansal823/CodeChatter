@@ -296,9 +296,22 @@ export const orgSsoDomains = pgTable(
     domain: text().notNull(),
     token: text().notNull(),
     verifiedAt: timestamp({ withTimezone: true }),
+    /** Anyone who shows that they have an address there may join by themselves, as a member. */
+    joinable: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.domain] }), uniqueIndex("org_sso_domains_verified").on(t.domain).where(sql`${t.verifiedAt} is not null`)],
+);
+
+/** Who has been in an organisation and left it, or was taken out. They come back when someone there lets them, and not by themselves. */
+export const orgLeft = pgTable(
+  "org_left",
+  {
+    orgId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+    userId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+    leftAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.userId] })],
 );
 
 /**

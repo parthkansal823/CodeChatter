@@ -45,6 +45,7 @@ export * from "./admin.js";
 export * from "./org-ai.js";
 export * from "./org-scim.js";
 export * from "./org-sso.js";
+export * from "./join-by-domain.js";
 export * from "./org-policy.js";
 export * from "./org-usage.js";
 export * from "./account-data.js";

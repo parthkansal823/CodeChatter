@@ -10,7 +10,7 @@ import { uuidv7 } from "./ids.js";
 import { ssoProviderId } from "./sso-ids.js";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-const { account, invitation, member, organization, roomMembers, rooms } = schema;
+const { account, invitation, member, organization, orgLeft, roomMembers, rooms } = schema;
 
 const isOwner = (role: string): boolean => role.split(",").some((one) => one.trim() === "owner");
 
@@ -72,9 +72,10 @@ async function leaveRooms(tx: Tx, orgId: string, userId: string): Promise<Left> 
   return { orgId, userId, rooms: left.map((room) => room.id).sort(), handed: heir ? { rooms: alone.map((room) => room.id).sort(), to: heir.userId } : null };
 }
 
-/** What goes with someone's membership, once that's gone. They come in as themselves again only if the organisation lets them in as someone new. */
+/** What goes with someone's membership, once that's gone. They come in as themselves again only if the organisation lets them in as someone new, and not by themselves. */
 export async function afterLeaving(tx: Tx, orgId: string, userId: string): Promise<Left> {
   await tx.delete(account).where(and(eq(account.userId, userId), eq(account.providerId, ssoProviderId(orgId))));
+  await tx.insert(orgLeft).values({ orgId, userId }).onConflictDoUpdate({ target: [orgLeft.orgId, orgLeft.userId], set: { leftAt: new Date() } });
   return leaveRooms(tx, orgId, userId);
 }
 

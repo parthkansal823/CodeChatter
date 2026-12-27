@@ -11,6 +11,8 @@ import { DirectoryService } from "./scim/directory.service.js";
 import { OrgScimController } from "./scim/org-scim.controller.js";
 import { OrgScimService } from "./scim/org-scim.service.js";
 import { ScimController } from "./scim/scim.controller.js";
+import { JoinByDomainController } from "./orgs/join-by-domain.controller.js";
+import { JoinByDomainService } from "./orgs/join-by-domain.service.js";
 import { OrgSsoController, SsoController } from "./sso/org-sso.controller.js";
 import { OrgSsoService } from "./sso/org-sso.service.js";
 import { SsoSessionsService } from "./sso/sso-sessions.service.js";
@@ -125,7 +127,7 @@ const dev = process.env.NODE_ENV !== "production";
     }),
     InfraModule,
   ],
-  controllers: [HealthController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, WhenBrokeController, NotificationsController, CallsController, AiController, AiGatewayController, OrgAiController, SsoController, OrgScimController, ScimController, OrgSsoController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, OrgExportController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, RunnerFilesController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController, PipelinesController],
+  controllers: [HealthController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, WhenBrokeController, NotificationsController, CallsController, AiController, AiGatewayController, OrgAiController, JoinByDomainController, SsoController, OrgScimController, ScimController, OrgSsoController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, OrgExportController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, RunnerFilesController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController, PipelinesController],
   providers: [
     AccountDataService,
     AgentsService, AgentDoor,
@@ -139,6 +141,7 @@ const dev = process.env.NODE_ENV !== "production";
     OrgAiService,
     DirectoryService,
     OrgScimService,
+    JoinByDomainService,
     OrgSsoService,
     SsoSessionsService,
     AiTraces,

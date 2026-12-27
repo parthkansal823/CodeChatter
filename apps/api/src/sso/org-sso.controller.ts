@@ -1,6 +1,6 @@
 /** Single sign-on: an organisation's settings, for its owners; whose sign-in an address uses, for the sign-in page; and what your own account is connected to. */
 import { domainOf, ssoForDomain, ssoOrgId, ssoProviderId, type AuthSession } from "@codechatter/auth";
-import { OrgSsoDomainInput, OrgSsoInput, OrgSsoRules, readDomain, SsoDomain, type MySso, type OrgSsoView, type SsoFor } from "@codechatter/contracts";
+import { OrgSsoDomainInput, OrgSsoDomainRules, OrgSsoInput, OrgSsoRules, readDomain, SsoDomain, type MySso, type OrgSsoView, type SsoFor } from "@codechatter/contracts";
 import { schema, ssoHolds, type DbHandle } from "@codechatter/db";
 import { Body, ConflictException, Controller, Delete, Get, Header, HttpCode, HttpException, HttpStatus, Inject, Param, Post, Put, Query, Req } from "@nestjs/common";
 import { eq, inArray } from "drizzle-orm";
@@ -124,6 +124,13 @@ export class OrgSsoController {
     if (proved) await this.record(session, orgId, { domainProved: domain }, request);
     // The other organisation's owners see in their log why its people can't come in any more. Not who has it now.
     if (from) await this.audit.record({ orgId: from, actorId: null, action: "org.sso", targetType: "organization", targetId: from, data: { domainLost: domain } });
+    return this.sso.view(orgId);
+  }
+
+  @Put("domains/:domain")
+  async domainRules(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string, @Param("domain", new ZodPipe(SsoDomain)) domain: string, @Body(new ZodPipe(OrgSsoDomainRules)) { joinable }: OrgSsoDomainRules, @Req() request: Request): Promise<OrgSsoView> {
+    await requireOwner(this.handle.db, orgId, session.user.id);
+    if (await this.sso.setJoinable(orgId, domain, joinable)) await this.record(session, orgId, { domain, joinable }, request);
     return this.sso.view(orgId);
   }
 

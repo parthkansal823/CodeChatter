@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { use } from "react";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
+import { JoinYourOrganisation } from "@/components/app/join-your-organisation";
 import { JoinRoomDialog } from "@/components/rooms/join-room-dialog";
 import { NewRoomDialog } from "@/components/rooms/new-room-dialog";
 import { RoomsTable } from "@/components/rooms/rooms-table";
@@ -54,6 +55,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
       {repo && <NewRoomDialog defaultOpen initialRepo={repo} onClosed={() => router.replace("/dashboard")} />}
 
       <div className="grid gap-8 px-5 py-6 *:min-w-0 sm:px-8">
+        <JoinYourOrganisation />
         {rooms.isPending ? (
           <div role="status" aria-label="Loading your rooms" className="surface divide-y">
             {Array.from({ length: 4 }, (_, i) => (

@@ -95,6 +95,7 @@ const SUITES = [
     ["api-org-ai", "org-ai"],
     ["api-sso", "sso"],
     ["api-scim", "scim"],
+    ["join-by-domain", "join-by-domain"],
     ["api-secret-shield", "secret-shield"],
     ["api-vault", "vault"],
     ["api-org-export", "org-export"],

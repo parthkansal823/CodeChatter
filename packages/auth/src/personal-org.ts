@@ -7,11 +7,12 @@ import { uuidv7 } from "./ids.js";
 /** Every user owns exactly one personal organization; rooms always have an org. */
 export async function ensurePersonalOrg(db: Db, user: { id: string; name: string }): Promise<string> {
   const slug = `u-${user.id}`;
-  const existing = await db.query.organization.findFirst({ where: eq(schema.organization.slug, slug) });
-  if (existing) return existing.id;
+  const find = async () => (await db.query.organization.findFirst({ where: eq(schema.organization.slug, slug) }))?.id;
+  const existing = await find();
+  if (existing) return existing;
   const orgId = uuidv7();
-  await db.transaction(async (tx) => {
-    await tx
+  const made = await db.transaction(async (tx) => {
+    const added = await tx
       .insert(schema.organization)
       .values({
         id: orgId,
@@ -20,11 +21,14 @@ export async function ensurePersonalOrg(db: Db, user: { id: string; name: string
         createdAt: new Date(),
         metadata: JSON.stringify({ personal: true }),
       })
-      .onConflictDoNothing();
-    await tx
-      .insert(schema.member)
-      .values({ id: uuidv7(), organizationId: orgId, userId: user.id, role: "owner", createdAt: new Date() })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: schema.organization.id });
+    if (!added.length) return false;
+    await tx.insert(schema.member).values({ id: uuidv7(), organizationId: orgId, userId: user.id, role: "owner", createdAt: new Date() });
+    return true;
   });
-  return orgId;
+  // Another request made it first, and waiting for it is what the insert did.
+  const theirs = made ? orgId : await find();
+  if (!theirs) throw new Error("The personal workspace was deleted while it was being made.");
+  return theirs;
 }
