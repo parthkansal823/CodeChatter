@@ -7,6 +7,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { uuidv7 } from "./ids.js";
+import { afterLeaving, returnToRooms, type Left, type Tx } from "./membership.js";
 import type { OriginPolicy } from "./origins.js";
 import { schemaShapingOptions } from "./options.js";
 import { passwordGuardHooks } from "./password-guard.js";
@@ -38,14 +39,14 @@ function validateOrganisationIdentity(organisation: { slug?: string; metadata?: 
 }
 
 /** Serialise membership and sign-in changes on their owning row without a schema change. */
-function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso?: SsoOptions): ReturnType<typeof drizzleAdapter> {
+function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso?: SsoOptions, onLeft?: CreateAuthOptions["onLeft"]): ReturnType<typeof drizzleAdapter> {
   const providers = sso && ssoProviderReads(db, sso);
   return (options) => {
     const adapter = drizzleAdapter(db, { provider: "pg", schema })(options);
-    const protect = async <T>(data: Parameters<typeof adapter.delete>[0], nextRole: unknown, mutate: (scoped: typeof adapter) => Promise<T>): Promise<T> => db.transaction(async (tx) => {
+    const protect = async <T>(data: Parameters<typeof adapter.delete>[0], nextRole: unknown, mutate: (scoped: typeof adapter, tx: Tx) => Promise<T>): Promise<T> => db.transaction(async (tx) => {
       const scoped = drizzleAdapter(tx, { provider: "pg", schema })(options);
       const initial = await scoped.findOne<typeof schema.member.$inferSelect>(data);
-      if (!initial) return mutate(scoped);
+      if (!initial) return mutate(scoped, tx);
       // The organisation row serialises changes to different owner rows across API instances.
       const [organisation] = await tx.select().from(schema.organization).where(eq(schema.organization.id, initial.organizationId)).for("update");
       const current = await scoped.findOne<typeof schema.member.$inferSelect>(data);
@@ -55,7 +56,7 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso
           throw new APIError("BAD_REQUEST", { message: "The last owner cannot leave, be removed or have their role changed. Make someone else an owner first." });
         }
       }
-      return mutate(scoped);
+      return mutate(scoped, tx);
     });
     // Better Auth checks the last account before deleting it. Lock the user here
     // too: two unlink requests must not both pass that earlier, separate check.
@@ -80,11 +81,13 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso
       }
       return scoped.delete(data);
     });
-    // Someone taken out of an organisation comes in as themselves again only if it lets them in as someone new.
     const removeMember = async (data: Parameters<typeof adapter.delete>[0]) => {
-      const leaving = await adapter.findOne<typeof schema.member.$inferSelect>(data);
-      await protect(data, undefined, (scoped) => scoped.delete(data));
-      if (leaving) await db.delete(schema.account).where(and(eq(schema.account.userId, leaving.userId), eq(schema.account.providerId, ssoProviderId(leaving.organizationId))));
+      const left = await protect(data, undefined, async (scoped, tx) => {
+        const leaving = await scoped.findOne<typeof schema.member.$inferSelect>(data);
+        await scoped.delete(data);
+        return leaving && afterLeaving(tx, leaving.organizationId, leaving.userId);
+      });
+      if (left) await onLeft?.(left);
     };
     const guarded: typeof adapter = {
       ...adapter,
@@ -112,7 +115,9 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso
             )).limit(1);
             if (pending.length) throw new APIError("BAD_REQUEST", { code: "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION", message: "That person has already been invited to this organisation." });
           }
-          return drizzleAdapter(tx, { provider: "pg", schema })(options).create<T, R>(data);
+          const made = await drizzleAdapter(tx, { provider: "pg", schema })(options).create<T, R>(data);
+          if (data.model === "member") await returnToRooms(tx, organizationId, userId as string);
+          return made;
         });
       },
       // The plugin takes hold of its provider's row this way, and has nothing else to change there.
@@ -128,6 +133,7 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso
 
 export { hashPassword, verifyPassword } from "./password.js";
 export { uuidv7 } from "./ids.js";
+export type { Left } from "./membership.js";
 export { createOriginPolicy, type OriginPolicy } from "./origins.js";
 export { domainOf, ssoForDomain, ssoLapsed, ssoOrgId, ssoProviderId, ssoRedirectUri, SSO_TOKEN_DAYS, type SsoOptions } from "./sso.js";
 
@@ -153,6 +159,10 @@ export interface CreateAuthOptions {
     google?: { clientId: string; clientSecret: string };
     github?: { clientId: string; clientSecret: string };
   };
+  /** Someone left an organisation, or was taken out of it, and so is out of its rooms: what they have open there should close. */
+  onLeft?: (left: Left) => Promise<void>;
+  /** Who did that, for the audit log. */
+  onMemberRemoved?: (input: { orgId: string; userId: string; by: string }) => Promise<void>;
   /** Organisations' own identity providers (sso.ts). Left out where nobody signs in, as in the collab server: sign-ins made through them still end on time there. */
   sso?: SsoOptions;
 }
@@ -254,7 +264,7 @@ export function createAuth(options: CreateAuthOptions) {
     ],
     // Where a sign-in through another site ends when there's no telling which page it began on.
     onAPIError: { errorURL: new URL("/sign-in", appUrl).href },
-    database: organisationSafeAdapter(db, [...(oauth?.google ? ["google"] : []), ...(oauth?.github ? ["github"] : [])], options.sso),
+    database: organisationSafeAdapter(db, [...(oauth?.google ? ["google"] : []), ...(oauth?.github ? ["github"] : [])], options.sso, options.onLeft),
     secondaryStorage: valkeyStorage(redis),
 
     emailAndPassword: {
@@ -356,6 +366,12 @@ export function createAuth(options: CreateAuthOptions) {
         await totpReplay.after(ctx, ctx.context.returned);
         await passwordGuard.after(ctx, ctx.context.returned);
         await sso.after(ctx);
+        if (ctx.path !== "/organization/remove-member" && ctx.path !== "/organization/leave") return;
+        // One answers with the membership, the other with it inside.
+        const said = ctx.context.returned as { member?: unknown } | null | undefined;
+        const gone = (said?.member ?? said) as { organizationId?: unknown; userId?: unknown } | null | undefined;
+        const by = (await getSessionFromCtx(ctx).catch(() => null))?.user.id;
+        if (by && typeof gone?.organizationId === "string" && typeof gone.userId === "string") await options.onMemberRemoved?.({ orgId: gone.organizationId, userId: gone.userId, by });
       }),
     },
   });

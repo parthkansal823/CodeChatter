@@ -8,9 +8,12 @@
 import { schema, ssoHolds, type Db, type SealedText, type SsoOrg } from "@codechatter/db";
 import { APIError } from "better-auth/api";
 import type { BetterAuthOptions, GenericEndpointContext } from "better-auth";
-import { and, eq, gt, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
 
-import { uuidv7 } from "./ids.js";
+import { joinOrganisation } from "./membership.js";
+import { ssoOrgId, ssoProviderId } from "./sso-ids.js";
+
+export { ssoOrgId, ssoProviderId } from "./sso-ids.js";
 
 export interface SsoOptions {
   /** The provider's client secret, or null when this server can't open it. */
@@ -21,9 +24,6 @@ export interface SsoOptions {
   onConnected?: (input: { orgId: string; person: { id: string; email: string; name: string }; newAccount: boolean; joined: boolean }) => Promise<void>;
 }
 
-const PREFIX = "sso-";
-export const ssoProviderId = (orgId: string): string => `${PREFIX}${orgId}`;
-export const ssoOrgId = (providerId: unknown): string | null => (typeof providerId === "string" && providerId.startsWith(PREFIX) && providerId.length > PREFIX.length ? providerId.slice(PREFIX.length) : null);
 /** Where the identity provider sends people back to. It has to be told this exact address. */
 export const ssoRedirectUri = (appUrl: string, orgId: string): string => new URL(`/api/auth/sso/callback/${ssoProviderId(orgId)}`, appUrl).href;
 
@@ -33,7 +33,6 @@ const HOUR = 3600_000;
 const GOOGLE = "https://accounts.google.com";
 const CALLBACK = /^\/sso\/callback\/[^/]+$/;
 const isCallback = (path: string | undefined): boolean => path !== undefined && CALLBACK.test(path);
-const isOwner = (role: string): boolean => role.split(",").some((one) => one.trim() === "owner");
 
 /** The domain of a plain address, in lower case. Null for anything with more than one @, which programs read differently. */
 export function domainOf(email: unknown): string | null {
@@ -144,33 +143,10 @@ type Validate = NonNullable<NonNullable<BetterAuthOptions["user"]>["validateUser
 type SessionOf = (ctx: GenericEndpointContext) => Promise<{ user: { id: string } } | null>;
 
 export function ssoHooks(db: Db, sso: SsoOptions | undefined, appUrl: string, currentSession: SessionOf) {
-  const { account, invitation, member, orgSso, organization, user } = schema;
+  const { account, member, orgSso, user } = schema;
   /** Whose accounts were made in this request, to tell them from ones that were there. */
   const fresh = new WeakMap<object, string>();
   const callbackOrg = (ctx: GenericEndpointContext | null | undefined): string | null => (ctx && isCallback(ctx.path) ? ssoOrgId((ctx.params as Record<string, unknown> | undefined)?.providerId) : null);
-
-  /** Makes the person a member, with the role they were invited with if they were. True when they weren't one. */
-  async function join(orgId: string, person: { id: string; email: string }): Promise<boolean> {
-    return db.transaction(async (tx) => {
-      const [org] = await tx.select({ id: organization.id }).from(organization).where(eq(organization.id, orgId)).for("update");
-      if (!org) throw new APIError("FORBIDDEN", { code: "SSO_GONE", message: "That organisation no longer exists." });
-      const [already] = await tx.select({ id: member.id }).from(member).where(and(eq(member.organizationId, orgId), eq(member.userId, person.id))).limit(1);
-      if (already) return false;
-      const invited = await tx
-        .select()
-        .from(invitation)
-        .where(and(eq(invitation.organizationId, orgId), eq(invitation.email, person.email.toLowerCase()), eq(invitation.status, "pending"), gt(invitation.expiresAt, new Date())));
-      let role = invited[0]?.role || "member";
-      if (isOwner(role)) {
-        // As when it's accepted by hand: only while whoever sent it is still an owner.
-        const [inviter] = await tx.select({ role: member.role }).from(member).where(and(eq(member.organizationId, orgId), eq(member.userId, invited[0]!.inviterId))).limit(1);
-        if (!inviter || !isOwner(inviter.role)) role = "member";
-      }
-      if (invited.length) await tx.update(invitation).set({ status: "accepted" }).where(inArray(invitation.id, invited.map((one) => one.id)));
-      await tx.insert(member).values({ id: uuidv7(), organizationId: orgId, userId: person.id, role, createdAt: new Date() });
-      return true;
-    });
-  }
 
   const validateUserInfo: Validate = async (data, ctx) => {
     if (data.source.method !== "sso-oidc" || !("sso" in data.source) || !data.source.sso) return;
@@ -232,7 +208,7 @@ export function ssoHooks(db: Db, sso: SsoOptions | undefined, appUrl: string, cu
             const [row] = await db.select({ hours: orgSso.sessionHours }).from(orgSso).where(eq(orgSso.orgId, orgId)).limit(1);
             const [person] = await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.id, made.userId)).limit(1);
             if (!row || !person) throw new APIError("FORBIDDEN", { code: "SSO_GONE", message: "That organisation doesn't use single sign-on any more." });
-            await join(orgId, person);
+            await db.transaction((tx) => joinOrganisation(tx, orgId, person));
             const endsAt = new Date(Date.now() + row.hours * HOUR);
             return { data: { ...made, ssoProviderId: ssoProviderId(orgId), endsAt, expiresAt: endsAt < made.expiresAt ? endsAt : made.expiresAt, activeOrganizationId: orgId } };
           }

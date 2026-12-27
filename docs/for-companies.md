@@ -100,10 +100,11 @@ Interview rooms have a question paper, a timer, hidden tests, a scorecard for ea
 
 ## When someone leaves
 
-1. Remove them in **Settings → Members**. The organisation's rooms stay.
-2. If they were a room's only owner, make someone else an owner first.
-3. Check they're out of the rooms they shouldn't see. Leaving a room shuts out their [agents](nod.md) too.
-4. An instance admin can sign them out everywhere, or ban the account, which also stops their agents.
+1. Remove them in **Settings → Members**. They're out of every one of the organisation's rooms at once: what they have open there closes, and their [agents](nod.md) can't reach them either.
+2. The rooms stay. Any that only they owned go to the owner who has been in the organisation longest, who is told, and so do interviews that only they ran. To choose someone else, hand the room over before you remove them.
+3. If they come back later, they have the rooms they had, except any they'd been taken out of.
+4. To let them into one room from outside, such as for a handover, let them back in that room and give them its link.
+5. An instance admin can also sign them out everywhere, or ban the account.
 
 People can also download their data or delete their account themselves. An account can't be deleted while it would leave a shared room or an organisation without an owner.
 

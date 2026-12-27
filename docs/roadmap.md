@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- The next improvement from [pending.md](pending.md).
+- SCIM: a company's identity provider adds and removes its people here.
 
 **Next, in this order**
 1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
@@ -28,6 +28,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Someone who leaves an organisation, or is taken out of it, is out of its rooms at once, and a room only they owned gets a new owner |
 | 27 Dec | Pipelines: a room's checks, tests and builds, stage by stage, by hand, on a schedule, after a commit, when files change or from the chat |
 | 27 Dec | Single sign-on: an organisation's people sign in with its own accounts (Okta, Entra ID, Google Workspace, Keycloak), and it can ask for nothing else |
 | 27 Dec | A room can't fill the server's disk: past its limit it stops, and opens only to be cleaned up |
@@ -177,7 +178,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the files and chat of the rooms they can open. The others are listed by name only
 - ✅ Rooms nobody uses deleted after a time the organisation sets, off unless it's chosen: owners are told 14 days before, and opening a room keeps it
 - ✅ Single sign-on with OpenID Connect: a domain proved by DNS, members who sign in this way only, and sign-ins that end on time
-- ⬜ SCIM: people added and removed by the company's identity provider
+- ✅ Leaving an organisation takes someone out of its rooms too, closes what they have open there, and gives a room only they owned to the longest-standing owner
+- 🟡 SCIM: people added and removed by the company's identity provider
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
 - ✅ Usage: runs, time running, sandbox hours and AI tokens by day, room and person, as CSV too, with a monthly AI budget and a monthly limit on sandbox hours: both warn the admins at 80%, then the AI pauses, and stopped sandboxes don't start
 

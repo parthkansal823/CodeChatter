@@ -64,5 +64,9 @@ describe("notificationText", () => {
     expect(notificationText({ type: "room.declined", actor, room, payload: {} })).toBe("Ana declined your request to join Team playground");
     expect(notificationText({ type: "room.removed", actor, room, payload: {} })).toBe("Ana removed you from Team playground");
     expect(notificationText({ type: "room.role", actor, room, payload: { role: "viewer" } })).toBe("Ana made you viewer in Team playground");
+    expect(notificationText({ type: "room.handed", actor, room, payload: { organisation: "Acme", rooms: 1 } })).toBe("Ana left Acme. Nobody else ran Team playground, so it's yours now.");
+    expect(notificationText({ type: "room.handed", actor, room, payload: { organisation: "Acme", rooms: 3 } })).toBe("Ana left Acme. 3 rooms had nobody else to run them, so they're yours now.");
+    expect(notificationPath({ type: "room.handed", room, payload: { rooms: 1 } })).toBe(`/rooms/${room.id}`);
+    expect(notificationPath({ type: "room.handed", room, payload: { rooms: 3 } })).toBe("/dashboard");
   });
 });

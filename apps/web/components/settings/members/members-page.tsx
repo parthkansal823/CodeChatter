@@ -269,7 +269,7 @@ function OrganisationMembers({ org }: { org: { id: string; name: string } }) {
 
       <Dialog open={confirmation !== null} onOpenChange={(open) => { if (!open && !busy) setConfirmation(null); }}>
         <DialogContent showCloseButton={!busy}>
-          <DialogHeader><DialogTitle>{confirmation?.kind === "leave" ? "Leave organisation" : "Remove member"}</DialogTitle><DialogDescription className="break-words">{confirmation?.kind === "leave" ? `Leave ${org.name}? You will need another invitation to rejoin.` : `Remove ${confirmation?.kind === "remove" ? confirmation.member.user.email : "this person"} from ${org.name}?`}</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{confirmation?.kind === "leave" ? "Leave organisation" : "Remove member"}</DialogTitle><DialogDescription className="break-words">{confirmation?.kind === "leave" ? `Leave ${org.name}? You're out of its rooms at once, and need another invitation to come back. Rooms that only you own go to the owner who has been here longest.` : `Remove ${confirmation?.kind === "remove" ? confirmation.member.user.email : "this person"} from ${org.name}? They're out of its rooms at once. Rooms that only they own go to the owner who has been here longest. If they come back, they have their rooms again.`}</DialogDescription></DialogHeader>
           <DialogFooter><Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => setConfirmation(null)}>Cancel</Button><Button size="sm" variant="destructive" disabled={Boolean(busy)} onClick={() => void confirmAction()}>{busy === "leave" || busy === "remove" ? "Saving…" : confirmation?.kind === "leave" ? "Leave organisation" : "Remove member"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>

@@ -2098,6 +2098,13 @@ Also: the step panel's "it works on a list of items" now shows only for the step
   - **Where:** `packages/auth/src/sso.ts`, `packages/db/src/org-sso.ts` (tables `org_sso` and `org_sso_domains`, migration 0027), `packages/contracts/src/org-sso.ts`, `apps/api/src/sso/`, `apps/web/components/auth/sso-door.tsx`, `apps/web/components/settings/org-sso.tsx`. Settings: `SSO_PRIVATE_HOSTS`, `SSO_DNS_SERVER`.
   - **With it:** an organisation can have 10,000 members. The sign-in library stopped at 100, which a company would have reached at once.
   - **Tests:** `apps/api/test/sso.e2e.mjs` (61) and `apps/web/test/sso.e2e.mjs` (29), against a stand-in provider with real signed tokens and a DNS server (`apps/api/test/mock-idp.mjs`); unit tests beside the code. Checked by hand against a real Dex (2.44) in a container: its description, its sign-in page, a new member, the same account the second time, and an address elsewhere refused. Not tried with Okta, Entra ID or Google: that needs accounts there.
+- ✅ **Leaving an organisation** (2026-12-27): out of its rooms too, at once. Before, someone taken out stayed in every room they'd joined, unless the organisation's policy kept outsiders out.
+  - **What happens:** their places in its rooms end in the same transaction as their membership, and so do requests to join. Then what they have open there closes: the editor, terminals, calls and previews. An interview they're the candidate in goes on. Their own workspace and other organisations aren't touched.
+  - **A room only they ran** goes to the owner who has been in the organisation longest: a workspace as its owner, an interview as its interviewer. They get one notification (`room.handed`), however many rooms it is.
+  - **Coming back,** by an invitation or single sign-on, puts them back in the rooms they had, as what they were. Not in one an owner had taken them out of: `room_members.left_with_org` (migration 0028) tells the two apart.
+  - **The audit log** has `org.member.remove`, `org.member.leave` and `room.handed`, and webhooks get them.
+  - **Where:** `packages/auth/src/membership.ts` (every way in and out goes through it), `apps/api/src/orgs/leaving.service.ts`.
+  - **Tests:** `apps/collab/test/leaving.e2e.mjs` (25: two open editors, one of which closes, the rooms handed over, coming back, the last owner).
 - ⬜ **SCIM,** for adding and removing people from the identity provider, and SAML.
 - ⬜ **Plans and billing:** Stripe in test mode, with quotas per plan.
 - ✅ **Your data** (2026-12-26): Settings, Account.

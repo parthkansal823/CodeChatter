@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 const KEY = ["notifications"] as const;
 const SETTINGS_KEY = ["notification-settings"] as const;
 
-const ICON = { "org.ai-budget": Gauge, "org.sandbox-hours": Hourglass, mention: AtSign, "comment.reply": MessageSquare, "comment.new": MessageSquare, "room.joined": UserPlus, "room.requested": UserPlus, "room.approved": UserCheck, "room.declined": UserX, "room.removed": UserX, "room.role": UserCog, "room.unused": Trash2, "pipeline.failed": ListChecks };
+const ICON = { "org.ai-budget": Gauge, "org.sandbox-hours": Hourglass, mention: AtSign, "comment.reply": MessageSquare, "comment.new": MessageSquare, "room.joined": UserPlus, "room.requested": UserPlus, "room.approved": UserCheck, "room.declined": UserX, "room.removed": UserX, "room.role": UserCog, "room.handed": UserCog, "room.unused": Trash2, "pipeline.failed": ListChecks };
 
 /**
  * The inbox: a bell with how many notifications are unread, and the list. New ones arrive

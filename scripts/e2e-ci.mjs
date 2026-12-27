@@ -75,6 +75,7 @@ const SUITES = [
     ["interview-rules", "interviews"],
     ["room-people-access", "room-people"],
     ["room-owners-access", "room-owners"],
+    ["leaving-access", "leaving"],
     ["policies-access", "policies"],
     ["interview-papers", "interview-papers"],
     ["interview-scorecards-rules", "interview-scorecards"],

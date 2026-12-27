@@ -3,9 +3,9 @@ import { z } from "zod";
 /**
  * Notifications (the inbox) and a room's activity feed. Someone mentioned you in a room's
  * chat, replied on a code comment of yours or started one where you're mentioned, joined a
- * room you own or asked to, a room of yours is unused and will be deleted, a pipeline you turned on failed, or your organisation is running out of AI tokens or sandbox hours; unread ones arrive live and, an hour on, in an email digest.
+ * room you own or asked to, left rooms nobody else runs, a room of yours is unused and will be deleted, a pipeline you turned on failed, or your organisation is running out of AI tokens or sandbox hours; unread ones arrive live and, an hour on, in an email digest.
  */
-export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role", "room.unused", "pipeline.failed", "org.ai-budget", "org.sandbox-hours"] as const;
+export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role", "room.handed", "room.unused", "pipeline.failed", "org.ai-budget", "org.sandbox-hours"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export type NotificationPayload = {
@@ -17,7 +17,9 @@ export type NotificationPayload = {
   line?: number;
   /** The role someone joined with, or asked for. */
   role?: string;
-  /** An organisation's month of AI tokens or sandbox hours: whose, and how much of the limit is used (80, or 100 when it's all gone). */
+  /** How many rooms you were given, when whoever ran them left the organisation. */
+  rooms?: number;
+  /** The organisation it's about. For its month of AI tokens or sandbox hours, with how much of the limit is used (80, or 100 when it's all gone). */
   organisation?: string;
   percent?: number;
   /** A pipeline that failed by itself: its name. Why is the excerpt. */
@@ -65,8 +67,9 @@ export type RoomActivityItem = {
 };
 
 /** The page a notification is about, or null: these two say you're out of the room, so there's nowhere to go. */
-export function notificationPath(item: Pick<NotificationItem, "type" | "room">): `/${string}` | null {
+export function notificationPath(item: Pick<NotificationItem, "type" | "room"> & { payload?: NotificationPayload }): `/${string}` | null {
   if (item.type === "org.ai-budget" || item.type === "org.sandbox-hours") return "/settings/usage";
+  if (item.type === "room.handed" && (item.payload?.rooms ?? 1) > 1) return "/dashboard";
   if (!item.room || item.type === "room.declined" || item.type === "room.removed") return null;
   return item.type === "pipeline.failed" ? `/rooms/${item.room.id}?tool=pipelines` : `/rooms/${item.room.id}`;
 }
@@ -96,6 +99,11 @@ export function notificationText(item: Pick<NotificationItem, "type" | "actor" |
       return `${who} removed you from ${room}`;
     case "room.role":
       return `${who} made you ${item.payload.role ?? "something else"} in ${room}`;
+    case "room.handed": {
+      const left = `${who} left ${item.payload.organisation ?? "the organisation"}`;
+      const many = item.payload.rooms ?? 1;
+      return many > 1 ? `${left}. ${many} rooms had nobody else to run them, so they're yours now.` : `${left}. Nobody else ran ${room}, so it's yours now.`;
+    }
     case "room.unused": {
       const day = item.payload.date ? new Date(`${item.payload.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "two weeks from now";
       return `Nobody has used ${room} for a long time, so it will be deleted after ${day}. Open it to keep it.`;

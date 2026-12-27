@@ -1,0 +1,1 @@
+ALTER TABLE "room_members" ADD COLUMN "left_with_org" boolean DEFAULT false NOT NULL;

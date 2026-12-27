@@ -70,6 +70,7 @@ import { LimitAlerts } from "./orgs/limit-alerts.js";
 import { OrgUsageService } from "./orgs/org-usage.service.js";
 import { OrgExportController } from "./orgs/org-export.controller.js";
 import { OrgExportService } from "./orgs/org-export.service.js";
+import { LeavingService } from "./orgs/leaving.service.js";
 import { RetentionService } from "./orgs/retention.service.js";
 import { UnusedRoomsService } from "./orgs/unused-rooms.service.js";
 import { UsageReportsController } from "./orgs/usage-reports.controller.js";
@@ -155,6 +156,7 @@ const dev = process.env.NODE_ENV !== "production";
     OrgExportService,
     LimitAlerts,
     OrgUsageService,
+    LeavingService,
     RetentionService,
     UnusedRoomsService,
     RoomsService,

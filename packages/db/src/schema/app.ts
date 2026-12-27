@@ -95,6 +95,8 @@ export const roomMembers = pgTable(
     role: roomRole().notNull(),
     status: memberStatus().notNull().default("active"),
     invitedBy: text().references(() => user.id, { onDelete: "set null" }),
+    /** Removed because they left the room's organisation (auth: membership.ts). Coming back to it brings them back here. */
+    leftWithOrg: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.roomId, t.userId] }), index().on(t.userId, t.status, t.updatedAt.desc())],

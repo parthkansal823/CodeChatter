@@ -9,9 +9,9 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplica
 import { eq, lt, or, sql } from "drizzle-orm";
 
 import { AuditService } from "../audit/audit.service.js";
+import { AuthEvents } from "../auth/auth-events.js";
 import { AUTH, DB } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
-import { SsoEvents } from "./sso-events.js";
 
 const EVERY_MS = 20_000;
 const AT_ONCE = 200;
@@ -28,7 +28,7 @@ export class SsoSessionsService implements OnApplicationBootstrap, OnApplication
     @Inject(AUTH) private readonly auth: Auth,
     private readonly audit: AuditService,
     private readonly mail: MailService,
-    events: SsoEvents,
+    events: AuthEvents,
   ) {
     events.connected = (input) => this.connected(input);
   }
