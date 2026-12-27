@@ -1,8 +1,8 @@
-import { createFileAtPath, findByPath, textOf } from "@codechatter/workspace-model";
+import { createBinaryFileAtPath, createFileAtPath, findByPath, textOf } from "@codechatter/workspace-model";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
-import { changeRoomFiles, deleteRoomFile, editRoomFile, listDetails, listRoomFiles, middleCut, readRoomFile, readRoomFiles, searchRoomFiles, versionOf, writeRoomFile } from "./room-files.js";
+import { changeRoomFiles, deleteRoomFile, editRoomFile, exportRoomFiles, listDetails, listRoomFiles, middleCut, readRoomFile, readRoomFiles, searchRoomFiles, versionOf, writeRoomFile } from "./room-files.js";
 
 let doc: Y.Doc;
 const text = (path: string) => textOf(doc, findByPath(doc, path)!.id)!.toString();
@@ -113,5 +113,44 @@ describe("several files at once, for a program", () => {
     expect(change([{ path: "README.md/part.md", content: "x" }], [{ path: "README.md" }]).ok).toBe(true);
     expect(change([{ path: "a", content: "1" }, { path: "a/b", content: "2" }]).ok).toBe(false);
     expect(change([{ path: "src", content: "x" }]).text).toMatch(/is a folder/);
+  });
+});
+
+describe("every file, for an organisation's export", () => {
+  const all = (doc: Y.Doc) => {
+    const pages = [];
+    for (let after: string | undefined; ; ) {
+      const page = exportRoomFiles(doc, after).data!.export!;
+      pages.push(page.files);
+      if (page.next === null) return pages;
+      after = page.next;
+    }
+  };
+
+  it("gives them whole, with where a binary one's bytes are", () => {
+    createBinaryFileAtPath(doc, "logo.png", { sha256: "a".repeat(64), size: 9, type: "image/png" });
+    expect(all(doc)).toEqual([[
+      { path: "README.md", size: 10, text: "Hello Two\n" },
+      { path: "logo.png", size: 9, blob: "a".repeat(64) },
+      { path: "src/a.ts", size: 18, text: "one\ntwo\nthree\ntwo\n" },
+    ]]);
+    expect(all(new Y.Doc())).toEqual([[]]);
+  });
+
+  it("misses none between pages", () => {
+    const many = new Y.Doc();
+    many.transact(() => {
+      for (let i = 0; i < 700; i += 1) createFileAtPath(many, `${i % 40}/${i}.txt`, String(i));
+    });
+    const pages = all(many);
+    expect(pages.map((page) => page.length)).toEqual([500, 200]);
+    expect(new Set(pages.flat().map((file) => file.path)).size).toBe(700);
+  });
+
+  it("sends a page when it's full, and one long file by itself", () => {
+    const big = new Y.Doc();
+    for (const name of ["a", "b", "c"]) createFileAtPath(big, name, name.repeat(700_000));
+    createFileAtPath(big, "d", "short");
+    expect(all(big).map((page) => page.map((file) => file.path))).toEqual([["a"], ["b"], ["c", "d"]]);
   });
 });

@@ -1,7 +1,7 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
 import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
-  RagRunnerInput, RoomCheck, RoomFilesOutput, RunnerEvent, RunSnapshot, SandboxStatus } from "@codechatter/contracts";
+  RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunSnapshot, SandboxStatus } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { Redis } from "ioredis";
 
@@ -350,6 +350,14 @@ export class RunnerClient {
     if (response.status === 400 || response.status === 409) return { ok: false, text: ((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The sandbox isn't available." };
     if (!response.ok) throw new RunnerUnavailableError();
     return (await response.json()) as RoomFilesOutput;
+  }
+
+  /** A page of a room's files in full, from its live document: the runner neither starts nor keeps up a sandbox for it. */
+  async exportFiles(roomId: string, after: string | undefined, user: RunnerUser, signal: AbortSignal): Promise<RoomExportPage> {
+    const response = await this.call(`/rooms/${roomId}/files`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify({ op: "export", after }), signal });
+    const page = response.ok ? ((await response.json()) as RoomFilesOutput).data?.export : undefined;
+    if (!page) throw new RunnerUnavailableError();
+    return page;
   }
 
   async analysis(roomId: string, user: RunnerUser): Promise<RoomAnalysis> {

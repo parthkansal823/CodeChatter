@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { AGENT_LIMITS, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
+import { AGENT_LIMITS, type RoomExportPage, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
 import { createFileAtPath, findByPath, flatten, listTree, setFileText, textOf, trash } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
@@ -123,6 +123,36 @@ export function readRoomFiles(doc: Y.Doc, paths: readonly string[]): RoomFilesOu
   return { ok: true, text: many(read.files.length, "file"), data: { read } };
 }
 
+/** What one text file may be: past this the answer would hold up the runner. No editor opens one this long either. */
+const EXPORT_FILE_CHARS = 25_000_000;
+const EXPORT_PAGE_FILES = 500;
+
+/** A page of all the room's files, in one fixed order, whatever they're called: for the API's export of an organisation. */
+export function exportRoomFiles(doc: Y.Doc, after?: string): RoomFilesOutput {
+  // Two people can make the same path at the same moment, so the place in the list goes by the file's id too.
+  const files = flatten(listTree(doc))
+    .filter((node) => node.kind === "file")
+    .map((node) => ({ node, key: `${node.path}\0${node.id}` }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1));
+  const from = after === undefined ? 0 : files.findIndex(({ key }) => key > after);
+  const page: RoomExportPage = { files: [], next: null };
+  let size = 0;
+  for (const { node, key } of from === -1 ? [] : files.slice(from)) {
+    const text = node.blob ? "" : (textOf(doc, node.id)?.toString() ?? "");
+    const fits = text.length <= EXPORT_FILE_CHARS;
+    // At least one, however long, or it would never get past it.
+    if (page.files.length > 0 && (page.files.length >= EXPORT_PAGE_FILES || (fits && size + text.length > AGENT_LIMITS.answerChars))) return { ok: true, text: "", data: { export: page } };
+    if (node.blob) page.files.push({ path: node.path, size: node.blob.size, blob: node.blob.sha256 });
+    else {
+      page.files.push({ path: node.path, size: Buffer.byteLength(text), ...(fits && { text }) });
+      if (fits) size += text.length;
+    }
+    page.next = key;
+  }
+  page.next = null;
+  return { ok: true, text: "", data: { export: page } };
+}
+
 /** All of it, or none: a file that isn't as the change says it was is somebody's work. */
 export function changeRoomFiles(doc: Y.Doc, input: Extract<RoomFilesInput, { op: "change" }>): RoomFilesOutput {
   const conflicts: string[] = [];
@@ -230,6 +260,7 @@ export async function roomFiles(session: RoomSession, input: RoomFilesInput): Pr
   if (input.op === "list") return input.details ? listDetails(doc) : listRoomFiles(doc);
   if (input.op === "readMany") return readRoomFiles(doc, input.paths);
   if (input.op === "read") return readRoomFile(doc, input);
+  if (input.op === "export") return exportRoomFiles(doc, input.after);
   if (input.op === "search") return searchRoomFiles(doc, input);
   try {
     await checkpoint(session);

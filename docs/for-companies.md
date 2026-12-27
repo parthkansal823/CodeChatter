@@ -62,6 +62,28 @@ To keep the log somewhere else as it happens, send it with a webhook.
 
 **Settings → Webhooks** sends events to your own systems, signed so you can check they're real. Choose some events, or everything. Failed deliveries are tried again, and the log shows each attempt. [Webhooks](webhooks.md) has the format and how to check a signature.
 
+## Taking everything out
+
+**Settings → Export** gives an organisation's owners one zip of what it has. Admins can't make one. It has:
+
+- the organisation: members and roles, policies, webhooks, which AI account it uses, and what it used each month
+- the whole audit log, as CSV
+- for each room the owner can open: its files, chat, settings and members, and an interview's questions, answers, runs and the scorecards they may see
+- `README.txt`, which says what each file is and lists what was left out, and why
+
+**It doesn't open private rooms.** Owning the organisation doesn't let you into a private room, and neither does the export. A room you can't open is there by name, code, kind and dates only. To have it in full, ask one of its owners to let you in, then export again. The policies count too: where they require two-factor sign-in, turn it on first.
+
+Also left out:
+
+- Keys and secrets: the AI key, webhooks' secrets and full addresses (only the server is named), invite links, and what automations sign in with.
+- Interviews' recordings, hidden tests, right answers, integrity records and AI reviews, and the question bank.
+- What rooms hold besides files and chat: pages, notes, whiteboards, designs, tasks, comments, saved API requests, history and AI traces.
+- What's only in a sandbox, such as databases and git history. The export doesn't start sandboxes.
+
+It downloads as it's made, room by room, so it can take many minutes for hundreds of rooms. The page shows which room it's at. A room that can't be read doesn't stop it: the rest comes, and the page and `README.txt` say what's missing. A download that's cut short can't be opened, so start it again. One person can make five an hour.
+
+Each export is in the audit log, and goes to webhooks as `org.export`. The zip has people's messages, email addresses and code, so keep it somewhere private.
+
 ## Interviews
 
 Interview rooms have a question paper, a timer, hidden tests, a scorecard for each interviewer, and an honest record of what happened. Candidates need no membership. [Interviews](interviews.md) covers what candidates are told and who sees what.
@@ -112,5 +134,5 @@ pnpm --filter @codechatter/api admin:grant someone@example.com
 Said plainly, so you can plan:
 
 - Single sign-on (SAML or OIDC) and SCIM. Today people sign in with an email and password, Google or GitHub.
-- Exporting a whole organisation at once.
+- Rooms' pages, whiteboards, designs, tasks and other tools in the organisation's export. It has their files and chat.
 - Deleting rooms nobody opens any more after a set time.

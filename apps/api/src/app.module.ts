@@ -62,6 +62,8 @@ import { OrgPoliciesController } from "./orgs/org-policies.controller.js";
 import { OrgPoliciesService } from "./orgs/org-policies.service.js";
 import { LimitAlerts } from "./orgs/limit-alerts.js";
 import { OrgUsageService } from "./orgs/org-usage.service.js";
+import { OrgExportController } from "./orgs/org-export.controller.js";
+import { OrgExportService } from "./orgs/org-export.service.js";
 import { RetentionService } from "./orgs/retention.service.js";
 import { UsageReportsController } from "./orgs/usage-reports.controller.js";
 import { RoomsService } from "./rooms/rooms.service.js";
@@ -107,7 +109,7 @@ const dev = process.env.NODE_ENV !== "production";
     }),
     InfraModule,
   ],
-  controllers: [HealthController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, NotificationsController, CallsController, AiController, AiGatewayController, OrgAiController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController],
+  controllers: [HealthController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, NotificationsController, CallsController, AiController, AiGatewayController, OrgAiController, JudgeController, HttpStudioController, DemoController, AuditController, OrgPoliciesController, OrgExportController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController],
   providers: [
     AccountDataService,
     AgentsService, AgentDoor,
@@ -137,6 +139,7 @@ const dev = process.env.NODE_ENV !== "production";
     RoomJanitor,
     RoomsRepository,
     OrgPoliciesService,
+    OrgExportService,
     LimitAlerts,
     OrgUsageService,
     RetentionService,

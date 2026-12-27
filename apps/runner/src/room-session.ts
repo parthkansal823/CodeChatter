@@ -51,6 +51,7 @@ export class RoomSession {
   debugging = false;
   private lastCpu: { total: number; system: number } | null = null;
   private lastActive = Date.now();
+  private used = false;
   private readying: Promise<void> | null = null;
 
   constructor(
@@ -171,6 +172,12 @@ export class RoomSession {
 
   touch(): void {
     this.lastActive = Date.now();
+    this.used = true;
+  }
+
+  /** Nobody has worked here since it was made: only its files were read. */
+  get onlyRead(): boolean {
+    return !this.used && !this.sandbox.agent && !this.runs.running && !this.notebooks.busy && this.terminals === 0 && this.languageServers === 0 && !this.debugging;
   }
 
   isIdle(now = Date.now()): boolean {
@@ -193,12 +200,16 @@ export class RoomSession {
   }
 }
 
+const GLANCE_MS = 30_000;
+
 export class RoomRegistry {
   readonly egress: PackageProxy;
   readonly databases: Databases;
   /** The pre-warmed installs, for rooms whose sandbox isn't up to look (none on Kubernetes). */
   readonly warm: WarmIndex;
   private readonly sessions = new Map<string, RoomSession>();
+  /** Sessions made only to read a room's files, and when each goes. */
+  private readonly glances = new Map<string, NodeJS.Timeout>();
   private readonly images = new Map<string, "base" | "full">();
   private readonly sweeper: NodeJS.Timeout;
   private readonly hours: SandboxHours;
@@ -242,6 +253,26 @@ export class RoomRegistry {
       session = new RoomSession(this.docker, roomId, this.env, this.databases, this.kube, () => this.imageFor(roomId));
       this.sessions.set(roomId, session);
     }
+    return session;
+  }
+
+  /**
+   * For reading a room's files and nothing else. A session made for that goes again half a minute after the last look, unless
+   * someone has started to work in it, and one that was there isn't kept awake. Its sandbox is neither started nor stopped.
+   */
+  glance(roomId: string): RoomSession {
+    const known = this.sessions.get(roomId);
+    if (known && !this.glances.has(roomId)) return known;
+    clearTimeout(this.glances.get(roomId));
+    const session = known ?? this.get(roomId);
+    const timer = setTimeout(() => {
+      this.glances.delete(roomId);
+      if (this.sessions.get(roomId) !== session || !session.onlyRead) return;
+      this.sessions.delete(roomId);
+      session.sync.destroy();
+    }, GLANCE_MS);
+    timer.unref();
+    this.glances.set(roomId, timer);
     return session;
   }
 

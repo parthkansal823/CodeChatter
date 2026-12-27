@@ -30,7 +30,7 @@ const NAV = [
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
-/** The pages inside Settings that this person can open here: their own, then the organisation's (its owners and admins see its rules and records). */
+/** The pages inside Settings that this person can open here: their own, then the organisation's (its owners and admins see its rules and records, and its owners can export it). */
 export function settingsPages(me: Me): Array<{ href: Route; label: string }> {
   const org = me.organizations.find((item) => item.id === me.session.activeOrganizationId);
   const manages = org?.role === "owner" || org?.role === "admin";
@@ -48,6 +48,7 @@ export function settingsPages(me: Me): Array<{ href: Route; label: string }> {
           { href: "/settings/webhooks", label: "Webhooks" },
         ] as const)
       : []),
+    ...(org?.role.split(",").includes("owner") ? [{ href: "/settings/export", label: "Export" } as const] : []),
   ];
 }
 

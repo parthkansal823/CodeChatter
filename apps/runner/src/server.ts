@@ -763,8 +763,9 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (!authorize(req, roomId)) return json(res, 401, { error: "Not allowed." });
     const input = RoomFilesInput.safeParse(await readJson(req, 8 * AGENT_LIMITS.writeChars));
     if (!input.success) return json(res, 400, { error: input.error.issues[0]?.message ?? "That isn't something to do with files." });
-    const session = rooms.get(roomId);
-    session.touch();
+    // An export goes through every room an organisation has: none is kept awake, or held in memory, for it.
+    const session = input.data.op === "export" ? rooms.glance(roomId) : rooms.get(roomId);
+    if (input.data.op !== "export") session.touch();
     try {
       return json(res, 200, await roomFiles(session, input.data));
     } catch (error) {

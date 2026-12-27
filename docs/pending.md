@@ -11,7 +11,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- 🟡 **Exporting a whole organisation** (step 8, **Claude**): one zip with its members, rules, audit log and usage, and the files and chat of the rooms its owner can open. Rooms they can't open are only listed, so the export is no way round a private room.
+- Nothing half-built from step 8.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -122,6 +122,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 - ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
 - ⬜ What signing out doesn't end yet: a video call the device is in (LiveKit knows a person, not a sign-in, so removing them would drop their other devices too), and a dev server's preview, whose own cookie lasts 12 hours and is checked against the room, not the sign-in. Both end when the person loses access to the room. Worth closing in the final security review.
+- ⬜ The organisation's export, later: rooms' pages, notes, whiteboards, designs, diagrams, tasks, comments, API Studio and prompts (it has their files and chat), and carrying on a download that was cut short
 - ⬜ Usage, later: a limit on runs, and limits for one room or person rather than the whole organisation
 
 ## Step 9 · Automations and platform
@@ -214,7 +215,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
   - generated tests and docs;
   - AI code review.
 - ⬜ **Learning:** classroom mode, contest and hackathon mode
-- ⬜ **Enterprise:** SSO and SCIM, plans and billing, deleting rooms nobody opens after a time an organisation sets (its chat and audit log are done), an export of a whole organisation, a plugin SDK
+- ⬜ **Enterprise:** SSO and SCIM, plans and billing, deleting rooms nobody opens after a time an organisation sets (its chat and audit log are done), a plugin SDK
 - ⬜ **Reach:** a Hindi and English interface, editing offline in the installed app, a mobile layout, embeddable read-only rooms
 
 ## Ideas you picked, still open (§12)

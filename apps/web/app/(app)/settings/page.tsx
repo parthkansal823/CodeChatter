@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Building2, ChevronRight, Gauge, Scale, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, UsersRound, Webhook, type LucideIcon } from "lucide-react";
+import { Bot, Building2, ChevronRight, Gauge, PackageOpen, Scale, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, UsersRound, Webhook, type LucideIcon } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -66,6 +66,7 @@ export default function SettingsPage() {
                 <SettingsLink icon={Webhook} tone="rose" title="Webhooks" description="Send signed events to your own services, and see each delivery." href="/settings/webhooks" action="Open webhooks" />
               </>
             )}
+            {org.role.split(",").includes("owner") && <SettingsLink icon={PackageOpen} tone="green" title="Export" description="Take out what it has as one zip: rooms' files and chat, members and the audit log." href="/settings/export" action="Open export" />}
           </Group>
         )}
       </div>

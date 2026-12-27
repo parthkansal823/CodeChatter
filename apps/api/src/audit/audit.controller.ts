@@ -11,6 +11,7 @@ import { CurrentSession } from "../auth/current-session.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { DB } from "../infra/tokens.js";
 import { AUDIT_CSV_LIMIT, streamAuditCsv } from "./audit-csv.js";
+import { auditItems } from "./audit-items.js";
 
 const OrgId = z.string().trim().min(1).max(64);
 const NoQuery = z.strictObject({});
@@ -131,33 +132,8 @@ export class AuditController {
     return filters;
   }
 
-  private async items(orgId: string, query: AuditExportQuery, limit: number, before?: string, ids?: readonly string[]): Promise<AuditEventItem[]> {
-    const { auditEvents, user, rooms } = schema;
-    const rows = await this.handle.db.select({
-      id: auditEvents.id,
-      at: auditEvents.createdAt,
-      actor: { id: user.id, name: user.name, email: user.email },
-      action: auditEvents.action,
-      targetType: auditEvents.targetType,
-      targetId: auditEvents.targetId,
-      room: { id: rooms.id, name: rooms.name },
-      data: auditEvents.data,
-      ip: auditEvents.ip,
-      userAgent: auditEvents.userAgent,
-    }).from(auditEvents)
-      .leftJoin(user, eq(auditEvents.actorId, user.id))
-      .leftJoin(rooms, and(eq(auditEvents.targetType, "room"), eq(auditEvents.targetId, rooms.id), eq(rooms.orgId, orgId)))
-      .where(and(...this.filters(orgId, query, before), ids ? inArray(auditEvents.id, [...ids]) : undefined))
-      .orderBy(desc(auditEvents.id))
-      .limit(limit);
-    return rows.map((row) => ({
-      ...row,
-      at: row.at.toISOString(),
-      // Create/delete events retain the name even after the room itself has gone.
-      room: row.room ?? (row.targetType === "room" && row.targetId && /^[A-Z0-9]{6}$/.test(row.targetId) && typeof row.data?.name === "string"
-        ? { id: row.targetId, name: row.data.name }
-        : null),
-    }));
+  private items(orgId: string, query: AuditExportQuery, limit: number, before?: string, ids?: readonly string[]): Promise<AuditEventItem[]> {
+    return auditItems(this.handle.db, orgId, [...this.filters(orgId, query, before), ids ? inArray(schema.auditEvents.id, [...ids]) : undefined], limit);
   }
 
   private date(value: string): Date {

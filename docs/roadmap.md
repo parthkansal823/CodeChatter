@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. What's left before launch is mostly safety and moving off v1.
 
 **Happening now**
-- 🟡 **Exporting an organisation:** one download with its members, rules, audit log, and the files and chat of the rooms its owner can open (step 8).
+- Nothing half-built from step 8: what's next is below.
 
 **Next, in this order**
 1. Deleting rooms nobody opens any more, after a time the organisation sets. Off unless it's chosen (step 8).
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Exporting an organisation as one zip, for its owners |
 | 27 Dec | An organisation's own AI account: its provider, model and key for its rooms |
 | 27 Dec | A new sandbox no longer hangs when Docker loses its connection |
 | 26 Dec | A monthly limit on an organisation's sandbox hours |
@@ -46,7 +47,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
-| 8 · Teams and admin | 🟡 | The export (now), deleting unused rooms, single sign-on |
+| 8 · Teams and admin | 🟡 | Deleting unused rooms, single sign-on |
 | 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
 | 10 · Hardening and launch | 🟡 | gVisor, the final security review, the cutover from v1 |
 | 11 · Interviews and assessments | ✅ | |
@@ -158,7 +159,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Audit log with filters and CSV export
 - ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
-- 🟡 An export of a whole organisation (being built)
+- ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the files and chat of the rooms they can open. The others are listed by name only
 - ⬜ Deleting rooms nobody opens any more; SSO and SCIM
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
 - ✅ Usage: runs, time running, sandbox hours and AI tokens by day, room and person, as CSV too, with a monthly AI budget and a monthly limit on sandbox hours: both warn the admins at 80%, then the AI pauses, and stopped sandboxes don't start

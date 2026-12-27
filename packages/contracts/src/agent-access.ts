@@ -65,6 +65,8 @@ export const RoomFilesInput = z.discriminatedUnion("op", [
   z.object({ op: z.literal("write"), path: RoomPath, content: z.string().max(AGENT_LIMITS.writeChars, "That's too long for one file.") }),
   z.object({ op: z.literal("edit"), path: RoomPath, oldText: z.string().min(1, "Say which text to replace.").max(AGENT_LIMITS.writeChars), newText: z.string().max(AGENT_LIMITS.writeChars), all: z.boolean().default(false) }),
   z.object({ op: z.literal("delete"), path: RoomPath }),
+  // The API's own, for an organisation's export: every file in full, a page at a time. No agent's tool asks for it.
+  z.object({ op: z.literal("export"), after: z.string().max(20_000).optional() }),
   z.object({ op: z.literal("command"), command: z.string().trim().min(1, "Say what to run.").max(AGENT_LIMITS.commandChars), folder: RoomPath.optional() }),
 ]);
 export type RoomFilesInput = z.infer<typeof RoomFilesInput>;
@@ -77,11 +79,14 @@ export type RoomFilesOutput = {
   /** The same answer for a program, for the ops that a program uses. */
   data?: RoomFilesData;
 };
+/** A page of a room's files. `text`, or `blob` (its bytes are in the object store); neither for a text too long to send. `next` asks for the page after. */
+export type RoomExportPage = { files: { path: string; size: number; text?: string; blob?: string }[]; next: string | null };
 export type RoomFileInfo = { path: string; size: number; version: string; binary?: true };
 export type RoomFilesData = {
   list?: { files: RoomFileInfo[]; /** Files past the limit, which aren't in the list. */ more: number };
   read?: { files: { path: string; content: string; version: string }[]; /** Asked for, and not here: gone, binary, or for the next request, as an answer has a size. */ left: { path: string; why: "missing" | "binary" | "next" }[] };
   change?: { versions: Record<string, string> };
+  export?: RoomExportPage;
   conflicts?: string[];
   command?: { exitCode: number | null; output: string; timedOut: boolean };
 };

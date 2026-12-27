@@ -1993,7 +1993,17 @@ Also: the step panel's "it works on a list of items" now shows only for the step
     - Interviews' chat is included, so an old interview's replay loses it; its report and scorecards stay. Backups keep what they had until they expire.
     - **Where:** `apps/api/src/orgs/retention.service.ts`, `chatDays` and `auditDays` in `packages/contracts/src/org-policy.ts`.
     - **Tests:** `apps/api/test/retention.e2e.mjs` 9/9 on the real database, `apps/web/test/policies.e2e.mjs` 15/15, and unit tests.
-  - ⬜ Rooms nobody opens any more, and an export of a whole organisation.
+  - ⬜ Rooms nobody opens any more.
+- ✅ **An organisation's export** (2026-12-27): Settings, Export, for an organisation's owners only. One zip: `organisation.json` (members, policies, the AI account's provider and model, webhooks, usage by month), `audit-log.csv`, a folder for each room, and `README.txt` with what was left out and why.
+  - **No way round a private room:** each room is asked about through `RoomsService.require`, and again before each page of its files. One the owner couldn't open has only its name, code, kind and dates. Someone who stops being an owner while it runs is cut off.
+  - **Never in it:** keys, webhooks' secrets and their addresses past the server's name (for Slack and Discord that's the key), connections, variables and invite links. From interviews, only what `InterviewsService.forRoom` shows that person, less hidden tests, right answers, the integrity record and the AI's review. Fields are named one by one, so a new one stays out until it's added.
+  - **Any size:** the zip is written as it downloads, a page of files at a time, with ZIP64 past 4 GB or 65,535 files. The browser saves it itself, and the page follows its progress, kept in Valkey. The work stops when the browser goes, and half a zip doesn't open, so it can't pass for whole.
+  - **No sandbox is started:** the runner reads the room's live document (`export` in `room-files.ts`). A session made only for that goes after half a minute, and one that was there isn't kept awake.
+  - **One room that fails doesn't stop it:** it's noted in the room's `room.json`, in `README.txt` and on the page. After five rooms in a row whose files can't be read, the rest come without files rather than each waiting its minute.
+  - Names are made safe for Windows, macOS and Linux, and two that would become the same get a number. Five an hour for each person. `org.export` in the audit log and webhooks.
+  - **Where:** `apps/api/src/orgs/org-export.*.ts`, `zip-writer.ts` and `zip-paths.ts`; `packages/contracts/src/org-export.ts`; `apps/web/components/settings/org-export.tsx`.
+  - **Tests:** `apps/api/test/org-export.e2e.mjs` 33/33 (the zip read back with the web app's own reader), `apps/web/test/org-export.e2e.mjs` 21/21, and unit tests. An archive of 4.6 GB and 66,148 files was read back once by hand with Windows' own tar and .NET.
+  - **Not covered:** pages, whiteboards, designs, tasks and rooms' other tools aren't in it, a download that's cut short starts again from the beginning, and reading files on the Kubernetes driver is the same code but hasn't been run there.
 - ⬜ **Plugin SDK:** third-party panels and commands in sandboxed iframes, through a documented message API.
 
 ### Reach

@@ -34,6 +34,7 @@ const LABELS: Record<string, string> = {
   "kube.up": "Started the Kubernetes playground",
   "org.ai": "Changed the organisation's AI account",
   "org.ai-budget": "Reached a part of the month's AI budget",
+  "org.export": "Exported the whole organisation",
   "org.policy": "Changed the organisation's policies",
   "org.retention": "Deleted what the organisation no longer keeps",
   "org.sandbox-hours": "Reached a part of the month's sandbox hours",
