@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { PassThrough, type Duplex, type Writable } from "node:stream";
 
 import { AgentChannel } from "./agent-channel.js";
+import { connectAgent } from "./agent-connect.js";
 import { devScriptMounts } from "./dev-scripts.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
@@ -276,33 +277,12 @@ export class Sandbox implements RoomSandbox {
     const running = info?.State.Running ?? false;
 
     // Attach before start, or the agent's "ready" line is missed (ADR 0003 finding 2).
-    const stream = (await withTimeout(
-      container.attach({ stream: true, stdin: true, stdout: true, stderr: true, hijack: true }),
-      15_000,
-      "attaching to the sandbox timed out",
-    )) as Duplex;
-    // docker-modem also sends the attach options as a JSON request body, and on
-    // a hijacked connection the engine sometimes hands those bytes to stdin
-    // (seen on the Linux socket: '{"stream":true,...}{"op":"reconcile",...}').
-    // A newline first puts any such bytes on a line of their own, which the
-    // agent ignores. (An empty body instead leaves Node's request unflushed.)
-    stream.write("\n");
-    const agent = new AgentChannel(stream, (stdout, stderr) => this.docker.modem.demuxStream(stream, stdout, stderr), (event) => this.onAgentEvent(event));
-    try {
-      if (running) {
-        await agent.request({ op: "ping" }, 5000);
-      } else {
-        const ready = agent.waitReady(20_000);
-        // If the start fails, closing the agent rejects `ready` with nobody waiting on it:
-        // handled here, or Node takes the whole runner down (it did, mid-preview).
-        ready.catch(() => {});
-        await container.start();
-        await ready;
-      }
-    } catch (error) {
-      agent.close();
-      throw error;
-    }
+    const target = container;
+    const agent = await connectAgent(
+      () => this.attach(target),
+      running ? null : async () => void (await target.start()),
+      (why) => log.warn(`${this.name}: no answer from the sandbox's agent (${why}), connecting again`),
+    );
     agent.onClose(() => {
       if (this.agent === agent) this.agent = null;
       this.onAgentClosed();
@@ -310,6 +290,17 @@ export class Sandbox implements RoomSandbox {
     this.container = container;
     this.agent = agent;
     log.info(`${this.name}: sandbox ${running ? "reconnected" : "started"}`);
+  }
+
+  private async attach(container: Docker.Container): Promise<AgentChannel> {
+    const stream = (await container.attach({ stream: true, stdin: true, stdout: true, stderr: true, hijack: true })) as Duplex;
+    // docker-modem also sends the attach options as a JSON request body, and on
+    // a hijacked connection the engine sometimes hands those bytes to stdin
+    // (seen on the Linux socket: '{"stream":true,...}{"op":"reconcile",...}').
+    // A newline first puts any such bytes on a line of their own, which the
+    // agent ignores. (An empty body instead leaves Node's request unflushed.)
+    stream.write("\n");
+    return new AgentChannel(stream, (stdout, stderr) => this.docker.modem.demuxStream(stream, stdout, stderr), (event) => this.onAgentEvent(event));
   }
 
   /**
@@ -426,14 +417,4 @@ export async function listWarm(docker: Docker, env: Env): Promise<string[]> {
 function missingAsNull(error: { statusCode?: number }): null {
   if (error.statusCode === 404) return null;
   throw error;
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: NodeJS.Timeout;
-  return Promise.race([
-    promise.finally(() => clearTimeout(timer)),
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(message)), ms);
-    }),
-  ]);
 }
