@@ -10,7 +10,7 @@ import { inArray } from "drizzle-orm";
 import { Redis } from "ioredis";
 
 const ORIGIN = process.env.APP_URL ?? "http://localhost:8080";
-const API = process.env.API_URL ?? "http://127.0.0.1:4000";
+const API = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000";
 if (process.env.NODE_ENV === "production" || ![ORIGIN, API].every((url) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname))) throw new Error("Only for a development stack on this machine.");
 
 const results = [];
