@@ -274,6 +274,14 @@ export class RunnerClient {
     return response.json();
   }
 
+  /** What a pipeline's step kept: a zip, to pass on (sandbox/send-download.ts). */
+  async pipelineKept(roomId: string, run: string, step: string, user: RunnerUser): Promise<Response> {
+    const response = await this.call(`/rooms/${roomId}/pipelines/kept?${new URLSearchParams({ run, step })}`, { headers: this.headers(roomId, user) });
+    if (response.status === 409 || response.status === 422) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "Its files couldn't be read.");
+    if (!response.ok) throw new RunnerUnavailableError();
+    return response;
+  }
+
   /** A flow run by Activepieces' engine in the sandbox (apps/runner/src/automations.ts). */
   async automations(roomId: string, input: AutomationInput | AutomationRunnerInput, user: RunnerUser): Promise<unknown> {
     // Where a run that waits for a call is carried on from: the API's own address, whatever a browser sent. And the room's connections, opened here for

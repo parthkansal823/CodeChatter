@@ -1011,15 +1011,18 @@ What's left is in `docs/pending.md` under step 11.
 
 The owner's idea of 2026-11-06: what Jenkins does, in a room. Our own rather than Jenkins itself, which is heavy, and hard to make safe for many rooms. Guide: `docs/pipelines.md`.
 
-- **A file each,** `pipelines/*.yaml`: stages that run one after another, each a command or up to ten side by side; `ask` (someone in the room answers first), `retry`, `optional`, `timeout`, `in` and `env`; and `finally`, which runs whatever happened. The sandbox reads it (`sandbox/image/pipeline.py`, with the PyYAML dbt brings), so there's one reader; `apps/web/public/schemas/pipeline.json` completes and checks it in the editor.
+- **A file each,** `pipelines/*.yaml`: stages that run one after another, each a command or up to ten side by side; `ask` (someone in the room answers first), `when`, `retry`, `optional`, `timeout`, `keep`, `in` and `env`; and `finally`, which runs whatever happened. The sandbox reads it (`sandbox/image/pipeline.py`, with the PyYAML dbt brings), so there's one reader; `apps/web/public/schemas/pipeline.json` completes and checks it in the editor.
 - **A run** goes on in the sandbox by itself, one at a time in a room, with up to ten waiting. Its record and each step's output are files in `~/pipelines`, so everyone's tool reads the same thing, live. The lock is the kernel's, so a run cut off (the sandbox stopped, out of memory) is seen as that and holds nothing up. A step gets the room's `.env` as Run does, the room's own tools, and what started the run.
 - **Stop** ends what's running and leaves `finally` to run; again, and that ends too.
+- **Files kept (`keep`):** zipped by the sandbox next to the run's record as each step ends, failed ones too, and streamed through the runner and API to whoever may run code. It looks for them without following links to folders, which could lead in circles or through the whole disk, and leaves out any `.env` and whatever a link brings from outside the room. 200 MB a step before zipping, 1 GB a room, the oldest first to go. A step never fails for it: the run says what couldn't be kept.
+- **Conditions (`when`):** how the run started, and under `finally` how it went. Plain words rather than expressions, so the file can be checked as it's typed and read by anyone.
+- **From outside:** `/api/v1/rooms/{room}/pipelines`, and `cc pipelines` and `cc pipeline`, which follows a run and ends with 1 if it failed. They take a token that may edit and run, and are in the audit log. A token can't answer a stage's question.
 - **By themselves:** `on` in the file says what starts one (a schedule, a commit in the sandbox, a commit to GitHub from the room, files, a chat message), and it counts once someone who can run code turns it on, as a file can come with a pull. It's kept in the room's settings, so it works while the sandbox sleeps, and follows the file from the next run. Each time on a schedule is claimed in Valkey, so several API servers start it once. Whoever turned it on is told when it starts failing, once. On and off are in the audit log.
 - **The tool** makes the first pipeline from the room's files (JavaScript, Python, Go, Rust, Maven, Gradle), shows each stage and step as it goes, a step's output as it comes, and the runs before. **Ask the AI why** hands it a failed step's command and the end of its output.
 - **With it:** a notification can open an app of its room (`?tool=pipelines`), and automations can start when a pipeline fails or finishes. A room with a pipeline that starts by itself is never deleted as unused, and the AI's agent asks before it changes one.
 - **Where:** `packages/contracts/src/pipelines.ts`, `apps/runner/src/pipelines.ts`, `apps/api/src/pipelines/`, `apps/web/components/room/tools/pipelines/`.
-- **Tests:** `apps/runner/test/pipelines.e2e.mjs` (27, real runs in a sandbox) and `pipeline-starts.e2e.mjs` (20, with two API servers), `apps/web/test/pipelines.e2e.mjs` (32, two people), three screens in `a11y`, and unit tests beside the code.
-- **Limits:** the runs are on the sandbox's own disk, so they go if it's made again from nothing. A pipeline that commits, started by commits, would start itself again: the guide says so.
+- **Tests:** `apps/runner/test/pipelines.e2e.mjs` (39, real runs in a sandbox) and `pipeline-starts.e2e.mjs` (20, with two API servers), `apps/web/test/pipelines.e2e.mjs` (39, two people), `apps/api/test/public-api.e2e.mjs` (from outside), three screens in `a11y`, and unit tests beside the code.
+- **Limits:** the runs are on the sandbox's own disk, so they go if it's made again from nothing. A pipeline that commits, started by commits, would start itself again: the guide says so. A push to GitHub from outside doesn't start one, on purpose: the room still has its old files then.
 
 ### Automations, part one: Activepieces' engine in the sandbox, and the chart ✅ (2026-11-08)
 
@@ -1846,7 +1849,7 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 ### The REST API and `cc` ✅
 
 **What:** a room from a person's own terminal, a script or CI (2026-12-26). The guide is [api.md](api.md).
-- `cc` (`apps/web/public/cc.mjs`, one file with no packages, downloaded from the server itself) copies a room to a folder and keeps the two the same: `status`, `pull`, `push`, `watch`. It also runs commands in the sandbox and posts in the chat.
+- `cc` (`apps/web/public/cc.mjs`, one file with no packages, downloaded from the server itself) copies a room to a folder and keeps the two the same: `status`, `pull`, `push`, `watch`. It also runs commands and pipelines in the sandbox and posts in the chat.
 - `/api/v1` (`apps/api/src/agents/public-api.controller.ts`) is what it uses, described at `/api/v1/openapi.json` from the schemas that check its requests.
 
 **How:** the tokens, rights and limits are the agents' own. What both ways in share is `agent-door.ts`. The runner lists, reads and changes several files at once in the live document (`room-files.ts`), all of a change or none of it.
@@ -1855,7 +1858,7 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 
 **Found on the way:** the production web image had no `public` folder, so the editor's Kubernetes schemas weren't there once deployed. Fixed in `infra/docker/app.Dockerfile`.
 
-**Tests:** `apps/api/test/public-api.e2e.mjs` 31/31 (the API, and the real `cc` against a real room), `apps/web/test/cc.test.ts`, and `room-files.test.ts`. `agents.e2e.mjs` is still 51/51.
+**Tests:** `apps/api/test/public-api.e2e.mjs` 40/40 (the API, and the real `cc` against a real room), `apps/web/test/cc.test.ts`, and `room-files.test.ts`. `agents.e2e.mjs` is still 51/51.
 
 ### Ask the codebase (RAG) ✅
 

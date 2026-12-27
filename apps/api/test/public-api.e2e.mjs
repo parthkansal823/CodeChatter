@@ -1,5 +1,5 @@
 // The REST API at /api/v1, and the cc tool on it, as a person's script meets them: what each token may do, several files changed together or not
-// at all, a room and a folder kept the same, conflicts left alone, and nothing written outside the folder. On throwaway rooms.
+// at all, pipelines run from outside, a room and a folder kept the same, conflicts left alone, and nothing written outside the folder. On throwaway rooms.
 //   node --env-file=../../.env test/public-api.e2e.mjs        (from apps/api, with the dev stack running)
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -72,7 +72,7 @@ try {
   const mine = await v1(runs, "GET", "/rooms");
   check("a token has its room, and what it may do there", mine.body.rooms.length === 1 && mine.body.rooms[0].code === room && mine.body.rooms[0].may.join() === "read,edit,chat,run", JSON.stringify(mine.body));
   check("and no other room", (await v1(runs, "GET", `/rooms/${elsewhere}/files`)).status === 403);
-  const refused = await Promise.all([v1(looks, "POST", `/rooms/${room}/files/change`, { write: [{ path: "a", content: "" }] }), v1(looks, "POST", `/rooms/${room}/commands`, { command: "id" }), v1(looks, "POST", `/rooms/${room}/messages`, { text: "hi" })]);
+  const refused = await Promise.all([v1(looks, "POST", `/rooms/${room}/files/change`, { write: [{ path: "a", content: "" }] }), v1(looks, "POST", `/rooms/${room}/commands`, { command: "id" }), v1(looks, "GET", `/rooms/${room}/pipelines`), v1(looks, "POST", `/rooms/${room}/pipelines/runs`, { pipeline: "check" }), v1(looks, "POST", `/rooms/${room}/messages`, { text: "hi" })]);
   check("one that only looks changes nothing", refused.every((answer) => answer.status === 403), refused.map((answer) => answer.status).join());
 
   // Files.
@@ -94,7 +94,7 @@ try {
   check("a command's output and exit code", failing.status === 200 && failing.body.exitCode === 7 && failing.body.output === "one\n" && failing.body.timedOut === false, JSON.stringify(failing.body));
   check("a message is posted, and says who for", (await v1(runs, "POST", `/rooms/${room}/messages`, { text: `Build ${tag} is green` })).status === 204 && (await v1(looks, "GET", `/rooms/${room}/messages?count=5`)).body.messages.at(-1)?.text.match(new RegExp(`^CI, for .+: Build ${tag} is green$`)));
   const description = await v1(null, "GET", "/openapi.json");
-  check("it describes itself", description.body.openapi === "3.1.0" && Object.keys(description.body.paths).length === 7 && !JSON.stringify(description.body).includes("undefined"));
+  check("it describes itself", description.body.openapi === "3.1.0" && Object.keys(description.body.paths).length === 13 && !JSON.stringify(description.body).includes("undefined"));
 
   // cc: getting a room.
   const env = { CODECHATTER_TOKEN: runs };
@@ -105,6 +105,38 @@ try {
   const work = join(home, "work");
   check("cc clone copies its files", cloned.code === 0 && (await readFile(join(work, "नमस्ते.md"), "utf8")) === "हाँ\n" && (await readFile(join(work, "src/a.js"), "utf8")) === "console.log('one');\n", cloned.out);
   check("then both are the same", (await cc(work, ["status"]).done).out.trim() === "Both the same.");
+
+  // Pipelines, from outside.
+  const pipelines = `/rooms/${room}/pipelines`;
+  await change({
+    write: [
+      { path: "pipelines/check.yaml", content: "name: Check it\nstages:\n  - { name: Build, when: api, run: 'mkdir -p out && echo built > out/app.txt && echo made it', keep: out }\n  - { name: By hand, when: manual, run: echo hand }\n" },
+      { path: "pipelines/broken.yaml", content: "stages:\n  - { name: Break, run: 'echo oh no; exit 4' }\n  - { name: Never, run: echo never }\n" },
+    ],
+  });
+  let list;
+  await until(async () => (list = (await v1(runs, "GET", pipelines)).body.pipelines)?.length === 2, 30_000);
+  check("a room's pipelines are listed", list?.map((each) => `${each.path} ${each.name} ${each.last}`).sort().join() === "pipelines/broken.yaml broken null,pipelines/check.yaml Check it null", JSON.stringify(list));
+  const [begun, missing, empty] = await Promise.all([v1(runs, "POST", `${pipelines}/runs`, { pipeline: "check it" }), v1(runs, "POST", `${pipelines}/runs`, { pipeline: "deploy" }), v1(runs, "POST", `${pipelines}/runs`, {})]);
+  check("one is started by its name", begun.status === 201 && begun.body.path === "pipelines/check.yaml" && missing.status === 404 && /Check it/.test(missing.body.detail) && empty.status === 400, JSON.stringify([begun.body, missing.body, empty.status]));
+  const at = `${pipelines}/runs/${begun.body.id}`;
+  let run;
+  await until(async () => (run = (await v1(runs, "GET", at)).body).finishedAt, 30_000);
+  check("its run says how it went, and that it came from outside", run.state === "succeeded" && run.trigger === "api" && run.stages.map((stage) => stage.state).join() === "succeeded,skipped", JSON.stringify(run));
+  const [log, zip] = [await v1(runs, "GET", `${at}/log?step=0-0`), await v1(runs, "GET", `${at}/kept/0-0`)];
+  check("with what it printed, and what it kept", log.body.text === "made it\n" && zip.status === 200 && zip.headers.get("content-type") === "application/zip" && zip.body.startsWith("PK") && zip.body.includes("out/app.txt"), JSON.stringify([log.body, zip.status]));
+  const others = await Promise.all([v1(looks, "GET", at), v1(looks, "GET", `${at}/kept/0-0`), v1(looks, "POST", `${at}/stop`), v1(null, "GET", at), v1(runs, "GET", `/rooms/${elsewhere}/pipelines/runs/${begun.body.id}`), v1(runs, "GET", `${pipelines}/runs/..%2F..`)]);
+  check("and to no one else", others.map((answer) => answer.status).join() === "403,403,403,401,403,400", others.map((answer) => answer.status).join());
+  const listing = await cc(work, ["pipelines"]).done;
+  check("cc pipelines lists them", listing.code === 0 && /Check it {2}pipelines\/check\.yaml {2}passed/.test(listing.out) && /broken .* hasn't run yet/.test(listing.out), listing.out);
+  const good = await cc(work, ["pipeline", "check", "--save", "kept"]).done;
+  check("cc pipeline shows what it prints, and saves what it kept", good.code === 0 && /== Build\nmade it\n-- passed/.test(good.out) && /Check it passed\./.test(good.out) && (await readFile(join(work, "kept/Build.zip"))).subarray(0, 2).toString() === "PK", good.out);
+  const poor = await cc(work, ["pipeline", "broken"]).done;
+  check("and fails where the pipeline does", poor.code === 1 && poor.out.includes("oh no\n") && /failed/.test(poor.out) && !poor.out.includes("never"), poor.out);
+  const which = await cc(work, ["pipeline", "deploy"]).done;
+  check("a name that isn't there says which are", which.code === 1 && /There's no pipeline called deploy.*Check it/.test(which.out), which.out);
+  await rm(join(work, "kept"), { recursive: true });
+  await cc(work, ["pull"]).done;
 
   // Changes each way.
   await writeFile(join(work, "src/b.js"), "console.log('two');\n");

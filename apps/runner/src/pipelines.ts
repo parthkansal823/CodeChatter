@@ -4,8 +4,10 @@
  */
 import type { PipelineRun, PipelineRunnerInput, PipelineStatus } from "@codechatter/contracts";
 
+import type { Download } from "./databases.js";
 import type { RoomSandbox } from "./sandbox.js";
 import { lastLine, runScript } from "./sandbox-script.js";
+import { openScript } from "./sqlite.js";
 
 const SCRIPT = "/usr/local/lib/codechatter/pipeline.py";
 export const LOOK_EVERY_MS = 4_000;
@@ -23,6 +25,24 @@ export async function askPipelines(sandbox: RoomSandbox, input: PipelineRunnerIn
   const parsed = JSON.parse(done.stdout) as { error?: unknown };
   if (typeof parsed.error === "string") throw new PipelineError(parsed.error);
   return parsed;
+}
+
+/** Sends a file of a run, by names that have been checked. */
+const SEND = `
+import json, os, shutil, sys
+asked = json.loads(sys.stdin.readline())
+with open(os.path.expanduser(f"~/pipelines/runs/{asked['id']}/{asked['step']}.zip"), "rb") as file:
+    shutil.copyfileobj(file, sys.stdout.buffer, 1024 * 1024)
+`;
+
+/** What a step kept, streamed as it's read. */
+export async function openKept(sandbox: RoomSandbox, id: string, step: string): Promise<Download> {
+  const run = (await askPipelines(sandbox, { op: "run", id }, "")) as PipelineRun;
+  const [stage = -1, number = -1] = step.split("-").map(Number);
+  const found = run.stages[stage]?.steps[number];
+  if (!found?.kept?.files) throw new PipelineError(found?.kept?.problem ?? "That step kept no files.");
+  const name = `${run.path.replace(/^.*\/|\.ya?ml$/g, "")}-${found.name}`.replaceAll("/", "-").slice(0, 80);
+  return openScript(sandbox, SEND, { op: "kept", id, step }, { name, extension: "zip", contentType: "application/zip" });
 }
 
 type Watched = {

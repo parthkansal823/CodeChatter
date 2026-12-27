@@ -7,7 +7,7 @@
 import { isPipelinePath, pipelineIsOver, PIPELINE_TRIGGER_WORDS, type PipelineFile, type PipelineList, type PipelineRun, type PipelineRunSummary, type PipelineStatus } from "@codechatter/contracts";
 import { createFileAtPath, flatten, textOf } from "@codechatter/workspace-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileCode, ListChecks, Loader2, Play, Plus, Square, Zap } from "lucide-react";
+import { Download, FileCode, ListChecks, Loader2, Play, Plus, Square, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useFileTree } from "@/components/room/hooks";
@@ -22,10 +22,11 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { formatBytes } from "@/lib/blobs";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { askingStage, STATE_WORDS, stepOf, stepToShow, tookFor, whyItFailed, type ShownStep } from "./model";
+import { askingStage, keptBy, STATE_WORDS, stepOf, stepToShow, tookFor, whyItFailed, type ShownStep } from "./model";
 import { StepOutput } from "./output";
 import { failure, when, type Ask } from "./shared";
 import { PlannedStages, RunStages } from "./stages";
@@ -114,8 +115,39 @@ function History({ runs, shown, onShow }: { runs: PipelineRunSummary[]; shown: s
   );
 }
 
-/** One run: how it's going or went, a question it asks, its stages, and what a step printed. */
-function RunView({ run, ask, act, onWhy }: { run: PipelineRun; ask: Ask; act: (action: () => Promise<unknown>) => Promise<void>; onWhy: ((step: ShownStep, output: string) => void) | null }) {
+/** What the run's steps kept, to download. */
+function Kept({ run, roomId }: { run: PipelineRun; roomId: string }) {
+  const steps = keptBy(run);
+  if (steps.length === 0) return null;
+  return (
+    <section aria-label="Files this run kept" className="grid gap-1.5">
+      <h4 className="text-xs font-medium text-muted-foreground">Files this run kept</h4>
+      <ul className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {steps.map(({ id, name, kept }) => (
+          <li key={id} className="min-w-0 text-xs">
+            {kept.problem ? (
+              <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                <span className="font-medium text-foreground">{name}:</span> {kept.problem}
+              </span>
+            ) : (
+              <Button asChild size="xs" variant="outline" className="max-w-full">
+                <a href={`/api/rooms/${roomId}/pipelines/runs/${run.id}/kept/${id}`} download aria-label={`Download what ${name} kept`}>
+                  <Download /> <span className="truncate">{name}</span>
+                  <span className="shrink-0 font-normal text-muted-foreground">
+                    {kept.files} {kept.files === 1 ? "file" : "files"}, {formatBytes(kept.bytes)}
+                  </span>
+                </a>
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** One run: how it's going or went, a question it asks, its stages, what it kept, and what a step printed. */
+function RunView({ run, roomId, ask, act, onWhy }: { run: PipelineRun; roomId: string; ask: Ask; act: (action: () => Promise<unknown>) => Promise<void>; onWhy: ((step: ShownStep, output: string) => void) | null }) {
   const live = !pipelineIsOver(run.state);
   const now = useNow(live);
   const [choice, setChoice] = useState<string | null>(null);
@@ -165,6 +197,7 @@ function RunView({ run, ask, act, onWhy }: { run: PipelineRun; ask: Ask; act: (a
         </Banner>
       )}
       <RunStages run={run} now={now} selected={shown?.id ?? null} onSelect={setChoice} />
+      <Kept run={run} roomId={roomId} />
       {shown && <StepOutput key={shown.id} runId={run.id} shown={shown} now={now} live={live} ask={ask} onWhy={onWhy && ((output) => onWhy(shown, output))} />}
     </div>
   );
@@ -383,7 +416,7 @@ export default function PipelinesTool({ openFile }: RoomToolProps) {
               <Starts key={chosen.path} pipeline={chosen} />
             )}
             {run ? (
-              <RunView key={run.id} run={run} ask={ask} act={act} onWhy={mayAsk ? why : null} />
+              <RunView key={run.id} run={run} roomId={room.id} ask={ask} act={act} onWhy={mayAsk ? why : null} />
             ) : wanted ? (
               one.isError ? (
                 <LoadError title="Couldn’t load that run" message={failure(one.error)} retrying={one.isFetching} onRetry={() => void one.refetch()} />

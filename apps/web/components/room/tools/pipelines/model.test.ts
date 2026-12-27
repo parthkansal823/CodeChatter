@@ -2,7 +2,7 @@ import type { PipelineRun, PipelineStageRun, PipelineStepRun } from "@codechatte
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { askingStage, cronInWords, startsInWords, stepOf, stepToShow, took, tookFor, whyItFailed } from "./model";
+import { askingStage, cronInWords, keptBy, startsInWords, stepOf, stepToShow, took, tookFor, whenInWords, whyItFailed } from "./model";
 
 const step = (name: string, state: PipelineStepRun["state"], more: Partial<PipelineStepRun> = {}): PipelineStepRun => ({ name, run: `run ${name}`, optional: false, state, startedAt: state === "waiting" || state === "skipped" ? null : 1000, finishedAt: null, tries: 1, message: null, ...more });
 const stage = (name: string, state: PipelineStageRun["state"], steps: PipelineStepRun[], more: Partial<PipelineStageRun> = {}): PipelineStageRun => ({ name, ask: null, answer: null, last: false, state, startedAt: 1000, finishedAt: null, steps, ...more });
@@ -55,6 +55,24 @@ test("shows the step that matters: what's running, then what failed the run, the
   assert.equal(stepToShow(run(stage("Check", "warned", [step("Style", "warned", { optional: true })]), stage("Build", "succeeded", [step("build", "succeeded")])))?.id, "0-0");
   assert.equal(stepToShow(run(stage("A", "succeeded", [step("a", "succeeded")]), stage("B", "succeeded", [step("b", "succeeded")]), stage("C", "skipped", [step("c", "skipped")])))?.id, "1-0");
   assert.equal(stepToShow(run(stage("A", "waiting", [step("a", "waiting")]))), null);
+});
+
+test("says when a stage runs, if it isn't always", () => {
+  assert.equal(whenInWords(undefined), null);
+  assert.equal(whenInWords([]), null);
+  assert.equal(whenInWords(["commit", "chat"]), "Only when started by a commit or from the chat");
+  assert.equal(whenInWords(["failed"]), "Only if it failed");
+  assert.equal(whenInWords(["failed", "schedule"]), "Only if it failed, and when started on its schedule");
+  assert.equal(whenInWords(["passed", "failed"]), "Unless it was stopped");
+});
+
+test("lists what steps kept, and why one has nothing", () => {
+  const kept = { files: 2, bytes: 10, problem: null };
+  const none = { files: 0, bytes: 0, problem: "There was nothing to keep at dist." };
+  assert.deepEqual(keptBy(run(stage("A", "succeeded", [step("a", "succeeded"), step("b", "succeeded", { kept })]), stage("C", "succeeded", [step("c", "succeeded", { kept: none })]))), [
+    { id: "0-1", name: "b", kept },
+    { id: "1-0", name: "c", kept: none },
+  ]);
 });
 
 test("finds a chosen step, and the stage that asks", () => {

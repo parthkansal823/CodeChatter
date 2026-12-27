@@ -7,7 +7,10 @@ Takes {"op", ...} on stdin, and prints one JSON object. Everything here goes in 
 One run at a time: whoever holds `running.lock` runs. The kernel lets go of it when that process ends, however it ends, so nothing is left locked.
 """
 import collections
+import contextlib
 import fcntl
+import glob
+import itertools
 import json
 import os
 import re
@@ -18,6 +21,7 @@ import sys
 import threading
 import time
 import uuid
+import zipfile
 
 WORKSPACE = "/workspace"
 FOLDER = "pipelines"
@@ -39,6 +43,11 @@ MOST_RUNS_EACH = 20
 MOST_RUNS = 100
 MOST_LOG_BYTES = 2 * 1024 * 1024
 LAST_LINES = 500
+MOST_PATTERNS = 10
+# What a step keeps, before it's zipped, and what a room's runs keep altogether, after. The oldest go first.
+MOST_KEPT_BYTES = 200 * 1024 * 1024
+MOST_KEPT_FILES = 5000
+MOST_KEPT_IN_ROOM = 1024 * 1024 * 1024
 MOST_LINE_CHARS = 4000
 LOG_CHUNK = 128 * 1024
 RUN_MINUTES = 30
@@ -54,6 +63,10 @@ RUN_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 STEP_ID = re.compile(r"^\d{1,2}-\d{1,2}$")
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-_])")
 CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# A .env is never kept with a run, only one that's an example of it.
+PRIVATE = re.compile(r"^\.env(?!\.(?:example|sample|template)$)(?:\..+)?$")
+STARTED = ("manual", "schedule", "commit", "push", "files", "chat", "api")
+ENDED = ("passed", "failed")
 OVER = ("succeeded", "warned", "failed", "stopped", "lost")
 OUT_OF_MEMORY = (-signal.SIGKILL, 128 + signal.SIGKILL)
 
@@ -173,8 +186,43 @@ def folder(value, what):
     return "" if path == "." else path
 
 
-STEP_KEYS = ("name", "run", "in", "env", "timeout", "retry", "optional")
-STAGE_KEYS = ("name", "ask", "run", "steps", "in", "env", "timeout", "retry", "optional")
+def patterns(value, what):
+    """`keep`: files and folders, from the folder the command runs in."""
+    values = value if isinstance(value, list) else [value]
+    if not values or len(values) > MOST_PATTERNS:
+        raise Problem(f"{what}: keep is a file, a folder or a pattern such as reports/**, or a list of up to {MOST_PATTERNS}.")
+    found = []
+    for each in values:
+        path = os.path.normpath(text(each, f"{what}: keep", 200).lstrip("/"))
+        if path == ".." or path.startswith("../"):
+            raise Problem(f"{what}: keep has to stay in the folder the command runs in.")
+        found.append(path)
+    return found
+
+
+def when_of(value, what, last):
+    """`when`: what has to be so for the stage to run. How the run was started, how it went, or both."""
+    values = value if isinstance(value, list) else str(value or "").split(",")
+    words = [each.strip().lower() for each in values if isinstance(each, str) and each.strip()]
+    if not words:
+        raise Problem(f"{what}: when is one of {', '.join(STARTED)}{', ' + ', '.join(ENDED) if last else ''}, or a list of them.")
+    for word in words:
+        if word in ENDED and not last:
+            raise Problem(f"{what}: when: {word} is for what's under finally. A stage runs only if those before it passed.")
+        if word not in STARTED and word not in ENDED:
+            raise Problem(f"{what}: when can't be “{word[:60]}”. It can be {', '.join(STARTED + (ENDED if last else ()))}.")
+    return list(dict.fromkeys(words))
+
+
+def applies(when, trigger, went):
+    """Words of one kind are alternatives. With both kinds, each has to hold. A run someone stopped neither passed nor failed."""
+    started = [word for word in when if word in STARTED]
+    ended = [word for word in when if word in ENDED]
+    return (not started or trigger in started) and (not ended or {"succeeded": "passed", "warned": "passed"}.get(went, went) in ended)
+
+
+STEP_KEYS = ("name", "run", "in", "env", "timeout", "retry", "optional", "keep")
+STAGE_KEYS = ("name", "when", "ask", "run", "steps", "in", "env", "timeout", "retry", "optional", "keep")
 
 
 def step_of(value, what, name=None):
@@ -191,6 +239,7 @@ def step_of(value, what, name=None):
         "timeout": number(value["timeout"], f"{what}: timeout", 0.05, MOST_MINUTES) if "timeout" in value else None,
         "retry": number(value["retry"], f"{what}: retry", 0, MOST_RETRIES) if "retry" in value else 0,
         "optional": yes(value["optional"], f"{what}: optional") if "optional" in value else False,
+        "keep": patterns(value["keep"], what) if "keep" in value else [],
     }
 
 
@@ -200,7 +249,7 @@ def stage_of(value, index, last):
     name = text(value.get("name"), f"{what}: name", 80)
     what = f"“{name}”"
     if "steps" in value:
-        for key in ("run", "in", "timeout", "retry", "optional"):
+        for key in ("run", "in", "timeout", "retry", "optional", "keep"):
             if key in value:
                 raise Problem(f"{what} has steps, so {key} goes with one of them.")
         steps = value["steps"]
@@ -216,13 +265,21 @@ def stage_of(value, index, last):
             found.append({**step, "env": {**shared, **step["env"]}})
     elif "run" in value:
         found = [step_of(value, what, name)]
+    elif "keep" in value:
+        raise Problem(f"{what} needs a command that makes what it's to keep: run.")
     elif "ask" in value:
         found = []
     else:
         raise Problem(f"{what} needs something to do: run, steps or ask.")
     if last and "ask" in value:
         raise Problem(f"{what}: what's under finally always runs, so it can't ask.")
-    return {"name": name, "ask": text(value["ask"], f"{what}: ask", 300) if "ask" in value else None, "last": last, "steps": found}
+    return {
+        "name": name,
+        "when": when_of(value["when"], what, last) if "when" in value else [],
+        "ask": text(value["ask"], f"{what}: ask", 300) if "ask" in value else None,
+        "last": last,
+        "steps": found,
+    }
 
 
 def starts_of(value):
@@ -398,6 +455,10 @@ def end_early(record, state, message):
     save(record)
 
 
+def kept_in(identity, at, number):
+    return os.path.join(RUNS, identity, f"{at}-{number}.zip")
+
+
 def summary(record):
     return {key: record.get(key) for key in ("id", "path", "name", "state", "by", "trigger", "queuedAt", "startedAt", "finishedAt", "message")}
 
@@ -413,6 +474,19 @@ def forget_old():
         each[record["path"]] += 1
         if record["state"] in OVER and (at >= MOST_RUNS or each[record["path"]] > MOST_RUNS_EACH):
             shutil.rmtree(os.path.join(RUNS, record["id"]), ignore_errors=True)
+    room = MOST_KEPT_IN_ROOM
+    for record in records():
+        for at, stage in enumerate(record["stages"]):
+            for number, step in enumerate(stage["steps"]):
+                kept = step.get("kept")
+                if record["state"] not in OVER or not kept or not kept["bytes"]:
+                    continue
+                room -= kept["bytes"]
+                if room < 0:
+                    with contextlib.suppress(OSError):
+                        os.remove(kept_in(record["id"], at, number))
+                    step["kept"] = {"files": 0, "bytes": 0, "problem": "Its files aren't kept any more, to make room for newer ones."}
+                    save(record)
 
 
 # --- What the tool asks for ---
@@ -436,7 +510,7 @@ def list_pipelines(_request):
             entry.update(
                 name=read["name"],
                 on=read["on"],
-                stages=[{"name": stage["name"], "ask": stage["ask"], "last": stage["last"], "steps": [{"name": step["name"], "run": step["run"], "optional": step["optional"]} for step in stage["steps"]]} for stage in read["stages"]],
+                stages=[{"name": stage["name"], "when": stage["when"], "ask": stage["ask"], "last": stage["last"], "steps": [{"name": step["name"], "run": step["run"], "optional": step["optional"]} for step in stage["steps"]]} for stage in read["stages"]],
             )
         except Problem as problem:
             entry["problem"] = str(problem)
@@ -481,13 +555,14 @@ def start(request):
             "stages": [
                 {
                     "name": stage["name"],
+                    "when": stage["when"],
                     "ask": stage["ask"],
                     "answer": None,
                     "last": stage["last"],
                     "state": "waiting",
                     "startedAt": None,
                     "finishedAt": None,
-                    "steps": [{"name": step["name"], "run": step["run"], "optional": step["optional"], "state": "waiting", "startedAt": None, "finishedAt": None, "tries": 0, "message": None} for step in stage["steps"]],
+                    "steps": [{"name": step["name"], "run": step["run"], "optional": step["optional"], "state": "waiting", "startedAt": None, "finishedAt": None, "tries": 0, "message": None, "kept": None} for step in stage["steps"]],
                 }
                 for stage in plan["stages"]
             ],
@@ -633,6 +708,32 @@ class Log:
         self.file.close()
 
 
+def matching(base, wanted):
+    """Every file a step keeps. A folder brings all that's in it. It doesn't go through links to folders: one could lead in circles, or through the whole disk."""
+    room = os.path.realpath(WORKSPACE)
+    for pattern in wanted:
+        parts = pattern.split("/")
+        fixed = list(itertools.takewhile(lambda part: not glob.has_magic(part), parts))
+        top = os.path.normpath(os.path.join(base, *fixed))
+        if os.path.commonpath([room, os.path.realpath(top)]) != room:
+            continue
+        if not os.path.isdir(top):
+            if len(fixed) == len(parts) and os.path.exists(top):
+                yield top
+            continue
+        rule = re.compile(glob.translate(pattern, recursive=True, include_hidden=True)) if len(fixed) < len(parts) else None
+        for folder, inner, names in os.walk(top):
+            if not fixed or fixed == ["."]:
+                # Looking everywhere isn't looking in these. Naming one is.
+                inner[:] = [name for name in inner if name not in (".git", "node_modules") or name in parts]
+            inside = os.path.relpath(folder, base)
+            above = [] if inside == "." else inside.split("/")
+            whole = rule is None or any(rule.match("/".join(above[: end + 1])) for end in range(len(above)))
+            for name in names:
+                if whole or rule.match("/".join([*above, name])):
+                    yield os.path.join(folder, name)
+
+
 class Running:
     """One run, from its first stage to what's under finally."""
 
@@ -669,13 +770,19 @@ class Running:
     def go(self):
         threading.Thread(target=self.watch, daemon=True).start()
         state, message = "succeeded", None
+        # How the stages went, for what's under finally: one of those failing isn't news to the next.
+        before = state
         try:
             for at, (stage, plan) in enumerate(zip(self.record["stages"], self.plan["stages"])):
                 if plan["last"] and not self.finishing:
                     # These have their time to themselves, and run whatever happened before.
                     self.finishing = True
+                    before = state
                     self.deadline = time.time() + FINALLY_MINUTES * 60
                 if not plan["last"] and state in ("failed", "stopped"):
+                    self.skip(stage)
+                    continue
+                if plan.get("when") and not applies(plan["when"], self.record["trigger"], before if plan["last"] else state):
                     self.skip(stage)
                     continue
                 ended, why = self.stage(at, stage, plan)
@@ -772,7 +879,45 @@ class Running:
         except Exception as error:
             state, message = "failed", str(error)[:300] or "It couldn't be run."
         output.close()
-        self.note(step, state=state, message=message, finishedAt=now_ms())
+        # Kept when it failed too: that's when a report is wanted most.
+        kept = self.keep(at, number, plan) if plan.get("keep") and state != "stopped" else None
+        self.note(step, state=state, message=message, kept=kept, finishedAt=now_ms())
+
+    def keep(self, at, number, plan):
+        """Zips what the step asked to keep with the run. A step doesn't fail for it, but says so."""
+        room = os.path.realpath(WORKSPACE) + os.sep
+        base = os.path.join(WORKSPACE, plan["in"])
+        found, size = {}, 0
+        place = kept_in(self.record["id"], at, number)
+        try:
+            for path in matching(base, plan["keep"]):
+                real = os.path.realpath(path)
+                # A link may not bring in what isn't the room's, and no name a .env.
+                if not real.startswith(room) or not os.path.isfile(real) or PRIVATE.match(os.path.basename(path)) or PRIVATE.match(os.path.basename(real)):
+                    continue
+                name = os.path.relpath(path, base)
+                if name in found:
+                    continue
+                found[name] = real
+                size += os.path.getsize(real)
+                if len(found) > MOST_KEPT_FILES:
+                    raise Problem(f"That's more than {MOST_KEPT_FILES:,} files, so none was kept.")
+                if size > MOST_KEPT_BYTES:
+                    raise Problem(f"That's more than {MOST_KEPT_BYTES // 1024 // 1024} MB, so nothing was kept.")
+            if not found:
+                raise Problem(f"There was nothing to keep at {', '.join(plan['keep'])}.")
+            with zipfile.ZipFile(f"{place}.part", "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+                for name in sorted(found):
+                    archive.write(found[name], name)
+            os.replace(f"{place}.part", place)
+            return {"files": len(found), "bytes": os.path.getsize(place), "problem": None}
+        except Problem as problem:
+            why = str(problem)
+        except (OSError, ValueError) as error:
+            why = f"Its files couldn't be kept: {getattr(error, 'strerror', None) or error}"[:300]
+        with contextlib.suppress(OSError):
+            os.remove(f"{place}.part")
+        return {"files": 0, "bytes": 0, "problem": why}
 
     def command(self, plan, output):
         """One try: how it ended, and what to say about it."""

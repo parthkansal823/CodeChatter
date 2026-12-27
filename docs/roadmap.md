@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- What pipelines still miss: keeping the files a run makes, and starting when someone pushes to GitHub from outside.
+- Choosing the next improvement from [pending.md](pending.md).
 
 **Next, in this order**
 1. The other improvements in [pending.md](pending.md), one at a time.
@@ -28,6 +28,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Pipelines keep the files a run makes, to download; stages can run only when something's so; and CI or a script can run one with `cc pipeline` |
 | 27 Dec | SCIM: a company's directory (Okta, Entra ID) adds its people here and takes them out at once, and one of its groups can be the admins |
 | 27 Dec | Someone who leaves an organisation, or is taken out of it, is out of its rooms at once, and a room only they owned gets a new owner |
 | 27 Dec | Pipelines: a room's checks, tests and builds, stage by stage, by hand, on a schedule, after a commit, when files change or from the chat |
@@ -65,7 +66,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
 | 8 · Teams and admin | ✅ | SAML, plans and billing, if they're wanted |
-| 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; files kept from pipelines |
+| 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; browser sign-in for MCP |
 | 10 · Hardening and launch | 🟡 | Deploying, when the owner chooses where; traces |
 | 11 · Interviews and assessments | ✅ | |
 | 12 · Recruiter kit | 🟡 | A GIF and the video |
@@ -201,7 +202,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
   - ⬜ an AI agent step, forms, signing in to services with OAuth, services calling in, more services' pieces
 - ✅ Public REST API and the `cc` tool: a room's files in a folder of your own, kept the same both ways, and its commands from a terminal or CI
 - ✅ Pipelines, Jenkins-style: stages and side-by-side steps in a file, live output, a question before a stage, starting by themselves, and told when they fail
-- ⬜ Files kept from a pipeline's run, a push to GitHub from outside starting one; browser sign-in for the MCP server
+- ✅ Files kept from a pipeline's run, stages with conditions, and pipelines run from CI with `cc`
+- ⬜ Browser sign-in for the MCP server
 
 ## Step 10 · Hardening and launch 🟡 ← now
 

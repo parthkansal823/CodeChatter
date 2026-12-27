@@ -52,6 +52,12 @@ const PUBLIC = {
   "GET /api/v1/rooms/:room/file": "an agent's token",
   "POST /api/v1/rooms/:room/files/change": "an agent's token",
   "POST /api/v1/rooms/:room/commands": "an agent's token",
+  "GET /api/v1/rooms/:room/pipelines": "an agent's token",
+  "POST /api/v1/rooms/:room/pipelines/runs": "an agent's token",
+  "GET /api/v1/rooms/:room/pipelines/runs/:run": "an agent's token",
+  "GET /api/v1/rooms/:room/pipelines/runs/:run/log": "an agent's token",
+  "POST /api/v1/rooms/:room/pipelines/runs/:run/stop": "an agent's token",
+  "GET /api/v1/rooms/:room/pipelines/runs/:run/kept/:step": "an agent's token",
   "GET /api/v1/rooms/:room/messages": "an agent's token",
   "POST /api/v1/rooms/:room/messages": "an agent's token",
 };

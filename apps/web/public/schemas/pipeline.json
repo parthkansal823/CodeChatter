@@ -176,6 +176,31 @@
         "optional": {
           "type": "boolean",
           "description": "If it fails, the pipeline goes on, and ends as passed with warnings."
+        },
+        "keep": {
+          "description": "Files to keep with the run, to download later: a file, a folder or a pattern, from the folder the command runs in.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          ],
+          "examples": [
+            "dist",
+            "reports/**",
+            "**/*.log"
+          ]
         }
       }
     },
@@ -191,6 +216,38 @@
           "minLength": 1,
           "description": "What the stage is called.",
           "maxLength": 80
+        },
+        "when": {
+          "description": "Runs only when the run was started one of these ways. It's skipped otherwise, and the run goes on.",
+          "anyOf": [
+            {
+              "enum": [
+                "manual",
+                "schedule",
+                "commit",
+                "push",
+                "files",
+                "chat",
+                "api"
+              ]
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "manual",
+                  "schedule",
+                  "commit",
+                  "push",
+                  "files",
+                  "chat",
+                  "api"
+                ]
+              }
+            }
+          ]
         },
         "ask": {
           "type": "string",
@@ -247,6 +304,31 @@
         "optional": {
           "type": "boolean",
           "description": "If it fails, the pipeline goes on, and ends as passed with warnings."
+        },
+        "keep": {
+          "description": "Files to keep with the run, to download later: a file, a folder or a pattern, from the folder the command runs in.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          ],
+          "examples": [
+            "dist",
+            "reports/**",
+            "**/*.log"
+          ]
         }
       },
       "anyOf": [
@@ -290,6 +372,11 @@
                 "required": [
                   "optional"
                 ]
+              },
+              {
+                "required": [
+                  "keep"
+                ]
               }
             ]
           }
@@ -309,6 +396,11 @@
                 "required": [
                   "steps"
                 ]
+              },
+              {
+                "required": [
+                  "keep"
+                ]
               }
             ]
           }
@@ -327,6 +419,42 @@
           "minLength": 1,
           "description": "What the stage is called.",
           "maxLength": 80
+        },
+        "when": {
+          "description": "Runs only when the pipeline passed, or failed, or was started one of these ways. Always, if it isn't said.",
+          "anyOf": [
+            {
+              "enum": [
+                "passed",
+                "failed",
+                "manual",
+                "schedule",
+                "commit",
+                "push",
+                "files",
+                "chat",
+                "api"
+              ]
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "manual",
+                  "schedule",
+                  "commit",
+                  "push",
+                  "files",
+                  "chat",
+                  "api"
+                ]
+              }
+            }
+          ]
         },
         "run": {
           "type": "string",
@@ -377,6 +505,31 @@
         "optional": {
           "type": "boolean",
           "description": "If it fails, the pipeline goes on, and ends as passed with warnings."
+        },
+        "keep": {
+          "description": "Files to keep with the run, to download later: a file, a folder or a pattern, from the folder the command runs in.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          ],
+          "examples": [
+            "dist",
+            "reports/**",
+            "**/*.log"
+          ]
         }
       },
       "anyOf": [
@@ -419,6 +572,11 @@
               {
                 "required": [
                   "optional"
+                ]
+              },
+              {
+                "required": [
+                  "keep"
                 ]
               }
             ]

@@ -1,5 +1,5 @@
 /** What the Pipelines tool says and shows, with no React in it: a state in words, what starts a pipeline in words, how long things took, and which step to show first. */
-import type { PipelinePartState, PipelineRun, PipelineStageRun, PipelineStarts } from "@codechatter/contracts";
+import type { PipelineKept, PipelinePartState, PipelineRun, PipelineStageRun, PipelineStarts, PipelineWhen } from "@codechatter/contracts";
 
 export const STATE_WORDS: Record<PipelinePartState, string> = {
   waiting: "Waiting",
@@ -68,6 +68,25 @@ export function startsInWords(on: PipelineStarts): string[] {
   ].filter(Boolean);
 }
 
+const STARTED_WORDS: Record<Exclude<PipelineWhen[number], "passed" | "failed">, string> = {
+  manual: "by hand",
+  schedule: "on its schedule",
+  commit: "by a commit",
+  push: "by a commit to GitHub",
+  files: "by files changing",
+  chat: "from the chat",
+  api: "from outside",
+};
+
+/** When a stage runs at all: "Only when started by a commit or from the chat", "Only if it failed". Null: always. */
+export function whenInWords(when: PipelineWhen = []): string | null {
+  const ended = when.filter((word) => word === "passed" || word === "failed");
+  const started = when.flatMap((word) => (word === "passed" || word === "failed" ? [] : [STARTED_WORDS[word]]));
+  const parts = [ended.length === 1 ? `if it ${ended[0]}` : "", started.length ? `when started ${started.join(" or ")}` : ""].filter(Boolean);
+  // Asking for both ways of ending leaves out a run that was stopped.
+  return parts.length ? `Only ${parts.join(", and ")}` : ended.length ? "Unless it was stopped" : null;
+}
+
 /** A step's name for the sandbox: where it is in the run. */
 export const stepId = (stage: number, step: number): string => `${stage}-${step}`;
 export type ShownStep = { id: string; stage: PipelineStageRun; step: PipelineStageRun["steps"][number] };
@@ -91,6 +110,10 @@ export function stepToShow(run: PipelineRun): ShownStep | null {
     null
   );
 }
+
+/** The steps that kept files, or were to. */
+export const keptBy = (run: PipelineRun): { id: string; name: string; kept: PipelineKept }[] =>
+  run.stages.flatMap((stage, at) => stage.steps.flatMap((step, number) => (step.kept ? [{ id: stepId(at, number), name: step.name, kept: step.kept }] : [])));
 
 /** The stage that's asking, and where it is. */
 export function askingStage(run: PipelineRun): { at: number; stage: PipelineStageRun } | null {

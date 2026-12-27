@@ -3,7 +3,18 @@
  * It takes the tokens made in Settings, under Agents, with the same limits as an agent's (agent-door.ts). docs/api.md is its guide, and
  * GET /api/v1/openapi.json its description.
  */
-import { AGENT_LIMITS, agentMay, ChangeFiles, ReadFiles, RoomCode, type RoomFilesOutput } from "@codechatter/contracts";
+import {
+  AGENT_LIMITS,
+  agentMay,
+  ChangeFiles,
+  type PipelineList,
+  PipelineRunId,
+  type PipelineRunnerInput,
+  PipelineStepId,
+  ReadFiles,
+  RoomCode,
+  type RoomFilesOutput,
+} from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
@@ -12,6 +23,7 @@ import { Public } from "../auth/public.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
+import { sendDownload } from "../sandbox/send-download.js";
 import { AgentDoor, PER_MINUTE, type RoomTool } from "./agent-door.js";
 import { AGENT_TOOLS, type FilesRequest } from "./agent-tools.js";
 import type { Agent } from "./agents.service.js";
@@ -19,6 +31,9 @@ import { openApi } from "./public-api.openapi.js";
 
 export const RunCommand = z.object({ command: AGENT_TOOLS.run_command.input.shape.command, folder: AGENT_TOOLS.run_command.input.shape.folder });
 export const PostMessage = z.object({ text: AGENT_TOOLS.send_chat.input.shape.text });
+/** By its name, or its file's. */
+export const StartPipeline = z.object({ pipeline: z.string().trim().min(1).max(255).describe("Its name, or its file, such as pipelines/check.yaml.") });
+const LogPart = z.object({ step: PipelineStepId, from: z.coerce.number().int().min(0).optional() });
 const Count = z.coerce.number().int().min(1).max(AGENT_LIMITS.messages).default(20);
 
 const STATUS = { missing: 404, conflict: 409, busy: 429 };
@@ -35,7 +50,7 @@ export class PublicApiController {
   @Get("openapi.json")
   @Header("Cache-Control", "public, max-age=3600")
   description() {
-    return openApi({ RunCommand, PostMessage });
+    return openApi({ RunCommand, PostMessage, StartPipeline });
   }
 
   @Get("rooms")
@@ -81,6 +96,58 @@ export class PublicApiController {
     return (await this.files(room, "run_command", { op: "command", ...input }, request, response)).data?.command;
   }
 
+  // Pipelines. They take what running a command takes. What a stage asks is for a person in the room to answer, so a token can't.
+  @Get("rooms/:room/pipelines")
+  @Header("Cache-Control", "no-store")
+  async pipelines(@Param("room", new ZodPipe(RoomCode)) room: string, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { id, agent } = await this.enter(room, "run_command", request, response);
+    const { pipelines } = await this.pipeline<PipelineList>(id, agent, { op: "list" });
+    return { pipelines: pipelines.map(({ path, name, problem, last }) => ({ path, name, problem, last: last && { id: last.id, state: last.state, finishedAt: last.finishedAt } })) };
+  }
+
+  @Post("rooms/:room/pipelines/runs")
+  @HttpCode(201)
+  async start(@Param("room", new ZodPipe(RoomCode)) room: string, @Body(new ZodPipe(StartPipeline)) { pipeline }: z.output<typeof StartPipeline>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { id, orgId, agent } = await this.enter(room, "run_command", request, response);
+    const { pipelines } = await this.pipeline<PipelineList>(id, agent, { op: "list" });
+    const wanted = pipelines.filter((one) => one.path === pipeline);
+    const found = wanted.length ? wanted : pipelines.filter((one) => one.name.toLowerCase() === pipeline.toLowerCase() || one.path.replace(/^pipelines\/|\.ya?ml$/g, "") === pipeline);
+    if (!found.length) throw new HttpException(pipelines.length ? `There's no pipeline called ${pipeline}. There's ${pipelines.map((one) => one.name).join(", ")}.` : "This room has no pipelines yet.", 404);
+    if (found.length > 1) throw new HttpException(`More than one is called that. Say which file: ${found.map((one) => one.path).join(", ")}.`, 409);
+    const { path } = found[0]!;
+    const run = await this.pipeline<{ id: string }>(id, agent, { op: "start", path, trigger: "api" });
+    await this.door.record(agent, { id, orgId }, { tool: "run_pipeline", path }, request);
+    return { id: run.id, path };
+  }
+
+  @Get("rooms/:room/pipelines/runs/:run")
+  @Header("Cache-Control", "no-store")
+  async pipelineRun(@Param("room", new ZodPipe(RoomCode)) room: string, @Param("run", new ZodPipe(PipelineRunId)) run: string, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { id, agent } = await this.enter(room, "run_command", request, response);
+    return this.pipeline(id, agent, { op: "run", id: run });
+  }
+
+  @Get("rooms/:room/pipelines/runs/:run/log")
+  @Header("Cache-Control", "no-store")
+  async pipelineLog(@Param("room", new ZodPipe(RoomCode)) room: string, @Param("run", new ZodPipe(PipelineRunId)) run: string, @Query(new ZodPipe(LogPart)) part: z.output<typeof LogPart>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { id, agent } = await this.enter(room, "run_command", request, response);
+    return this.pipeline(id, agent, { op: "log", id: run, ...part });
+  }
+
+  @Post("rooms/:room/pipelines/runs/:run/stop")
+  @HttpCode(200)
+  async pipelineStop(@Param("room", new ZodPipe(RoomCode)) room: string, @Param("run", new ZodPipe(PipelineRunId)) run: string, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { id, agent } = await this.enter(room, "run_command", request, response);
+    return this.pipeline(id, agent, { op: "stop", id: run });
+  }
+
+  /** What a step kept, as a zip. */
+  @Get("rooms/:room/pipelines/runs/:run/kept/:step")
+  async pipelineKept(@Param("room", new ZodPipe(RoomCode)) room: string, @Param("run", new ZodPipe(PipelineRunId)) run: string, @Param("step", new ZodPipe(PipelineStepId)) step: string, @Req() request: Request, @Res() response: Response): Promise<void> {
+    const { id, agent } = await this.enter(room, "run_command", request, response);
+    await sendDownload(await this.reached(() => this.runner.pipelineKept(id, run, step, agent.user)), response);
+  }
+
   @Get("rooms/:room/messages")
   @Header("Cache-Control", "no-store")
   async chat(@Param("room", new ZodPipe(RoomCode)) room: string, @Query("count", new ZodPipe(Count)) count: number, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
@@ -117,15 +184,22 @@ export class PublicApiController {
     return { id: room.id, orgId: room.orgId, agent };
   }
 
-  private async files(roomId: string, tool: RoomTool, input: FilesRequest, request: Request, response: Response, files?: number): Promise<RoomFilesOutput> {
-    const { agent, ...room } = await this.enter(roomId, tool, request, response);
-    let answer: RoomFilesOutput;
+  private pipeline<T>(roomId: string, agent: Agent, input: PipelineRunnerInput): Promise<T> {
+    return this.reached(() => this.runner.pipelines(roomId, input, agent.user) as Promise<T>);
+  }
+
+  private async reached<T>(ask: () => Promise<T>): Promise<T> {
     try {
-      answer = await this.runner.files(room.id, input, agent.user);
+      return await ask();
     } catch (error) {
       if (error instanceof RunnerUnavailableError) throw new ServiceUnavailableException(error.message);
       throw error;
     }
+  }
+
+  private async files(roomId: string, tool: RoomTool, input: FilesRequest, request: Request, response: Response, files?: number): Promise<RoomFilesOutput> {
+    const { agent, ...room } = await this.enter(roomId, tool, request, response);
+    const answer: RoomFilesOutput = await this.reached(() => this.runner.files(room.id, input, agent.user));
     // A command that failed is still an answer: its exit code says so.
     if (!answer.ok && !answer.data?.command) {
       if (answer.reason === "busy") response.setHeader("Retry-After", "5");

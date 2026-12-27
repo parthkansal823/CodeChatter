@@ -24,9 +24,12 @@ In that folder:
   cc push [--delete]          send your changes to the room (--delete: remove there what you deleted here)
   cc watch                    keep both the same until you stop it, for working in your own editor
   cc run <command>            run a command in the room's sandbox, and end as it ended
+  cc pipelines                the room's pipelines, and how each last ended
+  cc pipeline <name>          run one, show what it prints, and end with 1 if it failed
+                              (--save FOLDER: bring what it kept here, as zips)
   cc say <message>            post in the room's chat
 
-Outside a room's folder, add --room CODE to run and say.
+Outside a room's folder, add --room CODE to run, pipelines, pipeline and say.
 For CI, set CODECHATTER_URL and CODECHATTER_TOKEN instead of logging in.`;
 
 const STATE = ".cc.json";
@@ -38,6 +41,8 @@ const MOST_AT_ONCE = 200;
 const MOST_BYTES = 700_000;
 const LONGEST_FILE = 400_000;
 const WATCH_MS = 3_000;
+const LOOK_MS = 1_500;
+const OVER = { succeeded: "passed", warned: "passed with warnings", failed: "failed", stopped: "was stopped", lost: "was lost", skipped: "skipped" };
 
 class Problem extends Error {}
 const say = (text) => console.log(text);
@@ -77,7 +82,8 @@ async function connection(server) {
   return { url, token };
 }
 
-async function call({ url, token }, method, path, body) {
+/** `bytes`: a file, rather than JSON. */
+async function call({ url, token }, method, path, body, { bytes = false } = {}) {
   for (let tries = 0; ; tries += 1) {
     let response;
     try {
@@ -91,6 +97,7 @@ async function call({ url, token }, method, path, body) {
       await new Promise((done) => setTimeout(done, seconds * 1000));
       continue;
     }
+    if (bytes && response.ok) return Buffer.from(await response.arrayBuffer());
     const text = await response.text();
     const answer = text ? JSON.parse(text) : null;
     if (!response.ok) throw Object.assign(new Problem(answer?.detail ?? `The server said ${response.status}.`), { status: response.status, errors: answer?.errors });
@@ -363,12 +370,80 @@ const commands = {
     process.exitCode = exitCode ?? 1;
   },
 
+  async pipelines(_, options) {
+    const { room, server } = await somewhere(options);
+    const { pipelines } = await call(server, "GET", `/rooms/${room}/pipelines`);
+    for (const { name, path, problem, last } of pipelines) say(`${name}  ${path}  ${problem ? `can't be run: ${problem}` : last ? (OVER[last.state] ?? "is running") : "hasn't run yet"}`);
+    if (pipelines.length === 0) say("This room has no pipelines yet.");
+  },
+
+  async pipeline(words, options) {
+    const { room, server } = await somewhere(options);
+    if (words.length === 0) throw new Problem("Give its name, such as: cc pipeline check");
+    const { id } = await call(server, "POST", `/rooms/${room}/pipelines/runs`, { pipeline: words.join(" ") });
+    const run = await follow(server, `/rooms/${room}/pipelines/runs/${id}`);
+    const folder = options.get("--save");
+    if (folder) await saveKept(server, `/rooms/${room}/pipelines/runs/${id}`, run, resolve(folder));
+    say(`\n${run.name} ${OVER[run.state]}${run.message ? `: ${run.message}` : "."}`);
+    process.exitCode = run.state === "succeeded" || run.state === "warned" ? 0 : 1;
+  },
+
   async say(words, options) {
     const { room, server } = await somewhere(options);
     if (words.length === 0) throw new Problem("Give the message, such as: cc say The build is green");
     await call(server, "POST", `/rooms/${room}/messages`, { text: words.join(" ") });
   },
 };
+
+/** Shows a run until it's over. A stage's only step prints as it goes; those side by side, each once it's done. */
+async function follow(server, path) {
+  const read = new Map();
+  const told = new Set();
+  const once = (key, text) => told.has(key) || (told.add(key), say(text));
+  const print = async (step) => {
+    for (;;) {
+      const from = read.get(step) ?? 0;
+      const part = await call(server, "GET", `${path}/log?step=${step}&from=${from}`);
+      if (part.text) process.stdout.write(part.text);
+      read.set(step, part.next);
+      if (part.next >= part.size || part.next === from) return;
+    }
+  };
+  for (;;) {
+    const run = await call(server, "GET", path);
+    if (run.state === "waiting") once("waiting", "Waiting for its turn…");
+    for (const [at, stage] of run.stages.entries()) {
+      if (stage.state === "asking") once(`ask ${at}`, `\n${stage.name} asks: ${stage.ask} Someone in the room has to answer.`);
+      for (const [number, step] of stage.steps.entries()) {
+        const key = `${at}-${number}`;
+        if (step.startedAt === null || told.has(`over ${key}`)) continue;
+        const over = step.finishedAt !== null;
+        if (!over && stage.steps.length > 1) continue;
+        once(`start ${key}`, `\n== ${step.name === stage.name ? stage.name : `${stage.name}: ${step.name}`}`);
+        await print(key);
+        if (over) once(`over ${key}`, `-- ${OVER[step.state] ?? step.state} in ${((step.finishedAt - step.startedAt) / 1000).toFixed(1)}s${step.message ? `. ${step.message}` : ""}${step.kept?.problem ? ` ${step.kept.problem}` : ""}`);
+      }
+    }
+    if (Object.hasOwn(OVER, run.state)) return run;
+    await new Promise((done) => setTimeout(done, LOOK_MS));
+  }
+}
+
+/** A step's files as one zip each, named after it. The name is the room's, so only letters, digits, - and _ of it are used. */
+async function saveKept(server, path, run, folder) {
+  const names = new Set();
+  for (const [at, stage] of run.stages.entries()) {
+    for (const [number, step] of stage.steps.entries()) {
+      if (!step.kept?.files) continue;
+      const plain = step.name.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+      const name = plain && !names.has(plain.toLowerCase()) ? plain : `${plain || "step"}-${at}-${number}`;
+      names.add(name.toLowerCase());
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, `${name}.zip`), await call(server, "GET", `${path}/kept/${at}-${number}`, undefined, { bytes: true }));
+      say(`Saved ${many(step.kept.files, "file")} in ${join(folder, `${name}.zip`)}`);
+    }
+  }
+}
 
 async function here() {
   const folder = await openFolder();
@@ -403,14 +478,23 @@ async function main([name = "help", ...rest]) {
     return;
   }
   const options = new Map();
-  // Options come before a command's own words: in `cc run npm test --watch`, --watch is npm's.
-  while (rest[0]?.startsWith("--")) {
+  const words = [];
+  // In `cc run npm test --watch`, --watch is npm's, so what these two are given ends their options. The others take them anywhere.
+  const verbatim = name === "run" || name === "say";
+  while (rest.length > 0) {
+    if (verbatim && !rest[0].startsWith("--")) break;
     const option = rest.shift();
     if (option === "--") break;
-    if (!["--theirs", "--delete", "--room"].includes(option)) throw new Problem(`There's no ${option}. See: cc help`);
-    options.set(option, option === "--room" ? rest.shift() : true);
+    if (!option.startsWith("--")) {
+      words.push(option);
+      continue;
+    }
+    if (!["--theirs", "--delete", "--room", "--save"].includes(option)) throw new Problem(`There's no ${option}. See: cc help`);
+    const takes = option === "--room" || option === "--save";
+    if (takes && !rest[0]) throw new Problem(`Say ${option === "--room" ? "which room" : "which folder"} after ${option}.`);
+    options.set(option, takes ? rest.shift() : true);
   }
-  await commands[name](rest, options);
+  await commands[name]([...words, ...rest], options);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

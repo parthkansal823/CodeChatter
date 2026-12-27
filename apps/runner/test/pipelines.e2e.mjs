@@ -1,7 +1,10 @@
 // The Pipelines tool's side in the sandbox, the whole way through the API, in E2ETST: a pipeline read from the room's files and run stage by stage, steps side by
 // side, what a step is given (the room's .env, the event), its output read as it comes, a step tried again, one that may fail, what's under finally, a stage that
-// asks, runs waiting their turn, stopping once and twice, files that can't be run, and a run whose supervisor is killed. It removes what it made.
+// asks, runs waiting their turn, stopping once and twice, files that can't be run, a run whose supervisor is killed, files kept with a run and downloaded, and
+// stages that run only when. It removes what it made.
 //   node --env-file=../../.env test/pipelines.e2e.mjs        (from apps/runner, with the dev stack running; the room's sandbox must have pipeline.py)
+import { inflateRawSync } from "node:zlib";
+
 import { signServiceToken } from "@codechatter/auth/service-token";
 import { createFileAtPath, filesDocName, findByPath, setFileText, trash } from "@codechatter/workspace-model";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
@@ -66,6 +69,25 @@ await new Promise((resolve, reject) => {
   setTimeout(() => reject(new Error("collab sync timed out")), 15000);
 });
 
+/** What a step kept: how the server answered, and the zip's files by name. */
+async function kept(run, step, headers = { cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; ") }) {
+  const response = await fetch(`${BASE}/api/rooms/${ROOM}/pipelines/runs/${run}/kept/${step}`, { headers, signal: AbortSignal.timeout(30_000) });
+  const zip = Buffer.from(await response.arrayBuffer());
+  const files = {};
+  if (response.status !== 200) return { status: response.status, files, detail: zip.toString() };
+  // The list at the zip's end says where each file is.
+  const end = zip.lastIndexOf("PK\x05\x06");
+  for (let at = zip.readUInt32LE(end + 16), left = zip.readUInt16LE(end + 10); left > 0; left -= 1) {
+    const [name, extra, comment] = [28, 30, 32].map((field) => zip.readUInt16LE(at + field));
+    const local = zip.readUInt32LE(at + 42);
+    const from = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const packed = zip.subarray(from, from + zip.readUInt32LE(at + 20));
+    files[zip.toString("utf8", at + 46, at + 46 + name)] = (zip.readUInt16LE(at + 10) ? inflateRawSync(packed) : packed).toString();
+    at += 46 + name + extra + comment;
+  }
+  return { status: 200, files, bytes: zip.length, type: response.headers.get("content-type"), as: response.headers.get("content-disposition") };
+}
+
 const stamp = Date.now().toString(36);
 const FOLDER = `pipelines-test-${stamp}`;
 const made = new Set();
@@ -128,6 +150,41 @@ finally:
   const bad = pipeline("bad");
   write(bad, `stages:\n  - { name: Oops, rum: echo }\n`);
 
+  const keeping = pipeline("keeping");
+  write(
+    keeping,
+    `name: Keeping
+stages:
+  - name: Makes
+    steps:
+      - name: Report
+        in: ${FOLDER}
+        run: |
+          mkdir -p out/deep
+          echo one > out/a.txt; echo दो > out/deep/दो.txt; echo log > made.log
+          echo KEY=hidden > out/.env; echo KEY= > out/.env.example
+          ln -sfn /etc/passwd out/passwd; ln -sfn / out/everything; ln -sfn a.txt out/same.txt
+        keep: [out, "*.log"]
+      - { name: Nothing, run: "true", keep: "nowhere/**" }
+  - { name: Fails, in: ${FOLDER}, run: "echo why > why.txt; exit 1", keep: why.txt }
+`,
+  );
+  const when = pipeline("when");
+  write(
+    when,
+    `name: When
+stages:
+  - { name: At night, when: schedule, run: echo night }
+  - { name: By hand, when: [manual, chat], run: echo hand }
+finally:
+  - { name: Cry, when: failed, run: echo cry }
+  - { name: Cheer, when: passed, run: echo cheer }
+  - { name: Cheer at night, when: "passed, schedule", run: echo cheer }
+`,
+  );
+  const wrongs = { [pipeline("out")]: ["keep: ../../etc", /keep has to stay in the folder/], [pipeline("ended")]: ["when: failed", /under finally/], [pipeline("word")]: ["when: tuesday", /tuesday.*manual, schedule/] };
+  for (const [path, [line]] of Object.entries(wrongs)) write(path, `stages:\n  - name: A\n    run: echo a\n    ${line}\n`);
+
   // --- Reading ---
   const read = await listed(main);
   check("A pipeline is read from the room's files", read?.name === "Everything" && read.stages.length === 5 && read.stages.at(-1).last && !read.on && read.last === null, read);
@@ -172,6 +229,38 @@ finally:
   await ask({ op: "answer", id: no, stage: 0, yes: false });
   const declined = await until(() => runOf(no), isOver);
   check("A no stops it, with nothing run", declined.state === "stopped" && declined.stages[0].steps[0].startedAt === null, declined);
+
+  // --- Files kept with a run ---
+  const keeps = await start(keeping);
+  const [made1, fails] = (await until(() => runOf(keeps), isOver)).stages;
+  const zip = await kept(keeps, "0-0");
+  check(
+    "A step's files are kept with its run, and downloaded as a zip",
+    made1.steps[0].kept.files === 5 && zip.files["out/a.txt"] === "one\n" && zip.files["out/deep/दो.txt"] === "दो\n" && zip.files["made.log"] === "log\n" && zip.type === "application/zip" && /keeping-.*-Report-[\d-]+\.zip/.test(zip.as) && zip.bytes === made1.steps[0].kept.bytes,
+    { kept: made1.steps[0].kept, zip },
+  );
+  check("No .env goes with them, nor anything a link leads to outside the room", Object.keys(zip.files).sort().join() === "made.log,out/.env.example,out/a.txt,out/deep/दो.txt,out/same.txt", Object.keys(zip.files));
+  const none = await kept(keeps, "0-1");
+  check("One that made nothing says so, and passes all the same", made1.steps[1].state === "succeeded" && /nothing to keep at nowhere/.test(made1.steps[1].kept.problem) && none.status === 409 && /nothing to keep/.test(none.detail), { step: made1.steps[1], none });
+  check("One that fails keeps its files too", fails.state === "failed" && (await kept(keeps, "1-0")).files["why.txt"] === "why\n", fails);
+  const strangers = [await kept(keeps, "0-0", {}), await kept(keeps, "0-..%2F0"), await kept("..%2F..", "0-0"), await kept(keeps, "7-0")].map((answer) => answer.status);
+  check("Not to someone signed out, nor by a name that leads elsewhere", strangers.join() === "401,400,400,409", strangers);
+
+  // --- Stages that run only when ---
+  const states = (run) => run.stages.map((stage) => stage.state).join();
+  const planned = await listed(when);
+  check("When a stage runs is read with it", planned.stages[0].when.join() === "schedule" && planned.stages[2].when.join() === "failed", planned);
+  const byHand = await until(async () => runOf(await start(when)), (run) => run.id, 5000).then((run) => until(() => runOf(run.id), isOver));
+  check("Started by hand, the stage for the night is skipped, and it passes", states(byHand) === "skipped,succeeded,skipped,succeeded,skipped" && byHand.state === "succeeded", states(byHand));
+  const runner = { authorization: `Bearer ${signServiceToken(SECRET, { aud: "runner", sub: ROOM, uid: "e2e-user", name: "E2E" })}`, "content-type": "application/json" };
+  const nightly = await (await fetch(`${RUNNER}/rooms/${ROOM}/pipelines`, { method: "POST", headers: runner, body: JSON.stringify({ op: "start", path: when, trigger: "schedule" }) })).json();
+  const night = await until(() => runOf(nightly.id), isOver);
+  check("On its schedule it's the other way round", states(night) === "succeeded,skipped,skipped,succeeded,succeeded" && night.trigger === "schedule", states(night));
+  write(when, `name: When it breaks\nstages:\n  - { name: Breaks, run: exit 1 }\nfinally:\n  - { name: Cry, when: failed, run: echo cry }\n  - { name: Cheer, when: passed, run: echo cheer }\n`);
+  await listed(when, (one) => one.name === "When it breaks");
+  const broke = await start(when);
+  check("Under finally, one is for a run that failed", states(await until(() => runOf(broke), isOver)) === "failed,succeeded,skipped");
+  for (const [path, [line, says]] of Object.entries(wrongs)) check(`“${line}” says what's wrong with it`, says.test((await listed(path, () => true))?.problem ?? ""), await listed(path, () => true));
 
   // --- Reading along, and stopping ---
   const long = await start(slow);

@@ -13,8 +13,9 @@ test("a JavaScript project's own scripts, checks side by side", () => {
     { name: "Install", run: "[ -d node_modules ] || (npx --yes pnpm install)" },
     { name: "Check", steps: [{ name: "Lint", run: "npm run lint" }, { name: "Types", run: "npm run typecheck" }] },
     { name: "Test", run: "npm test" },
-    { name: "Build", run: "npm run build" },
+    { name: "Build", run: "npm run build", keep: "dist" },
   ]);
+  assert.equal("keep" in stagesFor(files({ "package.json": '{"scripts":{"build":"next build"}}' }))[0]!, false);
 });
 
 test("leaves out npm's placeholder test, and an install with nothing to install", () => {

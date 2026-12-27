@@ -8,6 +8,10 @@ const list = (items: unknown) => ({ type: "array", items });
 const answer = (description: string, schema?: unknown, type = "application/json") => ({ description, ...(schema !== undefined && { content: { [type]: { schema } } }) });
 
 const ROOM = { name: "room", in: "path", required: true, description: "The room's code.", schema: { type: "string", pattern: "^[A-Za-z0-9]{6}$" } };
+const RUN = { name: "run", in: "path", required: true, description: "The run's id.", schema: { type: "string" } };
+const STEP = { name: "step", required: true, description: "The stage and the step in it, each counted from 0, such as 1-0.", schema: { type: "string", pattern: "^\\d{1,2}-\\d{1,2}$" } };
+const STATE = { enum: ["waiting", "running", "asking", "succeeded", "warned", "failed", "stopped", "lost"], description: "Over from succeeded on. asking: someone in the room has to answer first." };
+const MISSING = { 404: { $ref: "#/components/responses/Problem" } };
 const PROBLEMS = {
   400: { $ref: "#/components/responses/Problem" },
   401: { $ref: "#/components/responses/Problem" },
@@ -15,7 +19,7 @@ const PROBLEMS = {
   429: { $ref: "#/components/responses/Problem" },
 };
 
-export function openApi(bodies: { RunCommand: z.ZodType; PostMessage: z.ZodType }) {
+export function openApi(bodies: { RunCommand: z.ZodType; PostMessage: z.ZodType; StartPipeline: z.ZodType }) {
   const body = (schema: z.ZodType) => {
     const { $schema: _, ...json } = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>;
     return { required: true, content: { "application/json": { schema: json } } };
@@ -33,6 +37,20 @@ export function openApi(bodies: { RunCommand: z.ZodType; PostMessage: z.ZodType 
       "/rooms/{room}/files/read": { post: operation("readFiles", "Several text files", { 200: answer("Those that fit in one answer, and what's left", object({ files: list(object({ path: { type: "string" }, content: { type: "string" }, version: VERSION })), left: list(object({ path: { type: "string" }, why: { enum: ["missing", "binary", "next"], description: "next: ask for it again." } })) })) }, { requestBody: body(ReadFiles) }) },
       "/rooms/{room}/files/change": { post: operation("changeFiles", "Write and remove files: all of it, or none", { 200: answer("The versions of what was written", object({ versions: { type: "object", additionalProperties: VERSION } })), 409: { $ref: "#/components/responses/Problem" } }, { requestBody: body(ChangeFiles) }) },
       "/rooms/{room}/commands": { post: operation("runCommand", `Run a command in the room's sandbox, for up to ${AGENT_LIMITS.commandSeconds} seconds`, { 200: answer("How it ended", object({ exitCode: { type: ["integer", "null"] }, output: { type: "string" }, timedOut: { type: "boolean" } })) }, { requestBody: body(bodies.RunCommand) }) },
+      "/rooms/{room}/pipelines": {
+        get: operation("listPipelines", "The room's pipelines, and how each last ended", { 200: answer("The pipelines", object({ pipelines: list(object({ path: { type: "string" }, name: { type: "string" }, problem: { type: ["string", "null"], description: "Why it can't be run." }, last: { type: ["object", "null"], properties: { id: { type: "string" }, state: STATE, finishedAt: { type: ["integer", "null"] } } } })) })) }),
+      },
+      "/rooms/{room}/pipelines/runs": { post: operation("startPipeline", "Start a pipeline. It runs on in the room's sandbox: look at the run to see how it's going", { 201: answer("The run", object({ id: { type: "string" }, path: { type: "string" } })), ...MISSING }, { requestBody: body(bodies.StartPipeline) }) },
+      "/rooms/{room}/pipelines/runs/{run}": {
+        get: operation("getPipelineRun", "How a run is going", {
+          200: answer("The run. Times are in milliseconds since 1970", object({ id: { type: "string" }, name: { type: "string" }, state: STATE, message: { type: ["string", "null"] }, stages: list(object({ name: { type: "string" }, state: { type: "string" }, ask: { type: ["string", "null"] }, steps: list(object({ name: { type: "string" }, run: { type: "string" }, state: { type: "string" }, message: { type: ["string", "null"] }, startedAt: { type: ["integer", "null"] }, finishedAt: { type: ["integer", "null"] }, kept: { type: ["object", "null"], description: "What it kept, if it was to.", properties: { files: { type: "integer" }, bytes: { type: "integer" }, problem: { type: ["string", "null"] } } } })) })) })),
+        }, { parameters: [ROOM, RUN] }),
+      },
+      "/rooms/{room}/pipelines/runs/{run}/log": {
+        get: operation("readPipelineLog", "What a step printed, up to 128 KB at a time", { 200: answer("The text, and where the next part starts", object({ text: { type: "string" }, from: { type: "integer" }, next: { type: "integer" }, size: { type: "integer" } })) }, { parameters: [ROOM, RUN, { ...STEP, in: "query" }, { name: "from", in: "query", description: "The byte to start at. The end of it, without this.", schema: { type: "integer", minimum: 0 } }] }),
+      },
+      "/rooms/{room}/pipelines/runs/{run}/stop": { post: operation("stopPipelineRun", "Stop a run. What's under finally still runs, unless it's stopped again", { 200: answer("The run", { type: "object" }) }, { parameters: [ROOM, RUN] }) },
+      "/rooms/{room}/pipelines/runs/{run}/kept/{step}": { get: operation("downloadKeptFiles", "The files a step kept", { 200: answer("A zip", { type: "string", format: "binary" }, "application/zip") }, { parameters: [ROOM, RUN, { ...STEP, in: "path" }] }) },
       "/rooms/{room}/messages": {
         get: operation("readChat", "The latest messages, oldest first", { 200: answer("The messages", object({ messages: list(object({ id: { type: "string" }, at: { type: "string", format: "date-time" }, from: { type: "string" }, text: { type: "string" } })) })) }, { parameters: [ROOM, { name: "count", in: "query", schema: { type: "integer", minimum: 1, maximum: AGENT_LIMITS.messages, default: 20 } }] }),
         post: operation("postMessage", "Post in the room's chat", { 204: answer("Posted") }, { requestBody: body(bodies.PostMessage) }),

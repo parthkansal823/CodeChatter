@@ -14,11 +14,12 @@ export const MOST_PIPELINE_STARTS = 10;
 
 export const PipelinePath = z.string().max(255).regex(/^pipelines\/[^/.][^/]*\.ya?ml$/, "A pipeline is a .yaml file in the pipelines folder.");
 export const isPipelinePath = (path: string): boolean => PipelinePath.safeParse(path).success;
-const RunId = z.string().regex(/^\d{8}-\d{6}-[0-9a-f]{6}$/, "That isn't a run.");
-const StepId = z.string().regex(/^\d{1,2}-\d{1,2}$/, "That isn't a step.");
+export const PipelineRunId = z.string().regex(/^\d{8}-\d{6}-[0-9a-f]{6}$/, "That isn't a run.");
+/** The stage and the step in it, each from 0. */
+export const PipelineStepId = z.string().regex(/^\d{1,2}-\d{1,2}$/, "That isn't a step.");
 
 /** What started a run. Everything but "manual" comes from the API, never from a browser. */
-export const PIPELINE_TRIGGERS = ["manual", "schedule", "commit", "push", "files", "chat"] as const;
+export const PIPELINE_TRIGGERS = ["manual", "schedule", "commit", "push", "files", "chat", "api"] as const;
 export type PipelineTrigger = (typeof PIPELINE_TRIGGERS)[number];
 
 const others = [
@@ -27,12 +28,12 @@ const others = [
   /** What's running and waiting. */
   z.object({ op: z.literal("status") }),
   z.object({ op: z.literal("runs"), path: PipelinePath.optional() }),
-  z.object({ op: z.literal("run"), id: RunId }),
+  z.object({ op: z.literal("run"), id: PipelineRunId }),
   /** A step's output from a byte on; without `from`, its end. */
-  z.object({ op: z.literal("log"), id: RunId, step: StepId, from: z.number().int().min(0).optional() }),
-  z.object({ op: z.literal("stop"), id: RunId }),
+  z.object({ op: z.literal("log"), id: PipelineRunId, step: PipelineStepId, from: z.number().int().min(0).optional() }),
+  z.object({ op: z.literal("stop"), id: PipelineRunId }),
   /** Yes or no to a stage that asks. */
-  z.object({ op: z.literal("answer"), id: RunId, stage: z.number().int().min(0).max(99), yes: z.boolean() }),
+  z.object({ op: z.literal("answer"), id: PipelineRunId, stage: z.number().int().min(0).max(99), yes: z.boolean() }),
 ] as const;
 export const PipelineInput = z.discriminatedUnion("op", [z.object({ op: z.literal("start"), path: PipelinePath }), ...others]);
 export type PipelineInput = z.infer<typeof PipelineInput>;
@@ -104,6 +105,7 @@ export const PIPELINE_TRIGGER_WORDS: Record<PipelineTrigger, string> = {
   push: "by a push",
   files: "by files changing",
   chat: "from the chat",
+  api: "from outside, with a token",
 };
 
 export type PipelineState = "waiting" | "running" | "asking" | "succeeded" | "warned" | "failed" | "stopped" | "lost";
@@ -120,9 +122,25 @@ export type PipelineRunSummary = {
   finishedAt: number | null;
   message: string | null;
 };
-export type PipelineStepRun = { name: string; run: string; optional: boolean; state: PipelinePartState; startedAt: number | null; finishedAt: number | null; tries: number; message: string | null };
+/** What a step kept, as a zip. `problem`: why there's nothing. */
+export type PipelineKept = { files: number; bytes: number; problem: string | null };
+export type PipelineStepRun = {
+  name: string;
+  run: string;
+  optional: boolean;
+  state: PipelinePartState;
+  startedAt: number | null;
+  finishedAt: number | null;
+  tries: number;
+  message: string | null;
+  /** Missing on runs from before steps could keep files. */
+  kept?: PipelineKept | null;
+};
+/** When a stage runs at all: how the run was started, and, under `finally`, how it went. Empty: always. */
+export type PipelineWhen = (PipelineTrigger | "passed" | "failed")[];
 export type PipelineStageRun = {
   name: string;
+  when?: PipelineWhen;
   /** What someone has to say yes to before it goes on. */
   ask: string | null;
   answer: { yes: boolean; by: string; at: number } | null;
@@ -140,7 +158,7 @@ export type PipelineFile = {
   /** Why it can't be run. */
   problem: string | null;
   on: PipelineStarts | null;
-  stages: { name: string; ask: string | null; last: boolean; steps: { name: string; run: string; optional: boolean }[] }[];
+  stages: { name: string; when?: PipelineWhen; ask: string | null; last: boolean; steps: { name: string; run: string; optional: boolean }[] }[];
   last: PipelineRunSummary | null;
 };
 export type PipelineList = { pipelines: PipelineFile[]; more: number };

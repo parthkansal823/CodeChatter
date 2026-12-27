@@ -18,7 +18,9 @@ import {
   LakehouseInput,
   LatexInput,
   LighthouseInput,
+  PipelineRunId,
   PipelineRunnerInput,
+  PipelineStepId,
   McpInput,
   RoomFilesInput,
   AGENT_LIMITS,
@@ -69,7 +71,7 @@ import { DataSummaryError, summarizeData } from "./data-summary.js";
 import { EvalError, runEvals } from "./evals.js";
 import { askAutomations, AutomationError } from "./automations.js";
 import { askFlow, FlowError } from "./flow.js";
-import { askPipelines, PipelineError, PipelineWatch } from "./pipelines.js";
+import { askPipelines, openKept, PipelineError, PipelineWatch } from "./pipelines.js";
 import { sendPipelineEnd } from "./room-events.js";
 import { askLakehouse, LakehouseError } from "./lakehouse.js";
 import { askLatex, LatexError } from "./latex.js";
@@ -123,6 +125,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/databases/:kind/change  { name, schema?, change } RowChangeResult: a row added, changed or deleted
  *   POST /rooms/:id/lakehouse                LakehouseInput      a room's Delta tables and MLflow runs
  *   POST /rooms/:id/flow                     FlowInput           a room's dbt project: its graph, builds and data
+ *   GET  /rooms/:id/pipelines/kept           ?run=&step= what a pipeline's step kept, as a zip
  *   POST /rooms/:id/pipelines                PipelineRunnerInput a room's pipelines: their files, runs, output, and answers to what they ask
  *   POST /rooms/:id/latex                    LatexInput          a .tex file built with TeX Live, its result and its PDF
  *   POST /rooms/:id/lighthouse               LighthouseInput     Lighthouse on one of the room's servers: scores, what failed, its report
@@ -242,6 +245,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (flow && req.method === "POST") return handleFlow(req, res, flow[1]!);
     const pipeline = /^\/rooms\/([A-Z0-9]{6})\/pipelines$/.exec(url.pathname);
     if (pipeline && req.method === "POST") return handlePipelines(req, res, pipeline[1]!);
+    const kept = /^\/rooms\/([A-Z0-9]{6})\/pipelines\/kept$/.exec(url.pathname);
+    if (kept && req.method === "GET") return handleKept(req, res, kept[1]!, url);
     const automations = /^\/rooms\/([A-Z0-9]{6})\/automations$/.exec(url.pathname);
     if (automations && req.method === "POST") return handleAutomations(req, res, automations[1]!);
     const latex = /^\/rooms\/([A-Z0-9]{6})\/latex$/.exec(url.pathname);
@@ -670,6 +675,22 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       const answer = await askPipelines(session.sandbox, input.data, by);
       if (input.data.op === "start") watchPipeline(roomId, (answer as { id: string }).id);
       return json(res, 200, answer);
+    } catch (error) {
+      if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
+      if (error instanceof PipelineError) return json(res, 422, { error: error.message });
+      throw error;
+    }
+  }
+
+  async function handleKept(req: IncomingMessage, res: ServerResponse, roomId: string, url: URL): Promise<void> {
+    if (!authorize(req, roomId)) return json(res, 401, { error: "Not allowed." });
+    const [run, step] = [PipelineRunId.safeParse(url.searchParams.get("run")), PipelineStepId.safeParse(url.searchParams.get("step"))];
+    if (!run.success || !step.success) return json(res, 400, { error: "That isn't a step of a run." });
+    try {
+      const session = rooms.get(roomId);
+      session.touch();
+      await session.ready();
+      return await sendDownload(res, await openKept(session.sandbox, run.data, step.data));
     } catch (error) {
       if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });
       if (error instanceof PipelineError) return json(res, 422, { error: error.message });

@@ -1,6 +1,6 @@
 # The API and the `cc` tool
 
-Use a room from your own terminal, from a script, or from CI: copy its files, send changes back, run a command in its sandbox, post in its chat.
+Use a room from your own terminal, from a script, or from CI: copy its files, send changes back, run a command or a pipeline in its sandbox, post in its chat.
 
 Both use a token from **Settings → Agents**, the same kind that [your own agent](nod.md) gets. You choose the rooms, how much it may do, and for how long. It can never do more than you can in a room, and **Remove** stops it at once.
 
@@ -23,6 +23,8 @@ node cc.mjs clone ABC123 my-room
 | `cc push` | Sends your changes to the room, where everyone sees them at once |
 | `cc watch` | Keeps both the same until you stop it. Work in your own editor while others are in the room |
 | `cc run npm test` | Runs a command in the room's sandbox, prints what it printed, and ends with its exit code |
+| `cc pipelines` | Lists the room's [pipelines](pipelines.md), and how each last ended |
+| `cc pipeline check` | Runs one, shows what it prints, and ends with 1 if it failed. `--save FOLDER` brings back the files it kept, as zips |
 | `cc say Deployed` | Posts in the room's chat |
 
 - **Nobody's work is overwritten.** If a file changed both here and in the room, `cc` leaves both alone and says so. `cc pull --theirs` takes the room's.
@@ -45,7 +47,7 @@ Set two variables instead of logging in. This GitHub Actions step runs a room's 
     CODECHATTER_TOKEN: ${{ secrets.CODECHATTER_TOKEN }}
 ```
 
-A command may run for two minutes, three at once in a room.
+A command may run for two minutes, three at once in a room. For longer work, run a pipeline: `node cc.mjs pipeline --room ABC123 check`.
 
 ## The REST API
 
@@ -65,6 +67,12 @@ curl -H "Authorization: Bearer $CODECHATTER_TOKEN" "https://code.example.com/api
 | `POST /rooms/{room}/commands` | Edit and run | Runs a command: `{"command": "npm test"}` |
 | `GET /rooms/{room}/messages?count=…` | Look only | The latest chat messages |
 | `POST /rooms/{room}/messages` | Edit | Posts in the chat: `{"text": "Deployed"}` |
+| `GET /rooms/{room}/pipelines` | Edit and run | The room's pipelines, and how each last ended |
+| `POST /rooms/{room}/pipelines/runs` | Edit and run | Starts one, by its name or its file: `{"pipeline": "check"}` |
+| `GET /rooms/{room}/pipelines/runs/{run}` | Edit and run | How a run is going |
+| `GET /rooms/{room}/pipelines/runs/{run}/log?step=…` | Edit and run | What a step printed |
+| `GET /rooms/{room}/pipelines/runs/{run}/kept/{step}` | Edit and run | The files a step kept, as a zip |
+| `POST /rooms/{room}/pipelines/runs/{run}/stop` | Edit and run | Stops a run |
 
 `GET /api/v1/openapi.json` describes it all as OpenAPI 3.1, for tools that make a client from it. It needs no token.
 
@@ -84,6 +92,12 @@ A file's **version** is the SHA-256 of its text. Say which version you changed, 
 
 `"was": null` means the file mustn't be there yet. Without `was`, the file is written whatever it says now.
 
+### Pipelines
+
+Starting one answers with the run's `id`. Read `/runs/{run}` until `finishedAt` is set. `state` is then `succeeded`, `warned` (passed, but something optional failed), `failed`, `stopped` or `lost` (its sandbox went away).
+
+A step is named by its place, both counted from 0: `0-1` is the second step of the first stage. A log gives `next`, which is the `from` to ask with for what's been printed since.
+
 ### When it says no
 
 Errors are `application/problem+json`, with the reason in `detail`.
@@ -93,7 +107,7 @@ Errors are `application/problem+json`, with the reason in `detail`.
 | 400 | The request isn't right. `errors` says where |
 | 401 | The token is missing, removed or past its date |
 | 403 | This token, or its person, may not do that in that room. Interview rooms, and rooms whose organisation has the AI off, are closed to tokens |
-| 404 | There's no such file |
-| 409 | Files changed since the version you gave. `errors` lists them, and nothing was changed |
+| 404 | There's no such file or pipeline |
+| 409 | Files changed since the version you gave: `errors` lists them, and nothing was changed. Or the pipeline can't do that now, and `detail` says why |
 | 429 | More than 120 requests in a minute, or three commands already running. Wait as long as `Retry-After` says |
 | 503 | The sandbox isn't available |

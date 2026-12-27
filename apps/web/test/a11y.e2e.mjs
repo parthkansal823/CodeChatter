@@ -280,9 +280,9 @@ try {
       ...pipelineRun("20261107-101500-aaaaaa", "failed", { message: "“Check” failed: exit code 2." }),
       stopping: null,
       stages: [
-        pipelineStage("Install", "succeeded", [pipelineStep("Install", "succeeded")]),
-        pipelineStage("Check", "failed", [pipelineStep("lint", "warned", { optional: true, message: "It ended with exit code 1." }), pipelineStep("types", "failed", { message: "It ended with exit code 2.", tries: 2 }), pipelineStep("style", "stopped")]),
-        pipelineStage("Go live", "skipped", [pipelineStep("ship", "skipped")], { ask: "Put it live?", startedAt: null, finishedAt: null }),
+        pipelineStage("Install", "succeeded", [pipelineStep("Install", "succeeded", { kept: { files: 12, bytes: 34567, problem: null } })]),
+        pipelineStage("Check", "failed", [pipelineStep("lint", "warned", { optional: true, message: "It ended with exit code 1.", kept: { files: 0, bytes: 0, problem: "There was nothing to keep at reports." } }), pipelineStep("types", "failed", { message: "It ended with exit code 2.", tries: 2 }), pipelineStep("style", "stopped")]),
+        pipelineStage("Go live", "skipped", [pipelineStep("ship", "skipped")], { ask: "Put it live?", when: ["manual"], startedAt: null, finishedAt: null }),
         pipelineStage("Clean up", "succeeded", [pipelineStep("clean", "succeeded")], { last: true }),
       ],
     };

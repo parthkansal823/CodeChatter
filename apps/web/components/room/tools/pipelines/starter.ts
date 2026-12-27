@@ -6,7 +6,7 @@ import { stringify } from "yaml";
 
 type Files = { paths: readonly string[]; read: (path: string) => string };
 type Step = { name?: string; run: string; in?: string };
-export type Stage = { name: string; run?: string; in?: string; steps?: Step[] };
+export type Stage = { name: string; run?: string; in?: string; keep?: string; steps?: Step[] };
 
 const IGNORED = /(?:^|\/)(?:node_modules|vendor|target|dist|build|out|\.[^/]+|__pycache__|venv)\//;
 const MANIFESTS = ["package.json", "go.mod", "Cargo.toml", "pom.xml", "build.gradle.kts", "build.gradle", "requirements.txt", "pyproject.toml"] as const;
@@ -43,7 +43,8 @@ function javascript(text: string, has: (name: string) => boolean): Stage[] {
     ...(installs ? [{ name: "Install", run: once("node_modules", `${manager} install`) }] : []),
     ...(steps.length > 1 ? [{ name: "Check", steps }] : steps.map(({ name, run }) => ({ name, run }))),
     ...(tests ? [{ name: "Test", run: "npm test" }] : []),
-    ...(scripts.build ? [{ name: "Build", run: "npm run build" }] : []),
+    // What Vite builds is worth having. Where others put theirs isn't said here.
+    ...(scripts.build ? [{ name: "Build", run: "npm run build", ...(/\bvite build\b(?!.*--outDir)/.test(scripts.build) && { keep: "dist" }) }] : []),
   ];
 }
 
@@ -77,7 +78,7 @@ export function stagesFor(files: Files): Stage[] {
       name === "package.json" ? javascript(text, has)
       : name === "go.mod" ? [{ name: "Check", run: "go vet ./..." }, { name: "Test", run: "go test ./..." }, { name: "Build", run: "go build ./..." }]
       : name === "Cargo.toml" ? [{ name: "Check", run: "cargo check" }, { name: "Test", run: "cargo test" }]
-      : name === "pom.xml" ? [{ name: "Test", run: "mvn -B test" }, { name: "Build", run: "mvn -B package -DskipTests" }]
+      : name === "pom.xml" ? [{ name: "Test", run: "mvn -B test" }, { name: "Build", run: "mvn -B package -DskipTests", keep: "target/*.jar" }]
       : name.startsWith("build.gradle") ? [{ name: "Test", run: `${has("gradlew") ? "sh ./gradlew" : "gradle"} --no-daemon test` }]
       : python(files, folder, text.toLowerCase(), name);
     const where = folder.replace(/\/$/, "");

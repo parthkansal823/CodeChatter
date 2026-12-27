@@ -5,7 +5,7 @@ import type { PipelineFile, PipelineRun, PipelineStageRun, PipelineStepRun } fro
 
 import { cn } from "@/lib/utils";
 
-import { STATE_WORDS, stepId, stepWords, tookFor } from "./model";
+import { STATE_WORDS, stepId, stepWords, tookFor, whenInWords } from "./model";
 import { StateIcon } from "./state-icon";
 
 /** `alone`: the stage is this one command, so its name and time are above it already. */
@@ -29,10 +29,11 @@ function Step({ step, id, now, selected, alone, onSelect }: { step: PipelineStep
   );
 }
 
-function Notes({ stage }: { stage: Pick<PipelineStageRun, "ask" | "last"> & { answer?: PipelineStageRun["answer"] } }) {
+function Notes({ stage }: { stage: Pick<PipelineStageRun, "ask" | "last" | "when"> & { answer?: PipelineStageRun["answer"] } }) {
+  const only = whenInWords(stage.when);
   return (
     <>
-      {stage.last && <span className="text-[11px] text-muted-foreground">Always runs</span>}
+      {(only || stage.last) && <span className="text-[11px] text-muted-foreground">{only ?? "Always runs"}</span>}
       {stage.ask && !stage.answer && <span className="text-[11px] text-muted-foreground">Asks first: {stage.ask}</span>}
       {stage.answer && (
         <span className="text-[11px] text-muted-foreground">
@@ -69,7 +70,7 @@ export function RunStages({ run, now, selected, onSelect }: { run: PipelineRun; 
                 {stage.steps.map((step, number) => {
                   const id = stepId(at, number);
                   return (
-                    <li key={id}>
+                    <li key={id} className="min-w-0">
                       <Step step={step} id={id} now={now} selected={selected === id} alone={stage.steps.length === 1 && step.name === stage.name} onSelect={onSelect} />
                     </li>
                   );

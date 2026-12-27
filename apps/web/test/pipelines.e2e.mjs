@@ -2,6 +2,8 @@
 // comes, a step that fails and the AI asked why, a question the other person answers, stopping, a file with a mistake, the editor's help in a pipeline's file,
 // starting by itself, a link that opens the tool, and a phone. Only the AI's answer is stood in for. Its files are removed.
 //   node test/pipelines.e2e.mjs        (from apps/web, with the dev stack running; the room's sandbox must have pipeline.py)
+import { readFile } from "node:fs/promises";
+
 import { BASE, ROOM, check, finish, launch, sleep, openApp } from "./browser.mjs";
 
 const ok = (promise) =>
@@ -137,6 +139,35 @@ try {
   check("theOthersYesLetsItGoOn", (await says("Passed")) && /test2|Second|said yes/i.test(await stages.innerText()), await stages.innerText());
   await b.context().close();
 
+  // --- What a run kept, and stages that run only when ---
+  await change(
+    'name: Report\nstages:\n  - { name: Release, when: [schedule, commit], run: echo released }\n  - { name: Coverage, run: "mkdir -p /workspace/pipelines-e2e-out && echo 91% > pipelines-e2e-out/total.txt && echo 9 > pipelines-e2e-out/missing.txt", keep: pipelines-e2e-out }\n  - { name: Lost, run: "true", keep: no-such-folder }\nfinally:\n  - { name: Tidy, run: rm -rf pipelines-e2e-out }\n  - { name: Tell, when: failed, run: echo failed }\n',
+    () => tool.getByRole("heading", { name: "Report" }),
+  );
+  await run();
+  await stages.getByText(/^Tell$/).waitFor({ timeout: 20_000 });
+  const ended = await says("Passed");
+  check("whenAStageRunsIsInWords", /Release[\s\S]*Only when started on its schedule or by a commit/.test(await stages.innerText()) && /Tidy[\s\S]*Always runs[\s\S]*Tell[\s\S]*Only if it failed/.test(await stages.innerText()), await stages.innerText());
+  const keptFiles = tool.getByRole("region", { name: "Files this run kept" });
+  check("whatItKeptIsThereToDownload", ended && (await ok(keptFiles.getByRole("link", { name: "Download what Coverage kept" }).waitFor({ timeout: 10_000 }))) && /2 files/.test(await keptFiles.innerText()), await tool.innerText());
+  check("whatMadeNothingSaysSo", /Lost: There was nothing to keep at no-such-folder/.test(await keptFiles.innerText()), await keptFiles.innerText());
+  check("stagesForAnotherTimeAreSkipped", /Release\s*Skipped/.test(await stages.innerText()) && /Tell\s*Skipped/.test(await stages.innerText()), await stages.innerText());
+  check("aLongCommandStaysInItsCard", await stages.evaluate((list) => [...list.querySelectorAll(":scope > li")].every((card) => [...card.querySelectorAll("*")].every((each) => each.getBoundingClientRect().right <= card.getBoundingClientRect().right))));
+  await shot(a, "kept");
+  await a.emulateMedia({ colorScheme: "dark" });
+  await sleep(500);
+  await shot(a, "kept-dark");
+  await a.emulateMedia({ colorScheme: "light" });
+  await a.setViewportSize({ width: 390, height: 800 });
+  await sleep(800);
+  await shot(a, "kept-phone");
+  check("itFitsAPhone", await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && (await keptFiles.evaluate((section) => section.scrollWidth <= section.clientWidth + 1)));
+  await a.setViewportSize({ width: 1440, height: 900 });
+  await sleep(500);
+  const [download] = await Promise.all([a.waitForEvent("download", { timeout: 20_000 }), keptFiles.getByRole("link", { name: "Download what Coverage kept" }).click()]);
+  const zip = await readFile(await download.path());
+  check("itComesAsAZip", /^check-Coverage-.*\.zip$/.test(download.suggestedFilename()) && zip.subarray(0, 2).toString() === "PK" && zip.includes("pipelines-e2e-out/total.txt"), download.suggestedFilename());
+
   // --- Stopping ---
   await change('name: Slow\nstages:\n  - { name: Wait, run: sleep 60 }\n', () => tool.getByRole("heading", { name: "Slow" }));
   await run();
@@ -172,7 +203,13 @@ try {
   check("theFilesNewTimeIsTaken", await ok(tool.getByText(/Every day at 03:30 \(UTC\)\. Next: /).waitFor({ timeout: 10_000 })), await tool.innerText());
   await byItself.click();
   await a.waitForFunction(() => document.querySelector('[role="switch"][id="pipeline-starts"]')?.getAttribute("aria-checked") === "false", undefined, { timeout: 10_000 }).catch(() => {});
-  check("itTurnsOff", (await api(a, "/starts")).body.length === 0);
+  // The switch shows it at once, before the server has answered.
+  let left;
+  for (let i = 0; i < 20 && left !== 0; i += 1) {
+    left = (await api(a, "/starts")).body.length;
+    if (left) await sleep(250);
+  }
+  check("itTurnsOff", left === 0, left);
 
   // --- A link from a notification ---
   await a.goto(`${BASE}/rooms/${ROOM}?tool=pipelines`);
