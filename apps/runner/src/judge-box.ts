@@ -24,6 +24,12 @@ const LIFETIME_SECONDS = 900;
 
 export type BoxFile = { path: string; data: Buffer };
 
+/** For a box that isn't keeping a secret from the room (when-broke-box.ts): what it may see of the room's, read-only. */
+export type BoxOptions = {
+  mounts?: Array<{ volume: string; at: string }>;
+  lifetimeSeconds?: number;
+};
+
 function octal(value: number, length: number): string {
   return value.toString(8).padStart(length - 1, "0");
 }
@@ -86,14 +92,16 @@ export class JudgeBox {
     private readonly container: Docker.Container,
   ) {}
 
-  static async open(docker: Docker, env: Env, roomId: string, image: string, files: BoxFile[]): Promise<JudgeBox> {
+  static async open(docker: Docker, env: Env, roomId: string, image: string, files: BoxFile[], options: BoxOptions = {}): Promise<JudgeBox> {
+    const mounts = options.mounts ?? [];
+    const home = mounts.some((mount) => mount.at === "/home/ccuser");
     const mb = env.SANDBOX_MEMORY_MB * 1024 * 1024;
     const container = await docker.createContainer({
       name: `cc-${env.SANDBOX_NAMESPACE}-judge-${roomId.toLowerCase()}-${randomBytes(4).toString("hex")}`,
       Image: image,
       User: USER,
       Entrypoint: ["sleep"],
-      Cmd: [String(LIFETIME_SECONDS)],
+      Cmd: [String(options.lifetimeSeconds ?? LIFETIME_SECONDS)],
       WorkingDir: "/workspace",
       Env: ["PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8"],
       NetworkDisabled: true,
@@ -105,8 +113,9 @@ export class JudgeBox {
         ReadonlyRootfs: true,
         Tmpfs: {
           "/tmp": "rw,exec,nosuid,nodev,size=256m,mode=1777",
-          "/home/ccuser": `rw,nosuid,nodev,size=64m,uid=${USER},gid=${GROUP},mode=700`,
+          ...(!home && { "/home/ccuser": `rw,nosuid,nodev,size=64m,uid=${USER},gid=${GROUP},mode=700` }),
         },
+        Mounts: mounts.map((mount) => ({ Type: "volume" as const, Source: mount.volume, Target: mount.at, ReadOnly: true })),
         CapDrop: ["ALL"],
         SecurityOpt: ["no-new-privileges"],
         PidsLimit: env.SANDBOX_PIDS,
@@ -120,12 +129,16 @@ export class JudgeBox {
     const box = new JudgeBox(docker, container);
     try {
       await container.start();
-      await container.putArchive(Readable.from([tarOf(files)]), { path: "/workspace" });
+      await box.put(files);
       return box;
     } catch (error) {
       await box.close();
       throw error;
     }
+  }
+
+  async put(files: BoxFile[]): Promise<void> {
+    await this.container.putArchive(Readable.from([tarOf(files)]), { path: "/workspace" });
   }
 
   async exec(cmd: string[], options: ExecOptions): Promise<ExecHandle> {

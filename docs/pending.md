@@ -11,7 +11,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- Nothing half-built from step 8.
+- Nothing is half-built.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -197,6 +197,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 
 ## Step 13 · Advanced features
 
+- ⬜ "When did it break?", later: on Kubernetes, with the packages a version asked for, and from a failing Run or test in one click
 - ⬜ **More for researchers:** clicking in the PDF to go to that line of the paper (SyncTeX, which needs a PDF viewer of our own rather than the browser's), other LaTeX engines for Hindi and other scripts (XeLaTeX, chosen with `% !TEX program`), and citation styles to pick from. The layout, LaTeX and references themselves are done.
 - ⬜ **The AI gateway on Kubernetes:** run `apps/runner/test/gateway.e2e.mjs` on the Kubernetes driver. It hasn't been yet, as Docker Desktop's cluster doesn't have the sandbox images loaded. The agent channel it uses is the same on both drivers.
 - ⬜ **Opengrep in the Analysis tool:** only once its rules' licence is checked. Semgrep's rules don't allow SaaS use, so it may need rules of our own.

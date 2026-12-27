@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. What's left before launch is mostly safety and moving off v1.
 
 **Happening now**
-- Nothing half-built from step 8: what's next is below.
+- Nothing is half-built: what's next is below.
 
 **Next, in this order**
 1. Deleting rooms nobody opens any more, after a time the organisation sets. Off unless it's chosen (step 8).
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | "When did it break?": the edit after which a command stopped working, whose it was and what it changed |
 | 27 Dec | Exporting an organisation as one zip, for its owners |
 | 27 Dec | An organisation's own AI account: its provider, model and key for its rooms |
 | 27 Dec | A new sandbox no longer hangs when Docker loses its connection |
@@ -224,6 +225,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 *Goal: what most IDEs don't have.* Details: §11.
 
+- ✅ "When did it break?": a command that fails now is tried on the room's earlier versions until the edit that broke it is found, with no commits needed
 - ✅ Multiplayer debugger; Problems panel, database playground and HTTP client (done in steps 3 and 5)
 - ✅ Code analysis with real tools (scc, lizard, gitleaks, bandit, the project's checkers), and the AI's project review written from their results
 - ✅ Prompt Playground: a prompt written together, tried on several models and settings side by side, with tokens and speed, and its runs kept

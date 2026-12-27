@@ -31,6 +31,8 @@ You see everyone's cursor and name. In the People panel, **Follow** keeps your v
 
 Add a comment to a line with `Ctrl+Alt+M`. **Tours** walk someone through the code one stop at a time. **History** keeps checkpoints of the whole room to compare with and go back to.
 
+Something worked yesterday and fails today? In History, press **When did it break?** and type the command that fails, such as `npm test`. It's tried on earlier versions of the files, in a separate copy, until the edit that broke it is found: whose it was, when, and the lines it changed. **Put back** returns a file to how it was before that edit; later edits to that file go too, and History keeps the files from just before. There's no internet or database in the copy, and it has the packages installed now, so a command that needs others can't be judged fairly.
+
 ## Run code
 
 Press **Run**, or `Ctrl+Enter`. The output is shared, so everyone sees the same result. The panel under the editor has:

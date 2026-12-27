@@ -1,7 +1,7 @@
 import { objectStoreFromEnv } from "@codechatter/auth/s3";
 import type Docker from "dockerode";
 
-import type { JudgeCase, JudgeEvent, SandboxStatus } from "@codechatter/contracts";
+import { blobKey, WHEN_BROKE_LIMITS, type JudgeCase, type JudgeEvent, type SandboxStatus, type WhenBrokeEvent, type WhenBrokeRunnerInput } from "@codechatter/contracts";
 
 import { databaseEnv, databasePassword, Databases, ended } from "./databases.js";
 import { DockerDatabases } from "./docker-databases.js";
@@ -24,6 +24,8 @@ import { askToStart, SandboxHours, sendToApi } from "./sandbox-hours.js";
 import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandbox, type RoomSandbox } from "./sandbox.js";
 import { TunnelHub } from "./tunnel.js";
 import { WarmIndex } from "./warm-cache.js";
+import { VersionBox } from "./when-broke-box.js";
+import { searchBreak } from "./when-broke-search.js";
 
 /**
  * Everything the runner holds for one room: the container, the live copy of
@@ -52,6 +54,7 @@ export class RoomSession {
   private lastCpu: { total: number; system: number } | null = null;
   private lastActive = Date.now();
   private used = false;
+  private searching = false;
   private readying: Promise<void> | null = null;
 
   constructor(
@@ -108,6 +111,40 @@ export class RoomSession {
       yield* judge(box, path, cases, timeLimitMs, context);
     } finally {
       await box.close();
+    }
+  }
+
+  /**
+   * Find the edit after which a command stopped working (when-broke-search.ts), in a throwaway container: the room's sandbox
+   * neither starts nor changes. One at a time for a room. Aborting removes the container, whatever is running in it.
+   */
+  async whenBroke(input: WhenBrokeRunnerInput, signal: AbortSignal, say: (event: WhenBrokeEvent) => void): Promise<void> {
+    if (this.kube) return say({ type: "error", message: "Finding what broke needs the Docker driver for now: this server runs sandboxes on Kubernetes." });
+    if (this.searching) return say({ type: "error", message: "Someone in this room is already looking for what broke. Try again when they're done." });
+    this.searching = true;
+    try {
+      await this.mayStart();
+      const store = objectStoreFromEnv(this.env);
+      const workspace = `cc-${this.env.SANDBOX_NAMESPACE}-ws-${this.roomId.toLowerCase()}`;
+      const home = `cc-${this.env.SANDBOX_NAMESPACE}-home-${this.roomId.toLowerCase()}`;
+      await searchBreak(
+        input,
+        {
+          signal,
+          blob: async (sha256) => (await store?.get(blobKey(this.roomId, sha256)).catch(() => null))?.body ?? null,
+          open: async () => {
+            const box = await VersionBox.open(this.docker, this.env, { id: this.roomId, image: this.image(), workspace, home }, WHEN_BROKE_LIMITS.totalSeconds + 120);
+            let closing: Promise<void> | null = null;
+            const close = () => (closing ??= box.close());
+            if (signal.aborted) await close();
+            else signal.addEventListener("abort", () => void close(), { once: true });
+            return { run: (files, command, seconds) => box.run(files, command, seconds), close };
+          },
+        },
+        say,
+      );
+    } finally {
+      this.searching = false;
     }
   }
 
@@ -177,7 +214,7 @@ export class RoomSession {
 
   /** Nobody has worked here since it was made: only its files were read. */
   get onlyRead(): boolean {
-    return !this.used && !this.sandbox.agent && !this.runs.running && !this.notebooks.busy && this.terminals === 0 && this.languageServers === 0 && !this.debugging;
+    return !this.used && !this.sandbox.agent && !this.runs.running && !this.notebooks.busy && this.terminals === 0 && this.languageServers === 0 && !this.debugging && !this.searching;
   }
 
   isIdle(now = Date.now()): boolean {

@@ -2,7 +2,7 @@
 
 import type { CheckpointSummary } from "@codechatter/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { BookmarkPlus, Pencil, RotateCcw, SearchX, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -29,6 +29,7 @@ import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { checkpointsKey, checkpointTitle, kindName, requestCheckpoint, useCheckpointFiles, useCheckpoints } from "./checkpoints";
+import { WhenBrokeDialog } from "./when-broke-dialog";
 
 /** What a restore puts back, said from the checkpoint's side. */
 const SINCE: Record<Change["kind"], { letter: string; label: string }> = {
@@ -50,6 +51,9 @@ const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle:
  */
 export function HistoryView() {
   const { room, doc, provider, me, can } = useRoom();
+  // A candidate's history has the interviewer's edits too.
+  const searchable = can("code.run") && room.role !== "candidate";
+  const [searching, setSearching] = useState(false);
   const client = useQueryClient();
   const checkpoints = useCheckpoints();
   const oldestFirst = useMemo(() => [...(checkpoints ?? [])].reverse(), [checkpoints]);
@@ -134,11 +138,16 @@ export function HistoryView() {
     <section aria-label="History" className="flex h-full min-h-0 flex-col bg-panel">
       <div className="flex h-9 shrink-0 items-center gap-1 pr-1 pl-3">
         <span className="text-xs font-medium text-muted-foreground">History</span>
+        <span className="ml-auto" />
+        {searchable && (
+          <Button variant="ghost" size="icon-xs" aria-label="When did it break?" title="Find the edit after which a command stopped working" onClick={() => setSearching(true)}>
+            <SearchX />
+          </Button>
+        )}
         {editable && (
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ml-auto"
             aria-label="Save a checkpoint"
             title="Save a checkpoint of the files as they are"
             disabled={busy}
@@ -300,6 +309,8 @@ export function HistoryView() {
           </div>
         </>
       )}
+
+      {searching && <WhenBrokeDialog onClose={() => setSearching(false)} />}
 
       <AlertDialog open={confirmAll} onOpenChange={setConfirmAll}>
         <AlertDialogContent>

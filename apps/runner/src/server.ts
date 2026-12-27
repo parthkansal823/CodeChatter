@@ -39,6 +39,9 @@ import {
   type RunnerEvent,
   type SandboxStatus,
   type TableView,
+  WhenBrokeRunnerInput,
+  WHEN_BROKE_LIMITS,
+  type WhenBrokeEvent,
 } from "@codechatter/contracts";
 import { findByPath, textOf } from "@codechatter/workspace-model";
 import type Docker from "dockerode";
@@ -96,6 +99,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/runs/input      { runId, data }
  *   GET  /rooms/:id/runs/current    RunSnapshot
  *   POST /rooms/:id/judge           run test cases against a file; streams NDJSON JudgeEvents
+ *   POST /rooms/:id/when-broke      find the edit after which a command stopped working; streams NDJSON WhenBrokeEvents
  *   GET  /rooms/:id/sandbox         SandboxStatus (ports, CPU, memory, processes, installs)
  *   POST /rooms/:id/sandbox/restart
  *   POST /rooms/:id/terminals/close  { sessionPrefix }
@@ -242,6 +246,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (werk && req.method === "POST") return handleWerk(req, res, werk[1]!);
     const files = /^\/rooms\/([A-Z0-9]{6})\/files$/.exec(url.pathname);
     if (files && req.method === "POST") return handleRoomFiles(req, res, files[1]!);
+    const whenBroke = /^\/rooms\/([A-Z0-9]{6})\/when-broke$/.exec(url.pathname);
+    if (whenBroke && req.method === "POST") return handleWhenBroke(req, res, whenBroke[1]!);
     const gitRoute = /^\/rooms\/([A-Z0-9]{6})\/git$/.exec(url.pathname);
     if (gitRoute && req.method === "POST") return handleGit(req, res, gitRoute[1]!);
     const duckdb = /^\/rooms\/([A-Z0-9]{6})\/duckdb(?:\/(tables|schema|query|preview|change|export|dump))?$/.exec(url.pathname);
@@ -752,6 +758,35 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     } catch (error) {
       if (!(error instanceof WerkError)) log.warn(`Werk failed in room ${roomId}: ${String(error)}`);
       send({ type: "error", message: error instanceof WerkError ? error.message : "Werk couldn't run. Try again." });
+    } finally {
+      clearInterval(beat);
+      res.end();
+    }
+  }
+
+  /** The edit after which a command stopped working (when-broke-search.ts). NDJSON, with an empty line now and then so no proxy thinks it's dead. */
+  async function handleWhenBroke(req: IncomingMessage, res: ServerResponse, roomId: string): Promise<void> {
+    if (!authorize(req, roomId)) return json(res, 401, { error: "Not allowed." });
+    const input = WhenBrokeRunnerInput.safeParse(await readJson(req, 2 * WHEN_BROKE_LIMITS.bytes));
+    if (!input.success) return json(res, 400, { error: "That isn't something to look through." });
+    const session = rooms.get(roomId);
+    res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+    res.flushHeaders();
+    const say = (event: WhenBrokeEvent) => void (res.writableEnded || res.write(`${JSON.stringify(event)}\n`));
+    const beat = setInterval(() => {
+      session.touch();
+      res.write("\n");
+    }, 15_000);
+    // The search ends with the connection: nobody is left to hear the answer.
+    const gone = new AbortController();
+    res.on("close", () => gone.abort());
+    try {
+      await session.whenBroke(input.data, gone.signal, say);
+    } catch (error) {
+      if (!gone.signal.aborted) {
+        if (!(error instanceof SandboxUnavailableError)) log.warn(`when-broke failed in room ${roomId}: ${String(error)}`);
+        say({ type: "error", message: error instanceof SandboxUnavailableError ? error.message : "The earlier versions couldn't be tried. Try again." });
+      }
     } finally {
       clearInterval(beat);
       res.end();

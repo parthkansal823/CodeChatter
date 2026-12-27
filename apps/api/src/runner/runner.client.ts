@@ -1,7 +1,7 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
 import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
-  RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunSnapshot, SandboxStatus } from "@codechatter/contracts";
+  RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunSnapshot, SandboxStatus, WhenBrokeRunnerInput } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { Redis } from "ioredis";
 
@@ -110,6 +110,12 @@ export class RunnerClient {
   /** Run test cases; the response body streams NDJSON JudgeEvents. */
   async judge(roomId: string, user: RunnerUser, input: JudgeRunnerInput): Promise<AsyncIterable<Uint8Array>> {
     const response = await this.call(`/rooms/${roomId}/judge`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input) });
+    if (!response.ok || !response.body) throw new RunnerUnavailableError();
+    return response.body as unknown as AsyncIterable<Uint8Array>;
+  }
+
+  async whenBroke(roomId: string, user: RunnerUser, input: WhenBrokeRunnerInput, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>> {
+    const response = await this.call(`/rooms/${roomId}/when-broke`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input), signal });
     if (!response.ok || !response.body) throw new RunnerUnavailableError();
     return response.body as unknown as AsyncIterable<Uint8Array>;
   }
