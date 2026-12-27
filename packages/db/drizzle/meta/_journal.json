@@ -183,6 +183,13 @@
       "when": 1798363442102,
       "tag": "0025_sealed_data",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798366127557,
+      "tag": "0026_files_sealed",
+      "breakpoints": true
     }
   ]
 }

@@ -13,7 +13,7 @@ const Env = z.object({
   SERVICE_SECRET: z.string().min(32, "SERVICE_SECRET must be at least 32 characters"),
   /** Where the runner joins room documents as a peer (Hocuspocus, not through Caddy). */
   COLLAB_INTERNAL_URL: z.string().startsWith("ws").default("ws://127.0.0.1:4100"),
-  /** Where calls to the AI from code in a sandbox go (not through Caddy). */
+  /** The API, not through Caddy: calls to the AI from code in a sandbox, rooms' binary files, and sandbox hours. */
   API_INTERNAL_URL: z.string().startsWith("http").default("http://127.0.0.1:4000"),
   SANDBOX_IMAGE: z.string().default("codechatter-sandbox:dev"),
   /**
@@ -76,16 +76,6 @@ const Env = z.object({
   /** Stop a room's container after this long with no run and no open terminal. */
   SANDBOX_IDLE_MINUTES: z.coerce.number().positive().default(15),
   RUN_TIMEOUT_MINUTES: z.coerce.number().positive().default(30),
-  /**
-   * The object store that holds rooms' binary files (the API's S3_* settings). The runner
-   * copies them into sandboxes and stores binaries that programs make; without it, binary
-   * files stay out of sandboxes.
-   */
-  S3_ENDPOINT: z.string().trim().optional().default(""),
-  S3_REGION: z.string().trim().optional().default("us-east-1"),
-  S3_BUCKET: z.string().trim().optional().default(""),
-  S3_ACCESS_KEY: z.string().trim().optional().default(""),
-  S3_SECRET_KEY: z.string().trim().optional().default(""),
 });
 export type Env = z.infer<typeof Env>;
 

@@ -2,9 +2,9 @@ import { createHash, createHmac } from "node:crypto";
 
 /**
  * The S3-compatible object store (SeaweedFS in development; AWS S3, R2, B2 or
- * MinIO in production), for room binary files. Shared by the API, which takes
- * uploads and serves downloads, and the runner, which moves the bytes in and
- * out of sandboxes.
+ * MinIO in production), for rooms' binary files and interviews' recordings.
+ * Only the API has it, and only through RoomFiles (apps/api/src/blobs/room-files.ts),
+ * which encrypts what goes in. The runner asks the API.
  *
  * Requests are signed with AWS Signature Version 4 using Node's crypto, not
  * the AWS SDK: five operations on one bucket don't need a 3 MB client.
@@ -140,6 +140,18 @@ export class ObjectStore {
     return { body: Buffer.from(await response.arrayBuffer()), contentType: response.headers.get("content-type") ?? "application/octet-stream" };
   }
 
+  /** An object's first bytes. Null when there's no such object. */
+  async start(key: string, bytes: number): Promise<Buffer | null> {
+    const response = await this.request("GET", key, { headers: { range: `bytes=0-${bytes - 1}` } });
+    if (response.status === 404 || response.status === 416) {
+      await response.body?.cancel().catch(() => undefined);
+      // 416 is an empty object: no range of it can be read.
+      return response.status === 416 ? Buffer.alloc(0) : null;
+    }
+    await expectOk(response, `read ${key}`);
+    return Buffer.from(await response.arrayBuffer()).subarray(0, bytes);
+  }
+
   async head(key: string): Promise<{ size: number; contentType: string } | null> {
     const response = await this.request("HEAD", key);
     if (response.status === 404) return null;
@@ -170,20 +182,35 @@ export class ObjectStore {
   async list(prefix: string, delimiter?: string): Promise<{ keys: string[]; prefixes: string[] }> {
     const keys: string[] = [];
     const prefixes: string[] = [];
+    for await (const page of this.pages(prefix, delimiter)) {
+      keys.push(...page.objects.map((object) => object.key));
+      prefixes.push(...page.prefixes);
+    }
+    return { keys, prefixes };
+  }
+
+  /** The same, up to a thousand at a time, with when each object was last written. */
+  async *pages(prefix: string, delimiter?: string): AsyncGenerator<{ objects: Array<{ key: string; modified: Date }>; prefixes: string[] }> {
     let token: string | undefined;
     do {
       const query = new URLSearchParams({ "list-type": "2", prefix, "max-keys": "1000" });
       if (delimiter) query.set("delimiter", delimiter);
       if (token) query.set("continuation-token", token);
       const response = await this.request("GET", null, { query });
-      if (response.status === 404) return { keys, prefixes }; // no bucket yet: nothing stored
+      if (response.status === 404) return void (await response.body?.cancel().catch(() => undefined)); // no bucket yet: nothing stored
       await expectOk(response, `list ${prefix}`);
       const xml = await response.text();
-      for (const match of xml.matchAll(/<Contents>[\s\S]*?<Key>([^<]*)<\/Key>[\s\S]*?<\/Contents>/g)) keys.push(unescapeXml(match[1]!));
-      for (const match of xml.matchAll(/<CommonPrefixes>\s*<Prefix>([^<]*)<\/Prefix>\s*<\/CommonPrefixes>/g)) prefixes.push(unescapeXml(match[1]!));
+      yield {
+        objects: [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].flatMap(([, one]) => {
+          const key = /<Key>([^<]*)<\/Key>/.exec(one!)?.[1];
+          // One that doesn't say when counts as new.
+          const modified = new Date(/<LastModified>([^<]*)<\/LastModified>/.exec(one!)?.[1] ?? NaN);
+          return key === undefined ? [] : [{ key: unescapeXml(key), modified: Number.isNaN(modified.getTime()) ? new Date() : modified }];
+        }),
+        prefixes: [...xml.matchAll(/<CommonPrefixes>\s*<Prefix>([^<]*)<\/Prefix>\s*<\/CommonPrefixes>/g)].map((match) => unescapeXml(match[1]!)),
+      };
       token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? unescapeXml(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] ?? "") || undefined : undefined;
     } while (token);
-    return { keys, prefixes };
   }
 
   /** Delete everything under a prefix, eight at a time. Returns how many objects went. */

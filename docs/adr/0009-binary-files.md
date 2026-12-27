@@ -21,7 +21,7 @@ A room's files are one Yjs document (ADR 0005), which is right for text that peo
 - **New bytes** replace the whole `blob` value, last writer wins, as a file system would.
 - **Where the bytes live:** the S3-compatible store (SeaweedFS in development), at `rooms/<room>/<sha256>`.
 
-**No table of who may read what.** The key names the room, so reading a blob needs only `room.view` on that room, and uploading needs `files.edit`. A blob can't be read through another room, because it isn't under that room's prefix. A fork copies the objects server-side (`POST /rooms/:id/blobs/copy`, which needs view on the source and edit on the target) before writing the file tree. Content addressing means the same bytes are stored once per room, and every response can be cached for good.
+**No table of who may read what.** The key names the room, so reading a blob needs only `room.view` on that room, and uploading needs `files.edit`. A blob can't be read through another room, because it isn't under that room's prefix. A fork copies the objects through the API (`POST /rooms/:id/blobs/copy`, which needs view on the source and edit on the target) before writing the file tree. Content addressing means the same bytes are stored once per room, and every response can be cached for good.
 
 **Served by the API, never the bucket.** The bucket stays private and needs no CORS. Responses from `GET /rooms/:id/blobs/:sha256` can never run as a page:
 - Only types the editor shows keep their media type; anything else is `application/octet-stream`.
@@ -29,11 +29,11 @@ A room's files are one Yjs document (ADR 0005), which is right for text that peo
 - A CSP `sandbox` covers an SVG opened straight from the URL.
 - Non-images download when visited directly, and the editor fetches PDFs and fonts itself.
 
-**One small client, not the AWS SDK.** Signature V4 with `node:crypto` (`@codechatter/auth/s3`) for six operations on one bucket, checked against AWS's published examples and against SeaweedFS, which enforces signatures. It's shared by the API and the runner, which already shared `@codechatter/auth` for service tokens.
+**One small client, not the AWS SDK.** Signature V4 with `node:crypto` (`@codechatter/auth/s3`) for six operations on one bucket, checked against AWS's published examples and against SeaweedFS, which enforces signatures. Only the API uses it, through `RoomFiles`, which encrypts what it stores ([ADR 0013](0013-encryption-at-rest.md)).
 
 **Through the sandbox:**
-- **Room to sandbox:** the runner fetches the bytes and sends them to the agent as a base64 `write`.
-- **Sandbox to room:** a binary a program makes, up to 5 MB, comes back as a `blob` event. The runner stores it and points the file tree at it.
+- **Room to sandbox:** the runner asks the API for the bytes and sends them to the agent as a base64 `write`.
+- **Sandbox to room:** a binary a program makes, up to 5 MB, comes back as a `blob` event. The runner sends it to the API to keep, and points the file tree at it.
 - **No echoes:** the agent hashes binary files by their bytes, so its own writes don't come back.
 - **Kind changes:** text written over a binary turns the file back into text, and the other way round.
 - **Bigger binaries** stay in the sandbox, as text over 256 KB already did.
@@ -43,6 +43,6 @@ A room's files are one Yjs document (ADR 0005), which is right for text that peo
 ## Consequences
 
 - **Without an object store** (`S3_*` unset), binary files are simply off. Uploads skip them with a message, and the sandbox keeps what programs make.
-- **Objects are never deleted yet**, which is also why History can restore an old image. Deleting a room's prefix with the room, and collecting objects no checkpoint or file refers to, are left for later.
+- **Objects go with their room.** One that no file refers to any more stays until then, which is also why History can restore an old image.
 - **The API buffers** a download (up to 20 MB) in memory to serve ranges. A streaming `get` would remove that if it matters.
 - **GitHub sync ignores binary files** in both directions for now.

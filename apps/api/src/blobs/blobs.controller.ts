@@ -1,5 +1,5 @@
 import type { AuthSession } from "@codechatter/auth";
-import type { ObjectStore } from "@codechatter/auth/s3";
+import type { RoomFiles } from "./room-files.js";
 import { BLOB_MAX_BYTES, BlobCopyInput, blobKey, RoomCode, typeForName, type BlobRef } from "@codechatter/contracts";
 import {
   BadRequestException,
@@ -23,12 +23,12 @@ import { z } from "zod";
 
 import { CurrentSession } from "../auth/current-session.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
-import { OBJECT_STORE } from "../infra/tokens.js";
+import { ROOM_FILES } from "../infra/tokens.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { blobResponseHeaders, parseRange } from "./blob-headers.js";
 
-const Sha256 = z.string().regex(/^[0-9a-f]{64}$/, "That isn't a file's SHA-256.");
-const MediaType = /^[a-z0-9][\w.+-]*\/[\w.+-]+$/;
+export const Sha256 = z.string().regex(/^[0-9a-f]{64}$/, "That isn't a file's SHA-256.");
+export const MediaType = /^[a-z0-9][\w.+-]*\/[\w.+-]+$/;
 const UploadQuery = z.strictObject({ name: z.string().max(255).optional(), type: z.string().max(255).optional() });
 const DownloadQuery = z.strictObject({ download: z.string().min(1).max(255).optional() });
 
@@ -45,7 +45,7 @@ const DownloadQuery = z.strictObject({ download: z.string().min(1).max(255).opti
 @Controller("rooms/:roomId/blobs")
 export class BlobsController {
   constructor(
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
     private readonly rooms: RoomsService,
   ) {}
 
@@ -58,13 +58,13 @@ export class BlobsController {
     @Req() request: Request,
   ): Promise<BlobRef> {
     await this.rooms.require(roomId, session.user.id, "files.edit");
-    const store = this.requireStore();
+    const files = this.requireFiles();
     const { bytes, sha256 } = await readBody(request, BLOB_MAX_BYTES);
     const asked = query.type?.toLowerCase().split(";")[0]!.trim();
     const type = asked && MediaType.test(asked) && asked !== "application/octet-stream" ? asked : typeForName(query.name ?? "");
     const key = blobKey(roomId, sha256);
     // The same bytes are stored once per room, whatever they're called.
-    if (!(await store.head(key))) await store.put(key, bytes, type);
+    if (!(await files.has(key))) await files.put(key, bytes, type);
     return { sha256, size: bytes.byteLength, type };
   }
 
@@ -78,21 +78,10 @@ export class BlobsController {
   ): Promise<{ copied: number; missing: string[] }> {
     await this.rooms.require(roomId, session.user.id, "files.edit");
     await this.rooms.require(input.from, session.user.id, "room.view");
-    const store = this.requireStore();
     const wanted = [...new Set(input.sha256)];
-    const missing: string[] = [];
-    let copied = 0;
-    for (let i = 0; i < wanted.length; i += 8) {
-      await Promise.all(
-        wanted.slice(i, i + 8).map(async (sha256) => {
-          const to = blobKey(roomId, sha256);
-          const ok = (await store.head(to)) !== null || (await store.copy(blobKey(input.from, sha256), to));
-          if (ok) copied += 1;
-          else missing.push(sha256);
-        }),
-      );
-    }
-    return { copied, missing };
+    const absent = await this.requireFiles().copy(wanted.map((sha256) => ({ from: blobKey(input.from, sha256), to: blobKey(roomId, sha256) })));
+    const from = new Set(absent.map((one) => one.from));
+    return { copied: wanted.length - absent.length, missing: wanted.filter((sha256) => from.has(blobKey(input.from, sha256))) };
   }
 
   @Get(":sha256")
@@ -105,13 +94,13 @@ export class BlobsController {
     @Res() response: Response,
   ): Promise<void> {
     await this.rooms.require(roomId, session.user.id, "room.view");
-    const store = this.store;
-    if (!store) throw new NotFoundException("Binary files aren't set up on this server.");
+    const files = this.files;
+    if (!files) throw new NotFoundException("Binary files aren't set up on this server.");
     if (request.headers["if-none-match"] === `"${sha256}"`) {
       response.status(304).end();
       return;
     }
-    const object = await store.get(blobKey(roomId, sha256));
+    const object = await files.get(blobKey(roomId, sha256));
     if (!object) throw new NotFoundException("That file's bytes aren't in this room.");
     response.set(blobResponseHeaders({ type: object.contentType, sha256, download: query.download }));
     const range = parseRange(request.headers.range, object.body.byteLength);
@@ -129,11 +118,11 @@ export class BlobsController {
     response.status(200).end(object.body);
   }
 
-  private requireStore(): ObjectStore {
-    if (!this.store) {
+  private requireFiles(): RoomFiles {
+    if (!this.files) {
       throw new ServiceUnavailableException("Binary files aren't set up on this server (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY).");
     }
-    return this.store;
+    return this.files;
   }
 }
 

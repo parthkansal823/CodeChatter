@@ -29,6 +29,7 @@ export type SealedKind =
   | "github-webhook" // by room
   | "github-token" // by person
   | "org-ai" // an organisation's AI key, by organisation
+  | "file" // a room's binary file or a recording, in the object store, by its name there
   | "webhook"; // an organisation's webhook secret, by organisation
 
 declare const sealedAs: unique symbol;
@@ -113,7 +114,8 @@ export class Vault {
 
   private seal(kind: SealedKind, of: string, plain: Uint8Array): Buffer {
     const master = this.masters[0]!;
-    const deflated = plain.byteLength >= WORTH_DEFLATING ? deflateRawSync(plain, { level: 1 }) : null;
+    // Images and video are compressed already, and megabytes of trying would hold everyone up.
+    const deflated = kind !== "file" && plain.byteLength >= WORTH_DEFLATING ? deflateRawSync(plain, { level: 1 }) : null;
     const smaller = deflated !== null && deflated.byteLength < plain.byteLength;
     const header = Buffer.alloc(PLAIN_HEADER);
     MAGIC.copy(header);
@@ -155,6 +157,14 @@ export class Vault {
     this.keys.set(name, key);
     return key;
   }
+}
+
+/** The first bytes to read of something, to know which key it's sealed with. */
+export const SEALED_START = HEADER;
+
+/** The id of the key that something is sealed with, from its first bytes; null when it isn't sealed. */
+export function sealedWith(start: Uint8Array): string | null {
+  return isSealed(start) ? Buffer.from(start.subarray(5, 9)).toString("hex") : null;
 }
 
 function isSealed(bytes: Uint8Array): boolean {

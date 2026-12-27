@@ -5,5 +5,5 @@ export const VALKEY = Symbol("VALKEY");
 export const AUTH = Symbol("AUTH");
 export const ORIGINS = Symbol("ORIGINS");
 export const PREVIEW_HOSTS = Symbol("PREVIEW_HOSTS");
-/** The object store for rooms' binary files (`ObjectStore | null`: null when S3_* aren't set). */
-export const OBJECT_STORE = Symbol("OBJECT_STORE");
+/** Rooms' binary files and recordings (`RoomFiles | null`: null when S3_* aren't set). */
+export const ROOM_FILES = Symbol("ROOM_FILES");

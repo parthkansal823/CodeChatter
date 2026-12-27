@@ -53,6 +53,9 @@ describe("cleanup", () => {
         },
       }),
     };
+    // The row is held while its bytes go.
+    const tx = { ...db, select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }) };
+    Object.assign(db, { transaction: (work: (one: typeof tx) => Promise<unknown>) => work(tx) });
     const service = new InterviewRecordingsService({ db } as never, { INTERVIEW_RECORDING_RETENTION_DAYS: 30 } as never, (hasStore ? store : null) as never, {} as never);
     return { service, table, store, deletedFromStore };
   }

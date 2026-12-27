@@ -30,9 +30,9 @@ x-server-env: &server-env
   DATA_KEY: ${DATA_KEY:?set DATA_KEY}
   SERVICE_SECRET: ${SERVICE_SECRET:?set SERVICE_SECRET}
 
-# Binary room files (images, PDFs, fonts) live in an S3-compatible bucket, which the API
-# (uploads, downloads) and the runner (sandboxes) both reach. Optional: unset, binary
-# files are off and uploads say so.
+# Binary room files (images, PDFs, fonts) and interview recordings live in an S3-compatible
+# bucket, which only the API reaches: it encrypts them, and the runner asks it for them.
+# Optional: unset, binary files are off and uploads say so.
 x-object-store: &object-store
   S3_ENDPOINT: ${S3_ENDPOINT:-}
   S3_REGION: ${S3_REGION:-us-east-1}
@@ -155,7 +155,6 @@ services:
     <<: *app
     build: { <<: *build, target: runner }
     environment:
-      <<: *object-store
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       NODE_ENV: production
       SERVICE_SECRET: ${SERVICE_SECRET:?set SERVICE_SECRET}

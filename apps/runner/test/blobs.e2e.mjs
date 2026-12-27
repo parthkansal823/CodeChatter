@@ -1,8 +1,8 @@
 /**
  * Binary room files through the sandbox (dev stack running, base image rebuilt with the
  * current agent): a binary file in the room reaches the sandbox byte for byte, new bytes
- * replace old ones, a binary a program makes comes back into the room and the object
- * store, text written over a binary turns it back into text, and a binary over 5 MB stays
+ * replace old ones, a binary a program makes comes back into the room and is kept
+ * (encrypted, by the API), text written over a binary turns it back into text, and a binary over 5 MB stays
  * in the sandbox. Uses the test room E2ETST and cleans up its files and objects.
  * From apps/runner: node --env-file=../../.env test/blobs.e2e.mjs
  */
@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { objectStoreFromEnv } from "@codechatter/auth/s3";
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { blobKey } from "@codechatter/contracts";
+import { blobKey, roomFilesSubject } from "@codechatter/contracts";
 import { createBinaryFileAtPath, createFileAtPath, filesDocName, findByPath, setBlob, textOf, trash } from "@codechatter/workspace-model";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import WebSocket from "ws";
@@ -21,6 +21,8 @@ const RUNNER = process.env.RUNNER_URL ?? "http://127.0.0.1:4200";
 const COLLAB = process.env.COLLAB_INTERNAL_URL ?? "ws://127.0.0.1:4100";
 const SECRET = process.env.SERVICE_SECRET;
 if (!SECRET) throw new Error("SERVICE_SECRET missing (run with --env-file=../../.env)");
+const API = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000";
+/** Only to clean up, and to look at what's really there. */
 const store = objectStoreFromEnv(process.env);
 if (!store) throw new Error("S3_* missing: binary files need the object store");
 
@@ -42,6 +44,10 @@ await new Promise((resolve, reject) => {
   provider.on("synced", resolve);
   setTimeout(() => reject(new Error("collab sync timed out")), 15000);
 });
+
+/** The room's files, as the runner asks the API for them. */
+const kept = (sha, init = {}) =>
+  fetch(`${API}/api/internal/rooms/${ROOM}/files/${sha}`, { ...init, headers: { ...init.headers, authorization: `Bearer ${signServiceToken(SECRET, { aud: "api", sub: roomFilesSubject(ROOM) })}` } });
 
 const dir = `e2e-blobs-${Date.now().toString(36)}`;
 const stored = [];
@@ -72,7 +78,8 @@ async function run(path, timeoutMs = 90000) {
 
 async function putBlob(bytes, type = "application/octet-stream") {
   const blob = { sha256: sha256(bytes), size: bytes.length, type };
-  await store.put(blobKey(ROOM, blob.sha256), bytes, type);
+  const answer = await kept(blob.sha256, { method: "PUT", body: bytes, headers: { "x-file-type": type } });
+  if (answer.status !== 204) throw new Error(`the API answered ${answer.status} for a file`);
   stored.push(blobKey(ROOM, blob.sha256));
   return blob;
 }
@@ -133,8 +140,12 @@ try {
   const outNode = await waitFor(() => findByPath(doc, `${dir}/out.bin`)?.blob ?? null);
   record("programsBinaryComesBack", outNode?.sha256 === sha256(expected) && outNode?.size === 1024, JSON.stringify(outNode));
   if (outNode) stored.push(blobKey(ROOM, outNode.sha256));
-  const object = outNode ? await store.get(blobKey(ROOM, outNode.sha256)) : null;
-  record("itsBytesAreInTheStore", object !== null && Buffer.compare(object.body, expected) === 0);
+  const saved = outNode ? Buffer.from(await (await kept(outNode.sha256)).arrayBuffer()) : null;
+  record("itsBytesAreKept", saved !== null && Buffer.compare(saved, expected) === 0);
+  if (process.env.DATA_KEY) {
+    const object = outNode ? await store.get(blobKey(ROOM, outNode.sha256)) : null;
+    record("encryptedInTheStore", object !== null && !object.body.includes(expected.subarray(0, 32)));
+  }
   await sleep(2500);
   record("binaryOver5MbStaysInSandbox", !findByPath(doc, `${dir}/big.bin`));
 

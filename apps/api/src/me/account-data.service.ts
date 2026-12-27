@@ -1,7 +1,7 @@
 /** A person's own data: everything kept about them in one file, and deleting their account with what's only theirs. */
-import { planDeletion, roomBlobPrefix, type AccountDeletionPlan, type AccountDeletionView, type DeleteAccountInput } from "@codechatter/contracts";
+import { planDeletion, type AccountDeletionPlan, type AccountDeletionView, type DeleteAccountInput } from "@codechatter/contracts";
 import { ensurePersonalOrg, verifyPassword, type Auth, type AuthSession } from "@codechatter/auth";
-import type { ObjectStore } from "@codechatter/auth/s3";
+import type { RoomFiles } from "../blobs/room-files.js";
 import { schema, type Db, type DbHandle } from "@codechatter/db";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger } from "@nestjs/common";
 import { and, asc, eq, inArray, like, or, sql } from "drizzle-orm";
@@ -11,7 +11,7 @@ import { isInstanceAdmin } from "../admin/admin-policy.js";
 import { RateLimiter } from "../ai/rate-limit.js";
 import { openTraceInput } from "../ai/traces.js";
 import { AuditService } from "../audit/audit.service.js";
-import { AUTH, DB, OBJECT_STORE, VALKEY } from "../infra/tokens.js";
+import { AUTH, DB, ROOM_FILES, VALKEY } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
 import { UNREADABLE_MESSAGE } from "../messages/messages.helpers.js";
 import { openPayload } from "../notifications/notifications.service.js";
@@ -35,7 +35,7 @@ export class AccountDataService {
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(AUTH) private readonly auth: Auth,
     @Inject(VALKEY) redis: Redis,
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
     private readonly rooms: RoomsService,
     private readonly runner: RunnerClient,
     private readonly events: EventsGateway,
@@ -222,7 +222,7 @@ export class AccountDataService {
     // Again once collab has let go of what was open, which it saves as it closes.
     setTimeout(() => void forget().catch(quietly("deleting documents")), 15_000).unref();
     void Promise.all([
-      ...done.roomIds.flatMap((id) => [this.runner.destroyRoom(id, user).catch(quietly("removing a sandbox")), this.store?.deletePrefix(roomBlobPrefix(id)).catch(quietly("deleting files"))]),
+      ...done.roomIds.flatMap((id) => [this.runner.destroyRoom(id, user).catch(quietly("removing a sandbox")), this.files?.deleteRoom(id).catch(quietly("deleting files"))]),
       ...done.left.map((id) => this.runner.closeTerminals(id, user, terminalSessionPrefix(user.id)).catch(quietly("closing terminals"))),
     ]);
     for (const orgId of done.kept) await this.audit.record({ orgId, actorId: null, action: "account.delete", targetType: "user", targetId: user.id, data: { name: user.name } });

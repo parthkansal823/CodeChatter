@@ -2,14 +2,14 @@
  * Deletes rooms nobody has used for as long as their organisation set (Settings, Policies), after telling their owners two weeks before. Opening
  * a room is all it takes to keep it. Interviews are never deleted this way, nor rooms with automations, which work with nobody there.
  */
-import type { ObjectStore } from "@codechatter/auth/s3";
-import { roomBlobPrefix, UNUSED_ROOM_NOTICE_DAYS } from "@codechatter/contracts";
+import type { RoomFiles } from "../blobs/room-files.js";
+import { UNUSED_ROOM_NOTICE_DAYS } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { AuditService } from "../audit/audit.service.js";
-import { DB, OBJECT_STORE } from "../infra/tokens.js";
+import { DB, ROOM_FILES } from "../infra/tokens.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
 import { RoomsService } from "../rooms/rooms.service.js";
@@ -32,7 +32,7 @@ export class UnusedRoomsService {
     private readonly notifications: NotificationsService,
     private readonly runner: RunnerClient,
     private readonly audit: AuditService,
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
   ) {}
 
   /** `setAt`: when the policies were saved. A warning from before then was about another rule, or none, so it doesn't count. */
@@ -50,7 +50,7 @@ export class UnusedRoomsService {
       await Promise.all([
         this.roomsService.accessChanged(room.id),
         this.runner.destroyRoom(room.id, { id: "retention", name: "Retention" }).catch(() => {}),
-        this.store?.deletePrefix(roomBlobPrefix(room.id)).catch(() => 0),
+        this.files?.deleteRoom(room.id).catch(() => 0),
       ]);
       await this.audit.record({ orgId, actorId: null, action: "room.delete", targetType: "room", targetId: room.id, data: { name: room.name, unusedDays: days } });
     }

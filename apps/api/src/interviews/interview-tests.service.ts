@@ -1,7 +1,7 @@
 /** Many candidates at once, a candidate's answers, marking them, and the page reporting in for the integrity record. */
 import { HeartbeatInput, integrityLevel, SaveAnswerInput, type BatchListItem, type BatchResultRow, type BatchResults, type CandidateAnswer, type IntegrityKind, type IntegrityReport, type InterviewerInterview, type ScheduleBatchData, type ScheduledBatch } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
-import type { ObjectStore } from "@codechatter/auth/s3";
+import type { RoomFiles } from "../blobs/room-files.js";
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { and, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
@@ -9,7 +9,7 @@ import type { z } from "zod";
 
 import type { AuthSession } from "@codechatter/auth";
 import type { Env } from "../config/env.js";
-import { DB, ENV, OBJECT_STORE } from "../infra/tokens.js";
+import { DB, ENV, ROOM_FILES } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { InterviewsService } from "./interviews.service.js";
@@ -32,7 +32,7 @@ export class InterviewTestsService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ENV) private readonly env: Env,
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
     private readonly mail: MailService,
     private readonly interviews: InterviewsService,
     private readonly events: EventsGateway,
@@ -49,7 +49,7 @@ export class InterviewTestsService {
    * half-scheduled. One candidate failing after that doesn't take the others with it.
    */
   async scheduleBatch(session: AuthSession, input: ScheduleBatchData): Promise<ScheduledBatch> {
-    if ((input.recordWebcam || input.recordScreen) && !this.store) {
+    if ((input.recordWebcam || input.recordScreen) && !this.files) {
       throw new ServiceUnavailableException("Recording needs file storage, which isn't set up on this server (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY).");
     }
     const orgId = await this.interviews.orgOf(session);

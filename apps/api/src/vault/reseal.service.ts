@@ -3,7 +3,9 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } f
 import { eq, ne } from "drizzle-orm";
 
 import type { Env } from "../config/env.js";
-import { DB, ENV } from "../infra/tokens.js";
+import { DB, ENV, ROOM_FILES } from "../infra/tokens.js";
+import type { RoomFiles } from "../blobs/room-files.js";
+import { resealFiles } from "./reseal-files.js";
 import { queriesFor, resealed, SEALED_PLACES, type SealedPlace } from "./reseal.js";
 import { SecretBox } from "./secret-box.js";
 
@@ -16,8 +18,8 @@ export type VaultState = { on: boolean; keyId: string | null; since: Date | null
 /**
  * Seals with the newest DATA_KEY whatever isn't yet: what was written before there was one, and
  * everything after it's changed. It goes over every sealed column a little at a time soon after the
- * API starts, and once a day. One API does it, however many there are. Once a pass finds nothing
- * left, older keys are forgotten, and can be taken out of DATA_KEY.
+ * API starts, and once a day, and then over the files in the object store. One API does it, however
+ * many there are. Once nothing's left, older keys are forgotten, and can be taken out of DATA_KEY.
  */
 @Injectable()
 export class ResealService implements OnModuleInit, OnModuleDestroy {
@@ -30,6 +32,7 @@ export class ResealService implements OnModuleInit, OnModuleDestroy {
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ENV) private readonly env: Env,
     private readonly secrets: SecretBox,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
   ) {}
 
   onModuleInit(): void {
@@ -85,6 +88,16 @@ export class ResealService implements OnModuleInit, OnModuleDestroy {
           if (sealed || this.stopped) continue;
           total.done = true;
           break;
+        }
+        if (total.done && this.files) {
+          const [mine] = await this.handle.db.select({ filesDoneAt: schema.dataKeys.filesDoneAt }).from(schema.dataKeys).where(eq(schema.dataKeys.id, id));
+          const began = new Date();
+          const did = await resealFiles(this.handle.sql, this.files, id, mine?.filesDoneAt ?? null, () => this.stopped, (key, error) => this.logger.warn(`${key} can't be sealed again: ${String(error)}`));
+          total.sealed += did.sealed;
+          total.unreadable += did.unreadable;
+          total.done = did.done;
+          // One that can't be opened is looked at again next time, as nothing is known of it.
+          if (did.done && !did.unreadable) await this.handle.db.update(schema.dataKeys).set({ filesDoneAt: began }).where(eq(schema.dataKeys.id, id));
         }
         if (total.done) {
           await this.handle.db.update(schema.dataKeys).set({ doneAt: new Date() }).where(eq(schema.dataKeys.id, id));

@@ -1,7 +1,6 @@
-import { objectStoreFromEnv } from "@codechatter/auth/s3";
 import type Docker from "dockerode";
 
-import { blobKey, WHEN_BROKE_LIMITS, type JudgeCase, type JudgeEvent, type SandboxStatus, type WhenBrokeEvent, type WhenBrokeRunnerInput } from "@codechatter/contracts";
+import { WHEN_BROKE_LIMITS, type JudgeCase, type JudgeEvent, type SandboxStatus, type WhenBrokeEvent, type WhenBrokeRunnerInput } from "@codechatter/contracts";
 
 import { databaseEnv, databasePassword, Databases, ended } from "./databases.js";
 import { DockerDatabases } from "./docker-databases.js";
@@ -22,6 +21,7 @@ import { NotebookKernels } from "./notebooks.js";
 import { sendCommits } from "./room-events.js";
 import { askToStart, SandboxHours, sendToApi } from "./sandbox-hours.js";
 import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandbox, type RoomSandbox } from "./sandbox.js";
+import { StoredFiles } from "./stored-files.js";
 import { TunnelHub } from "./tunnel.js";
 import { WarmIndex } from "./warm-cache.js";
 import { VersionBox } from "./when-broke-box.js";
@@ -34,6 +34,7 @@ import { searchBreak } from "./when-broke-search.js";
  */
 export class RoomSession {
   readonly sandbox: RoomSandbox;
+  private readonly files: StoredFiles;
   readonly sync: DocSync;
   readonly runs: RunManager;
   readonly notebooks: NotebookKernels;
@@ -69,7 +70,8 @@ export class RoomSession {
     const mayStart = () => askToStart({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
     // Kubernetes takes the room's settings from its Secret (kube-sandbox.ts); Docker gets them with each exec.
     this.sandbox = kube ? new KubeSandbox(kube, roomId, env, image, mayStart) : new Sandbox(docker, roomId, env, databaseEnv(databasePassword(env.SERVICE_SECRET, roomId)), image, mayStart);
-    this.sync = new DocSync(roomId, { collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, store: objectStoreFromEnv(env), openFolders: () => this.openFolders() });
+    this.files = new StoredFiles({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
+    this.sync = new DocSync(roomId, { collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, files: this.files, openFolders: () => this.openFolders() });
     this.runs = new RunManager(this.sandbox, env.RUN_TIMEOUT_MINUTES * 60_000);
     this.notebooks = new NotebookKernels(this.sandbox, this.sync.doc, this.sync.synced(60_000).catch(() => {}));
     this.tunnels = new TunnelHub(() => this.sandbox.agent);
@@ -124,14 +126,16 @@ export class RoomSession {
     this.searching = true;
     try {
       await this.mayStart();
-      const store = objectStoreFromEnv(this.env);
       const workspace = `cc-${this.env.SANDBOX_NAMESPACE}-ws-${this.roomId.toLowerCase()}`;
       const home = `cc-${this.env.SANDBOX_NAMESPACE}-home-${this.roomId.toLowerCase()}`;
       await searchBreak(
         input,
         {
           signal,
-          blob: async (sha256) => (await store?.get(blobKey(this.roomId, sha256)).catch(() => null))?.body ?? null,
+          blob: async (sha256) => {
+            const bytes = await this.files.get(sha256).catch(() => null);
+            return Buffer.isBuffer(bytes) ? bytes : null;
+          },
           open: async () => {
             const box = await VersionBox.open(this.docker, this.env, { id: this.roomId, image: this.image(), workspace, home }, WHEN_BROKE_LIMITS.totalSeconds + 120);
             let closing: Promise<void> | null = null;

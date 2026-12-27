@@ -1,6 +1,6 @@
 export { createDb, type Db, type DbHandle } from "./client.js";
 export { dataKeyProblem, useDataKey, type DataKeyRow } from "./data-keys.js";
 export { plainLength } from "./sealed-columns.js";
-export { Vault, VaultError, type SealedBytes, type SealedKind, type SealedText } from "./vault.js";
+export { SEALED_START, sealedWith, Vault, VaultError, type SealedBytes, type SealedKind, type SealedText } from "./vault.js";
 export { orgPersonFacts, storedOrgPolicy } from "./org-policy.js";
 export * as schema from "./schema/index.js";

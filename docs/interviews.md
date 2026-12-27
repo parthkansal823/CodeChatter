@@ -97,7 +97,7 @@ Turned on per assessment, for the webcam, the whole screen or both. No sound is 
 
 **How long:** deleted automatically `INTERVIEW_RECORDING_RETENTION_DAYS` (30) after they're made, within the hour. **Delete the recordings** does it now, say because the candidate asked. They also go with the room.
 
-**What's stored:** in the object store under the room, so they need `S3_*` set up, and scheduling says so if it isn't. Only what starts like a video is kept, and it's served only as itself: `nosniff`, never cached, sandboxed.
+**What's stored:** encrypted, in the object store under the room, so they need `S3_*` set up, and scheduling says so if it isn't. Only what starts like a video is kept, and it's served only as itself: `nosniff`, never cached, sandboxed.
 
 **The limits:** someone could point the camera at a photo, or feed the browser a fake one. Anything running in the background keeps running. And recording someone has legal rules that differ by country: **check it's allowed where your candidates are, and offer another way to anyone who can't agree.**
 

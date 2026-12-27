@@ -1,4 +1,4 @@
-// Code, chat and keys encrypted in the database (ADR 0013), on a real Postgres in a database of its own: what was written before there was a key gets
+// Code, chat, files and keys encrypted (ADR 0013), on a real Postgres and object store, in a database and a bucket of its own: what was written before there was a key gets
 // sealed by the API, nothing readable is left in any table, the key is changed and the old one forgotten, a row changed meanwhile isn't overwritten,
 // and servers with the wrong key, or none in production, don't start. Rooms themselves working with it on is what every other suite checks.
 //   node --env-file=../../.env test/vault.e2e.mjs        (from apps/api, with the dev stack running: it uses the watcher's dist)
@@ -7,10 +7,13 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { objectStoreFromEnv, signRequest } from "@codechatter/auth/s3";
+import { blobKey } from "@codechatter/contracts";
 import { createDb, plainLength, schema, Vault } from "@codechatter/db";
 import { asc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 
+import { RoomFiles } from "../dist/blobs/room-files.js";
 import { MessagesService } from "../dist/messages/messages.service.js";
 import { ResealService } from "../dist/vault/reseal.service.js";
 import { SecretBox } from "../dist/vault/secret-box.js";
@@ -39,7 +42,12 @@ const open = (dataKey) => {
   handles.push(handle);
   return handle;
 };
-const jobOn = (handle) => new ResealService(handle, { NODE_ENV: "test" }, new SecretBox(handle.vault, AUTH));
+// Never the dev stack's bucket: a server here has keys of its own.
+const bucket = name.replaceAll("_", "-");
+const store = objectStoreFromEnv({ ...process.env, S3_BUCKET: bucket });
+if (!store) throw new Error("This needs the dev object store (S3_* in .env).");
+const filesOf = (handle) => new RoomFiles(store, handle.vault);
+const jobOn = (handle) => new ResealService(handle, { NODE_ENV: "test" }, new SecretBox(handle.vault, AUTH), filesOf(handle));
 
 /** A server of this repository's on that database: what it printed, once it has stopped or `until` is so. */
 async function start(service, port, env, until = async () => false, most = 40_000) {
@@ -47,7 +55,7 @@ async function start(service, port, env, until = async () => false, most = 40_00
   const args = service === "api" ? ["dist/main.js"] : ["--import", "tsx", "src/main.ts"];
   const child = spawn(process.execPath, args, {
     cwd,
-    env: { ...process.env, DATABASE_URL: url.href, VALKEY_URL: valkey.href, API_PORT: String(port), COLLAB_PORT: String(port), LOG_LEVEL: "warn", NODE_ENV: "test", ...env },
+    env: { ...process.env, DATABASE_URL: url.href, VALKEY_URL: valkey.href, API_PORT: String(port), COLLAB_PORT: String(port), S3_BUCKET: bucket, LOG_LEVEL: "warn", NODE_ENV: "test", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   children.add(child);
@@ -109,6 +117,9 @@ try {
   await db.insert(orgAi).values({ orgId: ORG, provider: "openai", model: "m", vision: false, keySealed: sealToken(AUTH, SECRETS.key, "org-ai-key v1"), keyHint: "5512" });
   await db.insert(githubTokens).values({ userId: PERSON, login: "asha", sealed: sealToken(AUTH, SECRETS.github) });
   await db.insert(webhooks).values({ orgId: ORG, url: "https://example.com", secretSealed: sealToken(AUTH, SECRETS.hook), events: ["room.created"] });
+  const PICTURE = blobKey(ROOM, "ab".repeat(32));
+  await store.ensureBucket();
+  for (const key of [PICTURE, "rooms/THEIRS/one"]) await filesOf(before).put(key, code, "image/png");
   const was = await readable(before);
   check("without a key, a copy of the database shows code and chat", ["code in doc_updates", "code in checkpoints", "chat in messages", "chat in notifications", "variable in rooms"].every((one) => was.includes(one)), was.join(", "));
 
@@ -121,6 +132,8 @@ try {
   ]);
   check("the API seals what was written before, by itself", sealing.running && (await done(idOf(KEY_A))), sealing.said.slice(-500));
   check("in production it doesn't start without a key, and says how to make one", !bare.running && bare.code !== 0 && bare.said.includes("openssl rand -hex 32"), bare.said.slice(-500));
+  const inStore = async (key) => (await store.get(key)).body.includes(SECRETS.code);
+  check("the files in the object store too, but not another installation's", !(await inStore(PICTURE)) && (await inStore("rooms/THEIRS/one")));
   const left = await readable(a);
   check("nothing readable is left in any table", left.length === 0, left.join(", "));
 
@@ -137,8 +150,10 @@ try {
     const [github] = await handle.db.select().from(githubTokens);
     const [hook] = await handle.db.select().from(webhooks);
     const [notice] = await handle.db.select().from(notifications);
+    const picture = await filesOf(handle).get(PICTURE);
     const chat = await new MessagesService(handle).search(ROOM, { q: "MARMALADE staging" });
     return {
+      picture: picture.body.equals(code) && picture.contentType === "image/png",
       update: Buffer.from(vault.openBytes("doc", DOC, update.update)).toString() === `0 ${SECRETS.code}`,
       snapshot: Buffer.from(vault.openBytes("doc", DOC, snapshot.state)).equals(code),
       checkpoint: Buffer.from(vault.openBytes("checkpoint", ROOM, checkpoint.state)).equals(code),
@@ -166,6 +181,8 @@ try {
   // Changing the key: DATA_KEY=new,old.
   const both = open(`${KEY_B},${KEY_A}`);
   await both.db.insert(dataKeys).values({ id: idOf(KEY_B) }).onConflictDoNothing();
+  // One from a server that still had the old key alone.
+  await filesOf(a).put(blobKey(ROOM, "cd".repeat(32)), code, "image/png");
   const [first, second] = [jobOn(both), jobOn(both)];
   check("while it's changing, the page says to keep the old key", (await first.state()).olderKeys[0] === idOf(KEY_A));
   const began = performance.now();
@@ -173,7 +190,7 @@ try {
   const took = performance.now() - began;
   check("two servers don't both do it", did.filter((one) => one.done).length === 1 && did.some((one) => one.sealed === 0), JSON.stringify(did));
   const sealed = Math.max(...did.map((one) => one.sealed));
-  check(`${sealed} things went under the new key`, sealed >= 1_237 && did.every((one) => one.unreadable === 0), JSON.stringify(did));
+  check(`${sealed} things went under the new key`, sealed >= 1_239 && did.every((one) => one.unreadable === 0), JSON.stringify(did));
   console.log(`      in ${Math.round(took)} ms`);
   const keys = (await both.db.select().from(dataKeys)).map((row) => row.id);
   check("the old key is forgotten once nothing needs it", keys.length === 1 && keys[0] === idOf(KEY_B), keys.join(", "));
@@ -205,6 +222,11 @@ try {
 } finally {
   for (const child of children) child.kill();
   await Promise.allSettled(handles.map((handle) => handle.close()));
+  await store.deletePrefix("rooms/").catch(() => {});
+  const gone = new URL(`${process.env.S3_ENDPOINT.replace(/\/+$/, "")}/${bucket}`);
+  const { host: _, ...headers } = signRequest({ method: "DELETE", url: gone, payloadHash: "UNSIGNED-PAYLOAD", region: process.env.S3_REGION || "us-east-1", accessKey: process.env.S3_ACCESS_KEY, secretKey: process.env.S3_SECRET_KEY });
+  const answer = await fetch(gone, { method: "DELETE", headers });
+  check("its bucket is removed", answer.status === 204, `${answer.status} ${await answer.text()}`);
   await main.sql.unsafe(`drop database if exists "${name}" with (force)`).catch((error) => check("its database is removed", false, error.message));
   await main.close();
 }

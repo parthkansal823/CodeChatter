@@ -22,12 +22,14 @@ import { organization, user } from "./auth.js";
 /**
  * The keys (DATA_KEY) that something here is sealed with, by an id that says nothing about them
  * (vault.ts). A server that doesn't have one of them doesn't start (data-keys.ts). `doneAt` is when
- * the API last found everything under the newest.
+ * the API last found everything under the newest. Everything in the object store from before
+ * `filesDoneAt` is under it too, so only newer files are looked at after that.
  */
 export const dataKeys = pgTable("data_keys", {
   id: text().primaryKey(),
   firstUsedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   doneAt: timestamp({ withTimezone: true }),
+  filesDoneAt: timestamp({ withTimezone: true }),
 });
 
 const timestamps = {

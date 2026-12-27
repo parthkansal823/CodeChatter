@@ -23,6 +23,9 @@ export function blobKey(roomId: string, sha256: string): string {
   return `${roomBlobPrefix(roomId)}${sha256}`;
 }
 
+/** What the runner's token to the API is for when it reads and writes a room's blobs. */
+export const roomFilesSubject = (roomId: string): string => `files:${roomId}`;
+
 /** Largest file someone can upload into a room. */
 export const BLOB_MAX_BYTES = 20 * 1024 * 1024;
 /** Largest binary a program in the sandbox can make that comes back into the room (it travels over the agent's stdio). */

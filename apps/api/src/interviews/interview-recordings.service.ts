@@ -3,15 +3,15 @@
  * but interviewers, and deleting them on time. They're among the most personal things this
  * app holds, so each rule here is about what they can't be used for.
  */
-import type { ObjectStore } from "@codechatter/auth/s3";
+import type { RoomFiles } from "../blobs/room-files.js";
 import { RECORDING_SITTING_MAX_BYTES, roomBlobPrefix, type InterviewRecordings, type RecordingStream } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, PayloadTooLargeException, ServiceUnavailableException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, lt, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import type { Env } from "../config/env.js";
-import { DB, ENV, OBJECT_STORE } from "../infra/tokens.js";
+import { DB, ENV, ROOM_FILES } from "../infra/tokens.js";
 import { InterviewsService } from "./interviews.service.js";
 
 const CLEANUP_MS = 60 * 60_000;
@@ -36,7 +36,7 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ENV) private readonly env: Env,
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
     private readonly interviews: InterviewsService,
   ) {}
 
@@ -53,14 +53,14 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
     return this.handle.db;
   }
 
-  private requireStore(): ObjectStore {
-    if (!this.store) throw new ServiceUnavailableException("Recording needs file storage, which isn't set up on this server.");
-    return this.store;
+  private requireFiles(): RoomFiles {
+    if (!this.files) throw new ServiceUnavailableException("Recording needs file storage, which isn't set up on this server.");
+    return this.files;
   }
 
   /** The sitting this person may send a clip of now, or why not: asked before the clip is read, so nobody else can fill the server's memory with one. */
   async sittingFor(roomId: string, userId: string, stream: RecordingStream): Promise<typeof schema.interviews.$inferSelect> {
-    this.requireStore();
+    this.requireFiles();
     const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.roomId, roomId)).limit(1);
     if (!row) throw new NotFoundException("This room isn't an interview.");
     if (row.candidateUserId !== userId) throw new ForbiddenException("Only the candidate's page sends this.");
@@ -74,7 +74,7 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
 
   /** One clip from the candidate's own page, while their sitting runs and only for what they agreed to. */
   async saveClip(roomId: string, userId: string, input: { stream: RecordingStream; startedAt: string; durationMs: number }, contentType: string, bytes: Buffer): Promise<{ id: string }> {
-    const store = this.requireStore();
+    const files = this.requireFiles();
     const row = await this.sittingFor(roomId, userId, input.stream);
 
     const type = contentType.toLowerCase().split(";")[0]!.trim();
@@ -87,7 +87,7 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
     const started = new Date(input.startedAt).getTime();
     const startedAt = new Date(Math.min(now, Math.max(row.startedAt?.getTime() ?? now, started)));
     const key = `${roomBlobPrefix(roomId)}recordings/${row.id}/${input.stream}/${randomUUID()}`;
-    await store.put(key, bytes, type);
+    await files.put(key, bytes, type);
     const [saved] = await this.db
       .insert(schema.interviewRecordings)
       .values({ interviewId: row.id, stream: input.stream, key, contentType: type, bytes: bytes.byteLength, startedAt, durationMs: input.durationMs })
@@ -112,7 +112,7 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
     await this.interviews.asInterviewer(id, userId);
     const [clip] = await this.db.select().from(schema.interviewRecordings).where(and(eq(schema.interviewRecordings.id, clipId), eq(schema.interviewRecordings.interviewId, id))).limit(1);
     if (!clip) throw new NotFoundException("That clip isn't here any more.");
-    const object = await this.requireStore().get(clip.key);
+    const object = await this.requireFiles().get(clip.key);
     if (!object) throw new NotFoundException("That clip isn't here any more.");
     return { body: object.body, contentType: clip.contentType };
   }
@@ -125,25 +125,32 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
     return { orgId: row.orgId, removed };
   }
 
-  /** The bytes first: a row left behind can be deleted later, but bytes with no row would never be found again. */
+  /**
+   * The bytes first: a row left behind can be deleted later, but bytes with no row would never be found again. The row is held
+   * meanwhile, so a clip being sealed again (vault/reseal-files.ts) isn't written back after it's gone.
+   */
   private async removeClips(clips: ReadonlyArray<{ id: string; key: string }>): Promise<number> {
-    const store = this.requireStore();
-    const gone: string[] = [];
+    const files = this.requireFiles();
+    let removed = 0;
     for (const clip of clips) {
+      const mine = eq(schema.interviewRecordings.id, clip.id);
       try {
-        await store.delete(clip.key);
-        gone.push(clip.id);
+        await this.db.transaction(async (tx) => {
+          await tx.select({ id: schema.interviewRecordings.id }).from(schema.interviewRecordings).where(mine).for("update");
+          await files.delete(clip.key);
+          await tx.delete(schema.interviewRecordings).where(mine);
+        });
+        removed++;
       } catch (error) {
         this.logger.warn(`recording ${clip.id} couldn't be deleted: ${String(error)}`);
       }
     }
-    if (gone.length) await this.db.delete(schema.interviewRecordings).where(inArray(schema.interviewRecordings.id, gone));
-    return gone.length;
+    return removed;
   }
 
   /** Whatever has passed its time goes, a batch at a time, without holding anything up for long. */
   async cleanup(now = new Date()): Promise<number> {
-    if (!this.store) return 0;
+    if (!this.files) return 0;
     const before = new Date(now.getTime() - this.env.INTERVIEW_RECORDING_RETENTION_DAYS * 24 * 60 * 60_000);
     const until = Date.now() + CLEANUP_BUDGET_MS;
     let removed = 0;

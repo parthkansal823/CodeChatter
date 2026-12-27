@@ -1,0 +1,1 @@
+ALTER TABLE "data_keys" ADD COLUMN "files_done_at" timestamp with time zone;

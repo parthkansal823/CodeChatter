@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type { ObjectStore } from "@codechatter/auth/s3";
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { blobKey, SANDBOX_BLOB_MAX_BYTES, typeForName, type AgentEvent, type BlobRef, type CheckpointReply, type CheckpointRequest } from "@codechatter/contracts";
+import { SANDBOX_BLOB_MAX_BYTES, typeForName, type AgentEvent, type BlobRef, type CheckpointReply, type CheckpointRequest } from "@codechatter/contracts";
 import {
   createBinaryFileAtPath,
   createFileAtPath,
@@ -23,6 +22,7 @@ import * as Y from "yjs";
 
 import type { AgentChannel, AgentRequest } from "./agent-channel.js";
 import { log } from "./log.js";
+import type { StoredFiles } from "./stored-files.js";
 
 /** Transaction origin for changes that came from the sandbox (not echoed back to it). */
 const FROM_SANDBOX = "sandbox";
@@ -39,16 +39,15 @@ const FROM_SANDBOX = "sandbox";
  * ones (by SHA-256). Up-sync updates them too, so a change that came from the
  * sandbox never goes back into it.
  *
- * Binary files' bytes live in the object store (`blobKey`): going down they're
+ * Binary files' bytes are the API's to keep (stored-files.ts): going down they're
  * fetched and sent base64; coming up they're stored and the file tree gets the
- * blob. Without a store, binary files stay out of the sandbox.
+ * blob. Where a server keeps none, binary files stay out of the sandbox.
  */
 export class DocSync {
   readonly doc = new Y.Doc();
   private readonly socket: HocuspocusProviderWebsocket;
   private readonly provider: HocuspocusProvider;
   private readonly syncedPromise: Promise<void>;
-  private readonly store: ObjectStore | null;
   private agent: AgentChannel | null = null;
   private written = new Map<string, string>();
   private writtenBlobs = new Map<string, string>();
@@ -60,15 +59,14 @@ export class DocSync {
   private pushing: Promise<void> = Promise.resolve();
   /** Changes from the sandbox, applied in the order they came (storing a binary takes a moment). */
   private incoming: Promise<void> = Promise.resolve();
-  private warnedNoStore = false;
+  private warnedNotKept = false;
   /** Folders being opened up now: many files can be refused at once. */
   private opening: Promise<void> | null = null;
 
   constructor(
     private readonly roomId: string,
-    private readonly options: { collabUrl: string; secret: string; store?: ObjectStore | null; openFolders?: () => Promise<void> },
+    private readonly options: { collabUrl: string; secret: string; files: StoredFiles; openFolders?: () => Promise<void> },
   ) {
-    this.store = options.store ?? null;
     const name = filesDocName(roomId);
     this.socket = new HocuspocusProviderWebsocket({ url: options.collabUrl, WebSocketPolyfill: WebSocket as never });
     this.provider = new HocuspocusProvider({
@@ -258,14 +256,9 @@ export class DocSync {
 
   /** A binary a program made: store its bytes, then point the file tree at them. */
   private async blobFromSandbox(path: string, bytes: Buffer): Promise<void> {
-    if (!this.store) {
-      this.warnNoStore(path);
-      return;
-    }
     if (bytes.byteLength > SANDBOX_BLOB_MAX_BYTES) return;
     const blob: BlobRef = { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.byteLength, type: typeForName(path) };
-    const key = blobKey(this.roomId, blob.sha256);
-    if (!(await this.store.head(key))) await this.store.put(key, bytes, blob.type);
+    if (!(await this.options.files.put(blob, bytes))) return this.warnNotKept(path);
     this.written.delete(path);
     this.writtenBlobs.set(path, blob.sha256);
     this.doc.transact(() => {
@@ -280,37 +273,32 @@ export class DocSync {
     for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/", i - 1)) this.dirs.add(path.slice(0, i));
   }
 
-  private warnNoStore(path: string): void {
-    if (this.warnedNoStore) return;
-    this.warnedNoStore = true;
-    log.warn(`room ${this.roomId}: binary files need an object store (S3_*); ${path} and others stay out of sync`);
+  private warnNotKept(path: string): void {
+    if (this.warnedNotKept) return;
+    this.warnedNotKept = true;
+    log.warn(`room ${this.roomId}: binary files need an object store (S3_*, in the API's settings); ${path} and others stay out of sync`);
   }
 
   /** Fetch a binary file's bytes and write them, unless the room has moved on by the time they arrive. */
   private async writeBlob(agent: AgentChannel, path: string, blob: BlobRef): Promise<void> {
-    if (!this.store) {
-      this.warnNoStore(path);
-      return;
-    }
-    const object = await this.store.get(blobKey(this.roomId, blob.sha256)).catch((error: unknown) => {
+    const bytes = await this.options.files.get(blob.sha256).catch((error: unknown) => {
       log.error(`could not fetch ${path} for the sandbox`, error);
-      return null;
+      return undefined;
     });
-    if (!object) {
-      log.warn(`room ${this.roomId}: ${path}'s bytes are missing from the object store`);
-      return;
-    }
+    if (bytes === "not kept") return this.warnNotKept(path);
+    if (bytes === null) log.warn(`room ${this.roomId}: ${path}'s bytes are missing from the object store`);
+    if (!bytes) return;
     if (this.writtenBlobs.get(path) !== blob.sha256 || !agent.alive) return;
-    await this.ask(agent, { op: "write", path, content: object.body.toString("base64"), encoding: "base64" }, 60_000);
+    await this.ask(agent, { op: "write", path, content: bytes.toString("base64"), encoding: "base64" }, 60_000);
   }
 
-  /** Every file of the room as bytes (binary ones from the object store), for a copy outside the sandbox. */
+  /** Every file of the room as bytes (binary ones from where they're kept), for a copy outside the sandbox. */
   async exportFiles(): Promise<Array<{ path: string; data: Buffer }>> {
     const { files, blobs } = this.snapshot();
     const out: Array<{ path: string; data: Buffer }> = [...files].map(([path, text]) => ({ path, data: Buffer.from(text, "utf8") }));
     for (const [path, blob] of blobs) {
-      const object = await this.store?.get(blobKey(this.roomId, blob.sha256)).catch(() => null);
-      if (object) out.push({ path, data: object.body });
+      const data = await this.options.files.get(blob.sha256).catch(() => null);
+      if (Buffer.isBuffer(data)) out.push({ path, data });
     }
     return out;
   }

@@ -4,7 +4,7 @@
  * comes by name only. Nothing here starts a sandbox: files come from the live document.
  */
 import type { AuthSession } from "@codechatter/auth";
-import type { ObjectStore } from "@codechatter/auth/s3";
+import type { RoomFiles } from "../blobs/room-files.js";
 import { blobKey, policyRefusal, type OrgExportProgress, type OrgExportState, type OrgExportTicket, type OrgExportView } from "@codechatter/contracts";
 import { orgPersonFacts, schema, type DbHandle } from "@codechatter/db";
 import { ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
@@ -18,7 +18,7 @@ import { RateLimiter } from "../ai/rate-limit.js";
 import { auditCsv, auditCsvRow } from "../audit/audit-csv.js";
 import { auditItems } from "../audit/audit-items.js";
 import { AuditService } from "../audit/audit.service.js";
-import { DB, OBJECT_STORE, VALKEY } from "../infra/tokens.js";
+import { DB, ROOM_FILES, VALKEY } from "../infra/tokens.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
@@ -82,7 +82,7 @@ export class OrgExportService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(VALKEY) private readonly redis: Redis,
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly stored: RoomFiles | null,
     private readonly rooms: RoomsService,
     private readonly roomRows: RoomsRepository,
     private readonly policies: OrgPoliciesService,
@@ -431,9 +431,9 @@ export class OrgExportService {
       for (const file of page.files) {
         if (file.text !== undefined) yield { path: file.path, data: file.text };
         else if (!file.blob) yield { path: file.path, why: "it's too large" };
-        else if (!this.store) yield { path: file.path, why: "binary files aren't set up on this server" };
+        else if (!this.stored) yield { path: file.path, why: "binary files aren't set up on this server" };
         else {
-          const bytes = await this.store.get(blobKey(roomId, file.blob)).then((object) => object?.body ?? null, () => undefined);
+          const bytes = await this.stored.get(blobKey(roomId, file.blob)).then((object) => object?.body ?? null, () => undefined);
           if (signal.aborted) throw new Stopped();
           yield bytes ? { path: file.path, data: bytes } : { path: file.path, why: bytes === null ? "its contents are no longer stored" : "its contents couldn't be read" };
         }

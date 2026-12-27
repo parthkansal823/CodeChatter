@@ -1,17 +1,18 @@
 import { createAuth, createOriginPolicy, type Auth, type OriginPolicy } from "@codechatter/auth";
 import { SESSION_ENDED_CHANNEL } from "@codechatter/contracts";
-import { objectStoreFromEnv, type ObjectStore } from "@codechatter/auth/s3";
+import { objectStoreFromEnv } from "@codechatter/auth/s3";
 import { createDb, type DbHandle } from "@codechatter/db";
 import { Global, Inject, Module, type OnApplicationShutdown } from "@nestjs/common";
 import { Redis } from "ioredis";
 
+import { RoomFiles } from "../blobs/room-files.js";
 import { ResealService } from "../vault/reseal.service.js";
 import { SecretBox } from "../vault/secret-box.js";
 
 import { loadEnv, type Env } from "../config/env.js";
 import { MailService } from "../mail/mail.service.js";
 import { PreviewHosts } from "../preview/preview-proxy.js";
-import { AUTH, DB, ENV, OBJECT_STORE, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./tokens.js";
+import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tokens.js";
 
 @Global()
 @Module({
@@ -27,7 +28,14 @@ import { AUTH, DB, ENV, OBJECT_STORE, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./t
     },
     MailService,
     { provide: PREVIEW_HOSTS, inject: [ENV], useFactory: (env: Env) => new PreviewHosts(env.PREVIEW_ORIGIN) },
-    { provide: OBJECT_STORE, inject: [ENV], useFactory: (env: Env): ObjectStore | null => objectStoreFromEnv(env) },
+    {
+      provide: ROOM_FILES,
+      inject: [ENV, DB],
+      useFactory: (env: Env, db: DbHandle): RoomFiles | null => {
+        const store = objectStoreFromEnv(env);
+        return store && new RoomFiles(store, db.vault);
+      },
+    },
     {
       provide: ORIGINS,
       inject: [ENV],
@@ -62,7 +70,7 @@ import { AUTH, DB, ENV, OBJECT_STORE, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./t
         }),
     },
   ],
-  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, ORIGINS, PREVIEW_HOSTS, OBJECT_STORE, MailService],
+  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService],
 })
 export class InfraModule implements OnApplicationShutdown {
   constructor(

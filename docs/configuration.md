@@ -20,7 +20,7 @@ In the tables, **Services** says who reads a setting. "Fixed" means `infra/compo
 |---|---|---|
 | `APP_URL` | The address people open. In production Compose makes it from `DOMAIN`, and it has to be `https://`. | api, collab |
 | `BETTER_AUTH_SECRET` | Signs sessions, and encrypts two-factor secrets. 32 characters or more. Changing it signs everyone out, and two-factor sign-in has to be set up again. | api, collab |
-| `DATA_KEY` | Encrypts the code, chat and kept keys in the database. 32 characters or more. If it's lost, they can't be read: keep a copy away from the server. Several with commas between, the newest first, while it's being changed ([how](deploy.md#the-data-key)). Development runs without one, and then keeps them as they are. | api, collab |
+| `DATA_KEY` | Encrypts the code, chat and kept keys in the database, and the files in the object store. 32 characters or more. If it's lost, they can't be read: keep a copy away from the server. Several with commas between, the newest first, while it's being changed ([how](deploy.md#the-data-key)). Development runs without one, and then keeps them as they are. | api, collab |
 | `SERVICE_SECRET` | Signs tokens between services, and room database passwords come from it. 32 characters or more. | api, collab, runner |
 | `DATABASE_URL` | PostgreSQL. Compose makes it from `POSTGRES_PASSWORD`. | api, collab |
 | `VALKEY_URL` | Valkey (or Redis). Fixed. | api, collab |

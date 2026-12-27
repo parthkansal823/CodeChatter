@@ -1,8 +1,7 @@
 import { ensurePersonalOrg, type AuthSession } from "@codechatter/auth";
-import type { ObjectStore } from "@codechatter/auth/s3";
+import type { RoomFiles } from "../blobs/room-files.js";
 import {
   can,
-  roomBlobPrefix,
   type AskQuestionData,
   type AskedQuestion,
   type InterviewInvitation,
@@ -31,7 +30,7 @@ import type { Redis } from "ioredis";
 import { createHash, randomBytes } from "node:crypto";
 
 import type { Env } from "../config/env.js";
-import { DB, ENV, OBJECT_STORE, VALKEY } from "../infra/tokens.js";
+import { DB, ENV, ROOM_FILES, VALKEY } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
@@ -93,7 +92,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ENV) private readonly env: Env,
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
     private readonly rooms: RoomsService,
     private readonly repo: RoomsRepository,
     private readonly runner: RunnerClient,
@@ -742,7 +741,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     await this.rooms.accessChanged(row.roomId);
     await Promise.all([
       this.runner.destroyRoom(row.roomId, user).catch(() => {}),
-      this.store?.deletePrefix(roomBlobPrefix(row.roomId)).catch(() => 0),
+      this.files?.deleteRoom(row.roomId).catch(() => 0),
     ]);
   }
 

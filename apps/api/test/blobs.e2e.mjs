@@ -7,6 +7,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { objectStoreFromEnv } from "@codechatter/auth/s3";
+import { signServiceToken } from "@codechatter/auth/service-token";
 import { blobKey, roomBlobPrefix } from "@codechatter/contracts";
 
 const BASE = process.env.APP_URL ?? "http://localhost:8080";
@@ -19,8 +20,8 @@ function check(name, passed, detail = "") {
 
 function person() {
   const cookies = new Map();
-  return async (path, { method = "GET", json, raw, headers = {} } = {}) => {
-    const response = await fetch(`${BASE}${path}`, {
+  return async (path, { method = "GET", json, raw, headers = {}, to = BASE } = {}) => {
+    const response = await fetch(`${to}${path}`, {
       method,
       signal: AbortSignal.timeout(60_000),
       headers: {
@@ -57,6 +58,7 @@ const PNG = Buffer.concat([
   randomBytes(16),
 ]);
 const SHA = createHash("sha256").update(PNG).digest("hex");
+const API = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000";
 const store = objectStoreFromEnv(process.env);
 const stored = [];
 let other = null;
@@ -93,7 +95,8 @@ try {
   check("an unknown blob is 404", missing.status === 404, missing.status);
   const badSha = await owner(`/api/rooms/${ROOM}/blobs/not-a-hash`);
   check("a malformed hash is 400", badSha.status === 400, badSha.status);
-  const big = await owner(`/api/rooms/${ROOM}/blobs?name=big.bin`, { method: "POST", raw: Buffer.alloc(20 * 1024 * 1024 + 1) });
+  // Straight to the API: Docker Desktop's port forwarding can swallow an answer that comes before the whole body has gone.
+  const big = await owner(`/api/rooms/${ROOM}/blobs?name=big.bin`, { method: "POST", raw: Buffer.alloc(20 * 1024 * 1024 + 1), to: API });
   check("over 20 MB is refused with 413", big.status === 413, big.status);
   const empty = await owner(`/api/rooms/${ROOM}/blobs?name=empty.bin`, { method: "POST", raw: Buffer.alloc(0) });
   check("an empty file is fine", empty.status === 201 && empty.body?.size === 0, empty.status);
@@ -116,6 +119,25 @@ try {
   check("the copy reads back the same", copied.status === 200 && Buffer.compare(copied.bytes, PNG) === 0, copied.status);
   const stealCopy = await editor(`/api/rooms/${ROOM}/blobs/copy`, { method: "POST", json: { from: other, sha256: [SHA] } });
   check("copying from a room you can't see is refused", stealCopy.status === 403 || stealCopy.status === 404, stealCopy.status);
+
+  // What the store has, and who else may read it.
+  if (process.env.DATA_KEY) {
+    const [here, there] = await Promise.all([ROOM, other].map((room) => store.get(blobKey(room, SHA)).then((object) => object.body)));
+    check("the store only has it encrypted", !here.includes(PNG.subarray(0, 16)) && !there.includes(PNG.subarray(0, 16)));
+    check("a copy is encrypted for its own room", Buffer.compare(here, there) !== 0);
+  }
+  const inside = (room, sub, init = {}, sha = SHA) =>
+    fetch(`${API}/api/internal/rooms/${room}/files/${sha}`, { ...init, headers: { ...init.headers, ...(sub && { authorization: `Bearer ${signServiceToken(process.env.SERVICE_SECRET, { aud: "api", sub })}` }) } });
+  const forRunner = await inside(ROOM, `files:${ROOM}`);
+  check("the runner gets it from the API as it was", forRunner.status === 200 && Buffer.compare(Buffer.from(await forRunner.arrayBuffer()), PNG) === 0, forRunner.status);
+  const refused = await Promise.all([inside(ROOM, null), inside(ROOM, `files:${other}`), inside(ROOM, ROOM), inside(ROOM, "runner"), inside(ROOM, null, { method: "PUT", body: PNG })]);
+  check("nobody else does: no token, another room's, or one for something else", refused.every((one) => one.status === 401), refused.map((one) => one.status).join(" "));
+  const bytes = randomBytes(64);
+  const its = createHash("sha256").update(bytes).digest("hex");
+  const wrong = await inside(other, `files:${other}`, { method: "PUT", body: bytes }, SHA.replace(/^./, (c) => (c === "0" ? "1" : "0")));
+  const put = await inside(other, `files:${other}`, { method: "PUT", body: bytes, headers: { "x-file-type": "image/png" } }, its);
+  const back = await owner(`/api/rooms/${other}/blobs/${its}`);
+  check("the runner's own reach the room, under their own name only", wrong.status === 400 && put.status === 204 && back.headers.get("content-type") === "image/png" && Buffer.compare(back.bytes, bytes) === 0, `${wrong.status} ${put.status} ${back.status}`);
 } catch (error) {
   check("no unexpected error", false, error instanceof Error ? error.stack : String(error));
 } finally {

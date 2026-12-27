@@ -15,7 +15,7 @@ flowchart LR
   runner --> collab
   api & collab --> pg[(PostgreSQL)]
   api & collab --> valkey[(Valkey)]
-  api & runner --> s3[(Object store)]
+  api --> s3[(Object store)]
   subgraph room[Each room]
     sandbox[sandbox]
     dbs[(databases)]
@@ -39,7 +39,7 @@ Browsers reach one address. Caddy sends each path to its service: `/` to web, `/
 
 - **Browser to services:** the session cookie, checked on every request.
 - **Service to service:** short-lived tokens signed with `SERVICE_SECRET`, made for one receiver.
-- **Services to the database:** the API and collab encrypt code, chat and keys before they write them, with `DATA_KEY`, which the database never sees ([ADR 0013](adr/0013-encryption-at-rest.md)).
+- **Services to the database:** the API and collab encrypt code, chat, files and keys before they write them, with `DATA_KEY`, which the database never sees ([ADR 0013](adr/0013-encryption-at-rest.md)).
 - **Room rules:** a role gives a fixed set of actions, written once in `packages/contracts/src/permissions.ts`. The API and collab enforce them; the web app reads the same table to hide what you can't do.
 - **Organisation rules:** `packages/contracts/src/org-policy.ts`, also enforced by both.
 

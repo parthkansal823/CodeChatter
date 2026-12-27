@@ -43,7 +43,7 @@ const unused = new UnusedRoomsService(
   { notify: async (notice) => (mailDown ? Promise.reject(new Error("down")) : void told.push(notice)) },
   { destroyRoom: async (room) => void cleared.push(`sandbox ${room}`) },
   audit,
-  { deletePrefix: async (prefix) => void cleared.push(prefix) },
+  { deleteRoom: async (room) => void cleared.push(`files ${room}`) },
 );
 const service = new RetentionService(database, redis, audit, unused);
 const texts = async (room) => (await db.select({ body: schema.messages.body }).from(schema.messages).where(eq(schema.messages.roomId, room))).map((row) => row.body).sort();
@@ -133,7 +133,7 @@ try {
   await repository.markOpened([opened]);
   const gone = await day(14.1);
   check("then the unused ones go, and not one that's been opened, used in any way, an interview or with automations", gone?.rooms === 2 && (await left()) === "Automated,Chatty,Edited,Interview,Opened,Waiting", await left());
-  check("with their files, history and sandbox", cleared.includes(`sandbox ${idle}`) && cleared.includes(`access ${idle}`) && cleared.includes(`rooms/${idle}/`) && (await db.$count(schema.docUpdates, eq(schema.docUpdates.docName, `room:${idle}:files`))) === 0, cleared.join(" "));
+  check("with their files, history and sandbox", cleared.includes(`sandbox ${idle}`) && cleared.includes(`access ${idle}`) && cleared.includes(`files ${idle}`) && (await db.$count(schema.docUpdates, eq(schema.docUpdates.docName, `room:${idle}:files`))) === 0, cleared.join(" "));
   check("each in the audit log by name", written.map((entry) => `${entry.action} ${entry.data.name}`).sort().join() === "room.delete Idle,room.delete Nobody's", JSON.stringify(written));
 
   await db.update(schema.rooms).set({ lastOpenedAt: ago(200), deleteWarnedAt: ago(150) }).where(eq(schema.rooms.id, opened));

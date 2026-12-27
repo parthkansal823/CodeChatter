@@ -1,10 +1,9 @@
-import type { ObjectStore } from "@codechatter/auth/s3";
-import { roomBlobPrefix } from "@codechatter/contracts";
+import type { RoomFiles } from "../blobs/room-files.js";
 import { schema, type DbHandle } from "@codechatter/db";
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { inArray } from "drizzle-orm";
 
-import { DB, OBJECT_STORE } from "../infra/tokens.js";
+import { DB, ROOM_FILES } from "../infra/tokens.js";
 import { RunnerClient } from "../runner/runner.client.js";
 
 const FIRST_RUN_MS = 30_000;
@@ -25,7 +24,7 @@ export class RoomJanitor implements OnApplicationBootstrap, OnApplicationShutdow
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     private readonly runner: RunnerClient,
-    @Inject(OBJECT_STORE) private readonly store: ObjectStore | null,
+    @Inject(ROOM_FILES) private readonly files: RoomFiles | null,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -53,10 +52,9 @@ export class RoomJanitor implements OnApplicationBootstrap, OnApplicationShutdow
 
   /** Delete the stored binary files of rooms that no longer exist. Returns their room codes. */
   async sweepObjects(): Promise<string[]> {
-    if (!this.store) return [];
+    if (!this.files) return [];
     try {
-      const { prefixes } = await this.store.list("rooms/", "/");
-      const seen = prefixes.map((prefix) => /^rooms\/([A-Z0-9]{6})\/$/.exec(prefix)?.[1]).filter((id): id is string => Boolean(id));
+      const seen = (await this.files.rooms()).filter((id) => /^[A-Z0-9]{6}$/.test(id));
       if (!seen.length) return [];
       // Asked now, not with the runner's list above: a room made since then may already have files.
       const live = new Set(
@@ -64,7 +62,7 @@ export class RoomJanitor implements OnApplicationBootstrap, OnApplicationShutdow
       );
       const gone = seen.filter((id) => !live.has(id));
       let objects = 0;
-      for (const id of gone) objects += await this.store.deletePrefix(roomBlobPrefix(id));
+      for (const id of gone) objects += await this.files.deleteRoom(id);
       if (gone.length) this.logger.log(`deleted ${objects} stored files of ${gone.length} deleted rooms: ${gone.join(", ")}`);
       return gone;
     } catch (error) {

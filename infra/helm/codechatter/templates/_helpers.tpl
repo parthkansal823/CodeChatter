@@ -110,7 +110,7 @@ capabilities: { drop: [ALL] }
 {{ include "cc.objectStoreEnv" . }}
 {{- end }}
 
-{{/* The S3-compatible bucket for rooms' binary files, for the API and the runner (nothing when objectStore.endpoint is empty). */}}
+{{/* The S3-compatible bucket for rooms' binary files, for the API (nothing when objectStore.endpoint is empty). */}}
 {{- define "cc.objectStoreEnv" -}}
 {{- with .Values.objectStore }}
 {{- if .endpoint }}

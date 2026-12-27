@@ -389,7 +389,7 @@ the shared dev database.
 
 ## The data key
 
-`DATA_KEY` encrypts the code, chat and keys in the database ([what it covers](security.md#secrets)).
+`DATA_KEY` encrypts the code, chat and keys in the database, and the files and recordings in the object store ([what it covers](security.md#secrets)).
 
 **Keep a copy of it in a password manager.** Without it, neither the database nor any backup of it can be read, by anyone. Don't keep it beside the backups.
 
@@ -466,7 +466,7 @@ On Kubernetes the same settings go in the chart's `ai` values.
 Text files live in the room's document. Binary files (up to 20 MB from an upload, 5 MB from a program in the sandbox) are kept in an **S3-compatible bucket**: AWS S3, Cloudflare R2, Backblaze B2, MinIO or SeaweedFS. Without one, the app works as before: uploads of binary files are refused with a message, and binaries made in a sandbox stay there.
 
 1. Make a private bucket, and a key that can read, write and delete objects in it (nothing else).
-2. Set these in `.env.production` (the API and the runner both use them), then run `dc up -d`:
+2. Set these in `.env.production`, then run `dc up -d`:
    ```
    S3_ENDPOINT=https://s3.eu-west-1.amazonaws.com   # or https://<account>.r2.cloudflarestorage.com, …
    S3_REGION=eu-west-1                               # "auto" on R2
@@ -476,7 +476,9 @@ Text files live in the room's document. Binary files (up to 20 MB from an upload
    ```
 3. Check it: upload an image in a room (Files view, More file actions, Upload files); it opens as an image for everyone, and `ls` in the room's terminal shows it.
 
-Objects are kept under `rooms/<room code>/<sha256>`, and are never served from the bucket directly: browsers get them from the API, which checks the room first. The bucket needs no public access and no CORS. Nothing deletes objects yet when a room or file is deleted (History can still restore them); see the roadmap.
+Objects are kept under `rooms/<room code>/<sha256>`, encrypted with `DATA_KEY` ([the data key](#the-data-key)). Only the API reaches the bucket: browsers get files from it once it has checked the room, and so does the runner. The bucket needs no public access and no CORS. Files are deleted with their room. One deleted from a room stays until then, so History can restore it.
+
+Give each installation a bucket of its own: files of rooms that an installation doesn't know are deleted.
 
 ## gVisor
 
