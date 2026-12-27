@@ -10,38 +10,48 @@ This page is the path from start to launch: the stages in the order they're buil
 
 Both this page and pending.md are updated after every finished piece.
 
-## Where we are (2026-11-06)
+## Where we are (2026-12-27)
 
-- **Done:**
-  - the foundations, the sandbox and most of a full IDE (steps 1–3);
-  - pro editing, including real git in the sandbox (step 7);
-  - collaboration (step 6).
-- **In progress:**
-  - **hardening for launch** (step 10): backups, security, accessibility;
-  - **teams** (step 8): members, invitations, account security;
-  - **platform** (step 9): follow-ups.
+The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. What's left before launch is mostly safety and moving off v1.
 
-  These are mostly with ChatGPT, through the prompts in `docs/handoff/`.
-- **Just done:** interviews and assessments (step 11), and managing a room's people (step 8).
-- **Next:**
-  - security, accessibility and the cutover from v1 (step 10);
-  - the recruiter kit's video (step 12).
+**Happening now**
+- 🟡 **Exporting an organisation:** one download with its members, rules, audit log, and the files and chat of the rooms its owner can open (step 8).
 
-```mermaid
-flowchart TD
-  S1["1 · Foundations ✅"] --> S2["2 · Sandbox: run, terminal, preview ✅"]
-  S2 --> S3["3 · A full IDE 🟡"]
-  S3 --> S4["4 · AI copilot and agent 🟡"]
-  S4 --> S5["5 · Workspace suite 🟡"]
-  S5 --> S6["6 · Collaboration tools ✅"]
-  S6 --> S7["7 · Pro editing ✅"]
-  S7 --> S8["8 · Teams and admin 🟡"]
-  S8 --> S9["9 · Automations and platform 🟡"]
-  S9 --> S10["10 · Hardening and launch 🟡 ← now"]
-  S10 --> S11["11 · Interview mode ✅"]
-  S11 --> S12["12 · Recruiter kit 🟡"]
-  S12 --> S13["13 · Advanced features ⬜"]
-```
+**Next, in this order**
+1. Deleting rooms nobody opens any more, after a time the organisation sets. Off unless it's chosen (step 8).
+2. Before launch: gVisor for the sandbox, a final security review, and the cutover from v1 (step 10).
+3. At the very end, a video explaining every feature (step 12).
+
+**Waiting for the owner**
+- A yes to installing `@better-auth/sso`, for single sign-on.
+- Changing v1's old secrets, choosing hosting, and legal advice before real candidates are recorded.
+
+**Finished lately**
+
+| When | What |
+|---|---|
+| 27 Dec | An organisation's own AI account: its provider, model and key for its rooms |
+| 27 Dec | A new sandbox no longer hangs when Docker loses its connection |
+| 26 Dec | A monthly limit on an organisation's sandbox hours |
+| 26 Dec | A new Databases console: rows to edit, a query editor, a diagram, queries from the AI |
+
+### Every step at a glance
+
+| Step | State | What's left |
+|---|---|---|
+| 1 · Foundations and live editor | ✅ | |
+| 2 · Sandbox: run, terminal, preview | ✅ | |
+| 3 · A full IDE | 🟡 | Extensions from Open VSX, Node debug extras, more for Kubernetes |
+| 4 · AI copilot and agent | 🟡 | The agent approving safe steps by itself, and trying again after an error |
+| 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
+| 6 · Collaboration tools | ✅ | |
+| 7 · Pro editing | ✅ | Pushing from the sandbox's git |
+| 8 · Teams and admin | 🟡 | The export (now), deleting unused rooms, single sign-on |
+| 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
+| 10 · Hardening and launch | 🟡 | gVisor, the final security review, the cutover from v1 |
+| 11 · Interviews and assessments | ✅ | |
+| 12 · Recruiter kit | 🟡 | A GIF and the video |
+| 13 · Advanced features | 🟡 | Suggestion mode, room branches, an AI team, classroom mode |
 
 ---
 
@@ -83,7 +93,7 @@ flowchart TD
   - ✅ IntelliSense for Python, C/C++, Go, Java (TypeScript in the browser); Problems and Check all files
   - ✅ formatters; a shared debugger for Python, C/C++, Go, JavaScript/TypeScript and Java
   - ✅ personal settings synced to your account, Vim and Emacs keys, themes, tasks and `launch.json`
-  - ⬜ Emacs keys, one shared Java language server, Node debug extras, extensions from Open VSX
+  - ⬜ one shared Java language server, Node debug extras, extensions from Open VSX
 - ✅ **Every language** (§14 B): 26 languages in the full image, 20 more fetched the first time a room needs them, any other by a command of the room's own; frameworks recognised from their files
 - ✅ **Room network** and **Docker housekeeping**: isolation, package installs, cleanup
 - ✅ **One-click databases** (§14 D): Postgres, MySQL, MariaDB, MongoDB, Redis; SQLite and DuckDB files; rows to sort, filter, follow and edit, a query editor that knows the tables, queries from the AI, a diagram
@@ -104,7 +114,7 @@ flowchart TD
 - ✅ AI diagram: a Mermaid diagram drawn from the open file, a selection or a description
 - ✅ The AI works out how a project starts, and fills in the Dev server's form for you to check
 - ⬜ Agent auto-approve and retry loop; the agent's own typeface
-- 🟡 Usage: token counts and per-person limits ✅; an organisation's monthly budget ✅
+- ✅ Usage: token counts, per-person limits, and an organisation's monthly budget
 
 ## Step 5 · Workspace suite 🟡
 
@@ -148,6 +158,8 @@ flowchart TD
 - ✅ Audit log with filters and CSV export
 - ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
+- 🟡 An export of a whole organisation (being built)
+- ⬜ Deleting rooms nobody opens any more; SSO and SCIM
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
 - ✅ Usage: runs, time running, sandbox hours and AI tokens by day, room and person, as CSV too, with a monthly AI budget and a monthly limit on sandbox hours: both warn the admins at 80%, then the AI pauses, and stopped sandboxes don't start
 
@@ -157,7 +169,15 @@ flowchart TD
 
 - ✅ Outgoing webhooks: signed, retried, with a delivery log, leases and retention
 - ✅ Dependency alerts from OSV, in a side tool
-- 🟡 Automations on Activepieces' real engine (MIT), in each room's sandbox: flows as files on an n8n-like chart, lit up by real runs, with 195 examples for coding (93 run here), most of n8n's editor (adding anywhere, the menu and keys, undo, data mapping, routers with and and or, notes on the chart, several steps chosen at once, and its commands in the room's palette), trying things (one step on its own, pinned data by hand, the trigger's too, running from a chosen step, and carrying a failed run on from where it stopped), n8n's built-in steps for data, from Filter and Sort to Merge and Compare Datasets, an iCalendar file, data tables kept between runs, AI steps on the room's own AI (Information Extractor, Text Classifier, Sentiment, Summarize), importing n8n's workflows (its graph as our tree, its expressions run as they are, and what isn't here said), and flows turned on with a webhook, a schedule, or something happening in the room (files changing, a Run or tests failing, a commit in a terminal, a chat command such as /deploy, someone let in), or a service's new items (a new row, a new issue), run with nobody in the room, an error flow when one fails, flows calling each other, runs that wait (an hour, or an approval) and carry on, CodeChatter's own steps: run a command in the sandbox, ask the room's AI, post to the room's chat, files between steps (File Helper, CSV, zip) and in the room's own files, the room's connections for its pieces (sealed, never shown again, tried by each piece's own check) and its variables, each flow's timeout, timezone, time saved, which runs are kept and how many, notes and tags on a run, which flows may call a flow, tags on flows, its versions compared and restored, and an Insights page (runs, failures and time saved, by flow and by day), and the internet for them: the services the owner turns on, through the room's own proxy. Next: triggers, connections, the internet, and the rest of n8n's features
+- 🟡 **Automations** on Activepieces' real engine (MIT), in each room's sandbox, with an n8n-like chart lit up by real runs:
+  - ✅ the editor: adding a step anywhere, undo, data mapping, routers, notes on the chart, several steps at once
+  - ✅ starting a flow: a webhook, a schedule, something happening in the room (a file, a failed test, a commit, a chat command), or a service's new items
+  - ✅ steps: n8n's built-in ones for data, files, data tables, AI steps, waiting for a time or an approval, and CodeChatter's own (run a command, ask the room's AI, post to the chat)
+  - ✅ trying things: one step on its own, pinned data, running from a chosen step, carrying a failed run on
+  - ✅ running for real: with nobody in the room, error flows, flows calling flows, timeouts, versions, tags, and Insights
+  - ✅ connections and variables, sealed; the internet only for the services the owner turns on
+  - ✅ 195 examples for coding (93 run here), and importing n8n's workflows
+  - ⬜ an AI agent step, forms, signing in to services with OAuth, services calling in, more services' pieces
 - ✅ Public REST API and the `cc` tool: a room's files in a folder of your own, kept the same both ways, and its commands from a terminal or CI
 - ⬜ Pipelines, Jenkins-style; browser sign-in for the MCP server
 
@@ -168,7 +188,7 @@ flowchart TD
 - ✅ Load test: 500 live connections, p95 under 150 ms, across several processes
 - 🟡 Operations: Prometheus metrics, Grafana and nightly backups ✅; traces ⬜
 - ✅ GitHub Actions CI: lint, types, tests, image builds, vulnerability scan (green on GitHub)
-- ✅ End-to-end tests in CI: green on GitHub, 39 suites in 15 minutes. 3 more go with the next push
+- 🟡 End-to-end tests in CI: green on GitHub when last read (2026-11-06, 39 suites). Many more have been added since, and that run hasn't been read yet
 - ✅ Browser security: a nonce-based security policy, previews in a sandboxed frame, access that really ends when a room goes private or is deleted
 - ✅ Accessibility: no axe violations across the app; Lighthouse 90+ on the marketing page
 - ✅ Limits on the whole API, per person and per address; a test that tries every API route as a stranger, an outsider and a viewer
@@ -199,7 +219,7 @@ flowchart TD
 - ✅ "Try the demo" (one-click guest rooms); showcase mode for free hosting; the demo video script
 - 🟡 README: written for v2 ✅; a GIF and a 2-minute video ⬜ (the owner records them)
 
-## Step 13 · Advanced features ⬜
+## Step 13 · Advanced features 🟡
 
 *Goal: what most IDEs don't have.* Details: §11.
 
@@ -225,7 +245,7 @@ flowchart TD
 - ⬜ AI team, generated tests and docs, AI code review of a change
 - ⬜ Classroom and contest modes
 - ✅ Your data: everything kept about you as a file, and deleting your account; how long an organisation keeps chat and its audit log
-- ⬜ SSO and SCIM, billing, a plugin SDK
+- ⬜ Plans and billing, a plugin SDK
 - ⬜ Hindi interface, mobile layout, embeddable rooms; installs as an app ✅, editing offline ⬜
 
 ## Ideas you picked (§12)

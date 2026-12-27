@@ -9,36 +9,23 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 🟡 means started, ⬜ not started.
 
-## In progress (2026-11-06)
+## In progress (2026-12-27)
 
-- ✅ Checked: ChatGPT's prompt 11 (nightly backups and the restore drill), prompt 10 (account security: profile, password, two-factor, active sessions), prompt 9 (teams: `/orgs/new`, members, `/invite/<id>`) and prompt 13 (webhook leases and retention, the audit CSV, the load test's `WORKERS`).
-- ✅ ChatGPT 22, checked by Claude (2026-11-19): room chat unread counts across devices and room chat search, with three fixes (where counting starts for someone new, the dashboard no longer loading the chat panel, search marks visible in dark). Browser 21/21, PostgreSQL 8/8, API unit tests 30/30, accessibility 164/164; see `roadmap-details.md`.
-- ✅ Just finished by Claude:
-  - accessibility: no axe violations on 93 screens, open files reachable by keyboard, and Lighthouse 90+ on the marketing page (`apps/web/test/a11y.e2e.mjs`);
-  - signing out a device now ends what it has open, at once: the live document, chat, terminals, language servers and the debugger;
-  - the AI's review, further: signals worked out by code, checked quotes, reviewing a whole batch, and a real model (`gemma4:e4b`, in Docker: `pnpm ai:up:gpu`);
-  - recording assessments (webcam and screen, with consent) and the AI's review of a sitting, which points and suggests questions and never decides (step 11);
-  - interviews and assessments as two modes (step 11): live interviews on video with questions asked on the spot and the AI switch; assessments with a paper drawn for each candidate; multiple choice, short answers and system design; the integrity record; results tables; comparing code (`docs/interviews.md`);
-  - managing a room's members (approve, decline, remove, change roles, leave), and the invite link from Share;
-  - the browser security policy, checked against a production build (`docs/adr/0010-content-security-policy.md`);
-  - access ending when a public room goes private or a room is deleted;
-  - the old live-document test working again, in CI (`apps/collab/test/collab.e2e.mjs`);
-  - interview mode (step 11), with the interviewer and candidate room roles (`docs/interviews.md`);
-  - end-to-end tests in CI, green on GitHub (39 suites in 15 minutes, 2026-11-06);
-  - metrics and dashboards checked (ChatGPT 8);
-  - real git in the sandbox (step 7);
-  - binary files, and deleting a room's stored files with the room.
+- 🟡 **Exporting a whole organisation** (step 8, **Claude**): one zip with its members, rules, audit log and usage, and the files and chat of the rooms its owner can open. Rooms they can't open are only listed, so the export is no way round a private room.
+
+What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
-
-1. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
+1. **Claude:** deleting rooms nobody opens any more after a time the organisation sets, off unless it's chosen (step 8).
 2. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
-3. **Claude, at the very end:** a video explaining every feature (step 12).
+3. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
+4. **Claude, at the very end:** a video explaining every feature (step 12).
 
 ## Your actions
 
-- **Commit and push** what's uncommitted (the new end-to-end suites). I read the result from GitHub, so just tell me when it's pushed.
+- **Push** the new commits (Claude commits, you push), then say how the CI run on GitHub went: it can't be read from here.
+- **Say yes or no to installing `@better-auth/sso`:** single sign-on for companies needs it.
 - **Point dev mail at Mailpit:** `.env` sends through real Gmail, so tests that invite people send real mail to addresses that don't exist. Set `SMTP_HOST=localhost`, `SMTP_PORT=1025` and empty `SMTP_USER`/`SMTP_PASS` unless you're testing real delivery. `org-rules` already does this for itself; `org-members` and the interview suites don't.
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
@@ -170,7 +157,6 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
     - **Better than n8n:** several people editing one flow live (n8n allows one editor); flows as files, so they get git, review and History; each room's runs sealed in its own sandbox; AI steps that need no key; an AI that writes a flow from a sentence, checked against the real pieces; a flow's own tests.
     - **Already here in other forms, so not rebuilt:** projects and sharing (rooms and roles), SSO, two-factor, users, source control (the room's git), traces. **Not needed:** n8n's queue mode and workers, as each room has its own.
 - ⬜ **Pipelines, Jenkins-style** (the owner's idea, 2026-11-06): stages and steps in a file in the room, run in its sandbox, with live logs and a run history, started by hand, on a schedule or by a push. Our own rather than embedding Jenkins, which is heavy and hard to make safe for many rooms. Together with the terminals, ports, databases and Kubernetes panel, this is what "DevOps online" means here. The Flow tool's way of running things is there to build on: a build that carries on after the request, with its progress and history in files that any viewer's tool reads (`sandbox/image/flow.py`), and its chart.
-- ⬜ Workflow builder (n8n-style): triggers, actions, conditions, run history
 - ⬜ The API and `cc`, later: binary files, and answers as they're printed for `cc run` (they come at the end now)
 - 🟡 **MCP server.** Done: Nod and other MCP clients work in rooms with a token ([nod.md](nod.md)). **Left:** signing in through the browser (OAuth), which claude.ai's connectors need; trying it by hand with Nod's desktop app, Claude Code and Cursor
 
