@@ -77,6 +77,7 @@ Set these in your values:
 - `objectStore` (endpoint, region, bucket, accessKey, secretKey): an S3-compatible bucket for rooms' binary files (images, PDFs, fonts), reached by the API and the runner. Without it, binary files are off and uploads say so (`docs/deploy.md`, Binary files).
 - Secrets: give `secrets.*`, or let the chart generate them on install. It keeps them on upgrades.
 - The cluster must enforce NetworkPolicies (Calico, Cilium, or kindnet with kube-network-policies, as on Docker Desktop).
+- `runner.sandbox.runtimeClass`: gVisor's RuntimeClass, if people you don't know can run code. Rooms' sandboxes and databases then run behind a kernel of their own instead of the node's. A class the cluster doesn't have stops rooms from starting; they never fall back. Keep swap off on those nodes, as Kubernetes does by default: a gVisor pod's memory limit doesn't count swap.
 - The kubelet should set a pod process limit (`podPidsLimit`). The sandbox limits its own processes, but databases rely on the node's limit.
 
 ## Database backups

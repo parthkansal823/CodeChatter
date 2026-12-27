@@ -4,6 +4,7 @@ import { loadEnv } from "./env.js";
 import { connectKube } from "./kube-sandbox.js";
 import { log } from "./log.js";
 import { RoomRegistry } from "./room-session.js";
+import { missingRuntime } from "./runtime.js";
 import { createRunnerServer } from "./server.js";
 
 /**
@@ -29,6 +30,12 @@ if (!dockerOk) log.warn("Docker is not reachable. Start Docker Desktop; Run and 
 else {
   const image = await docker.getImage(env.SANDBOX_IMAGE).inspect().catch(() => null);
   if (!image) log.warn(`Sandbox image ${env.SANDBOX_IMAGE} not found. Build it with: pnpm sandbox:build`);
+  // Said now, not when the first room finds out: without it no sandbox starts (they never fall back to another runtime).
+  if (env.SANDBOX_RUNTIME && !kube) {
+    const missing = missingRuntime(env, Object.keys(((await docker.info()) as { Runtimes?: object }).Runtimes ?? {}));
+    if (missing) log.error(missing);
+    else log.info(`sandboxes run with ${env.SANDBOX_RUNTIME}`);
+  }
 }
 
 server.listen(env.RUNNER_PORT, env.RUNNER_HOST, () => log.info(`listening on ${env.RUNNER_HOST}:${env.RUNNER_PORT}`));

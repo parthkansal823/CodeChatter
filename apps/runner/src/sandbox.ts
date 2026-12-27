@@ -8,6 +8,7 @@ import { connectAgent } from "./agent-connect.js";
 import { devScriptMounts } from "./dev-scripts.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
+import { hasOwnKernel, isUnknownRuntime, missingRuntime, processesOf, runtimeLimits, runtimeShape, serviceHosts } from "./runtime.js";
 import { freeSubnets } from "./subnets.js";
 import { WARM_MOUNT, warmVolume } from "./warm-cache.js";
 
@@ -218,8 +219,15 @@ export class Sandbox implements RoomSandbox {
     await this.ensure().finally(() => (this.restarting = false));
   }
 
-  /** Docker's stats for the container, or null if it isn't running. No exec needed. */
+  /** Docker's stats for the container, or null if it isn't running. */
   async stats(): Promise<ContainerStats | null> {
+    const stats = await this.dockerStats();
+    if (!stats || !hasOwnKernel(this.env)) return stats;
+    return { ...stats, pids_stats: { current: (await this.countInside()) ?? undefined, limit: this.env.SANDBOX_PIDS } };
+  }
+
+  /** No exec needed. */
+  private async dockerStats(): Promise<ContainerStats | null> {
     if (!this.container || !this.agent?.alive) return null;
     // "one-shot" answers at once instead of waiting for a second CPU sample.
     return (await this.container.stats({ stream: false, "one-shot": true } as { stream: false }).catch(() => null)) as ContainerStats | null;
@@ -230,10 +238,30 @@ export class Sandbox implements RoomSandbox {
    * exec fails). Null if the container isn't up.
    */
   async processes(): Promise<{ current: number; limit: number } | null> {
-    const stats = await this.stats();
+    const stats = await this.dockerStats();
     const current = stats?.pids_stats?.current;
     if (typeof current !== "number") return null;
-    return { current, limit: stats?.pids_stats?.limit ?? this.env.SANDBOX_PIDS };
+    if (!hasOwnKernel(this.env)) return { current, limit: stats?.pids_stats?.limit ?? this.env.SANDBOX_PIDS };
+    // Docker counts the runtime's threads, at least one for each process: only a high count is worth asking about inside.
+    const limit = this.env.SANDBOX_PIDS;
+    return { current: current < limit - 8 ? current : ((await this.countInside()) ?? limit), limit };
+  }
+
+  /**
+   * How many processes (and threads) a sandbox with a kernel of its own has, from that kernel. The agent's user asks, who isn't the one that ran out.
+   * Null if it doesn't answer in a few seconds.
+   */
+  private async countInside(): Promise<number | null> {
+    const ask = async () => {
+      const exec = await this.container!.exec({ Cmd: ["cat", "/proc/loadavg"], User: AGENT_USER, AttachStdout: true, AttachStderr: true });
+      const stream = (await exec.start({ hijack: true, stdin: false })) as Duplex;
+      let text = "";
+      const out = new PassThrough().on("data", (chunk: Buffer) => (text += chunk.toString()));
+      this.docker.modem.demuxStream(stream, out, new PassThrough().resume());
+      await new Promise((resolve) => stream.on("end", resolve).on("error", resolve));
+      return processesOf(text);
+    };
+    return Promise.race([ask().catch(() => null), new Promise<null>((resolve) => setTimeout(resolve, 5000, null).unref())]);
   }
 
   /** Stop the container (idle). The volume, and so the files, stay. */
@@ -339,9 +367,10 @@ export class Sandbox implements RoomSandbox {
     throw new SandboxUnavailableError(`No room left in SANDBOX_SUBNET (${this.env.SANDBOX_SUBNET}) for another room network.`);
   }
 
-  private create(): Promise<Docker.Container> {
+  private async create(): Promise<Docker.Container> {
     const mb = this.env.SANDBOX_MEMORY_MB * 1024 * 1024;
-    return this.docker.createContainer({
+    const hosts = hasOwnKernel(this.env) ? serviceHosts(await roomSubnet(this.docker, this.network)) : [];
+    return createWithRuntime(this.docker, this.env, {
       name: this.name,
       Image: this.image(),
       User: AGENT_USER,
@@ -366,7 +395,8 @@ export class Sandbox implements RoomSandbox {
         Tmpfs: { "/tmp": "rw,exec,nosuid,nodev,size=256m,mode=1777" },
         CapDrop: ["ALL"],
         SecurityOpt: ["no-new-privileges"],
-        PidsLimit: this.env.SANDBOX_PIDS,
+        ...runtimeLimits(this.env, this.env.SANDBOX_PIDS),
+        ...(hosts.length > 0 && { ExtraHosts: hosts }),
         Memory: mb,
         MemorySwap: mb,
         NanoCpus: Math.round(this.env.SANDBOX_CPUS * 1e9),
@@ -385,11 +415,26 @@ export class Sandbox implements RoomSandbox {
     });
   }
 
-  /** The container's shape: with the repo's scripts mounted (development) it's another, for each list of them, so a script added makes it again. */
+  /** The container's shape: another for each runtime, and with the repo's scripts mounted (development), for each list of them, so a script added makes it again. */
   private config(): string {
     const mounts = devScriptMounts(this.env);
-    return mounts.length ? `${CONTAINER_CONFIG}-dev-${createHash("sha256").update(mounts.map((mount) => mount.Target).join(",")).digest("hex").slice(0, 8)}` : CONTAINER_CONFIG;
+    const scripts = mounts.length ? `dev-${createHash("sha256").update(mounts.map((mount) => mount.Target).join(",")).digest("hex").slice(0, 8)}` : "";
+    return [CONTAINER_CONFIG, scripts, runtimeShape(this.env)].filter(Boolean).join("-");
   }
+}
+
+/** A room network's block of addresses. */
+export async function roomSubnet(docker: Docker, network: string): Promise<string> {
+  const subnet = (await docker.getNetwork(network).inspect()).IPAM?.Config?.[0]?.Subnet as string | undefined;
+  if (!subnet) throw new Error(`${network} has no addresses`);
+  return subnet;
+}
+
+/** Make a container that may run a room's code, saying it plainly when Docker doesn't have SANDBOX_RUNTIME. It's never made with another runtime instead. */
+export function createWithRuntime(docker: Docker, env: Env, options: Docker.ContainerCreateOptions): Promise<Docker.Container> {
+  return docker.createContainer(options).catch((error: unknown) => {
+    throw isUnknownRuntime(error) ? new SandboxUnavailableError(missingRuntime(env, []) ?? (error as Error).message) : error;
+  });
 }
 
 /** For Docker inspects: null when the object doesn't exist. */

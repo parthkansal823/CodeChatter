@@ -20,6 +20,8 @@ if (!SECRET) throw new Error("SERVICE_SECRET missing (run with --env-file=../../
 
 const health = await fetch(`${RUNNER}/healthz`).then((r) => r.json());
 const KUBE = health.driver === "kubernetes";
+// gVisor (SANDBOX_RUNTIME) doesn't reach Docker's names: the room's own services are in its hosts file (databases.e2e.mjs has those), so this one goes by address.
+const OWN_KERNEL = health.ownKernel === true;
 const NAMESPACE = health.namespace ?? process.env.SANDBOX_NAMESPACE ?? "dev";
 console.log(`runner ${RUNNER}: ${health.driver ?? "docker"}, namespace ${NAMESPACE}`);
 
@@ -70,7 +72,7 @@ async function dockerRoom() {
   const joined = Object.keys(sandbox.NetworkSettings.Networks);
   record("sandboxIsOnlyOnItsRoomNetwork", joined.length === 1 && joined[0] === roomNetwork, joined.join(","));
 
-  await listener(`cc-e2e-service-${stamp}`, roomNetwork, ["e2e-service"]);
+  const serviceIp = await listener(`cc-e2e-service-${stamp}`, roomNetwork, ["e2e-service"]);
   await docker.createNetwork({ Name: otherNetwork, Internal: true, Options: { "com.docker.network.bridge.gateway_mode_ipv4": "isolated" }, Labels: { "codechatter.e2e": "1" } });
   cleanups.push(() => docker.getNetwork(otherNetwork).remove());
   const otherIp = await listener(`cc-e2e-other-${stamp}`, otherNetwork);
@@ -78,7 +80,7 @@ async function dockerRoom() {
   const [postgres] = await docker.listContainers({ filters: { label: ["com.docker.compose.service=postgres"] } });
   const postgresIp = postgres && Object.values(postgres.NetworkSettings.Networks).map((n) => n.IPAddress).find(Boolean);
   return [
-    ["roomService", "e2e-service", 7000],
+    ["roomService", OWN_KERNEL ? serviceIp : "e2e-service", 7000],
     ["otherRoom", otherIp, 7000],
     ...(postgresIp ? [["appDatabase", postgresIp, 5432]] : []),
     ["hostBridgeGateway", "172.17.0.1", 15432],
@@ -229,7 +231,7 @@ try {
   const blocked = (name) => result[name] !== undefined && result[name] !== "OPEN";
   const all = (...names) => names.filter((name) => targets.some(([n]) => n === name));
 
-  record(KUBE ? "reachesItsRoomService" : "reachesItsRoomServiceByName", result.roomService === "OPEN", JSON.stringify(result));
+  record(KUBE || OWN_KERNEL ? "reachesItsRoomService" : "reachesItsRoomServiceByName", result.roomService === "OPEN", JSON.stringify(result));
   record("cannotReachAnotherRoom", blocked("otherRoom"), result.otherRoom);
   if (result.appDatabase !== undefined) record("cannotReachTheAppDatabase", blocked("appDatabase"), result.appDatabase);
   const host = all("hostBridgeGateway", "hostByName", "dockerDesktopHost");

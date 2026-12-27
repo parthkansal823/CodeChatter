@@ -4,6 +4,8 @@ import type * as k8s from "@kubernetes/client-node";
 import { databasePassword, LABEL_KIND, SPECS, type DatabaseDriver, type Observed } from "./databases.js";
 import type { Env } from "./env.js";
 import { openExec, ROOM_SECRET, roomNamespace, type Kube } from "./kube-sandbox.js";
+import { log } from "./log.js";
+import { runtimeShape } from "./runtime.js";
 import { LABEL_CONFIG, LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, type ExecHandle, type RoomSandbox } from "./sandbox.js";
 
 /** Bumped when a database's StatefulSet changes, so those made before are made again (their data stays) on their next start. */
@@ -84,7 +86,7 @@ export class KubeDatabases implements DatabaseDriver {
       if (missing(error)) return null;
       throw error;
     });
-    if (set && set.metadata?.labels?.[LABEL_CONFIG] !== DATABASE_CONFIG) {
+    if (set && !this.fits(set)) {
       job.detail = "Updating it";
       await this.deleteSet(namespace, kind);
       set = null;
@@ -121,7 +123,24 @@ export class KubeDatabases implements DatabaseDriver {
 
   async resume(roomId: string): Promise<void> {
     const namespace = this.namespace(roomId);
-    for (const set of await this.sets(namespace)) if (!set.spec?.replicas) await this.scale(namespace, set.metadata!.name!, 1).catch(() => {});
+    for (const set of await this.sets(namespace)) {
+      const kind = set.metadata!.name! as DatabaseKind;
+      // One made before SANDBOX_RUNTIME changed isn't woken as it was: the room's SQL runs in it.
+      if (!this.fits(set)) {
+        await this.deleteSet(namespace, kind)
+          .then(() => this.kube.apps.createNamespacedStatefulSet({ namespace, body: this.statefulSet(roomId, kind) }))
+          .catch((error: unknown) => log.warn(`room ${roomId}: couldn't make ${kind} again: ${(error as Error).message}`));
+      } else if (!set.spec?.replicas) await this.scale(namespace, kind, 1).catch(() => {});
+    }
+  }
+
+  /** Made in the shape databases have now, for the runtime sandboxes have now. */
+  private fits(set: k8s.V1StatefulSet): boolean {
+    return set.metadata?.labels?.[LABEL_CONFIG] === this.config();
+  }
+
+  private config(): string {
+    return [DATABASE_CONFIG, runtimeShape(this.env)].filter(Boolean).join("-");
   }
 
   async exec(roomId: string, kind: DatabaseKind, cmd: string[], env: string[], stdin: boolean): Promise<ExecHandle | null> {
@@ -158,7 +177,7 @@ export class KubeDatabases implements DatabaseDriver {
       failureThreshold,
     });
     return {
-      metadata: { name: kind, labels: { ...labels, [LABEL_CONFIG]: DATABASE_CONFIG } },
+      metadata: { name: kind, labels: { ...labels, [LABEL_CONFIG]: this.config() } },
       spec: {
         serviceName: kind,
         replicas: 1,
@@ -167,6 +186,7 @@ export class KubeDatabases implements DatabaseDriver {
         template: {
           metadata: { labels },
           spec: {
+            ...(this.env.SANDBOX_RUNTIME && { runtimeClassName: this.env.SANDBOX_RUNTIME }),
             automountServiceAccountToken: false,
             enableServiceLinks: false,
             terminationGracePeriodSeconds: 15,

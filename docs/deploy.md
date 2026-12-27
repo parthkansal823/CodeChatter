@@ -452,9 +452,31 @@ Text files live in the room's document. Binary files (up to 20 MB from an upload
 
 Objects are kept under `rooms/<room code>/<sha256>`, and are never served from the bucket directly: browsers get them from the API, which checks the room first. The bucket needs no public access and no CORS. Nothing deletes objects yet when a room or file is deleted (History can still restore them); see the roadmap.
 
+## gVisor
+
+By default rooms' code shares the server's kernel. If people you don't know can run code, put gVisor between them: [Security](security.md#the-kernel) says what it protects.
+
+1. **Install it** on the server, on Ubuntu or Debian (gVisor's [own guide](https://gvisor.dev/docs/user_guide/install/) has other ways):
+   ```bash
+   curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor.gpg
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases release main" | sudo tee /etc/apt/sources.list.d/gvisor.list
+   sudo apt-get update && sudo apt-get install -y runsc
+   sudo runsc install                              # adds it to /etc/docker/daemon.json
+   sudo systemctl reload docker
+   docker run --rm --runtime=runsc alpine uname -r # ends in "-gvisor"
+   ```
+   Don't make it Docker's default runtime: the app's own containers and the package proxy need Docker's.
+2. **Turn it on:** set `SANDBOX_RUNTIME=runsc` in `infra/.env.production`, and run `dc up -d`.
+3. **Check:** `dc logs runner` says "sandboxes run with runsc", and **Instance admin → Health** says the same.
+
+Each room's containers are made again the next time it's used, and keep their files and databases. To go back, empty the setting.
+
+**What it costs:** calculating is as fast, and starting a small program takes a few hundredths of a second longer. Work on thousands of small files is four to nine times slower, so installing packages takes longer. [ADR 0011](adr/0011-gvisor.md) has the measurements.
+
+On Kubernetes, set `runner.sandbox.runtimeClass` in the Helm chart to your cluster's RuntimeClass for gVisor.
+
 ## Not in production yet
 
 - **Dev-server previews.** Compose doesn't route `PREVIEW_ORIGIN` yet, so previews are off on one server. The Helm chart has `previewOrigin`.
-- **gVisor** around the sandboxes. [Security](security.md) has the other known gaps.
 - **Several collab instances behind the load balancer.** The Valkey extension already supports this; one instance is plenty to start.
 - **Prebuilt images from CI** (GitHub Actions to GHCR), so the server pulls images instead of building them.

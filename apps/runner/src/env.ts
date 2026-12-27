@@ -37,6 +37,15 @@ const Env = z.object({
   SANDBOX_CPUS: z.coerce.number().positive().default(1),
   SANDBOX_PIDS: z.coerce.number().int().min(32).default(256),
   /**
+   * What runs the containers a room's code can be in (runtime.ts): empty for Docker's own,
+   * or "runsc" for gVisor, once Docker has it. On Kubernetes, a RuntimeClass.
+   */
+  SANDBOX_RUNTIME: z
+    .string()
+    .trim()
+    .regex(/^([a-zA-Z0-9][\w.-]*)?$/, "SANDBOX_RUNTIME must be a runtime's name, like runsc")
+    .default(""),
+  /**
    * Each room's private network is a /26 of this range (1,024 rooms in a /16). Room
    * networks have no address on the host, so the range only has to stay clear of other
    * Docker networks.

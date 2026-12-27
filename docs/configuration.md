@@ -88,6 +88,7 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 | `SANDBOX_MEMORY_MB` | 768 | Memory for each room. |
 | `SANDBOX_CPUS` | 1 | Processors for each room. |
 | `SANDBOX_PIDS` | 256 | Processes for each room. |
+| `SANDBOX_RUNTIME` | empty | `runsc` runs rooms' code behind [gVisor](deploy.md#gvisor), once Docker has it. On Kubernetes, a RuntimeClass. Empty is Docker's own runtime, which shares the server's kernel. |
 | `SANDBOX_IDLE_MINUTES` | 15 | A room with no run and no open terminal sleeps after this. |
 | `RUN_TIMEOUT_MINUTES` | 30 | The longest a run may take. |
 | `SANDBOX_TARGET` | `base` | Production Compose only: `full` builds the image with every language (several GB). |

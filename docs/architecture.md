@@ -76,6 +76,8 @@ The runner has one interface for each job (sandbox, databases, package proxy) an
 - **`docker`** (the default): a few containers for each room, on a network of the room's own.
 - **`kubernetes`**: a namespace for each room, with a NetworkPolicy that does the same.
 
+On either, `SANDBOX_RUNTIME` can put rooms' code behind gVisor, a kernel of its own ([ADR 0011](adr/0011-gvisor.md)).
+
 The same tests run against both.
 
 ## Growing

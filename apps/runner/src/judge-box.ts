@@ -5,7 +5,8 @@ import type Docker from "dockerode";
 
 import type { Env } from "./env.js";
 import { log } from "./log.js";
-import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, USER_ENV, type ExecHandle, type ExecOptions } from "./sandbox.js";
+import { runtimeLimits } from "./runtime.js";
+import { createWithRuntime, LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, USER_ENV, type ExecHandle, type ExecOptions } from "./sandbox.js";
 
 /**
  * A throwaway container for tests a person mustn't see (an interview's hidden tests).
@@ -96,7 +97,7 @@ export class JudgeBox {
     const mounts = options.mounts ?? [];
     const home = mounts.some((mount) => mount.at === "/home/ccuser");
     const mb = env.SANDBOX_MEMORY_MB * 1024 * 1024;
-    const container = await docker.createContainer({
+    const container = await createWithRuntime(docker, env, {
       name: `cc-${env.SANDBOX_NAMESPACE}-judge-${roomId.toLowerCase()}-${randomBytes(4).toString("hex")}`,
       Image: image,
       User: USER,
@@ -118,7 +119,7 @@ export class JudgeBox {
         Mounts: mounts.map((mount) => ({ Type: "volume" as const, Source: mount.volume, Target: mount.at, ReadOnly: true })),
         CapDrop: ["ALL"],
         SecurityOpt: ["no-new-privileges"],
-        PidsLimit: env.SANDBOX_PIDS,
+        ...runtimeLimits(env, env.SANDBOX_PIDS),
         Memory: mb,
         MemorySwap: mb,
         NanoCpus: Math.round(env.SANDBOX_CPUS * 1e9),

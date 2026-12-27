@@ -18,6 +18,14 @@ export function readPrometheusGauge(text: string, name: string): number | null {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+/** What the runner's health check says of where rooms run, in words. An older runner doesn't say what runs their containers. */
+export function runnerDetail(body: { driver?: unknown; runtime?: unknown; ownKernel?: unknown }): string {
+  const driver = body.driver === "docker" || body.driver === "kubernetes" ? body.driver : "unknown";
+  if (body.ownKernel === false) return `Driver: ${driver}. Rooms share the server's kernel.`;
+  if (body.ownKernel === true && typeof body.runtime === "string" && /^[\w.-]{1,64}$/.test(body.runtime)) return `Driver: ${driver}. Rooms run with ${body.runtime}, behind a kernel of their own.`;
+  return `Driver: ${driver}`;
+}
+
 export async function deadline<T>(operation: Promise<T>, ms = 3_000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try { return await Promise.race([operation, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("ProbeTimeout")), ms); })]); }
@@ -67,9 +75,8 @@ export class AdminHealthService {
   private async runner(): Promise<Check> {
     try {
       const response = await fetch(new URL("/healthz", this.env.RUNNER_URL), { signal: AbortSignal.timeout(3_000), redirect: "error" });
-      const body = JSON.parse(await responseText(response)) as { driver?: unknown };
-      const driver = body.driver === "docker" || body.driver === "kubernetes" ? body.driver : "unknown";
-      return this.check("runner", "Runner", response.ok ? "up" : "down", `Driver: ${driver}`);
+      const body = JSON.parse(await responseText(response)) as Parameters<typeof runnerDetail>[0];
+      return this.check("runner", "Runner", response.ok ? "up" : "down", runnerDetail(body));
     } catch { return this.check("runner", "Runner", "down", "The runner health check could not be reached."); }
   }
 

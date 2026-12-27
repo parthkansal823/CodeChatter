@@ -164,6 +164,8 @@ services:
       SANDBOX_MEMORY_MB: ${SANDBOX_MEMORY_MB:-768}
       SANDBOX_CPUS: ${SANDBOX_CPUS:-1}
       SANDBOX_PIDS: ${SANDBOX_PIDS:-256}
+      # runsc: rooms' code behind a kernel of its own (docs/deploy.md, gVisor).
+      SANDBOX_RUNTIME: ${SANDBOX_RUNTIME:-}
       SANDBOX_IDLE_MINUTES: ${SANDBOX_IDLE_MINUTES:-15}
       RUN_TIMEOUT_MINUTES: ${RUN_TIMEOUT_MINUTES:-30}
     volumes: ["/var/run/docker.sock:/var/run/docker.sock"]

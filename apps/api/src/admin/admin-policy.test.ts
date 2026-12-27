@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isRawAdminPath } from "./admin-auth-boundary.js";
-import { readPrometheusGauge } from "./admin-health.service.js";
+import { readPrometheusGauge, runnerDetail } from "./admin-health.service.js";
 import { assertRoleChange, isBanned, isInstanceAdmin } from "./admin-policy.js";
 
 describe("instance administrator authority", () => {
@@ -56,5 +56,16 @@ describe("existing Prometheus gauges", () => {
   it("keeps missing, NaN and invalid resource values unknown rather than zero", () => {
     for (const value of ["", "codechatter_runner_sandboxes NaN", "codechatter_runner_sandboxes +Inf", "codechatter_runner_sandboxes -1"]) expect(readPrometheusGauge(value, "codechatter_runner_sandboxes")).toBeNull();
     expect(readPrometheusGauge("codechatter_runner_sandboxes 0\n", "codechatter_runner_sandboxes")).toBe(0);
+  });
+});
+
+describe("where rooms run, for the health page", () => {
+  it("says whose kernel their code is on", () => {
+    expect(runnerDetail({ driver: "docker", runtime: null, ownKernel: false })).toBe("Driver: docker. Rooms share the server's kernel.");
+    expect(runnerDetail({ driver: "kubernetes", runtime: "gvisor", ownKernel: true })).toBe("Driver: kubernetes. Rooms run with gvisor, behind a kernel of their own.");
+  });
+  it("claims nothing it wasn't told", () => {
+    expect(runnerDetail({ driver: "docker" })).toBe("Driver: docker");
+    expect(runnerDetail({ driver: "<b>", runtime: "<script>", ownKernel: true })).toBe("Driver: unknown");
   });
 });

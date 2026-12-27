@@ -22,12 +22,17 @@ defaults:
 
 jobs:
   e2e:
-    name: Part ${{ matrix.part }} of 3
+    name: ${{ matrix.name }}
     # Each part is a machine with the whole app on it. One that fails doesn't stop the others: they may say more.
+    # The gVisor part runs the sandbox's own suites again, with rooms behind gVisor (docs/deploy.md).
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        include:
+          - { id: "1", name: Part 1 of 3, suites: --part=1/3 }
+          - { id: "2", name: Part 2 of 3, suites: --part=2/3 }
+          - { id: "3", name: Part 3 of 3, suites: --part=3/3 }
+          - { id: gvisor, name: Rooms on gVisor, suites: runtime runner network isolation judge judge-isolated when-broke-runner sandbox-git-runner databases-runner }
     # Pinned, not ubuntu-latest: the browser tests drive the Edge this image comes with.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -60,6 +65,16 @@ jobs:
           # Werk's suites put a stand-in model on Ollama's port.
           sed -i "s|^AI_PROVIDER=.*|AI_PROVIDER=ollama|" .env
           echo "AI_MODEL=stand-in" >> .env
+      - name: Give Docker gVisor, and rooms with it
+        if: matrix.id == 'gvisor'
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases release main" | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq runsc
+          sudo runsc install
+          sudo systemctl restart docker
+          docker run --rm --runtime=runsc alpine uname -r
+          echo "SANDBOX_RUNTIME=runsc" >> .env
       - name: Start the infrastructure
         run: pnpm infra:up
       - name: Set up Docker Buildx
@@ -98,18 +113,19 @@ jobs:
       # Next compiles a page the first time it's asked for. The tests' time limits are for
       # pages that are ready, and a runner's first compile can take minutes.
       - name: Compile the web pages the tests open
+        if: matrix.id != 'gvisor'
         run: |
           for page in /sign-in /dashboard /explore /settings /rooms/E2ETST; do
             code=$(curl -s -m 280 -o /dev/null -w '%{http_code}' "http://localhost:8080$page" || echo failed)
             echo "$page: $code"
           done
       - name: Run the end-to-end suites
-        run: node scripts/e2e-ci.mjs --part=${{ matrix.part }}/3
+        run: node scripts/e2e-ci.mjs ${{ matrix.suites }}
       - name: Keep the logs and screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
-          name: e2e-logs-${{ matrix.part }}
+          name: e2e-logs-${{ matrix.id }}
           path: |
             e2e-logs/
             e2e-dev.log

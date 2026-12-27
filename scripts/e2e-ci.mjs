@@ -25,6 +25,8 @@ const service = (cwd, names) => names.map(([name, file]) => ({ name, cwd, file: 
 const SUITES = [
   ...service("apps/runner", [
     ["runner", "runner"],
+    // On a Docker without gVisor, only that a missing runtime starts nothing.
+    ["runtime", "runtime"],
     ["judge", "judge"],
     ["judge-isolated", "judge-isolated"],
     ["when-broke-runner", "when-broke"],
@@ -60,6 +62,8 @@ const SUITES = [
     ["automation-tables-runner", "automation-tables"],
     ["lighthouse-runner", "lighthouse"],
   ]),
+  // All five databases' images are gigabytes to fetch: only when it's named, as on CI's gVisor machine.
+  ...service("apps/runner", [["databases-runner", "databases"]]).map((suite) => ({ ...suite, onlyNamed: true })),
   ...service("apps/collab", [
     ["collab", "collab"],
     ["checkpoints", "checkpoints"],
@@ -209,7 +213,7 @@ if (unknown.length) {
   process.exit(2);
 }
 // Dealt out one by one, so the slow ones, which sit together in the list, end up apart.
-const chosen = (names.length ? SUITES.filter((suite) => names.includes(suite.name)) : SUITES).filter((_, index) => index % parts === part - 1);
+const chosen = SUITES.filter((suite) => (names.length ? names.includes(suite.name) : !suite.onlyNamed || args.includes("--list"))).filter((_, index) => index % parts === part - 1);
 if (args.includes("--list")) {
   for (const suite of chosen) console.log(suite.name);
   process.exit(0);

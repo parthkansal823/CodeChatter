@@ -3,7 +3,7 @@
 type Range = { start: number; size: number };
 
 const toInt = (ip: string) => ip.split(".").reduce((n, part) => n * 256 + Number(part), 0);
-const toIp = (n: number) => [24, 16, 8, 0].map((shift) => (n >>> shift) & 255).join(".");
+export const toIp = (n: number) => [24, 16, 8, 0].map((shift) => (n >>> shift) & 255).join(".");
 
 /** "10.213.0.0/16" as numbers, or null for anything else (IPv6, a bare address, garbage). */
 export function parseCidr(cidr: string): Range | null {

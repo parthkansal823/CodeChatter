@@ -17,7 +17,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
+1. **Claude:** a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
 2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
@@ -171,7 +171,10 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ Metrics, later:
   - `METRICS_TOKEN` and scraping in the Helm chart;
   - move from `prom-client` to `@prometheus-io/client`.
-- ⬜ Sandbox security: the gVisor runtime
+- ⬜ gVisor, later:
+  - turning it on for a real server: the owner's choice when there's one (`docs/deploy.md`, "gVisor");
+  - installing packages is slower with it: look for a way round that;
+  - "When did it break?" isn't on Kubernetes yet, with or without it.
 - ⬜ Cutover from v1: move the data from MongoDB, then delete `client/` and `server/`
 - ⬜ A final security review
 

@@ -104,6 +104,9 @@ runner:
     memoryMb: 768
     cpus: 1
     pids: 256
+    # A RuntimeClass for the pods rooms' code can be in, as gVisor's ("gvisor" on GKE Sandbox).
+    # Empty: the cluster's default runtime, which shares the node's kernel.
+    runtimeClass: ""
     idleMinutes: 15
     storageGb: 5
     databaseStorageGb: 2

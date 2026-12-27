@@ -5,13 +5,26 @@ import type { Duplex } from "node:stream";
 import { databasePassword, LABEL_KIND, SPECS, type DatabaseDriver, type Observed } from "./databases.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
-import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, roomNetwork, type ExecHandle, type RoomSandbox } from "./sandbox.js";
+import { hasOwnKernel, runtimeLimits, runtimeShape, serviceAddress } from "./runtime.js";
+import {
+  createWithRuntime,
+  LABEL_CONFIG,
+  LABEL_MANAGED,
+  LABEL_NAMESPACE,
+  LABEL_ROLE,
+  LABEL_ROOM,
+  roomNetwork,
+  roomSubnet,
+  type ExecHandle,
+  type RoomSandbox,
+} from "./sandbox.js";
 
 /**
  * The room's databases on Docker: a container each on the room's network,
  * with the kind as its name there, and a volume each for the data. Stop
  * removes the container and keeps the volume; sleeping with the sandbox stops
- * it, and waking starts the containers that slept.
+ * it, and waking starts the containers that slept. One made for another
+ * runtime (SANDBOX_RUNTIME changed) is made again with the same volume.
  */
 export class DockerDatabases implements DatabaseDriver {
   constructor(
@@ -52,7 +65,11 @@ export class DockerDatabases implements DatabaseDriver {
     }
     job.detail = "Starting";
     const container = this.docker.getContainer(this.name(sandbox.roomId, kind));
-    const info = await container.inspect().catch(() => null);
+    let info = await container.inspect().catch(() => null);
+    if (info && !this.fits(info.Config.Labels)) {
+      await this.stop(sandbox.roomId, kind);
+      info = null;
+    }
     if (info?.State.Running) return;
     if (!info) await this.create(sandbox.roomId, kind);
     await container.start();
@@ -81,9 +98,22 @@ export class DockerDatabases implements DatabaseDriver {
   }
 
   async resume(roomId: string): Promise<void> {
-    for (const info of await this.containers(roomId, "exited")) {
-      await this.docker.getContainer(info.Id).start().catch((error: Error) => log.warn(`room ${roomId}: couldn't wake ${info.Labels[LABEL_KIND]}: ${error.message}`));
+    const wake = async (info: Docker.ContainerInfo) => {
+      if (this.fits(info.Labels)) return info.State === "exited" ? this.docker.getContainer(info.Id).start() : undefined;
+      const kind = info.Labels[LABEL_KIND] as DatabaseKind;
+      log.info(`room ${roomId}: making ${kind} again for the runtime sandboxes have now`);
+      await this.stop(roomId, kind);
+      await this.create(roomId, kind);
+      await this.docker.getContainer(this.name(roomId, kind)).start();
+    };
+    for (const info of [...(await this.containers(roomId, "exited")), ...(await this.containers(roomId, "running"))]) {
+      await wake(info).catch((error: Error) => log.warn(`room ${roomId}: couldn't wake ${info.Labels[LABEL_KIND]}: ${error.message}`));
     }
+  }
+
+  /** Made for the runtime sandboxes have now. */
+  private fits(labels: Record<string, string>): boolean {
+    return (labels[LABEL_CONFIG] ?? "") === runtimeShape(this.env);
   }
 
   async exec(roomId: string, kind: DatabaseKind, cmd: string[], env: string[], stdin: boolean): Promise<ExecHandle | null> {
@@ -114,15 +144,17 @@ export class DockerDatabases implements DatabaseDriver {
     const network = roomNetwork(this.env.SANDBOX_NAMESPACE, roomId);
     const labels = { [LABEL_MANAGED]: "1", [LABEL_NAMESPACE]: this.env.SANDBOX_NAMESPACE, [LABEL_ROOM]: roomId, [LABEL_ROLE]: "database", [LABEL_KIND]: kind };
     const mb = spec.memoryMb * 1024 * 1024;
+    const shape = runtimeShape(this.env);
+    const address = hasOwnKernel(this.env) && { IPAMConfig: { IPv4Address: serviceAddress(await roomSubnet(this.docker, network), kind) } };
     // A new volume starts as the image's data folder, owned by its database user.
     await this.docker.createVolume({ Name: this.volume(roomId, kind), Labels: labels });
-    await this.docker.createContainer({
+    await createWithRuntime(this.docker, this.env, {
       name: this.name(roomId, kind),
       Image: spec.image,
       User: spec.user,
       Env: spec.env(password),
       ...(spec.cmd && { Cmd: spec.cmd(password) }),
-      Labels: labels,
+      Labels: { ...labels, ...(shape && { [LABEL_CONFIG]: shape }) },
       // Quick checks while it starts, then a slow one.
       Healthcheck: { Test: ["CMD-SHELL", spec.health], StartPeriod: 180e9, StartInterval: 2e9, Interval: 30e9, Timeout: 10e9, Retries: 3 } as Docker.HealthConfig,
       HostConfig: {
@@ -131,14 +163,14 @@ export class DockerDatabases implements DatabaseDriver {
         Tmpfs: Object.fromEntries(spec.tmpfs.map((path) => [path, "rw,nosuid,nodev,mode=1777,size=64m"])),
         CapDrop: ["ALL"],
         SecurityOpt: ["no-new-privileges"],
-        PidsLimit: 256,
+        ...runtimeLimits(this.env, 256),
         Memory: mb,
         MemorySwap: mb,
         NanoCpus: 1e9,
         Mounts: [{ Type: "volume", Source: this.volume(roomId, kind), Target: spec.data }],
         LogConfig: { Type: "json-file", Config: { "max-size": "2m", "max-file": "1" } },
       },
-      NetworkingConfig: { EndpointsConfig: { [network]: { Aliases: [kind] } } },
+      NetworkingConfig: { EndpointsConfig: { [network]: { Aliases: [kind], ...address } } },
     });
   }
 

@@ -3,7 +3,8 @@ import type Docker from "dockerode";
 
 import type { Env } from "./env.js";
 import { log } from "./log.js";
-import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, roomNetwork, type RoomSandbox, SandboxUnavailableError } from "./sandbox.js";
+import { hasOwnKernel, serviceAddress } from "./runtime.js";
+import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, roomNetwork, roomSubnet, type RoomSandbox, SandboxUnavailableError } from "./sandbox.js";
 
 /** When the proxy is due to go: the sweep removes it then (the later of installs' end and the automations' hosts'). */
 export const LABEL_UNTIL = "codechatter.until";
@@ -128,6 +129,9 @@ export class Egress extends ProxyBase {
     await this.remove(roomId);
     const { env, until } = proxyEnv(plan);
     const mb = 128 * 1024 * 1024;
+    const network = roomNetwork(this.env.SANDBOX_NAMESPACE, roomId);
+    // Only our own code runs in the proxy, and it has names on the internet to look up, so it stays on Docker's own runtime (runtime.ts).
+    const address = hasOwnKernel(this.env) && { IPAMConfig: { IPv4Address: serviceAddress(await roomSubnet(this.docker, network), "egress") } };
     const container = await this.docker.createContainer({
       name: this.name(roomId),
       Image: this.env.SANDBOX_IMAGE,
@@ -158,7 +162,7 @@ export class Egress extends ProxyBase {
         Init: true,
         LogConfig: { Type: "json-file", Config: { "max-size": "1m", "max-file": "1" } },
       },
-      NetworkingConfig: { EndpointsConfig: { [this.wayOut]: {}, [roomNetwork(this.env.SANDBOX_NAMESPACE, roomId)]: { Aliases: ["egress"] } } },
+      NetworkingConfig: { EndpointsConfig: { [this.wayOut]: {}, [network]: { Aliases: ["egress"], ...address } } },
     });
     await container.start();
     // A proxy that can't start (an image from before installs existed) exits at once: say so, not "allowed".

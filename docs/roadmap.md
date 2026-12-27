@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Nothing is half-built: what's next is below.
 
 **Next, in this order**
-1. Before launch: gVisor for the sandbox, a final security review, and the cutover from v1 (step 10).
+1. Before launch: a final security review, and the cutover from v1 (step 10).
 2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | gVisor: a server can run rooms' code behind a kernel of its own, on Docker or Kubernetes |
 | 27 Dec | "Why is this code here?": who wrote a line, when, whether an AI did, and what was said in chat around then |
 | 27 Dec | An organisation can have rooms nobody uses deleted, after telling their owners |
 | 27 Dec | "When did it break?": the edit after which a command stopped working, whose it was and what it changed |
@@ -50,7 +51,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
 | 8 · Teams and admin | 🟡 | Single sign-on |
 | 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
-| 10 · Hardening and launch | 🟡 | gVisor, the final security review, the cutover from v1 |
+| 10 · Hardening and launch | 🟡 | The final security review, the cutover from v1 |
 | 11 · Interviews and assessments | ✅ | |
 | 12 · Recruiter kit | 🟡 | A GIF and the video |
 | 13 · Advanced features | 🟡 | Suggestion mode, room branches, an AI team, classroom mode |
@@ -196,7 +197,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Accessibility: no axe violations across the app; Lighthouse 90+ on the marketing page
 - ✅ Limits on the whole API, per person and per address; a test that tries every API route as a stranger, an outsider and a viewer
 - ✅ Documentation for using, running, securing and building it, checked against the code (`docs/README.md`)
-- ⬜ Sandbox security (gVisor)
+- ✅ Sandbox security: rooms' code can run behind gVisor (`SANDBOX_RUNTIME`, off until a server has it)
 - ⬜ Cutover from v1; a final security review
 
 ## Step 11 · Interviews and assessments ✅

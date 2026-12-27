@@ -35,6 +35,7 @@ await new Promise((resolve, reject) => {
 record("serviceTokenOpensRoomDoc", true, docName);
 
 const dir = `e2e-${Date.now().toString(36)}`;
+const { ownKernel } = await fetch(`${RUNNER}/healthz`).then((r) => r.json());
 const put = (name, content) => createFileAtPath(doc, `${dir}/${name}`, content, null);
 const stateVector = () => Buffer.from(Y.encodeStateVector(doc)).toString("base64");
 
@@ -181,13 +182,15 @@ try {
   record("terminalFilesSyncIntoRoom", fromTerminal === "made in terminal\n", JSON.stringify(fromTerminal));
 
   // 8b. The terminal stays inside the workspace: cd explains, and the kernel (cc-jail) denies the rest.
+  // gVisor's kernel has no Landlock, so cc-jail can't there: the read-only system can be looked at, and nothing of it changed.
   const mark = screen.length;
-  type(`cd .. ; ls / ; cat /opt/ccagent/agent.mjs ; echo "end=$((2+3))"\r`);
+  type(`cd .. ; ls / ; cat /opt/ccagent/agent.mjs | tail -c 20 ; echo x > /opt/ccagent/x ; echo "end=$((2+3))"\r`);
   for (let i = 0; i < 20 && !screen.slice(mark).includes("end=5"); i++) await sleep(250);
   const jailed = screen.slice(mark);
   record(
     "terminalStaysInWorkspace",
-    jailed.includes("outside the workspace") && (jailed.match(/Permission denied/g) ?? []).length >= 2 && !jailed.includes("lib64"),
+    jailed.includes("outside the workspace") &&
+      (ownKernel ? /Permission denied|Read-only file system/.test(jailed) : (jailed.match(/Permission denied/g) ?? []).length >= 2 && !jailed.includes("lib64")),
     jailed.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").slice(-200),
   );
 
@@ -269,7 +272,8 @@ try {
   put("clear.sh", `rm -r "${dir}/tree"; rm "${dir}/emptied/two.txt"\n`);
   await run(`${dir}/clear.sh`);
   for (let tries = 0; tries < 50 && (findByPath(doc, `${dir}/tree`) || findByPath(doc, `${dir}/emptied/two.txt`)); tries += 1) await sleep(100);
-  record("aRemovedFolderGoesFromTheRoom", !findByPath(doc, `${dir}/tree`) && Boolean(findByPath(doc, `${dir}/emptied`)) && !findByPath(doc, `${dir}/emptied/two.txt`), "still there");
+  const left = ["tree", "tree/deep", "tree/deep/one.txt", "emptied", "emptied/two.txt"].filter((path) => findByPath(doc, `${dir}/${path}`));
+  record("aRemovedFolderGoesFromTheRoom", left.join() === "emptied", `left: ${left.join(", ") || "nothing"}`);
 
   // 12. Unsupported files get a clear message.
   put("notes.md", "# hi\n");

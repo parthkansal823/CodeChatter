@@ -6,6 +6,7 @@ import { AgentChannel } from "./agent-channel.js";
 import { databaseEnv, databasePassword, LABEL_KIND } from "./databases.js";
 import type { Env } from "./env.js";
 import { log, messageOf } from "./log.js";
+import { hasOwnKernel, OWN_KERNEL_FILES, ownKernelStats, runtimeShape } from "./runtime.js";
 import {
   LABEL_CONFIG,
   LABEL_MANAGED,
@@ -160,7 +161,8 @@ export class KubeSandbox implements RoomSandbox {
   async stats(): Promise<ContainerStats | null> {
     if (!this.agent?.alive) return null;
     // One process (each step execs the next): after a fork bomb the room's user can't start a second one.
-    const files = ["memory.current", "memory.max", "pids.current", "cpu.stat", "memory.stat"].map((name) => `/sys/fs/cgroup/${name}`);
+    const own = hasOwnKernel(this.env);
+    const files = own ? OWN_KERNEL_FILES : ["memory.current", "memory.max", "pids.current", "cpu.stat", "memory.stat"].map((name) => `/sys/fs/cgroup/${name}`);
     const handle = await this.exec(["cat", ...files], { tty: false, stdin: false }).catch(() => null);
     if (!handle) return null;
     const out = new PassThrough();
@@ -168,6 +170,7 @@ export class KubeSandbox implements RoomSandbox {
     out.on("data", (chunk: Buffer) => (text += chunk.toString()));
     handle.demux(out, new PassThrough().resume());
     await new Promise((resolve) => handle.stream.on("end", resolve).resume());
+    if (own) return ownKernelStats(text, this.env);
     const [current, max, pids] = text.split("\n");
     const field = (name: string) => Number(new RegExp(`^${name} (\\d+)`, "m").exec(text)?.[1] ?? 0);
     const limit = Number(max) || this.env.SANDBOX_MEMORY_MB * 1024 * 1024;
@@ -239,7 +242,7 @@ export class KubeSandbox implements RoomSandbox {
     const aliases = await this.prepare();
     for (let attempt = 1; ; attempt++) {
       const pod = await this.readPod();
-      const replace = pod !== null && (pod.spec?.containers[0]?.image !== this.image() || pod.metadata?.labels?.[LABEL_CONFIG] !== POD_CONFIG || ended(pod));
+      const replace = pod !== null && (pod.spec?.containers[0]?.image !== this.image() || pod.metadata?.labels?.[LABEL_CONFIG] !== this.config() || ended(pod));
       if (replace) await this.deletePod(true);
       if (!pod || replace) await this.createPod(aliases);
       try {
@@ -377,13 +380,19 @@ export class KubeSandbox implements RoomSandbox {
     return aliases;
   }
 
+  /** The pod's shape: another for each runtime. */
+  private config(): string {
+    return [POD_CONFIG, runtimeShape(this.env)].filter(Boolean).join("-");
+  }
+
   private async createPod(aliases: k8s.V1HostAlias[]): Promise<void> {
     const memory = `${this.env.SANDBOX_MEMORY_MB}Mi`;
     await this.kube.core.createNamespacedPod({
       namespace: this.namespace,
       body: {
-        metadata: { name: POD, labels: { ...this.labels("sandbox"), [LABEL_CONFIG]: POD_CONFIG } },
+        metadata: { name: POD, labels: { ...this.labels("sandbox"), [LABEL_CONFIG]: this.config() } },
         spec: {
+          ...(this.env.SANDBOX_RUNTIME && { runtimeClassName: this.env.SANDBOX_RUNTIME }),
           restartPolicy: "Never",
           // No DNS server: the network policy lets nothing out anyway, and a lookup fails at
           // once instead of after the resolver's timeouts. Room services get /etc/hosts entries.

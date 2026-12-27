@@ -75,6 +75,7 @@ import { RagError, searchCodebase } from "./rag.js";
 import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade } from "./preview.js";
 import type { RoomRegistry } from "./room-session.js";
 import { RunError } from "./runs.js";
+import { hasOwnKernel } from "./runtime.js";
 import { FormatError, formatText, MAX_FORMAT_BYTES } from "./format.js";
 import { KubeError, kubeApply, kubeCheck, kubeDelete, kubeObject, kubePower, kubeResources, kubeStatus } from "./kube.js";
 import { LANGUAGE_SERVERS, MAX_LSP_MESSAGE, openLanguageServer } from "./lsp.js";
@@ -91,7 +92,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  * (aud "runner", sub = room id, uid = user); the API has already checked the
  * person's room permissions.
  *
- *   GET  /healthz                   { status, driver, namespace }
+ *   GET  /healthz                   { status, driver, namespace, runtime, ownKernel }
  *   DELETE /rooms/:id               the room was deleted: its containers, volumes and network go
  *   POST /maintenance/prune         { rooms } the rooms that exist (a "maintenance" token); the rest are removed
  *   POST /rooms/:id/runs            start; streams NDJSON RunnerEvents
@@ -198,7 +199,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       // What the driver runs rooms on: Docker, or the cluster (which then needs no Docker at all).
       const up = rooms.kube ? await rooms.kube.core.listNamespace({ limit: 1 }).then(() => true, () => false) : await deps.docker.ping().then(() => true, () => false);
       const status = up ? "ok" : rooms.kube ? "kubernetes unavailable" : "docker unavailable";
-      return json(res, status === "ok" ? 200 : 503, { status, driver: env.RUNNER_DRIVER, namespace: env.SANDBOX_NAMESPACE });
+      return json(res, status === "ok" ? 200 : 503, { status, driver: env.RUNNER_DRIVER, namespace: env.SANDBOX_NAMESPACE, runtime: env.SANDBOX_RUNTIME || null, ownKernel: hasOwnKernel(env) });
     }
 
     const preview = PREVIEW_PATH.exec(url.pathname);

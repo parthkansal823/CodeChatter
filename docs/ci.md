@@ -13,7 +13,7 @@ Jobs have a 30-minute limit; sandbox builds have 60 minutes. Images are built wi
 
 ## End-to-end
 
-The `End-to-end` workflow (`.github/workflows/e2e.yml`) tests the whole app, in three parts side by side, each on a machine with all of it. It runs on pushes to `main`, and by hand from **Actions → End-to-end → Run workflow**. It's separate from `CI`, so a slow or flaky run doesn't hold up CI's checks.
+The `End-to-end` workflow (`.github/workflows/e2e.yml`) tests the whole app, in three parts side by side, each on a machine with all of it. A fourth machine, **Rooms on gVisor**, gives its Docker [gVisor](deploy.md#gvisor) and runs the sandbox's suites again with rooms behind it. It runs on pushes to `main`, and by hand from **Actions → End-to-end → Run workflow**. It's separate from `CI`, so a slow or flaky run doesn't hold up CI's checks.
 
 It starts the dev infrastructure, builds the sandbox's base image (sharing a cache with the `images` job), migrates and seeds the database, starts the dev servers, compiles the pages the tests open, and then runs `scripts/e2e-ci.mjs`. It needs no repository secrets: `.env` comes from `.env.example`, with secrets made for that run.
 

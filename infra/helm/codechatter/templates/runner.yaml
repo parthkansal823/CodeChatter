@@ -123,6 +123,9 @@ spec:
             - { name: SANDBOX_MEMORY_MB, value: {{ .Values.runner.sandbox.memoryMb | quote }} }
             - { name: SANDBOX_CPUS, value: {{ .Values.runner.sandbox.cpus | quote }} }
             - { name: SANDBOX_PIDS, value: {{ .Values.runner.sandbox.pids | quote }} }
+            {{- with .Values.runner.sandbox.runtimeClass }}
+            - { name: SANDBOX_RUNTIME, value: {{ . | quote }} }
+            {{- end }}
             - { name: SANDBOX_IDLE_MINUTES, value: {{ .Values.runner.sandbox.idleMinutes | quote }} }
             - { name: SANDBOX_STORAGE_GB, value: {{ .Values.runner.sandbox.storageGb | quote }} }
             - { name: DATABASE_STORAGE_GB, value: {{ .Values.runner.sandbox.databaseStorageGb | quote }} }

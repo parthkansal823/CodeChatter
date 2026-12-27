@@ -17,9 +17,19 @@ Each room runs in a container of its own (a pod, on Kubernetes) with:
 
 Only the runner can reach Docker or the cluster, and only the API can reach the runner. On Kubernetes, an admission policy also keeps the runner to its rooms' namespaces.
 
-**The limit to know about:** sandboxes share the host's kernel. A bug in the Linux kernel or the container runtime could let code out. gVisor, which would add another wall, is planned and not in place. If you let strangers run code, give CodeChatter a machine of its own.
+### The kernel
 
-*Tests:* `isolation`, `runner` and `network`, in `apps/runner/test`.
+**By default sandboxes share the host's kernel**, as Docker's containers do. A bug in the Linux kernel or the container runtime could let code out.
+
+**With `SANDBOX_RUNTIME=runsc`** everything a room's code can be in runs behind [gVisor](https://gvisor.dev/docs/) instead: a kernel of its own, in a process with few rights, that answers the code's system calls. That's the sandbox, the room's databases (SQL can start programs), and the containers for an interview's hidden tests and "When did it break?". [Deploying](deploy.md#gvisor) has the steps and what it costs.
+
+- It never falls back. If Docker or the cluster doesn't have the runtime, no sandbox starts, and the room says why.
+- The package proxy stays on Docker's own runtime. Only our code runs in it.
+- gVisor has no Landlock, which otherwise keeps terminals and runs out of the sandbox's own system folders. With it, they can look at those folders, which hold nothing secret, and still can't change them.
+
+If you let strangers run code, turn it on, and give CodeChatter a machine of its own.
+
+*Tests:* `isolation`, `runner`, `network` and `runtime`, in `apps/runner/test`. CI runs the sandbox's suites with gVisor too. *Decision:* [ADR 0011](adr/0011-gvisor.md).
 
 ## The network
 
@@ -92,7 +102,7 @@ An organisation's audit log says who did what, when and from which address. Inst
 
 ## Known gaps
 
-- Sandboxes don't use gVisor yet.
+- gVisor is off until you [turn it on](deploy.md#gvisor), so sandboxes share the host's kernel by default.
 - A room's disk use has no limit on Docker.
 - Signing out doesn't end a video call that's under way, or a preview that's already open (its own cookie lasts up to 12 hours, and stops working when the person leaves the room).
 - There's no single sign-on or SCIM.
