@@ -1,1 +1,0 @@
-"""CodeChatter server package."""

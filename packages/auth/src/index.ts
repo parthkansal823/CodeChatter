@@ -9,7 +9,7 @@ import { uuidv7 } from "./ids.js";
 import type { OriginPolicy } from "./origins.js";
 import { schemaShapingOptions } from "./options.js";
 import { passwordGuardHooks } from "./password-guard.js";
-import { hashPassword, isLegacyHash, verifyPassword } from "./password.js";
+import { hashPassword, verifyPassword } from "./password.js";
 import { valkeyStorage } from "./storage.js";
 import { totpReplayHooks } from "./totp-replay.js";
 
@@ -112,7 +112,7 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[]): Re
   };
 }
 
-export { hashPassword, verifyPassword, isLegacyHash, legacyHashForTests } from "./password.js";
+export { hashPassword, verifyPassword } from "./password.js";
 export { uuidv7 } from "./ids.js";
 export { createOriginPolicy, type OriginPolicy } from "./origins.js";
 
@@ -317,20 +317,9 @@ export function createAuth(options: CreateAuthOptions) {
         const organisation = await db.query.organization.findFirst({ where: eq(schema.organization.id, id) });
         if (organisation) requireSharedOrganisation(organisation);
       }),
-      // Upgrade v1 PBKDF2 hashes to argon2id the first time the password is
-      // proven correct; the plaintext exists only during this request.
       after: createAuthMiddleware(async (ctx) => {
         await totpReplay.after(ctx, ctx.context.returned);
         await passwordGuard.after(ctx, ctx.context.returned);
-        if (ctx.path !== "/sign-in/email") return;
-        const session = ctx.context.newSession;
-        const password = (ctx.body as { password?: unknown } | undefined)?.password;
-        if (!session || typeof password !== "string") return;
-        const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);
-        const credential = accounts.find((a) => a.providerId === "credential");
-        if (credential?.password && isLegacyHash(credential.password)) {
-          await ctx.context.internalAdapter.updatePassword(session.user.id, await hashPassword(password));
-        }
       }),
     },
   });

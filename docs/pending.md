@@ -17,7 +17,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Claude:** the cutover from v1 (step 10), before launch, once the owner says what in v1's database should be kept. The owner's other ideas are under steps 9 and 13, with a verdict on each.
+1. **Claude:** the AI agent carrying out safe steps by itself, and trying again after an error (step 4). The owner's other ideas are under steps 9 and 13, with a verdict on each.
 2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 3. **Claude, at the very end:** a video explaining every feature (step 12).
 
@@ -28,7 +28,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - **Point dev mail at Mailpit:** `.env` sends through real Gmail, so tests that invite people send real mail to addresses that don't exist. Set `SMTP_HOST=localhost`, `SMTP_PORT=1025` and empty `SMTP_USER`/`SMTP_PASS` unless you're testing real delivery. `org-rules` already does this for itself; `org-members` and the interview suites don't.
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
-  - rotate every v1 secret (`server/.env`);
+  - change every secret v1 used, where each was made: Google's and GitHub's sign-in, Gmail, and the MongoDB Atlas account (its database is already gone). Their names are in `v1-backup/server.env`, on your disk only; delete that folder once they're changed;
   - add the Google OAuth callback (`http://localhost:8080/api/auth/callback/google`);
   - choose hosting (`docs/deploy.md`).
 - **Later:** `prom-client` was deprecated in August 2026 in favour of `@prometheus-io/client`, so moving to it is a package change for you to approve. (Installing `prom-client` made pnpm keep two copies of drizzle; `@opentelemetry/api` at the root fixed that, with your OK.)
@@ -175,7 +175,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - turning it on for a real server: the owner's choice when there's one (`docs/deploy.md`, "gVisor");
   - installing packages is slower with it: look for a way round that;
   - "When did it break?" isn't on Kubernetes yet, with or without it.
-- ⬜ Cutover from v1: move the data from MongoDB, then delete `client/` and `server/`
 - ⬜ Three packages with published problems we can't update yet, none rated high. Each is fixed only in a version the package that brings it in doesn't take:
   - `minimatch` (through `vscode-languageclient`, in the browser): a bad file pattern could slow down the tab it's in;
   - `katex` (through `mermaid`): low;

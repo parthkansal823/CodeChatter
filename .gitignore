@@ -13,29 +13,19 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-server/ws-debug.log
 
 # Environment files
 .env
 .env.local
 .env.*.local
 .env.production
-client/.env
-client/.env.local
-client/src/.env
-server/.env
-server/.env.local
 !.env.example
-!client/.env.example
-!server/.env.example
 
-# Node / frontend
+# Node
 node_modules/
-client/node_modules/
-client/dist/
 dist/
 
-# Python / backend
+# Python (the sandbox's scripts)
 __pycache__/
 *.py[cod]
 *.pyo
@@ -45,15 +35,8 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
-server/venv/
-server/__pycache__/
 
-# Local app data
-server/data/*
-!server/data/.gitkeep
-!server/data/README.md
-
-# v2 monorepo build output and caches
+# Build output and caches
 .next/
 .turbo/
 next-env.d.ts
@@ -94,3 +77,6 @@ e2e-logs/
 # Load test output (apps/collab/test/load.mjs)
 apps/collab/test/load-report.json
 apps/collab/load-*.log
+
+# What v1 left that git never had (its .env): this machine only, delete it once its secrets are changed
+/v1-backup/

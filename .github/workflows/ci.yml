@@ -194,7 +194,7 @@ jobs:
           output: trivy-results.sarif
           exit-code: '1'
           limit-severities-for-sarif: 'true'
-          skip-dirs: .git,**/node_modules,**/.next,**/dist,client,server,spikes
+          skip-dirs: .git,**/node_modules,**/.next,**/dist,spikes
           cache-dir: ${{ runner.temp }}/trivy-cache
           timeout: 10m
       - name: Upload Trivy findings to GitHub code scanning

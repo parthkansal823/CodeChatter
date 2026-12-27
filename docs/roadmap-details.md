@@ -815,7 +815,12 @@ What's left is in `docs/pending.md` under step 11.
 
   Still to do:
   - the workflow's first run on GitHub.
-- ⬜ **Cutover from v1:** move the data from MongoDB, then delete `client/` and `server/`.
+- ✅ **Cutover from v1** (2026-12-27; the owner left the choice to Claude): v2 starts fresh.
+  - **Its database:** the address in v1's settings no longer exists (no DNS record for the Atlas cluster), so there were no accounts, rooms or chats to move. Its folder of rooms held one empty file.
+  - **Deleted:** `client/`, `server/`, and v1's `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml` and `ruff.toml` at the root. The last commit with them is `f4753fa`.
+  - **Kept:** `server/.env`, which git never had, as `v1-backup/server.env` on the owner's machine (git and Docker ignore it), so the old secrets can be found and changed.
+  - **Sign-in:** the code that took v1's PBKDF2 passwords is gone (`packages/auth/src/password.ts`). No account used it.
+  - **Tests:** auth 39 unit tests, `wrong-passwords` 21/21, `account-security` 32/32 and `auth-flow` 11/11.
 - ✅ **Security review** (2026-12-27): every way in read as an attacker would, and tried on a running app where it was in doubt. The list of what was found, and what it didn't cover, is in `docs/security.md`.
   - WebSocket requests: `apps/api/src/realtime/upgrades.ts` (`guardUpgrades`, first in `main.ts`; `upgradeUrl`; `acceptSocket`), and the same in the runner's `server.ts`. Node hands such a connection over with nobody listening for its errors, and an error nobody listens for ends the process; so did `new URL("//")`. The broken address went through Caddy too, tried with a throwaway one. Socket.IO takes WebSockets only, as the browser asks for.
   - Previews: `apps/api/src/runner/preview-path.ts` judges a path by where the URL parser takes it, for previews and for API Studio's calls to the sandbox; `requestUrl` in `apps/runner/src/preview.ts` checks again.
@@ -2759,6 +2764,6 @@ A real cluster normally needs privileged containers. Those can't be given to cod
 
 ## Housekeeping (owner actions)
 
-- Rotate every v1 secret (`server/.env`) before any deployment.
+- Change every secret v1 used (`v1-backup/server.env` has their names) before any deployment.
 - Add `http://localhost:8080/api/auth/callback/google` to the Google OAuth client. Create a GitHub OAuth App to enable GitHub sign-in.
 - Choose hosting: Azure for Students with a college email, or your own PC with Tailscale Funnel. See `docs/deploy.md`.

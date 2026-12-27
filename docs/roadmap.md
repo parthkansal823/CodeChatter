@@ -12,17 +12,16 @@ Both this page and pending.md are updated after every finished piece.
 
 ## Where we are (2026-12-27)
 
-The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. What's left before launch is mostly safety and moving off v1.
+The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting, and changing the old secrets.
 
 **Happening now**
 - Nothing is half-built: what's next is below.
 
 **Next, in this order**
-1. Before launch: the cutover from v1 (step 10).
+1. The AI agent carrying out safe steps by itself, and trying again after an error (step 4).
 2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
-- What to keep from v1: move its people, rooms and chat over, or start fresh. Nothing of v1's is moved or deleted before that.
 - A yes to installing `@better-auth/sso`, for single sign-on.
 - Changing v1's old secrets, choosing hosting, and legal advice before real candidates are recorded.
 
@@ -30,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | The cutover from v1: its code is gone from the repository (git's history has it), and v2 starts fresh |
 | 27 Dec | Guessing at one account's password stops after ten, from however many addresses, without keeping its owner out |
 | 27 Dec | Packages with published security problems updated: none rated high is left |
 | 27 Dec | The security review before launch: every way in tried as an attacker would, six problems fixed |
@@ -55,7 +55,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
 | 8 · Teams and admin | 🟡 | Single sign-on |
 | 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
-| 10 · Hardening and launch | 🟡 | The cutover from v1 |
+| 10 · Hardening and launch | 🟡 | Deploying, when the owner chooses where; traces |
 | 11 · Interviews and assessments | ✅ | |
 | 12 · Recruiter kit | 🟡 | A GIF and the video |
 | 13 · Advanced features | 🟡 | Suggestion mode, room branches, an AI team, classroom mode |
@@ -205,7 +205,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ A security review of every way in, with what it found fixed and tested ([what and how](security.md#the-review-before-launch))
 - ✅ Packages with published security problems updated (`ws`, `engine.io`, `nodemailer` and ten more)
 - ✅ Wrong passwords limited for each account, as well as for each address
-- ⬜ Cutover from v1
+- ✅ Cutover from v1: `client/` and `server/` are gone, and nothing had to be moved
 
 ## Step 11 · Interviews and assessments ✅
 

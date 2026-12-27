@@ -1,6 +1,6 @@
 # ADR 0004: The v2 stack is TypeScript end to end
 
-- **Status:** Accepted (2026-09-24). Supersedes ADR 0002.
+- **Status:** Accepted (2026-09-24). Supersedes ADR 0002. The cutover from v1 was done on 2026-12-27, with nothing moved over: see Consequences.
 - **Decided by:** the project owner. The engineering trade-offs are recorded below.
 
 ## Decisions
@@ -31,7 +31,7 @@
 
 ## Consequences
 
-- The Python backend is rewritten. v1 (`client/`, `server/`) keeps running until the Phase 3 cutover.
+- The Python backend is rewritten. v1 (`client/`, `server/`) stayed until the cutover, on 2026-12-27; its code is in git's history (the last commit with it is `f4753fa`).
 - The 44 pytest cases become the regression checklist for the Vitest suite.
-- A one-shot migration (`tools/migrate-v1`) moves MongoDB data to Postgres. Legacy PBKDF2 hashes are verified on sign-in, then rehashed to argon2id.
+- A one-shot migration (`tools/migrate-v1`) was planned, to move MongoDB's data to Postgres and take v1's PBKDF2 passwords. It was never needed: by the cutover v1's database was gone (its address no longer exists), so v2 started fresh, and the code that took the old passwords was removed.
 - New spikes: **S1b** (editor stack under Turbopack), **S3b** (two Hocuspocus instances plus the Redis extension, with chaos testing), and **S6** (Better Auth + NestJS + Next.js behind Caddy).

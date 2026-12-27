@@ -1,22 +1,8 @@
 .git
 .gitignore
 
-client/node_modules
-client/dist
-client/.env
-client/.env.local
-client/src/.env
-
-server/venv
-server/.env
-server/.env.local
-server/data
-server/__pycache__
-
 **/__pycache__
 *.pyc
-
-# v2 monorepo
 **/node_modules
 **/.next
 **/.turbo
@@ -24,3 +10,4 @@ server/__pycache__
 **/.env
 **/.env.local
 spikes
+v1-backup

@@ -381,9 +381,9 @@ the shared dev database.
 - **Compose stops with a clear message** if a required secret is empty.
 - **Caddy exposes HTTP/HTTPS; LiveKit exposes only media and TURN.** Postgres and Valkey have no public ports, and LiveKit signalling stays behind Caddy.
 - **The app containers run as the unprivileged `node` user.**
-- **Images never contain `.env` files, v1 code, or spikes.** The Dockerfile has its own allow-list ignore file.
+- **Images never contain `.env` files or spikes.** The Dockerfile has its own allow-list ignore file.
 
-**Before the first deploy, rotate every secret that v1 used** (`server/.env`): the OAuth client secrets, the Gmail App Password, and the database credentials. Then put the new values in `infra/.env.production` only.
+**Before the first deploy, rotate every secret the old app (v1) used:** the Google and GitHub client secrets, the Gmail sign-in, and the database's. Their names are in `v1-backup/server.env` on the owner's machine, which can go once they're changed. Put the new values in `infra/.env.production` only.
 
 ## Interviews and assessments
 
