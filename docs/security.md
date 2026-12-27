@@ -145,13 +145,13 @@ An organisation's audit log says who did what, when and from which address. Inst
 - gVisor is off until you [turn it on](deploy.md#gvisor), so sandboxes share the host's kernel by default.
 - On Docker a room's disk use is counted every 20 seconds or so, not held to a size as on Kubernetes, so a program can go over for a moment, and one that hides its files (a folder nobody may open, a deleted file still open) isn't counted in full. What a room's databases take isn't counted either. The server's own guard is behind all of these: when the disk is nearly full nothing starts, and whoever is writing to it stops.
 - Without its [directory](scim.md) connected, someone shut out only at their organisation's identity provider stays in until their sign-in ends, 12 hours at the shortest. Removing them from the organisation takes effect at once.
-- An outside security review hasn't been done. Claude has done [one from the inside](#the-review-before-launch).
+- An outside security review hasn't been done. [One from the inside](#the-review-before-launch) has.
 - While someone is guessing at your account, signing in with a password from a browser you've never used for it is refused as well. Set a new password from the link in your mail, or use Google or GitHub if you've connected them.
 - On Kubernetes, previews are by default under the app's own domain (`preview.<host>`), where a page can set cookies that the app also gets. Give them a domain of their own with `previewOrigin`.
 
 ## The review before launch
 
-On 27 December 2026, Claude read every way into the app as an attacker would, and tried what looked doubtful on a running one. These were found and fixed:
+On 27 December 2026, every way into the app was read as an attacker would, and what looked doubtful was tried on a running one. These were found and fixed:
 
 | What could happen | Who could do it | Now |
 |---|---|---|

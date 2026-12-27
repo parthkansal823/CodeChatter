@@ -3,28 +3,28 @@
 Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([roadmap.md](roadmap.md)). It's updated with the pathway after every finished piece. A finished piece leaves this page, and its write-up goes into [roadmap-details.md](roadmap-details.md).
 
 **Who:**
-- **Claude:** built in this repository's sessions.
-- **ChatGPT N:** a prompt in `docs/handoff/chatgpt-N-*.md`. You paste it in, bring the answer back, and Claude checks it before it counts as done.
+- **ChatGPT N:** a prompt in `docs/handoff/chatgpt-N-*.md`. You paste it in and bring the answer back, and it's checked before it counts as done.
 - **You:** the owner's own actions.
+- Everything else is built in this repository, one piece at a time.
 
 🟡 means started, ⬜ not started.
 
 ## In progress (2026-12-27)
 
-- **Claude:** step 5's API Studio: multipart bodies, WebSocket requests and server-sent events.
+- Step 5's API Studio: multipart bodies, WebSocket requests and server-sent events.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
-1. **Claude:** the owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
+1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
-3. **Claude, at the very end:** a video explaining every feature (step 12).
+3. At the very end, a video explaining every feature (step 12).
 
 ## Your actions
 
-- **Push** the new commits (Claude commits, you push), then say how the CI run on GitHub went: it can't be read from here.
-- **Keep a copy of `DATA_KEY`** from `.env` in a password manager. Claude made one on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat, interviews, files and saved keys there can't be read.
+- **Push** the new commits, then say how the CI run on GitHub went: it can't be read from here.
+- **Keep a copy of `DATA_KEY`** from `.env` in a password manager. It was made on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat, interviews, files and saved keys there can't be read.
 - **Put the new Google secret in `.env`** (`GOOGLE_CLIENT_SECRET`): it still has the one v1 used, so signing in with Google stops working here once Google drops the old one. Restart the API afterwards.
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
@@ -105,7 +105,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 6 · Collaboration tools
 
 - ⬜ **TURN over TLS on a real server:** it's been rehearsed locally, but not with a public certificate from a network that only allows HTTPS. Try that when deploying, with the check in `docs/deploy.md`.
-- ⬜ Binary files (**Claude**):
+- ⬜ Binary files:
   - collect stored objects that no file or checkpoint uses any more;
   - binary files in GitHub import and commits;
   - a streaming download.
@@ -128,7 +128,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ Dependencies:
   - a per-person rate limit;
   - a fade that shows the side tabs scroll.
-- 🟡 **Automations on Activepieces' real engine** (the owner's decision, 2026-11-07, with Pipelines; **Claude**). Part one is done (roadmap-details, "Automations, part one"): the engine and 44 pieces in the sandbox, flows as files, the tool and its chart, 179 examples. Part two, most of n8n's editor, too ("Automations, part two"). What's left is below, from step 4, and the n8n list after it.
+- 🟡 **Automations on Activepieces' real engine** (the owner's decision, 2026-11-07, with Pipelines). Part one is done (roadmap-details, "Automations, part one"): the engine and 44 pieces in the sandbox, flows as files, the tool and its chart, 179 examples. Part two, most of n8n's editor, too ("Automations, part two"). What's left is below, from step 4, and the n8n list after it.
   - **What was tried, and why it's built this way:**
     - **n8n:** its licence only lets it be given to others free of charge for non-commercial purposes. Its features are the checklist; nothing of it is copied.
     - **Activepieces' builder embedded:** enterprise only, "From $36k a year". The owner doesn't want anything paid.
@@ -182,7 +182,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Bugs to look at
 
 
-## Step 11 · Interview mode: after launch (**Claude**)
+## Step 11 · Interview mode: after launch
 
 Interviews and assessments are done (`docs/interviews.md`). What's left:
 
@@ -196,7 +196,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 
 ## Step 12 · Recruiter kit
 
-- ⬜ **The very last piece** (**Claude**; the owner's request, 2026-11-06): a good video explaining every feature and how it all fits together, made once the features are done. Recorded from the real app, driven by a script. `docs/demo-script.md` is a starting point, and the README's GIF can come from the same recording.
+- ⬜ **The very last piece** (the owner's request, 2026-11-06): a good video explaining every feature and how it all fits together, made once the features are done. Recorded from the real app, driven by a script. `docs/demo-script.md` is a starting point, and the README's GIF can come from the same recording.
 
 ## Step 13 · Advanced features
 

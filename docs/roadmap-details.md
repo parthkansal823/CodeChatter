@@ -86,7 +86,7 @@ Statuses here match the pathway. When a piece is finished, its write-up is added
   - **Search:** literal, case-insensitive AND terms, including `%` and `_`, with highlights, author/time, 50-result pages and a jump into surrounding history. Submitting the same search refreshes newly matching messages. Integration posts remain searchable.
   - **Where:** `packages/contracts/src/chat-unread.ts`, API `messages/`, web `chat-panel.tsx` and the room/dashboard unread integration. Migrations `0017` and `0018` persist read cursors and index eligible messages; both are already present locally. No new migration was needed for the final automation exclusion.
   - **Verification:** API chat unit tests 28/28; browser `apps/web/test/chat-unread.e2e.mjs` 21/21 with two devices, delayed responses and fixture cleanup; PostgreSQL `apps/api/test/chat-unread.e2e.mjs` 6/6 with all fixtures rolled back. Contracts build, API/web typechecks and scoped web lint passed. Both end-to-end suites are registered in `scripts/e2e-ci.mjs`.
-  - **Checked by Claude (2026-11-19):** the diff read against the brief; its checks run again; and the button, dashboard, the "New messages" line and search looked at in a browser, light, dark and phone width. Fixed:
+  - **Checked (2026-11-19):** the diff read against the brief; its checks run again; and the button, dashboard, the "New messages" line and search looked at in a browser, light, dark and phone width. Fixed:
     - **Where counting starts:** someone with no read position counted the room's whole history, so a new member (and every member, when this shipped) opened every room to 99+. A member now counts from when they joined (`room_members.created_at`), and a visitor from their first look (`registerChatReaderQuery`), until they've read something.
     - **The dashboard loaded the chat panel** to show a count: the hook is now `components/room/chat-unread.ts`.
     - **A search's marked words** were barely visible in dark: now stronger, and bold, not colour alone.
@@ -320,7 +320,7 @@ Tests:
     - **One renderer:** the `.mmd` preview and Markdown share it (`mermaid-renderer.ts`, `use-mermaid-drawing.ts`, `mermaid-problem.ts`). Drawings are made one at a time, as Mermaid's settings are shared: a very slow diagram still holds up the next.
     - **Where:** `editor/markdown-preview.tsx` (`MarkdownPre`), `markdown-mermaid.tsx`, `markdown-mermaid-utils.ts` (the remark plugin marking the blocks), and the shared files above; `mermaid-preview.tsx` now uses them.
     - **Tests:** unit `markdown-mermaid-utils.test.ts`, `mermaid-problem.test.ts` and `preview-kind.test.ts` (26/26), browser `markdown-mermaid.e2e.mjs` (29/29: diagrams, mistakes, the theme, drawing near the screen, the script attempts, a block too big) and `mermaid.e2e.mjs` (13/13).
-    - **Checked by Claude:** the diff read against the brief, its tests run again, the web typecheck (clean for its files), accessibility (166/166), and a README with two diagrams, a broken one and JavaScript looked at in a browser, light and dark: nothing to fix.
+    - **Checked:** the diff read against the brief, its tests run again, the web typecheck (clean for its files), accessibility (166/166), and a README with two diagrams, a broken one and JavaScript looked at in a browser, light and dark: nothing to fix.
 - ✅ **Notes:** shared notes, private notes, and a shared focus timer, in a Notes side panel (`tools/notes`) beside Chat and AI. The Docs tool keeps the pages that last; this is the scratchpad.
   - Room notes are rich text edited together, with carets. They live in `room:ID:notes`, which anyone who can chat may write, viewers included.
   - My notes are in `room:ID:mine:<your id>`, which collab opens for no one else. The AI's room activity leaves them out.
@@ -836,7 +836,7 @@ What's left is in `docs/pending.md` under step 11.
 
   Still to do:
   - the workflow's first run on GitHub.
-- ✅ **Cutover from v1** (2026-12-27; the owner left the choice to Claude): v2 starts fresh.
+- ✅ **Cutover from v1** (2026-12-27): v2 starts fresh.
   - **Its database:** the address in v1's settings no longer exists (no DNS record for the Atlas cluster), so there were no accounts, rooms or chats to move. Its folder of rooms held one empty file.
   - **Deleted:** `client/`, `server/`, and v1's `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml` and `ruff.toml` at the root. The last commit with them is `448eeaf`.
   - **Its settings file,** which git never had, was kept on the owner's machine until they had changed the secrets in it, and then deleted (both 27 December).
@@ -2299,7 +2299,7 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
   - Tests:
     - `extensions/toggle.test.ts`, `block-move.test.ts` and `markdown.test.ts` (26/26, with tsx);
     - `docs-blocks.e2e.mjs` (17/17): two people, each one's own open state kept after a reload, the arrow from the keyboard, a drag reaching the other person, Alt+Shift+Up, one Undo per move, `> `, Backspace, pasted `<details>`, the Markdown export, and axe.
-  - Checked by Claude: the diff read, the tests run, the toggle and the handle looked at in light and dark, and `a11y.e2e.mjs` run.
+  - Checked: the diff read, the tests run, the toggle and the handle looked at in light and dark, and `a11y.e2e.mjs` run.
   - Found on the way, not ChatGPT's: `docs.e2e.mjs` left a page in E2ETST on each run. It now removes it, and the six left over were removed.
   - ⬜ runnable code blocks, images, math, Mermaid
 - 🟡 **Page tree:**
@@ -2404,7 +2404,7 @@ The **Design** tool. Tests:
     - **Everywhere:** the layers panel nests them, folding and renaming; export (PNG, SVG, PDF) draws the children; a group works inside a main component and its instances; the Whiteboard has them too.
     - **Where:** `canvas/groups.ts`, `tree.ts` (`effectiveParent`, `ancestors`, `effectiveHidden`, `effectiveLocked`), `editor.ts` (grouping, `activeGroup`, emptied groups removed), `interaction.ts`, `layers.tsx`, `group-controls.tsx`, `store.ts`, `export.ts`, `shape-view.tsx`, and a button in the Design and Whiteboard editors.
     - **Tests:** `canvas/groups.test.ts` and `groups-render.test.ts` (with the rest of the canvas engine, 86/86: order and positions kept, nesting, the box following its children, the last child deleted, copy and paste, undo, two documents at once), and `apps/web/test/canvas-groups.e2e.mjs` (17/17: two people, Ctrl+G, the other moving the group, double-click, ungroup and undo, exports, a grouped component's instance).
-    - **Checked by Claude:** the diff read against the brief; its tests run again, and the canvas's own (13/13: it moved that test onto the apps menu, where its buttons had gone); accessibility 164/164. Looked at in a browser, light and dark. Fixed:
+    - **Checked:** the diff read against the brief; its tests run again, and the canvas's own (13/13: it moved that test onto the apps menu, where its buttons had gone); accessibility 164/164. Looked at in a browser, light and dark. Fixed:
       - nothing showed which group you'd gone into, once the pointer left it: now a dashed outline (`overlay.tsx`);
       - the opacity box cut "100" to "1(" in every shape's properties (`properties.tsx`, from before).
     - **To watch:** each change (each step of a drag too) scans the whole canvas for groups left empty: fine at today's sizes, worth a cheaper check on very large canvases.
