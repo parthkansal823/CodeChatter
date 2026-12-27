@@ -1,6 +1,7 @@
 // Checks the docs against the repository: `node scripts/check-docs.mjs`.
 //   - every setting a service reads is in docs/configuration.md, and "Not passed" there is true of infra/compose.yaml
 //   - every link between files, and to a heading in one, goes somewhere
+//   - every tool in the app is in the user guide, and the roadmap's table says the same of each step as its own section
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,6 +57,16 @@ for (const path of ["README.md", "infra/helm/codechatter/README.md", ...walk("do
     else if (anchor && statSync(join(root, target)).isFile() && target.endsWith(".md") && !anchors(target).has(anchor)) problems.push(`${path}: no heading for ${link}`);
   }
 }
+
+// The tools, and the pathway.
+const guide = read("docs/user-guide.md");
+for (const [, label] of read("apps/web/components/room/tools/registry.ts").matchAll(/\blabel: "([^"]+)"/g))
+  if (label !== "Interview" && !new RegExp(`\\b${label}\\b`).test(guide)) problems.push(`docs/user-guide.md: the ${label} tool isn't there`);
+const roadmap = read("docs/roadmap.md");
+const states = (pattern) => new Map([...roadmap.matchAll(pattern)].map(([, step, state]) => [step, state]));
+const table = states(/^\| (\d+) · [^|]+\| (✅|🟡|⬜) \|/gmu);
+for (const [step, state] of states(/^## Step (\d+) · .*?(✅|🟡|⬜)/gmu))
+  if (table.get(step) !== state) problems.push(`docs/roadmap.md: step ${step} is ${state} in its section and ${table.get(step) ?? "missing"} in the table`);
 
 if (problems.length > 0) {
   console.error(problems.join("\n"));

@@ -4,7 +4,7 @@
 
 | Job | What it checks |
 | --- | --- |
-| `checks` | The docs (every setting documented, every link working), lint, TypeScript, package unit tests, and the web and collab `node:test` files tracked by Git. Turbo builds workspace dependencies first. |
+| `checks` | The docs (every setting documented, every link working, every tool in the user guide, the roadmap's table agreeing with its sections), lint, TypeScript, package unit tests, and the web and collab `node:test` files tracked by Git. Turbo builds workspace dependencies first. |
 | `migrations` | Applies all SQL migrations to an empty Postgres 18 database, then runs the migrator again to check that it succeeds without reapplying them. |
 | `images` | After `checks` passes, builds `migrate`, `api`, `collab`, `runner`, `web`, and sandbox `base`. Each image has its own GitHub Actions cache. |
 | `security` | Fails on HIGH or CRITICAL production dependency advisories, or HIGH or CRITICAL vulnerabilities and leaked secrets found by Trivy. Uploads Trivy's SARIF report to code scanning even when findings fail the scan. |
