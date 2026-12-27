@@ -1,5 +1,5 @@
 /** Parse bounded, untrusted OpenAPI JSON/YAML into plain import data without fetching or touching the shared document. */
-import type { HttpMethod, KeyValue, RequestAuth, RequestBody } from "@codechatter/contracts";
+import { baseName, type FormField, type HttpMethod, type KeyValue, type RequestAuth, type RequestBody } from "@codechatter/contracts";
 import { parseDocument } from "yaml";
 
 export type ImportFolder = { id: string; name: string; parentId: string | null };
@@ -169,6 +169,15 @@ export class ImportBuilder {
     if (!name || BAD.has(name)) { this.unsupported(); return undefined; }
     return { key: name, value: this.value(name, value), enabled };
   }
+  /** A form's file field: its name and type come along, never where it was on somebody's machine. */
+  fileRow(key: unknown, path: unknown, enabled = true, contentType?: unknown): FormField | undefined {
+    const row = this.row(key, "", enabled);
+    if (!row) return undefined;
+    this.plan.counts.files++;
+    const fileName = baseName(this.clip(path, 1024)).slice(0, 255);
+    const type = this.clip(contentType, 256);
+    return { ...row, value: "", kind: "file", ...(fileName && { fileName }), ...(type && { contentType: type }) };
+  }
   method(value: unknown): HttpMethod | undefined {
     if (++this.requestsSeen > 2000) throw new Error("That file has more than 2,000 requests. Split it into smaller files.");
     const name = string(value).toUpperCase();
@@ -202,7 +211,7 @@ export class ImportBuilder {
     this.plan.variables = [...this.variables.values()];
     if (this.plan.counts.remoteRefs) this.warn("Remote references were skipped. Import never fetches them.");
     if (this.plan.counts.cycles) this.warn("Cyclic or very deep references were stopped.");
-    if (this.plan.counts.files) this.warn("File fields were skipped; only text form fields were imported.");
+    if (this.plan.counts.files) this.warn("Files don't come with an import, only their names. Choose them in the Body tab before sending.");
     if (this.plan.counts.scripts) this.warn("Scripts were not imported.");
     if (this.plan.counts.secretValues) this.warn("Imported credential values were discarded. Add secret values on your own device.");
     if (this.plan.counts.truncated) this.warn("Long names or values were shortened. Review the imported requests.");
@@ -234,17 +243,8 @@ export function importUrl(builder: ImportBuilder, input: unknown): { url: string
   return { url: url.slice(0, queryAt), params, credentials };
 }
 
-/** Build a genuine multipart text body when the row model has no multipart mode. */
-export function multipartBody(builder: ImportBuilder, rows: KeyValue[]): { body: RequestBody; header: KeyValue } {
-  const names = new Set<string>();
-  for (const row of rows) for (const match of row.value.matchAll(/(?:^|\r?\n)--(CodeChatterImport[0-9]+)/g)) names.add(match[1]!);
-  let suffix = 0;
-  while (names.has(`CodeChatterImport${suffix}`)) suffix++;
-  const boundary = `CodeChatterImport${suffix}`;
-  const parts = rows.filter((row) => row.enabled).map((row) => `--${boundary}\r\nContent-Disposition: form-data; name="${row.key.replace(/[\r\n"\\]/g, "_")}"\r\n\r\n${row.value}\r\n`);
-  builder.warn("Multipart text fields use a raw multipart body because the form editor is URL-encoded.");
-  return { body: { ...emptyImportBody(), mode: "text", text: `${parts.join("")}--${boundary}--\r\n` }, header: { key: "Content-Type", value: `multipart/form-data; boundary=${boundary}`, enabled: true } };
-}
+/** Whether a field of a multipart schema is a file, as OpenAPI 3.0 and 3.1 say it. */
+const isFileSchema = (schema: Obj | undefined): boolean => schema?.format === "binary" || schema?.format === "base64" || (typeof schema?.contentMediaType === "string" && schema.type !== "object" && !/json|^text\//.test(schema.contentMediaType));
 
 /** JSON examples remain data; credential-shaped fields become empty secret-variable references. */
 export function safeExample(builder: ImportBuilder, value: unknown, depth = 0, seen = new Set<unknown>()): unknown {
@@ -422,7 +422,7 @@ export function parseOpenApi(text: string): ImportPlan {
         const parameter = resolve(rawParameter);
         if (parameter) parameters.set(`${string(parameter.in)}:${string(parameter.name)}`, parameter);
       }
-      const headers: KeyValue[] = [], params: KeyValue[] = [], form: KeyValue[] = [];
+      const headers: KeyValue[] = [], params: KeyValue[] = [], form: FormField[] = [];
       let body = emptyImportBody();
       const templatePath = builder.clip(path, 7000).replace(/\{([^{}]+)\}/g, (_whole, key: string) => {
         const parameter = parameters.get(`path:${key}`);
@@ -441,13 +441,13 @@ export function parseOpenApi(text: string): ImportPlan {
           if (row) { if (parameter.in === "header") row.value = row.value.replace(/[\r\n]/g, ""); (parameter.in === "query" ? params : headers).push(parameter.in === "query" ? encodeStructuredQuery(row) : row); }
         } else if (swagger && parameter.in === "body") { body = { ...body, mode: "json", text: JSON.stringify(explicitExample(parameter), null, 2) }; }
         else if (swagger && parameter.in === "formData") {
-          if (parameter.type === "file") builder.plan.counts.files++;
-          else { const row = builder.row(key, value, true); if (row) form.push(row); }
+          const row = parameter.type === "file" ? builder.fileRow(key, "") : builder.row(key, value, true);
+          if (row) form.push(row);
         }
       }
       if (swagger && form.length) {
-        if (array(operation.consumes ?? document.consumes).includes("multipart/form-data")) { const multipart = multipartBody(builder, form); body = multipart.body; headers.push(multipart.header); }
-        else body = { ...body, mode: "form", form };
+        const multipart = form.some((row) => row.kind === "file") || array(operation.consumes ?? document.consumes).includes("multipart/form-data");
+        body = { ...body, mode: multipart ? "multipart" : "form", form };
       }
       const requestBody = resolve(operation.requestBody);
       if (requestBody) {
@@ -459,11 +459,13 @@ export function parseOpenApi(text: string): ImportPlan {
           const schema = resolve(media.schema);
           for (const [key, rawProperty] of Object.entries(record(schema?.properties) ?? {})) {
             const property = resolve(rawProperty);
-            if (property?.format === "binary" || property?.format === "base64") { builder.plan.counts.files++; continue; }
-            const row = builder.row(key, property?.example ?? property?.default ?? "", true); if (row) form.push(row);
+            // The part's own type, when the document names one and not a choice of them.
+            const type = resolve(record(media.encoding)?.[key])?.contentType;
+            const contentType = typeof type === "string" && !/[,*]/.test(type) ? builder.clip(type, 256) : "";
+            if (isFileSchema(property) || isFileSchema(resolve(property?.items))) { const file = builder.fileRow(key, "", true, contentType); if (file) form.push(file); continue; }
+            const row = builder.row(key, property?.example ?? property?.default ?? "", true); if (row) form.push({ ...row, ...(contentType && { contentType }) });
           }
-          if (content["application/x-www-form-urlencoded"]) body = { ...body, mode: "form", form };
-          else { const multipart = multipartBody(builder, form); body = multipart.body; headers.push(multipart.header); }
+          body = { ...body, mode: content["application/x-www-form-urlencoded"] ? "form" : "multipart", form };
         } else builder.unsupported("Unsupported request body media types were skipped.");
       }
       if (body.text.length > 512 * 1024) { body = emptyImportBody(); builder.unsupported("A body over 512 KB was skipped. Add a smaller example before sending."); }

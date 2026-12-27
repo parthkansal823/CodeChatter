@@ -155,7 +155,11 @@ A few worth knowing:
 
 - **Tasks** turns the code's TODO and FIXME comments into cards on a board.
 - **Tours** walks someone new through the code, one stop at a time, with your notes. Each person plays it at their own pace.
-- **API** runs small scripts before and after a request, keeps cookies, and imports from cURL, OpenAPI and Postman.
+- **API** sends requests to your server in the room (`http://localhost:3000/…`) or on the internet. It runs small scripts before and after a request, keeps cookies, and imports from cURL, OpenAPI and Postman.
+  - **Files:** choose **Multipart** in the Body tab, then **Add file**: one from the room, or from your device. A file from your device stays with you. Others see its name and choose their own. A form can be 10 MB.
+  - **WebSockets:** type a `ws://` or `wss://` address, or choose **WebSocket** as the method, and press **Connect**. Messages both ways show below, to filter and open. **Save message** keeps one with the request for everyone, with your secret values put back as `{{names}}`.
+  - **Server-sent events:** send as usual. If the server answers with events, they show as they come, until you press **Stop**.
+  - A WebSocket or event stream stays open for 30 minutes at most, five at a time, and closes when you close API. Viewers can look at requests but not send them.
 - **Prompts** tries one prompt on several models side by side. Its test cases give a pass rate, so you see whether a change helped.
 - **Pipelines** runs your lint, tests and build stage by stage, as Jenkins does: by hand, on a schedule, after a commit or from the chat. It makes the first one from the room's files, and can ask someone before a step such as a deploy, and keeps what a run made for you to download. See [Pipelines](pipelines.md).
 - **Automations** starts a flow on a schedule, from a webhook, or when something happens in the room, such as a failed test. It can import n8n's workflows.

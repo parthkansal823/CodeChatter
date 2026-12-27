@@ -10,6 +10,23 @@ export const HTTP_STUDIO_LIMITS = {
   headerBytes: 32 * 1024,
   urlLength: 8 * 1024,
   sendsPerMinute: 60,
+  /** A form with files: all of it, files included. */
+  uploadBytes: 10 * 1024 * 1024,
+  /** Forms one person may be sending at once: each is held in memory until it's gone. */
+  uploadsAtOnce: 3,
+} as const;
+
+/** What stays open (event streams and WebSockets), for each person and each connection. */
+export const LIVE_LIMITS = {
+  openPerPerson: 5,
+  ms: 30 * 60_000,
+  /** Everything an event stream may send. */
+  eventBytes: 5 * 1024 * 1024,
+  /** One WebSocket message, either way. */
+  messageBytes: 1024 * 1024,
+  /** All of a WebSocket's messages, both ways together. */
+  socketBytes: 20 * 1024 * 1024,
+  socketMessages: 20_000,
 } as const;
 
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
@@ -50,7 +67,9 @@ export type HttpSendErrorCode =
   | "tls"
   | "network"
   | "sandbox_not_listening"
-  | "sandbox_unavailable";
+  | "sandbox_unavailable"
+  /** They have as many event streams and WebSockets open as one person may. */
+  | "too_many_open";
 
 export type HttpResponseData = {
   ok: true;
@@ -68,7 +87,20 @@ export type HttpResponseData = {
   timing: { totalMs: number; firstByteMs: number };
   /** Something about how the request was sent that the person should know. */
   notice?: string;
+  /** The answer was an event stream: how it ended. */
+  ended?: HttpStreamEnd;
 };
+
+/** Why an event stream ended: the server closed it, a limit, the connection broke, the person's rights changed, or they pressed Stop. */
+export type HttpStreamEnd = { reason: "server" | "size" | "time" | "broken" | "access" | "you"; totalMs: number };
+
+/**
+ * An event stream's answer, when the browser says it takes one (Accept: application/x-ndjson): a JSON object a line, the head first, then the text
+ * as it comes, then the end. Empty lines keep the connection alive. Every other answer is one HttpSendResult, as JSON.
+ */
+export const HTTP_STREAM_TYPE = "application/x-ndjson";
+export type HttpStreamHead = Pick<HttpResponseData, "target" | "status" | "statusText" | "headers" | "notice"> & { firstByteMs: number };
+export type HttpStreamLine = { type: "head"; head: HttpStreamHead } | { type: "text"; text: string } | { type: "end"; end: HttpStreamEnd };
 
 /** The request never produced a response (refused, blocked, timed out). */
 export type HttpSendFailure = {

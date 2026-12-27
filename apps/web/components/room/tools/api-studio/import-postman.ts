@@ -3,9 +3,9 @@
  * request gets its collection's, folders' and own pre-request and test scripts, in the order Postman runs them (they run in a sandbox with no network:
  * script-sandbox.ts).
  */
-import type { KeyValue, RequestAuth, RequestBody } from "@codechatter/contracts";
+import type { FormField, KeyValue, RequestAuth, RequestBody } from "@codechatter/contracts";
 
-import { ImportBuilder, array, emptyImportAuth, emptyImportBody, encodeStructuredQuery, importUrl, multipartBody, parseImportInput, record, safeExample, string, type ImportPlan } from "./import-openapi";
+import { ImportBuilder, array, emptyImportAuth, emptyImportBody, encodeStructuredQuery, importUrl, parseImportInput, record, safeExample, string, type ImportPlan } from "./import-openapi";
 
 type Obj = Record<string, unknown>;
 
@@ -70,16 +70,21 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
     return code;
   };
   const both = (a: Scripts, b: Scripts): Scripts => ({ pre: [...a.pre, ...b.pre], test: [...a.test, ...b.test] });
-  const rowList = (values: unknown, kind: "header" | "query" | "form"): KeyValue[] => {
-    const rows: KeyValue[] = [];
+  const rowList = (values: unknown, kind: "header" | "query" | "form"): FormField[] => {
+    const rows: FormField[] = [];
     // The v2.0 header-list also accepts newline-separated header text.
     const source = kind === "header" && typeof values === "string" ? values.split(/\r?\n/, 64).map((line) => { const at = line.indexOf(":"); return at < 1 ? null : { key: line.slice(0, at).trim(), value: line.slice(at + 1).trim() }; }) : array(values);
     for (const raw of source) {
       const item = record(raw);
       if (!item) continue;
-      if (kind === "form" && item.type === "file") { builder.plan.counts.files++; continue; }
-      const row = builder.row(item.key, item.value, item.disabled !== true);
+      if (kind === "form" && item.type === "file") {
+        // One field may have several files, which are sent as several fields of that name.
+        for (const src of Array.isArray(item.src) && item.src.length ? item.src.slice(0, 32) : [item.src]) { const file = builder.fileRow(item.key, src, item.disabled !== true, item.contentType); if (file) rows.push(file); }
+        continue;
+      }
+      const row: FormField | undefined = builder.row(item.key, item.value, item.disabled !== true);
       if (!row) continue;
+      if (kind === "form" && item.contentType) row.contentType = builder.clip(item.contentType, 256);
       if (kind === "header") row.value = row.value.replace(/[\r\n]/g, "");
       rows.push(kind === "query" ? encodeStructuredQuery(row) : row);
       if (rows.length >= (kind === "header" ? 63 : 256)) { if (source.length > rows.length) builder.unsupported("Extra parameter rows were skipped."); break; }
@@ -122,12 +127,11 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
     }
     if (body.mode === "urlencoded") return { ...out, mode: "form", form: rowList(body.urlencoded, "form") };
     if (body.mode === "formdata") {
-      const multipart = multipartBody(builder, rowList(body.formdata, "form"));
+      // Its boundary is made when it's sent.
       for (let i = headers.length - 1; i >= 0; i--) if (headers[i]!.key.toLowerCase() === "content-type") headers.splice(i, 1);
-      headers.push(multipart.header);
-      return multipart.body;
+      return { ...out, mode: "multipart", form: rowList(body.formdata, "form") };
     }
-    if (body.mode === "file") { builder.plan.counts.files++; builder.warn("Binary request bodies were skipped."); }
+    if (body.mode === "file") builder.unsupported("Binary request bodies were skipped.");
     else builder.unsupported("Unsupported body formats were skipped.");
     return out;
   };

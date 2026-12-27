@@ -1,14 +1,21 @@
+import type { FormPart } from "./multipart.js";
 import type { HttpHeaderInput, HttpMethod, HttpSendInput } from "./send.js";
 
 // The request model (stored in the room's Yjs `api` document)
 
 export type KeyValue = { key: string; value: string; enabled: boolean };
 
-export const BODY_MODES = ["none", "json", "text", "form", "graphql"] as const;
+export const BODY_MODES = ["none", "json", "text", "form", "multipart", "graphql"] as const;
 export type BodyMode = (typeof BODY_MODES)[number];
 
-/** Every mode's fields are kept, so switching modes back and forth loses nothing. */
-export type RequestBody = { mode: BodyMode; text: string; form: KeyValue[]; query: string; variables: string };
+/**
+ * A field of a form. A file field says which file: one of the room's (`fileId`, with its path as the name), or one from somebody's own device,
+ * which is only its name here. That file itself is never saved in the shared document, so everybody else picks their own.
+ */
+export type FormField = KeyValue & { id?: string; kind?: "text" | "file"; fileName?: string; fileId?: string; contentType?: string };
+
+/** Every mode's fields are kept, so switching modes back and forth loses nothing. Both kinds of form have the same rows. */
+export type RequestBody = { mode: BodyMode; text: string; form: FormField[]; query: string; variables: string };
 
 export const AUTH_TYPES = ["none", "bearer", "basic", "apiKey"] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
@@ -134,6 +141,8 @@ function base64Utf8(text: string): string {
 
 export type ResolvedRequest = {
   input: HttpSendInput;
+  /** A multipart body's parts: `input` has no body then, and no Content-Type for it, as both need the files and a boundary. */
+  parts: FormPart[] | null;
   /** Variables that had no value (left as {{name}}). */
   missing: string[];
   /** Reasons the request can't be sent as it is. */
@@ -176,15 +185,29 @@ export function resolveRequest(spec: RequestSpec, lookup: VariableLookup): Resol
   }
 
   let body: string | null = null;
+  let parts: FormPart[] | null = null;
   let contentType = "";
   const { body: b } = spec;
-  if (spec.method !== "HEAD" && b.mode !== "none") {
+  if (spec.method !== "HEAD" && b.mode === "multipart") {
+    parts = [];
+    for (const field of b.form) {
+      const name = field.enabled ? sub(field.key) : "";
+      if (!name) continue;
+      const type = sub(field.contentType ?? "").trim();
+      const typed = type && { contentType: type };
+      if (field.kind !== "file") parts.push({ name, value: sub(field.value), ...typed });
+      else if (field.fileName) parts.push({ name, file: { rowId: field.id, fileId: field.fileId, fileName: field.fileName }, ...typed });
+      else problems.push(`Choose a file for "${name}", or turn that field off.`);
+    }
+    // The boundary is made when it's sent, so a multipart type typed by hand (copied from docs, say) could only be wrong. Another type is somebody testing what happens.
+    for (let i = headers.length - 1; i >= 0; i--) if (headers[i]!.name.toLowerCase() === "content-type" && /^\s*multipart\//i.test(headers[i]!.value)) headers.splice(i, 1);
+  } else if (spec.method !== "HEAD" && b.mode !== "none") {
     if (b.mode === "json" || b.mode === "text") {
       body = sub(b.text);
       contentType = b.mode === "json" ? "application/json" : "text/plain; charset=utf-8";
     } else if (b.mode === "form") {
       const form = new URLSearchParams();
-      for (const field of b.form) if (field.enabled && field.key) form.append(sub(field.key), sub(field.value));
+      for (const field of b.form) if (field.enabled && field.key && field.kind !== "file") form.append(sub(field.key), sub(field.value));
       body = form.toString();
       contentType = "application/x-www-form-urlencoded";
     } else {
@@ -203,5 +226,5 @@ export function resolveRequest(spec: RequestSpec, lookup: VariableLookup): Resol
   }
   if (body !== null && !headers.some((h) => h.name.toLowerCase() === "content-type")) headers.push({ name: "Content-Type", value: contentType });
 
-  return { input: { method: spec.method, url, headers, body }, missing: [...missing], problems };
+  return { input: { method: spec.method, url, headers, body }, parts, missing: [...missing], problems };
 }

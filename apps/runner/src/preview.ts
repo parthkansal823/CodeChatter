@@ -1,5 +1,5 @@
 import { Agent, request, type IncomingMessage, type ServerResponse } from "node:http";
-import type { Duplex } from "node:stream";
+import { pipeline, type Duplex } from "node:stream";
 
 import { log } from "./log.js";
 import type { RoomSession } from "./room-session.js";
@@ -88,17 +88,22 @@ export async function proxyPreviewHttp(session: RoomSession, port: number, path:
   } catch (error) {
     return notListening(res, port, error instanceof Error ? error.message : "");
   }
+  // They left while the sandbox was starting.
+  if (res.destroyed) return void tunnel.destroy();
   const upstream = request({
     method: req.method,
     path,
     headers: forwardHeaders(req, port),
     agent: new TunnelAgent(tunnel),
   });
+  // An answer may never end (an event stream): each side goes when the other does, or the tunnel stays open for nobody.
+  res.on("close", () => upstream.destroy());
   upstream.on("response", (answer) => {
     res.writeHead(answer.statusCode ?? 502, answer.headers);
-    answer.pipe(res);
+    pipeline(answer, res, () => {});
   });
   upstream.on("error", (error) => {
+    if (res.destroyed) return;
     if (!res.headersSent) notListening(res, port, error.message);
     else res.destroy();
   });

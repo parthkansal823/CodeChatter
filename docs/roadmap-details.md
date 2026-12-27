@@ -2390,7 +2390,15 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
     - **Changed when checking it:** the Public Suffix List (MPL-2.0) was inside `cookies.ts`, which would have put API Studio's own code under the MPL as well; it's now its own file, `public-suffix-list.ts`, with its notice. "Host only" broke in the middle of a word in both cookie tables; it stays whole.
     - **Tests:** `cookies.test.ts` (with `scripts.test.ts` and `import-postman.test.ts`, 61/61 with tsx); `apps/web/test/api-studio-cookies.e2e.mjs` (34/34: a server in the sandbox setting two cookies, the tab, sending them back with Secure on localhost, scripts reading them and logs redacted, no shared example, a second person and a second environment getting none, deleting one, the runner carrying them, the jar off, a typed header winning); `api-studio.e2e.mjs` (20/20); `a11y.e2e.mjs` (166/166). Looked at in a browser, light and dark.
 - ⬜ **Mock server:** example responses served at a room URL, so the frontend can start before the backend.
-- ⬜ **WebSocket and Server-Sent Events** tester.
+- ✅ **Files, WebSockets and events** (2026-12-27):
+    - **Forms** go as `multipart/form-data`, with files from the room or a person's device. A device file stays there: the shared request has only its name, and others choose their own.
+    - **A WebSocket request** connects with headers, subprotocols and variables, shows messages both ways, says why it closed, and keeps messages for everyone with secret values put back as `{{names}}`.
+    - **A `text/event-stream` answer** shows its events as they come, until Stop.
+    - **The way out is the one ordinary requests have:** `code.run`, the guard against private addresses, the runner's tunnel. New ways in are `/http/send-files` and `/ws/request`. Five streams and WebSockets at once per person, 30 minutes each, with limits on size. They close when the person leaves, signs out or may no longer run code.
+    - **Changed on the way:** the runner's preview now lets go of a dev server when the person has gone.
+    - **Not covered:** the policy that turns the internet off for sandboxes doesn't apply to API Studio, as before. `Authorization` headers still don't reach a server in the sandbox.
+    - **Where:** `packages/contracts/src/http-studio`, `apps/api/src/http-studio` (`event-relay`, `socket-relay`, `socket.proxy`, `live-slots`), `apps/runner/src/preview.ts`, `apps/web/components/room/tools/api-studio`.
+    - **Tests:** `api-studio-live` in `apps/api/test` (55) and `apps/web/test` (58), and unit tests beside the code.
 
 ### Design canvas (like Figma) 🟡
 

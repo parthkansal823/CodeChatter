@@ -3,7 +3,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
 import { performance } from "node:perf_hooks";
-import type { Readable } from "node:stream";
+import { pipeline, type Readable, type Transform } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 export class TransportError extends Error {
@@ -15,6 +15,10 @@ export class TransportError extends Error {
   }
 }
 
+export const SANDBOX_UNAVAILABLE = "The room's sandbox isn't reachable right now. In development, keep pnpm dev running with Docker Desktop started.";
+export const notListening = (port: number) =>
+  `Nothing is listening on port ${port} in this room's sandbox. Start your server (press Run or use a terminal) and check it listens on port ${port}.`;
+
 export type TransportRequest = {
   url: URL;
   method: string;
@@ -24,6 +28,10 @@ export type TransportRequest = {
   address?: { address: string; family: 4 | 6 };
   timeoutMs: number;
   maxBytes: number;
+  /** Ends the exchange: whoever asked has gone, or may no longer ask. */
+  signal?: AbortSignal;
+  /** Says of an answer's type that it isn't to be waited for: it comes back as `live`, for the caller to read and to end. */
+  live?: (contentType: string) => boolean;
 };
 
 export type TransportResponse = {
@@ -34,14 +42,16 @@ export type TransportResponse = {
   truncated: boolean;
   firstByteMs: number;
   totalMs: number;
+  /** The answer's body as it comes (`live` above). Destroying it closes the connection; the timeout and the size are the caller's from here. */
+  live?: Readable;
 };
 
 /** Answer every DNS question for this connection with the vetted address. */
-function pinnedLookup(address: string, family: 4 | 6): LookupFunction {
+export function pinnedLookup(address: string, family: 4 | 6): LookupFunction {
   return (_hostname, options, callback) => (options.all ? callback(null, [{ address, family }]) : callback(null, address, family));
 }
 
-function decoder(encoding: string | undefined): NodeJS.ReadWriteStream | null {
+function decoder(encoding: string | undefined): Transform | null {
   switch (encoding?.trim().toLowerCase()) {
     case "gzip":
     case "x-gzip":
@@ -55,8 +65,9 @@ function decoder(encoding: string | undefined): NodeJS.ReadWriteStream | null {
   }
 }
 
-function describe(error: NodeJS.ErrnoException, url: URL, timeoutMs: number): TransportError {
-  const where = `${url.hostname}:${url.port || (url.protocol === "https:" ? 443 : 80)}`;
+/** Why a connection failed, in words. */
+export function describe(error: NodeJS.ErrnoException, url: URL, timeoutMs: number): TransportError {
+  const where = `${url.hostname}:${url.port || (/^(https|wss):$/.test(url.protocol) ? 443 : 80)}`;
   const code = error.code ?? "";
   if (error instanceof TransportError) return error;
   if (code === "ECONNREFUSED") return new TransportError("refused", `${where} refused the connection. Is the server running?`);
@@ -75,6 +86,7 @@ function describe(error: NodeJS.ErrnoException, url: URL, timeoutMs: number): Tr
  * One HTTP exchange with hard limits: a single timeout for the whole
  * exchange, a response cap (applied after decompression, so a small gzip
  * can't expand past it), no redirects, and a fresh connection every time.
+ * An answer that never ends (`live`) is handed over as it starts.
  */
 export function transport(req: TransportRequest): Promise<TransportResponse> {
   const started = performance.now();
@@ -86,8 +98,14 @@ export function transport(req: TransportRequest): Promise<TransportResponse> {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      req.signal?.removeEventListener("abort", cancel);
       if (result instanceof TransportError) reject(result);
       else resolve(result);
+    };
+
+    const cancel = () => {
+      finish(new TransportError("network", "The request was cancelled."));
+      outgoing.destroy();
     };
 
     const send = req.url.protocol === "https:" ? httpsRequest : httpRequest;
@@ -108,7 +126,15 @@ export function transport(req: TransportRequest): Promise<TransportResponse> {
     outgoing.on("response", (res: IncomingMessage) => {
       const firstByteMs = elapsed();
       const unzip = req.method === "HEAD" ? null : decoder(res.headers["content-encoding"]);
-      const stream: Readable = unzip ? (res.pipe(unzip) as unknown as Readable) : res;
+      if (req.method !== "HEAD" && req.live?.(res.headers["content-type"] ?? "")) {
+        // Either end stopping stops the other, and whoever reads hears why.
+        const live = unzip ? pipeline(res, unzip, () => {}) : res;
+        // The reader may not be listening yet, and an error nobody listens for ends the process.
+        live.on("error", () => {});
+        finish({ status: res.statusCode ?? 0, statusText: res.statusMessage ?? "", headers: pairs(res.rawHeaders), body: Buffer.alloc(0), truncated: false, firstByteMs, totalMs: firstByteMs, live });
+        return;
+      }
+      const stream: Readable = unzip ? res.pipe(unzip) : res;
       const chunks: Buffer[] = [];
       let size = 0;
       let truncated = false;
@@ -149,6 +175,8 @@ export function transport(req: TransportRequest): Promise<TransportResponse> {
       });
     });
 
+    if (req.signal?.aborted) return cancel();
+    req.signal?.addEventListener("abort", cancel, { once: true });
     outgoing.end(req.body ?? undefined);
   });
 }

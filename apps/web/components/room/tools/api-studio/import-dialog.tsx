@@ -1,9 +1,11 @@
 "use client";
 
-import { emptyAuth, parseCurl, type CurlImport } from "@codechatter/contracts";
+import { emptyAuth, parseCurl, type CurlImport, type FormField } from "@codechatter/contracts";
+import type { TreeNode } from "@codechatter/workspace-model";
 import { useDeferredValue, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 
+import { useRoomFiles } from "@/components/room/editor/room-files";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -27,8 +29,23 @@ function nameFor(imported: CurlImport): string {
   catch { return `${imported.method} request`; }
 }
 
+/** `-F file=@docs/plan.pdf`: the room's file at that path, or only the file's name, to choose again. */
+function formField(builder: ImportBuilder, row: FormField, files: readonly TreeNode[]): FormField[] {
+  if (row.kind !== "file") {
+    const safe = builder.row(row.key, row.value, row.enabled);
+    return safe ? [{ ...safe, ...(row.contentType && { contentType: builder.clip(row.contentType, 256) }) }] : [];
+  }
+  const path = (row.fileName ?? "").replace(/\\/g, "/").replace(/^(?:\.\/|\/workspace\/)+/, "");
+  const found = files.find((file) => file.path === path);
+  const safe = builder.fileRow(row.key, path, row.enabled, row.contentType);
+  if (!safe) return [];
+  if (!found) return [safe];
+  builder.plan.counts.files--;
+  return [{ ...safe, fileId: found.id, fileName: found.path }];
+}
+
 /** A cURL command is one request, as it always was. Credentials in it leave the shared document for secret variables, with their values on this device only. */
-function curlPlan(text: string): Plan {
+function curlPlan(text: string, files: readonly TreeNode[]): Plan {
   const value = parseCurl(text);
   const builder = new ImportBuilder(nameFor(value), "openapi");
   const auth = { ...emptyAuth(), ...value.auth };
@@ -38,22 +55,22 @@ function curlPlan(text: string): Plan {
   const { url, params } = importUrl(builder, value.url);
   if (value.headers.length > 63 || value.body.form.length > 256) builder.unsupported("Extra header or form rows were skipped.");
   const headers = value.headers.slice(0, 63).flatMap((row) => { const safe = builder.row(row.key, row.value, row.enabled); return safe ? [safe] : []; });
-  const body = { ...value.body, text: builder.clip(value.body.text, 512 * 1024), form: value.body.form.slice(0, 256).flatMap((row) => { const safe = builder.row(row.key, row.value, row.enabled); return safe ? [safe] : []; }) };
+  const body = { ...value.body, text: builder.clip(value.body.text, 512 * 1024), form: value.body.form.slice(0, 256).flatMap((row) => formField(builder, row, files)) };
   if (body.mode === "json") {
     try { body.text = JSON.stringify(safeExample(builder, JSON.parse(body.text)), null, 2); }
     catch { builder.warn("The JSON body could not be checked. Review it before sending."); body.text = ""; }
   }
   builder.add({ folderId: null, name: builder.plan.name, method: value.method, url, headers, params, body, auth });
-  if (value.warnings.length) builder.unsupported("Some cURL options, file fields or extra arguments were skipped. Review the imported request.");
+  if (value.warnings.length) builder.unsupported("Some cURL options or extra arguments were skipped. Review the imported request.");
   return { ...builder.finish(), format: "curl", own: Object.fromEntries(builder.taken) };
 }
 
-function parseInput(source: string, scripts = false): Parsed {
+function parseInput(source: string, files: readonly TreeNode[], scripts = false): Parsed {
   if (new TextEncoder().encode(source).byteLength > MAX_BYTES) return { error: "Use a file or text no larger than 5 MB." };
   const text = source.replace(/^\uFEFF/, "");
   if (!text.trim()) return null;
   try {
-    if (/^\s*(?:\$\s+)?curl\b/i.test(text)) return { value: curlPlan(text) };
+    if (/^\s*(?:\$\s+)?curl\b/i.test(text)) return { value: curlPlan(text, files) };
     let postman = false;
     if (text.trimStart().startsWith("{")) {
       try {
@@ -120,7 +137,8 @@ function ImportPanel() {
   const readEpoch = useRef(0);
   const adding = useRef(false);
   const deferred = useDeferredValue(text);
-  const parsed = parseInput(deferred, withScripts);
+  const roomFiles = useRoomFiles();
+  const parsed = parseInput(deferred, roomFiles, withScripts);
   const plan = parsed?.value;
   const folders = new Map(plan?.folders.map((folder) => [folder.id, folder]));
   const waiting = reading || deferred !== text;
@@ -193,7 +211,7 @@ function ImportPanel() {
           {plan.folders.length > 0 && <details><summary className="min-h-6 cursor-pointer py-1">Folders ({plan.folders.length})</summary><ul className="max-h-32 overflow-y-auto pl-4 text-xs">{plan.folders.map((folder) => <li key={folder.id} className="py-0.5 break-words">{folderPath(folders, folder.id)}</li>)}</ul></details>}
           <details open><summary className="min-h-6 cursor-pointer py-1">Requests ({plan.requests.length})</summary><ul className="max-h-40 overflow-y-auto pl-4 text-xs">{plan.requests.map((request, index) => <li key={index} className="py-0.5 break-words"><span className="font-mono text-muted-foreground">{request.method}</span> {request.folderId && `${folderPath(folders, request.folderId)} / `}{request.name}</li>)}</ul></details>
           {plan.variables.length > 0 && <details open><summary className="min-h-6 cursor-pointer py-1">Variables ({plan.variables.length})</summary><ul className="max-h-32 overflow-y-auto pl-4 text-xs">{plan.variables.map((variable) => <li key={variable.key} className="py-0.5 break-words"><span className="font-mono">{variable.key}</span>{variable.secret && " (secret)"}{!variable.value && !plan.own?.[variable.key] && " - needs a value"}</li>)}</ul><p className="mt-1 text-xs text-muted-foreground">Add missing values in Environments after importing. Secret values stay on each device.</p></details>}
-          {plan.format !== "curl" && <p className="text-xs text-muted-foreground">Skipped: {plan.counts.remoteRefs} remote references, {plan.counts.files} file fields, {plan.counts.scripts} requests with scripts, {plan.counts.secretValues} secret values, {plan.counts.unsupported} unsupported items. Stopped {plan.counts.cycles} cyclic or deep references; shortened {plan.counts.truncated} long values.</p>}
+          {plan.format !== "curl" && <p className="text-xs text-muted-foreground">Skipped: {plan.counts.remoteRefs} remote references, {plan.counts.scripts} requests with scripts, {plan.counts.secretValues} secret values, {plan.counts.unsupported} unsupported items. Stopped {plan.counts.cycles} cyclic or deep references; shortened {plan.counts.truncated} long values.</p>}
           {plan.warnings.length > 0 && <ul className="grid gap-1 text-xs text-muted-foreground">{plan.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
         </section>}
       </div>

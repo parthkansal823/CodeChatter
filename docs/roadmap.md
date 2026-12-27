@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Step 5, the workspace suite: API Studio gets multipart bodies, WebSocket requests and server-sent events.
+- Step 8, teams: people with an address at a company's domain joining it without an invitation.
 
 **Next, in this order**
 1. The other improvements in [pending.md](pending.md), one at a time.
@@ -28,6 +28,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | API Studio sends forms with files, connects to WebSockets, and shows server-sent events as they come |
 | 27 Dec | Automations and pipelines that start when files change no longer miss changes after a reload; and with gVisor, databases and runs come back at once |
 | 27 Dec | Demo guests and a fresh database's seed work again: single sign-on had broken both for some hours |
 | 27 Dec | An organisation's export has everything made in its rooms: pages, whiteboards, designs, diagrams, tasks, comments, tours, saved requests and prompts |
@@ -144,7 +145,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 - 🟡 **Docs** (like Notion): block editor with toggles and blocks moved by dragging or the keyboard, page tree, templates, comments, history, publish
 - 🟡 **Knowledge base** (like Obsidian): links, graph view, organising, code links
-- 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`), a cookie jar on each person's device, cURL, OpenAPI and Postman import, snippets with axios
+- 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`), a cookie jar on each person's device, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
 - 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff
 - 🟡 **Diagrams** (draw.io): edited together live, in the app's look, with export. Production hosting ⬜
 - 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅; channels, threads, huddles and bots remain

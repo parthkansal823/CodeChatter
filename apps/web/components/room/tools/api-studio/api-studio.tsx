@@ -1,6 +1,6 @@
 "use client";
 
-import { Import, Send, X } from "lucide-react";
+import { Import, List, Send, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { PresenceAvatar } from "@/components/presence/presence";
@@ -9,6 +9,8 @@ import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePhone } from "@/lib/use-phone";
+import { cn } from "@/lib/utils";
 
 import { useApiConnection, useRequest } from "./connection";
 import { DeleteDialog } from "./delete-dialog";
@@ -18,6 +20,7 @@ import { ImportDialog } from "./import-dialog";
 import type { RequestData } from "./model";
 import { RequestPane } from "./request-pane";
 import { ResponsePane } from "./response-pane";
+import { SocketPane } from "./socket-pane";
 import { RunDialog } from "./run-dialog";
 import { Sidebar } from "./sidebar";
 import { SnippetsDialog } from "./snippets-dialog";
@@ -53,16 +56,21 @@ export default function ApiStudio({ openFile, close }: RoomToolProps) {
 }
 
 function Studio() {
-  const { doc, selectedId, canSend, send, close } = useStudio();
+  const { doc, selectedId, canSend, send, socketFor, listOpen, close } = useStudio();
   const request = useRequest(doc, selectedId);
+  const phone = usePhone();
   const root = useRef<HTMLDivElement>(null);
 
-  // Ctrl+Enter sends the open request, for keys typed in this tool. The root is
+  // Ctrl+Enter sends the open request (or connects its WebSocket, then sends the message), for keys typed in this tool. The root is
   // marked data-own-run-key, so the room's Run shortcut leaves those keys alone.
   const sendOpen = useRef(() => {});
   useEffect(() => {
     sendOpen.current = () => {
-      if (selectedId && canSend) void send(selectedId);
+      if (!selectedId || !canSend) return;
+      if (request?.protocol !== "ws") return void send(selectedId);
+      const session = socketFor(selectedId);
+      if (session.snapshot().phase === "open") session.send(session.draft.snapshot().text);
+      else session.connect();
     };
   });
   useEffect(() => {
@@ -76,18 +84,23 @@ function Studio() {
     return () => window.removeEventListener("keydown", onKey, { capture: true });
   }, []);
 
+  const work = request ? <Workbench request={request} /> : <EmptyState />;
   return (
     <div ref={root} data-own-run-key className="flex h-full min-h-0 flex-col bg-background">
       <Header close={close} full />
-      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel id="api-sidebar" defaultSize={236} minSize={180} maxSize={420}>
-          <Sidebar />
-        </ResizablePanel>
-        <ResizableHandle />
-        <ResizablePanel id="api-work" minSize={320}>
-          {request ? <Workbench request={request} /> : <EmptyState />}
-        </ResizablePanel>
-      </ResizablePanelGroup>
+      {phone ? (
+        <div className="min-h-0 flex-1">{listOpen ? <Sidebar /> : work}</div>
+      ) : (
+        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel id="api-sidebar" defaultSize={236} minSize={180} maxSize={420}>
+            <Sidebar />
+          </ResizablePanel>
+          <ResizableHandle />
+          <ResizablePanel id="api-work" minSize={320}>
+            {work}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      )}
       <EnvironmentsDialog />
       <ImportDialog />
       <SnippetsDialog />
@@ -106,7 +119,7 @@ function Workbench({ request }: { request: RequestData }) {
       </ResizablePanel>
       <ResizableHandle />
       <ResizablePanel id="api-response" minSize={120}>
-        <ResponsePane request={request} />
+        {request.protocol === "ws" ? <SocketPane key={request.id} request={request} /> : <ResponsePane request={request} />}
       </ResizablePanel>
     </ResizablePanelGroup>
   );
@@ -115,13 +128,24 @@ function Workbench({ request }: { request: RequestData }) {
 function Header({ close, full }: { close: () => void; full?: boolean }) {
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-chrome px-2">
-      <Send className="size-4 text-muted-foreground" aria-hidden />
+      {full && <ListButton />}
+      <Send className={cn("size-4 text-muted-foreground", full && "max-sm:hidden")} aria-hidden />
       <h2 className="text-sm font-medium">API Studio</h2>
       {full && <HeaderActions />}
       <Button size="icon-xs" variant="ghost" className={full ? undefined : "ml-auto"} aria-label="Close API Studio" onClick={close}>
         <X />
       </Button>
     </div>
+  );
+}
+
+/** On a phone: the collection, environments and cookies, instead of the open request. */
+function ListButton() {
+  const { listOpen, setListOpen } = useStudio();
+  return (
+    <Button size="icon-xs" variant={listOpen ? "secondary" : "ghost"} className="sm:hidden" aria-expanded={listOpen} aria-label="Requests and environments" onClick={() => setListOpen(!listOpen)}>
+      <List />
+    </Button>
   );
 }
 

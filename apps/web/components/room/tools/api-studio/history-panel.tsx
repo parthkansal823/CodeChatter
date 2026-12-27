@@ -26,7 +26,7 @@ export function HistoryPanel() {
       toast.info("That request was deleted from the collection.");
       return;
     }
-    select(createRequest(doc, { name: entry.name, method: entry.method, url: entry.url }));
+    select(createRequest(doc, { name: entry.name, method: entry.method, url: entry.url, ...(entry.protocol && { protocol: entry.protocol }) }));
     toast.success("Added it back to the collection.");
   };
 
@@ -46,7 +46,7 @@ export function HistoryPanel() {
             <li key={entry.id}>
               <button type="button" onClick={() => open(entry)} className="flex w-full flex-col gap-0.5 px-3 py-1 text-left hover:bg-accent">
                 <span className="flex items-center gap-1.5">
-                  <span className={cn("w-8 shrink-0 text-right font-mono text-2xs font-semibold", methodTone(entry.method))}>{methodLabel(entry.method)}</span>
+                  <span className={cn("w-8 shrink-0 text-right font-mono text-2xs font-semibold", methodTone(entry.method))}>{methodLabel(entry.method, entry.protocol)}</span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{shortUrl(entry.url) || entry.name}</span>
                 </span>
                 <span className="flex items-center gap-2 pl-[2.375rem] text-2xs text-muted-foreground">

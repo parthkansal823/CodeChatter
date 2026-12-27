@@ -1,8 +1,8 @@
 "use client";
 
-import { prettyJson, type HttpResponseData, type HttpSendFailure } from "@codechatter/contracts";
+import { prettyJson, type HttpResponseData, type HttpSendFailure, type HttpStreamEnd } from "@codechatter/contracts";
 import { Check, CircleAlert, Copy, Download, Loader2, Save, Send, TriangleAlert, X } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,12 +15,14 @@ import type { RunState } from "./execute";
 import { ResponseCookies } from "./cookies-dialog";
 import { formatBytes, formatMs, statusTone } from "./format";
 import { LinesView } from "./lines-view";
+import type { LiveLog } from "./live-log";
+import { LiveLogView } from "./live-log-view";
 import { setExample, type RequestData } from "./model";
 import type { RunLog } from "./scripts";
 import { StudioTabs, TabCount } from "./studio-tabs";
 import { useStudio } from "./studio-context";
 
-type Tab = "body" | "raw" | "headers" | "cookies" | "preview" | "tests";
+type Tab = "events" | "body" | "raw" | "headers" | "cookies" | "preview" | "tests";
 
 const RAW_LIMIT = 1024 * 1024;
 const EXAMPLE_LIMIT = 256 * 1024;
@@ -37,7 +39,26 @@ const FAILURE_TITLES: Record<HttpSendFailure["code"], string> = {
   network: "Network error",
   sandbox_not_listening: "Nothing is listening in the sandbox",
   sandbox_unavailable: "The sandbox isn't reachable",
+  too_many_open: "Too many at once",
 };
+
+/** Why an event stream ended. */
+function endedText({ reason, totalMs }: HttpStreamEnd): { text: string; bad: boolean } {
+  switch (reason) {
+    case "server":
+      return { text: `The server ended the stream after ${formatMs(totalMs)}.`, bad: false };
+    case "you":
+      return { text: `Stopped after ${formatMs(totalMs)}. What came until then is here.`, bad: false };
+    case "size":
+      return { text: "Stopped at 5 MB, the most one event stream may send. What came until then is here.", bad: true };
+    case "time":
+      return { text: "Stopped after 30 minutes, the longest one event stream may stay open. Send again to go on.", bad: true };
+    case "access":
+      return { text: "Stopped: your access to this room changed.", bad: true };
+    case "broken":
+      return { text: "The connection broke. What came until then is here.", bad: true };
+  }
+}
 
 function base64Bytes(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64);
@@ -75,6 +96,11 @@ export function ResponsePane({ request }: { request: RequestData }) {
       </section>
     );
   }
+  if (run.phase === "streaming" && run.head) {
+    // The answer so far, in the same place as it will be when it's whole, so a filter or an open event stays as it is.
+    const { firstByteMs, ...head } = run.head;
+    return <Answer key={run.startedAt} live request={request} run={run} response={{ ok: true, ...head, body: "", bodyEncoding: "text", size: 0, truncated: false, timing: { totalMs: 0, firstByteMs } }} />;
+  }
   if (run.problem) {
     return (
       <section aria-label="Response" className="grid content-start gap-3 p-4">
@@ -99,11 +125,11 @@ export function ResponsePane({ request }: { request: RequestData }) {
       </section>
     );
   }
-  if (run.result?.ok) return <Answer key={run.finishedAt} request={request} run={run} response={run.result} />;
+  if (run.result?.ok) return <Answer key={run.startedAt} request={request} run={run} response={run.result} />;
   return null;
 }
 
-function Notice({ tone, title, children }: { tone: "warning" | "error"; title: string; children: React.ReactNode }) {
+export function Notice({ tone, title, children }: { tone: "warning" | "error"; title: string; children: ReactNode }) {
   const Icon = tone === "error" ? CircleAlert : TriangleAlert;
   return (
     <div role="alert" className={cn("flex gap-2 rounded-md border p-3", tone === "error" ? "border-destructive/50" : "border-warning/50")}>
@@ -116,9 +142,26 @@ function Notice({ tone, title, children }: { tone: "warning" | "error"; title: s
   );
 }
 
-function Answer({ request, run, response }: { request: RequestData; run: RunState; response: HttpResponseData }) {
+/** One thing in the bar above an answer: what it is, and its value. */
+export function StatusItem({ label, title, className, children }: { label: string; title?: string; className?: string; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5" title={title}>
+      <span className="text-muted-foreground">{label}</span>
+      <span className={cn("font-medium tabular-nums", className)}>{children}</span>
+    </span>
+  );
+}
+
+function EventTotals({ log }: { log: LiveLog }) {
+  const { totals } = useSyncExternalStore(log.subscribe, log.snapshot, log.snapshot);
+  return <TabCount n={totals.in} />;
+}
+
+/** `live`: an event stream that's still going. What needs the whole answer waits for its end. */
+function Answer({ request, run, response, live = false }: { request: RequestData; run: RunState; response: HttpResponseData; live?: boolean }) {
   const { doc, user, canEdit } = useStudio();
-  const [tab, setTab] = useState<Tab>("body");
+  const [tab, setTab] = useState<Tab>(run.log ? "events" : "body");
+  const ended = response.ended && endedText(response.ended);
   const type = headerValue(response.headers, "content-type");
   const binary = response.bodyEncoding === "base64";
   const preview = previewKind(type);
@@ -160,37 +203,40 @@ function Answer({ request, run, response }: { request: RequestData; run: RunStat
   return (
     <section aria-label="Response" className="flex h-full min-h-0 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-4 border-b bg-chrome px-3 text-xs">
-        <span className="flex items-center gap-1.5">
-          <span className="text-muted-foreground">Status</span>
-          <span className={cn("font-medium tabular-nums", statusTone(response.status))}>
-            {response.status} {response.statusText}
+        <StatusItem label="Status" className={statusTone(response.status)}>
+          {response.status} {response.statusText}
+        </StatusItem>
+        {live ? (
+          <span role="status" className="flex items-center gap-1.5 font-medium" title={`First byte after ${formatMs(response.timing.firstByteMs)}`}>
+            <span aria-hidden className="size-2 rounded-full bg-success" />
+            Receiving events
           </span>
-        </span>
-        <span className="flex items-center gap-1.5" title={`First byte after ${formatMs(response.timing.firstByteMs)}`}>
-          <span className="text-muted-foreground">Time</span>
-          <span className="font-medium tabular-nums">{formatMs(response.timing.totalMs)}</span>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="text-muted-foreground">Size</span>
-          <span className="font-medium tabular-nums">{formatBytes(response.size)}</span>
-        </span>
+        ) : (
+          <>
+            <StatusItem label="Time" title={`First byte after ${formatMs(response.timing.firstByteMs)}`}>
+              {formatMs(response.timing.totalMs)}
+            </StatusItem>
+            <StatusItem label="Size">{formatBytes(response.size)}</StatusItem>
+          </>
+        )}
         <span className="hidden text-muted-foreground sm:inline">{response.target === "sandbox" ? "From this room's sandbox" : "From the internet"}</span>
         <div className="ml-auto flex items-center gap-0.5">
-          {canEdit && (
+          {canEdit && !live && (
             <Button size="xs" variant="ghost" onClick={saveExample} disabled={cookieSensitive} title={cookieSensitive ? "Responses from a cookie session stay private" : "Keep this response as the example for the request"}>
               <Save /> Save example
             </Button>
           )}
-          <Button size="icon-xs" variant="ghost" aria-label="Copy response body" onClick={copyBody} disabled={binary}>
+          <Button size="icon-xs" variant="ghost" aria-label="Copy response body" onClick={copyBody} disabled={binary || live}>
             <Copy />
           </Button>
-          <Button size="icon-xs" variant="ghost" aria-label="Download response body" onClick={download}>
+          <Button size="icon-xs" variant="ghost" aria-label="Download response body" onClick={download} disabled={live}>
             <Download />
           </Button>
         </div>
       </div>
-      {(response.notice || run.warnings.length > 0 || response.truncated) && (
+      {(response.notice || run.warnings.length > 0 || response.truncated || ended) && (
         <ul className="shrink-0 border-b bg-panel px-3 py-1 text-xs text-warning">
+          {ended && <li className={cn(!ended.bad && "text-muted-foreground")}>{ended.text}</li>}
           {response.truncated && <li>The response was cut at 5 MB. Download keeps what was received.</li>}
           {response.notice && <li>{response.notice}</li>}
           {run.warnings.map((warning, index) => (
@@ -203,13 +249,15 @@ function Answer({ request, run, response }: { request: RequestData; run: RunStat
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "body", label: "Body" },
-          { id: "raw", label: "Raw" },
+          { id: "events", label: <>Events {run.log && <EventTotals log={run.log} />}</>, hidden: !run.log },
+          { id: "body", label: "Body", hidden: live },
+          { id: "raw", label: "Raw", hidden: live },
           { id: "headers", label: <>Headers <TabCount n={response.headers.length} /></> },
-          { id: "cookies", label: <>Cookies <TabCount n={run.cookieChanges?.length ?? 0} /></> },
+          { id: "cookies", label: <>Cookies <TabCount n={run.cookieChanges?.length ?? 0} /></>, hidden: live },
           { id: "preview", label: "Preview", hidden: !preview },
           {
             id: "tests",
+            hidden: live,
             label: (
               <>
                 Tests
@@ -224,6 +272,7 @@ function Answer({ request, run, response }: { request: RequestData; run: RunStat
         ]}
       />
       <div className="min-h-0 flex-1">
+        {tab === "events" && run.log && <LiveLogView log={run.log} what="events" empty={live ? "Connected. Events show here as they come." : "The stream had no events."} />}
         {tab === "body" &&
           (binary ? (
             <BinaryNote type={type} size={response.size} onDownload={download} />
@@ -271,7 +320,7 @@ function RawBody({ body, binary, size, onDownload, type }: { body: string; binar
   );
 }
 
-function HeadersTable({ headers }: { headers: Array<[string, string]> }) {
+export function HeadersTable({ headers }: { headers: Array<[string, string]> }) {
   return (
     <div className="h-full overflow-auto">
       <table className="w-full table-fixed text-sm">

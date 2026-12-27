@@ -36,6 +36,7 @@ import { CheckpointsService } from "./history/checkpoints.service.js";
 import { WhenBrokeController } from "./history/when-broke.controller.js";
 import { HttpStudioController } from "./http-studio/http-studio.controller.js";
 import { HttpStudioService } from "./http-studio/http-studio.service.js";
+import { LiveSlots } from "./http-studio/live-slots.js";
 import { InfraModule } from "./infra/infra.module.js";
 import { JudgeController } from "./judge/judge.controller.js";
 import { AccountDataService } from "./me/account-data.service.js";
@@ -157,6 +158,7 @@ const dev = process.env.NODE_ENV !== "production";
     GithubService,
     SourceControlService,
     HttpStudioService,
+    LiveSlots,
     RoomJanitor,
     RoomsRepository,
     OrgPoliciesService,

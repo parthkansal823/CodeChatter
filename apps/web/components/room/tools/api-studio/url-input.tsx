@@ -14,7 +14,7 @@ import { useYText } from "./use-y-text";
  * variable has a value, yellow when it doesn't. The text itself is an
  * ordinary input drawn transparent over a mirror that shows the highlights.
  */
-export function UrlInput({ requestId, onSubmit, placeholder }: { requestId: string; onSubmit: () => void; placeholder?: string }) {
+export function UrlInput({ requestId, onSubmit, placeholder, className }: { requestId: string; onSubmit: () => void; placeholder?: string; className?: string }) {
   const { doc, lookup, canEdit } = useStudio();
   const node = nodeMap(doc, requestId);
   const { value, onChange, ref } = useYText<HTMLInputElement>(node && yText(node, "url"), (next) => setUrl(doc, requestId, next));
@@ -25,7 +25,7 @@ export function UrlInput({ requestId, onSubmit, placeholder }: { requestId: stri
   };
 
   return (
-    <div className="relative h-7 min-w-0 flex-1 rounded-md border border-input bg-transparent focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+    <div className={cn("relative h-7 min-w-0 flex-1 rounded-md border border-input bg-transparent focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30", className)}>
       <div ref={mirror} aria-hidden className="pointer-events-none absolute inset-0 flex items-center overflow-hidden px-2.5 font-mono text-sm whitespace-pre">
         <span className="shrink-0">
           {splitVariables(value).map((part, i) =>

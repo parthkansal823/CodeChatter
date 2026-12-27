@@ -70,10 +70,27 @@ test("Swagger 2.0: base URL, basic auth, body references, URL-encoded and multip
   assert.equal(plan.requests[0]!.auth.username, "{{username}}");
   assert.deepEqual(JSON.parse(plan.requests[0]!.body.text), { name: "Nora" });
   assert.deepEqual(plan.requests[1]!.body.form, [{ key: "name", value: "Nora", enabled: true }]);
-  assert.equal(plan.requests[2]!.body.mode, "text");
-  assert.match(plan.requests[2]!.body.text, /name="caption"\r\n\r\nPhoto/);
-  assert.match(plan.requests[2]!.headers[0]!.value, /^multipart\/form-data; boundary=/);
+  assert.equal(plan.requests[2]!.body.mode, "multipart");
+  assert.deepEqual(plan.requests[2]!.body.form, [{ key: "caption", value: "Photo", enabled: true }, { key: "file", value: "", enabled: true, kind: "file" }]);
+  assert.deepEqual(plan.requests[2]!.headers, []);
   assert.equal(plan.counts.files, 1);
+});
+
+test("OpenAPI 3: a multipart body's files, several of one field and each part's own type", () => {
+  const plan = parse({ openapi: "3.1.0", info: { title: "Files" }, paths: { "/upload": { post: { requestBody: { content: { "multipart/form-data": {
+    schema: { type: "object", properties: { title: { type: "string", example: "Plan" }, photo: { type: "string", format: "binary" }, scans: { type: "array", items: { type: "string", contentMediaType: "image/png" } }, meta: { type: "string", default: "{}" }, any: { type: "string", format: "binary" } } },
+    encoding: { photo: { contentType: "image/jpeg" }, meta: { contentType: "application/json" }, any: { contentType: "image/png, image/jpeg" } },
+  } } } } } } });
+  assert.equal(plan.requests[0]!.body.mode, "multipart");
+  assert.deepEqual(plan.requests[0]!.body.form, [
+    { key: "title", value: "Plan", enabled: true },
+    { key: "photo", value: "", enabled: true, kind: "file", contentType: "image/jpeg" },
+    { key: "scans", value: "", enabled: true, kind: "file" },
+    { key: "meta", value: "{}", enabled: true, contentType: "application/json" },
+    { key: "any", value: "", enabled: true, kind: "file" },
+  ]);
+  assert.equal(plan.counts.files, 3);
+  assert.ok(plan.warnings.some((warning) => /Choose them in the Body tab/.test(warning)));
 });
 
 test("YAML uses the existing pure parser and rejects aliases, duplicate keys, tags and extra documents", () => {

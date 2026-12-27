@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { HttpSendInput } from "./send.js";
 import { emptyAuth, emptyBody, resolveRequest, type RequestAuth, type RequestSpec } from "./request.js";
-import { generateSnippet, SNIPPET_LANGUAGES } from "./snippets.js";
+import type { FormPart } from "./multipart.js";
+import { generateSnippet, generateSocketSnippet, SNIPPET_LANGUAGES, SOCKET_SNIPPET_LANGUAGES } from "./snippets.js";
 
 const post: HttpSendInput = {
   method: "POST",
@@ -186,5 +187,51 @@ describe("snippets", () => {
     const withBody = await axiosConfig(resolved(emptyAuth(), { body: { ...emptyBody(), mode: "text", text: "a GET body" } }));
     expect(withBody.method).toBe("GET");
     expect(withBody.data).toBe("a GET body");
+  });
+});
+
+describe("snippets for forms with files", () => {
+  const upload: HttpSendInput = { method: "POST", url: "https://x.dev/up", headers: [{ name: "X-A", value: "1" }], body: null };
+  const parts: FormPart[] = [
+    { name: "title", value: "It's @home" },
+    { name: "meta", value: '{"a":"b"}', contentType: "application/json" },
+    { name: "photo", file: { fileName: "pics/my, cat.png" } },
+  ];
+
+  it("opens files by path and leaves the boundary to each language", () => {
+    expect(generateSnippet("curl", upload, parts).split(" \\\n  ")).toEqual([
+      "curl -X POST 'https://x.dev/up'",
+      "-H 'X-A: 1'",
+      `--form-string 'title=It'\\''s @home'`,
+      `-F 'meta="{\\"a\\":\\"b\\"}";type=application/json'`,
+      `-F 'photo=@"pics/my, cat.png";type=image/png'`,
+    ]);
+    const fetchCode = generateSnippet("fetch", upload, parts);
+    expect(fetchCode).toContain('import { openAsBlob } from "node:fs";');
+    expect(fetchCode).toContain('form.append("photo", await openAsBlob("pics/my, cat.png", { type: "image/png" }), "my, cat.png");');
+    expect(fetchCode).toContain("body: form,");
+    expect(generateSnippet("axios", upload, parts)).toContain("data: form,");
+    expect(generateSnippet("python", upload, parts)).toContain('("photo", ("my, cat.png", open("pics/my, cat.png", "rb"), "image/png")),');
+    const goCode = generateSnippet("go", upload, parts);
+    for (const line of ['form.WriteField("title", "It\'s @home")', 'os.Open("pics/my, cat.png")', 'req.Header.Set("Content-Type", form.FormDataContentType())', '"net/textproto"']) expect(goCode).toContain(line);
+    for (const { id } of SNIPPET_LANGUAGES) expect(generateSnippet(id, upload, parts)).not.toMatch(/boundary|multipart\/form-data/);
+  });
+
+  it("imports only what a form without files needs", () => {
+    const plain: FormPart[] = [{ name: "a", value: "1" }];
+    expect(generateSnippet("fetch", upload, plain)).not.toContain("openAsBlob");
+    expect(generateSnippet("go", upload, plain)).not.toMatch(/"os"|textproto|var part/);
+  });
+});
+
+describe("snippets for WebSockets", () => {
+  it("connects with the headers and subprotocols, and sends the message", () => {
+    const input = { type: "connect" as const, url: "wss://x.dev/a?b='c'", headers: [{ name: "Authorization", value: "Bearer {{token}}" }], protocols: ["chat"] };
+    const code = Object.fromEntries(SOCKET_SNIPPET_LANGUAGES.map(({ id }) => [id, generateSocketSnippet(id, input, '{"hi":"it\'s"}')]));
+    expect(code.ws).toContain(`new WebSocket("wss://x.dev/a?b='c'", ["chat"], { headers: {`);
+    expect(code.ws).toContain(`socket.send("{\\"hi\\":\\"it's\\"}")`);
+    expect(code.websockets).toContain('"Authorization": "Bearer {{token}}"');
+    expect(code.wscat).toContain("-s 'chat'");
+    expect(generateSocketSnippet("ws", { ...input, headers: [], protocols: [] }, "")).not.toMatch(/headers|send\(/);
   });
 });

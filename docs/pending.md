@@ -11,7 +11,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- Step 5's API Studio: multipart bodies, WebSocket requests and server-sent events.
+- Step 8's teams: joining an organisation with an address at its domain.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -77,9 +77,9 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - offline first.
 - ⬜ **API studio:**
   - scripts, later: `pm.sendRequest` (scripts have no network now; **ChatGPT 31**), `require` of Postman's libraries (lodash, moment, CryptoJS), and a folder's or the collection's own scripts (imported ones are copied into each request);
-  - multipart and OAuth 2.0;
+  - OAuth 2.0;
   - a mock server;
-  - a WebSocket and SSE tester.
+  - WebSockets, later: binary messages (only text is sent now).
 - ⬜ **Design canvas:**
   - styles, later: copied by name into another design (they're detached now), and folders for long lists;
   - variants;

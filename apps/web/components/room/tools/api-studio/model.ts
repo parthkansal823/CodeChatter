@@ -1,4 +1,5 @@
 import {
+  baseName,
   emptyAuth,
   emptyBody,
   parseQuery,
@@ -7,6 +8,7 @@ import {
   type AuthType,
   type BodyMode,
   type Extraction,
+  type FormField,
   type HttpMethod,
   type KeyValue,
   type RequestAuth,
@@ -32,6 +34,8 @@ import * as Y from "yjs";
 export type NodeKind = "folder" | "request";
 export type Protocol = "http" | "ws" | "sse";
 export type Row = KeyValue & { id: string };
+/** A form's row. A file's bytes are never here: it's one of the room's by its id, or a name whose file is on somebody's device (device-files.ts). */
+export type FormRow = FormField & { id: string };
 export type Variable = { id: string; key: string; value: string; secret: boolean; enabled: boolean };
 export type Environment = { id: string; name: string; order: number; variables: Variable[] };
 
@@ -57,20 +61,22 @@ export type TreeItem = {
   children: TreeItem[];
 };
 
-export type RequestData = RequestSpec & {
+export type RequestData = Omit<RequestSpec, "body"> & {
   id: string;
   name: string;
   parentId: string | null;
   protocol: Protocol;
   headers: Row[];
   params: Row[];
-  body: RequestBody & { form: Row[] };
+  body: Omit<RequestBody, "form"> & { form: FormRow[] };
   assertions: Assertion[];
   extracts: Extraction[];
   preScript: string;
   testScript: string;
   /** Shared preference only; cookie values are always kept on each person's device. */
   useCookieJar?: boolean;
+  /** What a WebSocket request asks for, as typed: names with commas between them. */
+  subprotocols: string;
   /** WebSocket messages saved with the request. */
   messages: Row[];
   example: SavedExample | null;
@@ -99,6 +105,17 @@ const rowsOf = (map: YNode | undefined, key: string) => ((map?.get(key) as Y.Arr
 function readRows(map: YNode | undefined, key: string): Row[] {
   return rowsOf(map, key).map((r) => ({ id: String(r.id), key: String(r.key ?? ""), value: String(r.value ?? ""), enabled: r.enabled !== false }));
 }
+
+const formRow = (row: Record<string, unknown>): FormRow => ({
+  id: String(row.id),
+  key: String(row.key ?? ""),
+  value: String(row.value ?? ""),
+  enabled: row.enabled !== false,
+  ...(row.kind === "file" && { kind: "file" as const }),
+  ...(typeof row.fileName === "string" && row.fileName && { fileName: row.fileName }),
+  ...(typeof row.fileId === "string" && row.fileId && { fileId: row.fileId }),
+  ...(typeof row.contentType === "string" && row.contentType && { contentType: row.contentType }),
+});
 
 export function listTree(doc: Y.Doc): TreeItem[] {
   const { nodes } = apiMaps(doc);
@@ -163,7 +180,7 @@ export function readRequest(doc: Y.Doc, id: string): RequestData | null {
     body: {
       mode: (body ? str(body, "mode", "none") : "none") as BodyMode,
       text: body ? text(body, "text") : "",
-      form: readRows(body, "form"),
+      form: rowsOf(body, "form").map(formRow),
       query: body ? text(body, "query") : "",
       variables: body ? text(body, "variables") : "",
     },
@@ -173,6 +190,7 @@ export function readRequest(doc: Y.Doc, id: string): RequestData | null {
     preScript: text(node, "preScript"),
     testScript: text(node, "testScript"),
     useCookieJar: node.get("useCookieJar") !== false,
+    subprotocols: str(node, "subprotocols"),
     messages: readRows(node, "messages"),
     example: example && typeof example === "object" ? (example as SavedExample) : null,
   };
@@ -243,6 +261,7 @@ export type NewRequest = {
   preScript?: string;
   testScript?: string;
   useCookieJar?: boolean;
+  subprotocols?: string;
   messages?: KeyValue[];
   example?: SavedExample | null;
 };
@@ -266,7 +285,8 @@ function requestNode(doc: Y.Doc, input: NewRequest): { id: string; node: YNode }
   const yBody = new Y.Map<unknown>();
   yBody.set("mode", body.mode);
   yBody.set("text", textOf(body.text));
-  yBody.set("form", rowArray(body.form));
+  // A path is somebody's own folders, unless it's the room's.
+  yBody.set("form", rowArray(body.form.map((row) => (row.fileName && !row.fileId ? { ...row, fileName: baseName(row.fileName) } : row))));
   yBody.set("query", textOf(body.query));
   yBody.set("variables", textOf(body.variables));
   node.set("body", yBody);
@@ -276,6 +296,7 @@ function requestNode(doc: Y.Doc, input: NewRequest): { id: string; node: YNode }
   node.set("preScript", textOf(input.preScript ?? ""));
   node.set("testScript", textOf(input.testScript ?? ""));
   node.set("useCookieJar", input.useCookieJar !== false);
+  if (input.subprotocols) node.set("subprotocols", input.subprotocols);
   node.set("messages", rowArray(input.messages ?? []));
   node.set("example", input.example ?? null);
   return { id, node };
@@ -359,7 +380,7 @@ export function nodeMap(doc: Y.Doc, id: string): YNode | undefined {
   return apiMaps(doc).nodes.get(id);
 }
 
-export function setField(doc: Y.Doc, id: string, key: "method" | "protocol" | "useCookieJar", value: string | boolean): void {
+export function setField(doc: Y.Doc, id: string, key: "method" | "protocol" | "useCookieJar" | "subprotocols", value: string | boolean): void {
   nodeMap(doc, id)?.set(key, value);
 }
 
@@ -380,6 +401,19 @@ export function setExample(doc: Y.Doc, id: string, example: SavedExample | null)
   nodeMap(doc, id)?.set("example", example ? { ...example, headers: example.headers.filter(([name]) => !/^(?:set-cookie|cookie)$/i.test(name)) } : null);
 }
 
+/** Sends as this method, or connects as a WebSocket. The URL's scheme goes along, so it says what it is. */
+export function setMethod(doc: Y.Doc, id: string, method: HttpMethod | "WS"): void {
+  const node = nodeMap(doc, id);
+  const url = node && yText(node, "url");
+  if (!url) return;
+  doc.transact(() => {
+    if (method !== "WS") node.set("method", method);
+    node.set("protocol", method === "WS" ? "ws" : "http");
+    const next = method === "WS" ? url.toString().replace(/^(\s*)http(?=s?:\/\/)/i, "$1ws") : url.toString().replace(/^(\s*)ws(?=s?:\/\/)/i, "$1http");
+    if (next !== url.toString()) setText(url, next);
+  });
+}
+
 /**
  * Typing in the URL keeps the Params rows in step: enabled rows follow the
  * query string (keeping their ids where they line up); disabled rows stay.
@@ -389,8 +423,11 @@ export function setUrl(doc: Y.Doc, id: string, next: string): void {
   const url = node && yText(node, "url");
   const params = node && yRows(node, "params");
   if (!url || !params) return;
+  // An address that says ws:// is a WebSocket's, and one that says http:// isn't.
+  const scheme = /^\s*(ws|http)s?:\/\//i.exec(next)?.[1]?.toLowerCase();
   doc.transact(() => {
     setText(url, next);
+    if (scheme && (scheme === "ws") !== (node.get("protocol") === "ws")) node.set("protocol", scheme);
     const parsed = parseQuery(next);
     const enabled = params.toArray().filter((r) => r.get("enabled") !== false);
     parsed.forEach((p, i) => {

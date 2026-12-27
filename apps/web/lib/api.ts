@@ -31,7 +31,11 @@ export async function api<T>(path: `/api/${string}`, init: RequestInit & { json?
   if (response.ok) {
     return (response.status === 204 ? undefined : await response.json()) as T;
   }
+  throw await problemOf(response);
+}
 
+/** What the API said was wrong, for a response that isn't ok. */
+export async function problemOf(response: Response): Promise<ApiError> {
   let detail = response.statusText || "Request failed";
   let errors: ApiError["errors"];
   let secrets: ApiError["secrets"];
@@ -43,5 +47,5 @@ export async function api<T>(path: `/api/${string}`, init: RequestInit & { json?
   } catch {
     // Non-JSON error body (proxy error page): keep the status text.
   }
-  throw new ApiError(response.status, detail, errors, secrets);
+  return new ApiError(response.status, detail, errors, secrets);
 }

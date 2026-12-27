@@ -96,22 +96,29 @@ test("URL-shaped public variables and examples discard credentials without neste
   assert.ok(!JSON.stringify(plan).includes("private-"));
 });
 
-test("multipart remains genuine multipart text; files are counted, disabled fields excluded and boundary collisions avoided", () => {
+test("multipart forms keep every field: files by name only, several of one field, turned off ones and their types", () => {
   const plan = parse(collection({ item: [{ name: "Upload", event: [{ script: { exec: ["dangerous-code()"] } }], request: { method: "POST", url: "https://example.test/upload", header: [{ key: "Content-Type", value: "multipart/form-data" }], body: { mode: "formdata", formdata: [
     { key: "caption", type: "text", value: "photo\r\n--CodeChatterImport0" }, { key: "hidden", type: "text", value: "excluded", disabled: true }, { key: "attachment", type: "file", src: "C:/private/photo.png" },
+    { key: "pages", type: "file", src: ["/home/private/one.pdf", "two.pdf"], contentType: "application/pdf" }, { key: "later", type: "file", src: null, disabled: true }, { key: "token", type: "text", value: "private-form-token", contentType: "text/plain" },
   ] } } }] }));
   const request = plan.requests[0]!;
-  assert.equal(request.body.mode, "text");
-  assert.equal(request.body.form.length, 0);
-  assert.equal(request.headers.filter((row) => row.key.toLowerCase() === "content-type").length, 1);
-  assert.match(request.headers[0]!.value, /boundary=CodeChatterImport1$/);
-  assert.match(request.body.text, /^--CodeChatterImport1\r\n/);
-  assert.match(request.body.text, /--CodeChatterImport1--\r\n$/);
-  assert.ok(!request.body.text.includes("excluded"));
-  assert.ok(!JSON.stringify(plan).includes("C:/private"));
-  assert.equal(plan.counts.files, 1);
+  assert.equal(request.body.mode, "multipart");
+  assert.equal(request.body.text, "");
+  assert.deepEqual(request.body.form, [
+    { key: "caption", value: "photo\r\n--CodeChatterImport0", enabled: true },
+    { key: "hidden", value: "excluded", enabled: false },
+    { key: "attachment", value: "", enabled: true, kind: "file", fileName: "photo.png" },
+    { key: "pages", value: "", enabled: true, kind: "file", fileName: "one.pdf", contentType: "application/pdf" },
+    { key: "pages", value: "", enabled: true, kind: "file", fileName: "two.pdf", contentType: "application/pdf" },
+    { key: "later", value: "", enabled: false, kind: "file" },
+    { key: "token", value: "{{token}}", enabled: true, contentType: "text/plain" },
+  ]);
+  // The boundary is made when it's sent, so the typed header would only be wrong.
+  assert.deepEqual(request.headers, []);
+  assert.ok(!JSON.stringify(plan).includes("private"));
+  assert.equal(plan.counts.files, 4);
   assert.equal(plan.counts.scripts, 1);
-  assert.ok(plan.warnings.some((warning) => /raw multipart/.test(warning)));
+  assert.ok(plan.warnings.some((warning) => /only their names/.test(warning)));
 });
 
 test("structured URLs work without raw, inherit collection auth and redact literals from all supported auth kinds", () => {

@@ -14,6 +14,9 @@ import { formatMs, methodLabel, statusTone } from "./format";
 import { findItem, requestsIn, type TreeItem } from "./model";
 import { useStudio } from "./studio-context";
 
+/** An event stream is read for this long, then the run goes on: it might never end by itself. */
+const EVENTS_FOR_MS = 10_000;
+
 type Outcome = "pending" | "running" | "passed" | "failed" | "skipped";
 type Row = { item: TreeItem; outcome: Outcome; status: number | null; timeMs: number | null; passed: number; total: number; note: string };
 
@@ -54,8 +57,12 @@ function RunBody({ items }: { items: TreeItem[] }) {
         setRows((current) => current.map((row, at) => (at >= i ? { ...row, outcome: "skipped" } : row)));
         break;
       }
+      if (items[i]!.protocol === "ws") {
+        update(i, { outcome: "skipped", note: "A WebSocket: open it and connect by hand" });
+        continue;
+      }
       update(i, { outcome: "running" });
-      const state = await send(items[i]!.id);
+      const state = await send(items[i]!.id, { eventsForMs: EVENTS_FOR_MS });
       if (!state) {
         update(i, { outcome: "skipped", note: "Already sending" });
         continue;
@@ -128,7 +135,7 @@ function RunBody({ items }: { items: TreeItem[] }) {
                   <TableCell className="text-muted-foreground tabular-nums">{i + 1}</TableCell>
                   <TableCell className="min-w-0">
                     <span className="flex items-center gap-2">
-                      <span className="w-8 shrink-0 text-right font-mono text-2xs font-semibold text-muted-foreground">{methodLabel(row.item.method)}</span>
+                      <span className="w-8 shrink-0 text-right font-mono text-2xs font-semibold text-muted-foreground">{methodLabel(row.item.method, row.item.protocol)}</span>
                       <span className="truncate">{row.item.name}</span>
                     </span>
                     {row.note && <span className="block pl-10 text-xs text-muted-foreground">{row.note}</span>}

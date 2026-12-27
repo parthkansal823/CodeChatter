@@ -20,6 +20,7 @@ const request = (patch: Partial<RequestData> = {}): RequestData => ({
     { id: "h2", key: "X-Off", value: "no", enabled: false },
   ],
   body: { ...emptyBody(), form: [] },
+  subprotocols: "",
   auth: emptyAuth(),
   assertions: [],
   extracts: [],

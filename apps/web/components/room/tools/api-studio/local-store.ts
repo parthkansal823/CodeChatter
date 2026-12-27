@@ -115,6 +115,7 @@ export type HistoryEntry = {
   requestId: string | null;
   name: string;
   method: HttpMethod;
+  protocol?: "ws";
   /** The URL as written ({{variables}} unresolved, so no secrets land here). */
   url: string;
   status: number | null;
@@ -153,6 +154,13 @@ export function sensitiveNames(env: Environment | null, mine: Record<string, str
   const names = new Set(variables.filter((v) => v.secret).map((v) => v.key));
   for (const key of Object.keys(mine)) if (!shared.has(key)) names.add(key);
   return names;
+}
+
+/** Text about to be shared, with any of those values that was typed or pasted into it put back as its {{name}}. */
+export function withoutSecrets(text: string, env: Environment | null, mine: Record<string, string>): string {
+  const values = [...sensitiveNames(env, mine)].flatMap((name) => (mine[name] && mine[name].length >= 4 ? [[name, mine[name]] as const] : []));
+  // The longest first: one value may be part of another.
+  return values.sort((a, b) => b[1].length - a[1].length).reduce((out, [name, value]) => out.replaceAll(value, () => `{{${name}}}`), text);
 }
 
 // ---------------------------------------------------------------------------

@@ -61,9 +61,39 @@ describe("cURL import", () => {
   });
 
   it("keeps plain text bodies and warns about what it can't carry over", () => {
-    const req = parseCurl("curl https://x.dev -H 'Content-Type: text/plain' --data-binary 'hello world' -F 'file=@a.png' --frobnicate -o out.txt");
+    const req = parseCurl("curl https://x.dev -H 'Content-Type: text/plain' --data-binary 'hello world' -T a.png --frobnicate -o out.txt");
     expect(req.body).toMatchObject({ mode: "text", text: "hello world" });
-    expect(req.warnings).toEqual(["Skipped the file field file: file uploads aren't supported.", "Ignored --frobnicate."]);
+    expect(req.warnings).toEqual(["Skipped -T a.png: a file as the whole body isn't supported. A file in a form is.", "Ignored --frobnicate."]);
+  });
+
+  it("reads multipart forms: files, types, quotes and several files at once", () => {
+    const req = parseCurl(`curl https://x.dev/upload -H 'Content-Type: multipart/form-data' -F name=Ada -F 'photo=@pics/cat.png;type=image/png' -F 'docs=@"a,b.txt",c.txt' -F 'meta={"a":1};type=application/json' -F 'quoted="x;type=\\"y\\""' --form-string 'raw=@not-a-file;type=x'`);
+    expect(req).toMatchObject({ method: "POST", headers: [], warnings: [] });
+    expect(req.body.mode).toBe("multipart");
+    expect(req.body.form).toEqual([
+      { key: "name", value: "Ada", enabled: true },
+      { key: "photo", value: "", enabled: true, kind: "file", fileName: "pics/cat.png", contentType: "image/png" },
+      { key: "docs", value: "", enabled: true, kind: "file", fileName: "a,b.txt" },
+      { key: "docs", value: "", enabled: true, kind: "file", fileName: "c.txt" },
+      { key: "meta", value: '{"a":1}', enabled: true, contentType: "application/json" },
+      { key: "quoted", value: 'x;type="y"', enabled: true },
+      { key: "raw", value: "@not-a-file;type=x", enabled: true },
+    ]);
+  });
+
+  it("says what of a form it left out", () => {
+    const req = parseCurl("curl https://x.dev -F 'note=<note.txt' -F 'f=@a.png;filename=b.png' ");
+    expect(req.body.form).toMatchObject([{ key: "note", value: "" }, { key: "f", kind: "file", fileName: "a.png" }]);
+    expect(req.warnings).toEqual(["The field note takes its text from a file, which can't be read here. Paste the text in.", "Ignored filename= on the field f."]);
+    expect(parseCurl("curl https://x.dev -d a=1 -F b=2")).toMatchObject({ body: { mode: "form", form: [{ key: "a", value: "1" }] }, warnings: [/one body/] });
+  });
+
+  it("reads a form copied from developer tools, whose files have a name and no bytes", () => {
+    const req = parseCurl(
+      `curl 'https://x.dev/up' -H 'content-type: multipart/form-data; boundary=----WebKitFormBoundaryabc' --data-raw $'------WebKitFormBoundaryabc\\r\\nContent-Disposition: form-data; name="title"\\r\\n\\r\\nTwo\\r\\nlines\\r\\n------WebKitFormBoundaryabc\\r\\nContent-Disposition: form-data; name="pic"; filename="cat.png"\\r\\nContent-Type: image/png\\r\\n\\r\\n\\r\\n------WebKitFormBoundaryabc--\\r\\n'`,
+    );
+    expect(req.headers).toEqual([]);
+    expect(req.body).toMatchObject({ mode: "multipart", form: [{ key: "title", value: "Two\r\nlines", enabled: true }, { key: "pic", value: "", enabled: true, kind: "file", fileName: "cat.png" }] });
   });
 
   it("explains what's wrong with input that isn't a command", () => {

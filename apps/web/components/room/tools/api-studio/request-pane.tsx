@@ -1,13 +1,14 @@
 "use client";
 
-import { HTTP_METHODS, substituteVariables, type HttpMethod } from "@codechatter/contracts";
-import { Code2, Copy, Ellipsis, Send, Square, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { HTTP_METHODS, substituteVariables, type BodyMode, type HttpMethod } from "@codechatter/contracts";
+import { Cable, Code2, Copy, Ellipsis, Send, Square, Trash2, Unplug } from "lucide-react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { PresenceAvatar } from "@/components/presence/presence";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Switch } from "@/components/ui/switch";
 
@@ -15,31 +16,46 @@ import { AuthEditor } from "./auth-editor";
 import { BodyEditor } from "./body-editor";
 import { CompactSelect } from "./compact-select";
 import { methodTone } from "./format";
+import { MessageEditor } from "./message-editor";
 import { KeyValueTable } from "./key-value-table";
-import { duplicateRequest, renameNode, setField, type RequestData } from "./model";
+import { duplicateRequest, renameNode, setField, setMethod, type RequestData } from "./model";
+import { useSocketState } from "./socket-pane";
 import { StudioTabs, TabCount } from "./studio-tabs";
 import { ScriptsEditor } from "./scripts-editor";
 import { useStudio } from "./studio-context";
 import { TestsEditor } from "./tests-editor";
 import { UrlInput } from "./url-input";
 
-type Tab = "params" | "headers" | "body" | "auth" | "tests" | "scripts";
+type Tab = "message" | "params" | "headers" | "body" | "auth" | "tests" | "scripts";
+
+const METHODS: Array<{ id: HttpMethod | "WS"; label: string }> = [...HTTP_METHODS.map((id) => ({ id, label: id })), { id: "WS", label: "WebSocket" }];
+const BODY_LABELS: Record<BodyMode, string> = { none: "", json: "JSON", text: "Text", form: "Form", multipart: "Multipart", graphql: "GraphQL" };
+const NO_RUN = "You can look at this room but not send requests. Ask the owner for run access.";
 
 export function RequestPane({ request }: { request: RequestData }) {
-  const { doc, canEdit, canSend, send, cancel, runs, peers, lookup, select, openDialog } = useStudio();
-  const [tab, setTab] = useState<Tab>("params");
-  const sending = runs[request.id]?.phase === "sending";
+  const { doc, canEdit, canSend, send, cancel, runs, peers, lookup, select, openDialog, socketFor } = useStudio();
+  const isSocket = request.protocol === "ws";
+  const [picked, setTab] = useState<Tab | null>(null);
+  // A WebSocket has no body, tests or scripts, and only it has messages.
+  const hidden = (id: Tab) => (isSocket ? id === "body" || id === "tests" || id === "scripts" : id === "message");
+  const tab = picked && !hidden(picked) ? picked : isSocket ? "message" : "params";
+  const phase = runs[request.id]?.phase;
+  const sending = phase === "sending" || phase === "streaming";
+  const session = socketFor(request.id);
+  const socket = useSocketState(session).phase;
   const here = peers.filter((peer) => peer.requestId === request.id);
   const missing = substituteVariables(request.url, lookup).missing;
 
   const submit = () => {
-    if (canSend && !sending) void send(request.id);
+    if (!canSend || sending) return;
+    if (isSocket) session.connect();
+    else void send(request.id);
   };
 
   const enabled = (rows: Array<{ enabled: boolean }>) => rows.filter((row) => row.enabled).length;
 
   return (
-    <section aria-label="Request" className="flex h-full min-h-0 flex-col">
+    <section aria-label="Request" className="@container flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
         <input
           key={`${request.id}-${request.name}`}
@@ -93,22 +109,35 @@ export function RequestPane({ request }: { request: RequestData }) {
         </DropdownMenu>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5 border-b p-2">
+      {/* Where there's little room, the URL has a line of its own. */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b p-2 @md:flex-nowrap">
         <CompactSelect
           label="Method"
-          value={request.method}
-          onChange={(method: HttpMethod) => setField(doc, request.id, "method", method)}
-          options={HTTP_METHODS.map((id) => ({ id, label: id }))}
+          value={isSocket ? "WS" : request.method}
+          onChange={(method: HttpMethod | "WS") => setMethod(doc, request.id, method)}
+          options={METHODS}
           disabled={!canEdit}
-          className={`w-28 font-mono font-medium ${methodTone(request.method)}`}
+          className={`w-28 font-mono font-medium ${isSocket ? "" : methodTone(request.method)}`}
         />
-        <UrlInput requestId={request.id} onSubmit={submit} />
-        {sending ? (
+        <UrlInput requestId={request.id} onSubmit={submit} className="order-last basis-full @md:order-none @md:basis-0" placeholder={isSocket ? "wss://api.example.com/feed or ws://localhost:3000" : undefined} />
+        {isSocket ? (
+          socket === "open" || socket === "connecting" ? (
+            <Button size="sm" variant="secondary" onClick={() => session.close()}>
+              <Unplug /> {socket === "open" ? "Disconnect" : "Cancel"}
+            </Button>
+          ) : (
+            <span title={canSend ? "Connect (Ctrl+Enter)" : NO_RUN}>
+              <Button size="sm" variant="brand" disabled={!canSend} onClick={submit}>
+                <Cable /> Connect
+              </Button>
+            </span>
+          )
+        ) : sending ? (
           <Button size="sm" variant="secondary" onClick={() => cancel(request.id)}>
-            <Square /> Cancel
+            <Square /> {phase === "streaming" ? "Stop" : "Cancel"}
           </Button>
         ) : (
-          <span title={canSend ? "Send (Ctrl+Enter)" : "You can look at this room but not send requests. Ask the owner for run access."}>
+          <span title={canSend ? "Send (Ctrl+Enter)" : NO_RUN}>
             <Button size="sm" variant="brand" disabled={!canSend} onClick={submit}>
               <Send /> Send
             </Button>
@@ -132,28 +161,55 @@ export function RequestPane({ request }: { request: RequestData }) {
         value={tab}
         onChange={setTab}
         tabs={[
+          { id: "message", label: "Message", hidden: hidden("message") },
           { id: "params", label: <>Params <TabCount n={enabled(request.params)} /></> },
           { id: "headers", label: <>Headers <TabCount n={enabled(request.headers)} /></> },
-          { id: "body", label: <>Body {request.body.mode !== "none" && <span className="text-2xs font-normal text-muted-foreground">{request.body.mode === "graphql" ? "GraphQL" : request.body.mode === "json" ? "JSON" : request.body.mode === "form" ? "Form" : "Text"}</span>}</> },
+          { id: "body", label: <>Body {request.body.mode !== "none" && <span className="text-2xs font-normal text-muted-foreground">{BODY_LABELS[request.body.mode]}</span>}</>, hidden: hidden("body") },
           { id: "auth", label: <>Auth {request.auth.type !== "none" && <span className="size-1.5 rounded-full bg-brand" aria-label="Auth is set" />}</> },
-          { id: "tests", label: <>Tests <TabCount n={request.assertions.length + request.extracts.length} /></> },
-          { id: "scripts", label: <>Scripts {(request.preScript.trim() || request.testScript.trim()) && <span className="size-1.5 rounded-full bg-brand" aria-label="Has a script" />}</> },
+          { id: "tests", label: <>Tests <TabCount n={request.assertions.length + request.extracts.length} /></>, hidden: hidden("tests") },
+          { id: "scripts", label: <>Scripts {(request.preScript.trim() || request.testScript.trim()) && <span className="size-1.5 rounded-full bg-brand" aria-label="Has a script" />}</>, hidden: hidden("scripts") },
         ]}
       >
         <span className="hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
           <Kbd>Ctrl</Kbd>
-          <Kbd>Enter</Kbd> to send
+          <Kbd>Enter</Kbd> {isSocket && socket !== "open" ? "to connect" : "to send"}
         </span>
       </StudioTabs>
       <div role="tabpanel" aria-label={tab} className="min-h-0 flex-1 overflow-auto">
+        {tab === "message" && <MessageEditor request={request} />}
         {tab === "params" && <KeyValueTable ownerId={request.id} list="params" rows={request.params} keyLabel="Parameter" addLabel="Add parameter" emptyHint="No query parameters. Add one here or type ?name=value in the URL." />}
-        {tab === "headers" && <KeyValueTable ownerId={request.id} list="headers" rows={request.headers} keyLabel="Header" addLabel="Add header" suggestHeaders warnSecrets emptyHint="No headers. Host, Content-Length and a Content-Type for the body are added when you send." />}
+        {tab === "headers" && isSocket && <Subprotocols request={request} />}
+        {tab === "headers" && <KeyValueTable ownerId={request.id} list="headers" rows={request.headers} keyLabel="Header" addLabel="Add header" suggestHeaders warnSecrets emptyHint={isSocket ? "No headers. The ones that open a WebSocket are added when you connect." : "No headers. Host, Content-Length and a Content-Type for the body are added when you send."} />}
         {tab === "body" && <BodyEditor request={request} />}
         {tab === "auth" && <AuthEditor request={request} />}
         {tab === "tests" && <TestsEditor request={request} />}
         {tab === "scripts" && <ScriptsEditor request={request} />}
       </div>
     </section>
+  );
+}
+
+/** What the client asks to speak: the server picks one of them. */
+function Subprotocols({ request }: { request: RequestData }) {
+  const { doc, canEdit } = useStudio();
+  const id = useId();
+  return (
+    <div className="grid gap-1 px-3 pt-3">
+      <label htmlFor={id} className="text-xs text-muted-foreground">
+        Subprotocols, if the server wants one
+      </label>
+      <Input
+        id={id}
+        value={request.subprotocols}
+        readOnly={!canEdit}
+        placeholder="graphql-transport-ws, mqtt"
+        spellCheck={false}
+        autoComplete="off"
+        maxLength={1000}
+        onChange={(event) => setField(doc, request.id, "subprotocols", event.target.value)}
+        className="h-7 max-w-md font-mono text-sm md:text-sm"
+      />
+    </div>
   );
 }
 

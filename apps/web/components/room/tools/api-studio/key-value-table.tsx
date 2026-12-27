@@ -6,6 +6,7 @@ import { useEffect, useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 import { addRow, removeRow, updateRow, type Row, type RowList } from "./model";
 import { useStudio } from "./studio-context";
@@ -17,6 +18,18 @@ const HEADER_NAMES = [
 
 /** Header and field names that usually carry a credential. */
 const SECRET_NAME = /authorization|api[-_]?key|token|secret|password|cookie/i;
+
+/** A credential typed in as it is, in a row everyone in the room can read. */
+export const isLiteralSecret = (row: Pick<Row, "key" | "value" | "enabled">) => row.enabled && SECRET_NAME.test(row.key) && row.value.trim() !== "" && !row.value.includes("{{");
+
+export function LiteralSecretWarning({ className }: { className?: string }) {
+  return (
+    <p className={cn("flex items-start gap-1.5 pb-1 pl-6 text-xs text-warning", className)}>
+      <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
+      <span>This value is saved in the shared collection and visible to everyone in the room. Use a {"{{variable}}"} and mark it secret in Environments.</span>
+    </p>
+  );
+}
 
 /**
  * Editable rows (query parameters, headers, form fields) kept in the shared
@@ -72,7 +85,6 @@ export function KeyValueTable({
           <span className="px-1 text-xs text-muted-foreground">{valueLabel}</span>
           <span />
           {rows.map((row) => {
-            const literalSecret = warnSecrets && row.enabled && SECRET_NAME.test(row.key) && row.value.trim() !== "" && !row.value.includes("{{");
             return (
               <div key={row.id} className="contents">
                 <Checkbox
@@ -110,12 +122,7 @@ export function KeyValueTable({
                 ) : (
                   <span />
                 )}
-                {literalSecret && (
-                  <p className="col-span-4 flex items-start gap-1.5 pb-1 pl-6 text-xs text-warning">
-                    <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
-                    <span>This value is saved in the shared collection and visible to everyone in the room. Use a {"{{variable}}"} and mark it secret in Environments.</span>
-                  </p>
-                )}
+                {warnSecrets && isLiteralSecret(row) && <LiteralSecretWarning className="col-span-4" />}
               </div>
             );
           })}

@@ -1,10 +1,12 @@
-import { emptyAuth, emptyBody, type KeyValue, type RequestAuth, type RequestBody } from "./request.js";
+import { parseMultipartText } from "./multipart.js";
+import { emptyAuth, emptyBody, type FormField, type KeyValue, type RequestAuth, type RequestBody } from "./request.js";
 import { HTTP_METHODS, type HttpMethod } from "./send.js";
 
 export type CurlImport = {
   method: HttpMethod;
   url: string;
   headers: KeyValue[];
+  /** A form's file fields have the path as it was typed (`fileName`), for whoever imports it to look up in the room; elsewhere only its last part may be kept. */
   body: RequestBody;
   auth: RequestAuth;
   /** Parts of the command that couldn't be carried over. */
@@ -105,6 +107,52 @@ function urlencodeData(spec: string, warnings: string[]): string {
   return name ? `${name}=${encodeURIComponent(spec.slice(eq + 1))}` : encodeURIComponent(spec.slice(eq + 1));
 }
 
+const FORM_OPTION = /^;\s*(type|filename|encoder|headers)=/i;
+
+/** A value of -F, up to `stop`: in double quotes it may hold anything, with \" and \\ for those two. */
+function formWord(text: string, stop: RegExp): { value: string; rest: string } {
+  if (text.startsWith('"')) {
+    const end = /^"((?:[^"\\]|\\.)*)"/s.exec(text);
+    if (end) return { value: end[1]!.replace(/\\(["\\])/g, "$1"), rest: text.slice(end[0].length) };
+  }
+  const at = text.search(stop);
+  return at === -1 ? { value: text, rest: "" } : { value: text.slice(0, at), rest: text.slice(at) };
+}
+
+/** What -F takes: name=value, name=@file (or several, with commas) and name=<file, then ;type= and ;filename=. */
+function formFields(spec: string, warnings: string[]): FormField[] {
+  const eq = spec.indexOf("=");
+  const key = eq === -1 ? spec : spec.slice(0, eq);
+  let rest = eq === -1 ? "" : spec.slice(eq + 1);
+  const options = (stop: RegExp) => {
+    let type = "";
+    for (let match = FORM_OPTION.exec(rest); match; match = FORM_OPTION.exec(rest)) {
+      const word = formWord(rest.slice(match[0].length), stop);
+      rest = word.rest;
+      if (match[1]!.toLowerCase() === "type") type = word.value.trim();
+      else warnings.push(`Ignored ${match[1]!.toLowerCase()}= on the field ${key}.`);
+    }
+    return type && { contentType: type };
+  };
+  const nextOption = /;\s*(?:type|filename|encoder|headers)=/i;
+  if (rest.startsWith("<")) {
+    warnings.push(`The field ${key} takes its text from a file, which can't be read here. Paste the text in.`);
+    return [{ key, value: "", enabled: true }];
+  }
+  if (!rest.startsWith("@")) {
+    const word = formWord(rest, nextOption);
+    rest = word.rest;
+    return [{ key, value: word.value, enabled: true, ...options(nextOption) }];
+  }
+  const files: FormField[] = [];
+  do {
+    const word = formWord(rest.slice(1), /[,;]/);
+    rest = word.rest;
+    files.push({ key, value: "", enabled: true, kind: "file", fileName: word.value.trim(), ...options(/,|;\s*(?:type|filename|encoder|headers)=/i) });
+  } while (rest.startsWith(","));
+  return files;
+}
+
 /** A curl command (as copied from browser devtools or docs) as a request. */
 export function parseCurl(command: string): CurlImport {
   const words = shellWords(command.trim().replace(/^\$\s+/, ""));
@@ -113,7 +161,7 @@ export function parseCurl(command: string): CurlImport {
   const warnings: string[] = [];
   const headers: KeyValue[] = [];
   const data: string[] = [];
-  const form: KeyValue[] = [];
+  const form: FormField[] = [];
   const auth = emptyAuth();
   let method: string | null = null;
   let url = "";
@@ -181,11 +229,11 @@ export function parseCurl(command: string): CurlImport {
         break;
       case "-F":
       case "--form":
+        form.push(...formFields(v, warnings));
+        break;
       case "--form-string": {
         const eq = v.indexOf("=");
-        const field = eq === -1 ? { key: v, value: "" } : { key: v.slice(0, eq), value: v.slice(eq + 1) };
-        if (name !== "--form-string" && /^[@<]/.test(field.value)) warnings.push(`Skipped the file field ${field.key}: file uploads aren't supported.`);
-        else form.push({ ...field, enabled: true });
+        form.push({ ...(eq === -1 ? { key: v, value: "" } : { key: v.slice(0, eq), value: v.slice(eq + 1) }), enabled: true });
         break;
       }
       case "-u":
@@ -230,7 +278,7 @@ export function parseCurl(command: string): CurlImport {
         break;
       case "-T":
       case "--upload-file":
-        warnings.push(`Skipped ${name} ${v}: file uploads aren't supported.`);
+        warnings.push(`Skipped ${name} ${v}: a file as the whole body isn't supported. A file in a form is.`);
         break;
       default:
         if (!FLAGS.has(name) && !IGNORED_WITH_VALUE.has(name)) warnings.push(`Ignored ${name}.`);
@@ -256,19 +304,27 @@ export function parseCurl(command: string): CurlImport {
     }
   }
 
+  /** The boundary is new each time, so the type goes with the body and isn't a header anyone keeps. */
+  const dropType = () => {
+    const at = kept.findIndex((h) => h.key.toLowerCase() === "content-type");
+    if (at !== -1 && /^\s*multipart\//i.test(kept[at]!.value)) kept.splice(at, 1);
+  };
+
   const body = emptyBody();
   const joined = data.join("&");
   if (getMode && data.length) {
     url = `${url}${url.includes("?") ? "&" : "?"}${joined}`;
-  } else if (form.length) {
-    body.mode = "form";
+  } else if (form.length && !data.length) {
+    body.mode = "multipart";
     body.form = form;
-    warnings.push("The multipart form was imported as a URL-encoded form.");
+    dropType();
   } else if (data.length) {
+    if (form.length) warnings.push("Skipped the form fields (-F): a request has one body, and -d gave it one.");
     if (json && !headerValue("content-type")) kept.push({ key: "Content-Type", value: "application/json", enabled: true });
     if (json && !headerValue("accept")) kept.push({ key: "Accept", value: "application/json", enabled: true });
     const type = (headerValue("content-type") ?? "").toLowerCase();
     const raw = json ? data.join("") : joined;
+    const multipart = /^\s*multipart\/form-data/i.test(type) ? parseMultipartText(raw, headerValue("content-type") ?? "") : null;
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -281,7 +337,11 @@ export function parseCurl(command: string): CurlImport {
       !Array.isArray(parsed) &&
       typeof (parsed as { query?: unknown }).query === "string" &&
       Object.keys(parsed as object).every((k) => ["query", "variables", "operationName"].includes(k));
-    if (graphql) {
+    if (multipart) {
+      body.mode = "multipart";
+      body.form = multipart;
+      dropType();
+    } else if (graphql) {
       const g = parsed as { query: string; variables?: unknown };
       body.mode = "graphql";
       body.query = g.query;

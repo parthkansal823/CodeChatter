@@ -11,6 +11,8 @@ import { Logger } from "nestjs-pino";
 import { AppModule } from "./app.module.js";
 import { addressLimit } from "./common/api-limits.js";
 import type { Env } from "./config/env.js";
+import { attachRequestSocket, REQUEST_SOCKET_PATH } from "./http-studio/socket.proxy.js";
+import { HttpStudioService } from "./http-studio/http-studio.service.js";
 import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./infra/tokens.js";
 import { httpMetrics, metricsHandler } from "./metrics/metrics.js";
 import { previewProxy, type PreviewHosts } from "./preview/preview-proxy.js";
@@ -87,7 +89,7 @@ app.useBodyParser("json", { limit: "1mb" });
 app.useWebSocketAdapter(new ValkeyIoAdapter(app, env.VALKEY_URL));
 app.setGlobalPrefix("api");
 // First of all: what keeps a WebSocket request from being able to end the process.
-const SOCKETS = new Set(["/ws/terminal", "/ws/lsp", "/ws/debug"]);
+const SOCKETS = new Set(["/ws/terminal", "/ws/lsp", "/ws/debug", REQUEST_SOCKET_PATH]);
 guardUpgrades(app.getHttpServer(), (req, url) => SOCKETS.has(url.pathname) || req.url!.startsWith("/socket.io/") || app.get<PreviewHosts>(PREVIEW_HOSTS).parse(req.headers.host) !== null);
 preview.attach(app.getHttpServer());
 // Browser terminals (/ws/terminal) share the HTTP server with Socket.IO.
@@ -110,6 +112,14 @@ attachDebugProxy(app.getHttpServer(), {
   origins: app.get<OriginPolicy>(ORIGINS),
   rooms: app.get(RoomsService),
   runner: app.get(RunnerClient),
+  live,
+});
+// API Studio's WebSocket requests (/ws/request).
+attachRequestSocket(app.getHttpServer(), {
+  auth: app.get<Auth>(AUTH),
+  origins: app.get<OriginPolicy>(ORIGINS),
+  rooms: app.get(RoomsService),
+  studio: app.get(HttpStudioService),
   live,
 });
 

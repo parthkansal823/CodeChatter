@@ -62,7 +62,9 @@ Room roles give a fixed set of actions, defined once in `packages/contracts/src/
 
 Organisation policies (two-factor, outsiders, public rooms, AI, internet) are enforced in the same places.
 
-*Tests:* `route-access`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
+What API Studio sends (requests, forms with files, event streams and WebSockets) goes through the API, and only for people who may run code in the room. It reaches the room's own servers and public addresses. Private addresses, the server's own network and cloud metadata are refused, also when a name points at them. Streams and WebSockets have limits on their size, their time and how many are open, and close when the person leaves, signs out or may no longer run code.
+
+*Tests:* `route-access` and `api-studio-live`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
 
 ## In the browser
 

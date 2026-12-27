@@ -8,24 +8,31 @@ import {
   type CheckedResponse,
   type CheckResult,
   type HttpSendResult,
+  type HttpStreamHead,
+  type SentPart,
 } from "@codechatter/contracts";
 import { randomId } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
+import { fetchBlob } from "@/lib/blobs";
 
+import { loadParts, MissingFileError, type DeviceFiles } from "./device-files";
+import { eventReader, LiveLog } from "./live-log";
 import { getCookieJar, getSelectedEnvironment, getValues, patchValues, recordHistory, setCookieJar, variableLookup, variableSnapshot } from "./local-store";
 import { applySetCookies, redactCookieValues, requestCookies, type CookieChange } from "./cookies";
 import { readEnvironments, readRequest } from "./model";
 import { runScript } from "./script-sandbox";
 import type { CookieScriptInput } from "./script-worker-source";
+import { sendRequest, TooBigError } from "./send-request";
 import { checksOf, logsOf, scriptRequestOf, scriptResponseOf, sentRequestOf, stoppedBecause, withScriptRequest, type RunLog } from "./scripts";
 
 export type ExtractedValue = { variable: string; value?: string; error?: string };
 
 /** What the response pane shows for one request: everything that happened on the last send. */
 export type RunState = {
-  phase: "sending" | "done";
+  /** `streaming`: an event stream has begun, and `head` and `log` have it so far. */
+  phase: "sending" | "streaming" | "done";
   startedAt: number;
   finishedAt: number;
   /** The API's answer: a response, or the reason there wasn't one. */
@@ -43,6 +50,9 @@ export type RunState = {
   /** Local response metadata only: never persisted in history or the shared collection. */
   cookieChanges: CookieChange[];
   cookieSensitive: boolean;
+  head: HttpStreamHead | null;
+  /** An event stream's events, kept after it has ended. */
+  log: LiveLog | null;
 };
 
 export const SENDING: RunState = {
@@ -58,6 +68,8 @@ export const SENDING: RunState = {
   logs: [],
   cookieChanges: [],
   cookieSensitive: false,
+  head: null,
+  log: null,
 };
 
 export type ExecuteOptions = {
@@ -66,10 +78,18 @@ export type ExecuteOptions = {
   userId: string;
   requestId: string;
   signal?: AbortSignal;
+  /** The room's files, and the ones this person picked from their device, for a form that has some. */
+  files: Y.Doc;
+  device: DeviceFiles;
+  /** An event stream has begun: how it stands, with its log to follow. */
+  onLive?: (state: RunState) => void;
+  /** Stop reading an event stream after this long, for a run of many requests. */
+  eventsForMs?: number;
 };
 
 function problemFrom(error: unknown): string {
   if (error instanceof DOMException && error.name === "AbortError") return "Cancelled.";
+  if (error instanceof MissingFileError || error instanceof TooBigError) return error.message;
   if (error instanceof ApiError) {
     if (error.status === 403) return "You can look at this room but not send requests. Ask the owner for run access.";
     if (error.status === 400 && error.errors?.length) return error.errors.map((e) => e.message).join(" ");
@@ -80,7 +100,8 @@ function problemFrom(error: unknown): string {
 
 /** The response as the checks see it (binary bodies have no text to check). */
 export function checkedResponse(result: Extract<HttpSendResult, { ok: true }>): CheckedResponse {
-  return { status: result.status, headers: result.headers, body: result.bodyEncoding === "text" ? result.body : "", timeMs: result.timing.totalMs };
+  // An event stream lasts as long as someone reads it: how fast it answered is when it began.
+  return { status: result.status, headers: result.headers, body: result.bodyEncoding === "text" ? result.body : "", timeMs: result.ended ? result.timing.firstByteMs : result.timing.totalMs };
 }
 
 /** Also protect manual duplicate names and malformed Set-Cookie fields that the jar correctly refuses. */
@@ -98,7 +119,7 @@ function privateCookieValues(headers: ReadonlyArray<readonly [string, string]>):
  * document and local storage, so a collection run sees the variables the
  * previous request just set.
  */
-export async function execute({ doc, roomId, userId, requestId, signal }: ExecuteOptions): Promise<RunState> {
+export async function execute({ doc, roomId, userId, requestId, signal, files, device, onLive, eventsForMs }: ExecuteOptions): Promise<RunState> {
   const startedAt = Date.now();
   const cookieSecrets: string[] = [];
   const safe = (text: string) => redactCookieValues(text, cookieSecrets);
@@ -160,8 +181,20 @@ export async function execute({ doc, roomId, userId, requestId, signal }: Execut
   cookieSensitive ||= (useCookieJar && sendingJar.length > 0) || wire.headers.some((header) => header.name.toLowerCase() === "cookie");
 
   let result: HttpSendResult;
+  let log: LiveLog | null = null;
+  const enough = new AbortController();
+  let readFor: ReturnType<typeof setTimeout> | undefined;
   try {
-    result = await api<HttpSendResult>(`/api/rooms/${roomId}/http/send`, { method: "POST", json: wire, ...(signal && { signal }) });
+    const stop = signal ? AbortSignal.any([signal, enough.signal]) : enough.signal;
+    const parts: SentPart[] | null = resolved.parts && (await loadParts(resolved.parts, { files, picks: device.snapshot(), readBlob: (sha256) => fetchBlob(roomId, sha256, { signal: stop }) }));
+    let read = (_text: string) => {};
+    const onHead = (head: HttpStreamHead) => {
+      log = new LiveLog();
+      read = eventReader(log);
+      if (eventsForMs) readFor = setTimeout(() => enough.abort(), eventsForMs);
+      onLive?.({ ...SENDING, phase: "streaming", startedAt, head, log, warnings: warnings.map(safe), sentUrl: safe(wire.url), logs: logs.map((line) => ({ ...line, text: safe(line.text) })), cookieSensitive: true });
+    };
+    result = await sendRequest(roomId, wire, parts, { onHead, onText: (text) => read(text) }, stop);
   } catch (error) {
     const problem = problemFrom(error);
     recordHistory(roomId, userId, {
@@ -177,6 +210,9 @@ export async function execute({ doc, roomId, userId, requestId, signal }: Execut
       size: 0,
     });
     return done({ problem, warnings, sentUrl: resolved.input.url, logs });
+  } finally {
+    clearTimeout(readFor);
+    (log as LiveLog | null)?.draw();
   }
 
   let checks: CheckResult[];
@@ -229,6 +265,6 @@ export async function execute({ doc, roomId, userId, requestId, signal }: Execut
     size: result.ok ? result.size : 0,
   });
 
-  return done({ result, warnings, sentUrl: wire.url, checks, extracted, logs, cookieChanges,
+  return done({ result, log, warnings, sentUrl: wire.url, checks, extracted, logs, cookieChanges,
     cookieSensitive: cookieSensitive || (result.ok && result.headers.some(([name]) => name.toLowerCase() === "set-cookie")) });
 }

@@ -24,7 +24,7 @@ const SERVERS = [
     env: "API_PORT",
     args: ["dist/main.js"],
     health: "/api/healthz",
-    paths: ["/nope", "/ws/terminal?room=E2ETST", "/ws/lsp?room=E2ETST&language=python", "/ws/debug?room=E2ETST", "/socket.io/?EIO=4&transport=websocket", "/socket.io/?EIO=9&transport=nope"],
+    paths: ["/nope", "/ws/terminal?room=E2ETST", "/ws/lsp?room=E2ETST&language=python", "/ws/debug?room=E2ETST", "/ws/request?room=E2ETST", "/socket.io/?EIO=4&transport=websocket", "/socket.io/?EIO=9&transport=nope"],
   },
   { name: "collab", port: 4131, env: "COLLAB_PORT", args: ["--import", "tsx", "src/main.ts"], health: "/", paths: ["/", "/nope"] },
   {
@@ -80,7 +80,7 @@ async function signIn() {
 const signedIn = await signIn();
 // Only the debugger is opened on the runner: watching it wakes no sandbox.
 const OVERSIZED = {
-  api: ["/ws/debug?room=E2ETST", "/ws/lsp?room=E2ETST&language=python", "/ws/terminal?room=E2ETST&n=4"].map((path) => [path, signedIn]),
+  api: ["/ws/debug?room=E2ETST", "/ws/request?room=E2ETST", "/ws/lsp?room=E2ETST&language=python", "/ws/terminal?room=E2ETST&n=4"].map((path) => [path, signedIn]),
   collab: [["/", signedIn]],
   runner: [["/rooms/E2ETST/debug", { authorization: `Bearer ${signServiceToken(process.env.SERVICE_SECRET, { aud: "runner", sub: "E2ETST", uid: "test" }, 60)}` }]],
 };
