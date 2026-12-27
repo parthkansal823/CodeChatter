@@ -65,6 +65,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 - ⬜ **Docs:**
   - runnable code blocks, images, math, Mermaid;
+  - **Publish to the web gives a link that doesn't open** (found 2026-12-27): the page's copy is kept, but the page that shows it was never built, so `/p/…` says it isn't there. Next after the blocks above;
   - typing in a block while someone else moves it can lose the typing (the moved block is a new copy in the shared document);
   - organisation-wide pages, covers, recent pages;
   - the database view UI;

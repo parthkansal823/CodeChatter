@@ -144,7 +144,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 *Goal: Notion, Obsidian, Postman, Figma and Slack features inside the room.* Details: §13.
 
-- 🟡 **Docs** (like Notion): block editor with toggles and blocks moved by dragging or the keyboard, page tree, templates, comments, history, publish
+- 🟡 **Docs** (like Notion): block editor with toggles and blocks moved by dragging or the keyboard, page tree, templates, comments, history. Publishing a page to the web isn't finished: its link doesn't open yet
 - 🟡 **Knowledge base** (like Obsidian): links, graph view, organising, code links
 - 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`), a cookie jar on each person's device, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
 - 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff
