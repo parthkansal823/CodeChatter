@@ -71,7 +71,13 @@ function person() {
 }
 async function signIn(user) {
   const call = person();
-  const response = await call("auth/sign-in/email", "POST", { email: user.email, password });
+  const attempt = () => call("auth/sign-in/email", "POST", { email: user.email, password });
+  let response = await attempt();
+  // Ten a minute from one address, which another suite may have used up.
+  for (let waited = 0; response.status === 429 && waited < 65; waited += 5) {
+    await sleep(5_000);
+    response = await attempt();
+  }
   verify("a disposable fixture signs in", response.status === 200);
   return call;
 }

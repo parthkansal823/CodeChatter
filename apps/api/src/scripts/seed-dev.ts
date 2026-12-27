@@ -5,7 +5,7 @@
  *
  *   pnpm --filter @codechatter/api seed:dev
  */
-import { createAuth, ensurePersonalOrg, hashPassword } from "@codechatter/auth";
+import { createAuth, ensurePersonalOrg } from "@codechatter/auth";
 import { mutateInstanceUser } from "../admin/admin-policy.js";
 import { createDb, schema } from "@codechatter/db";
 import { createHash, randomBytes } from "node:crypto";
@@ -53,15 +53,7 @@ const ids: string[] = [];
 for (const u of USERS) {
   let user = (await ctx.internalAdapter.findUserByEmail(u.email))?.user;
   if (!user) {
-    // Created through Better Auth's own adapter, so ids, hooks and the
-    // credential account match what sign-up produces — minus the email step.
-    user = await ctx.internalAdapter.createUser({ name: u.name, email: u.email, emailVerified: true }, { method: "admin" });
-    await ctx.internalAdapter.linkAccount({
-      userId: user.id,
-      providerId: "credential",
-      accountId: user.id,
-      password: await hashPassword(PASSWORD),
-    });
+    user = await auth.api.makeAccount({ body: { ...u, password: PASSWORD } });
     console.log(`created  ${u.email}`);
   } else {
     await handle.db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, user.id));

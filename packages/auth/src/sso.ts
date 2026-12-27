@@ -240,11 +240,11 @@ export function ssoHooks(db: Db, sso: SsoOptions | undefined, appUrl: string, cu
   return {
     validateUserInfo,
     databaseHooks,
-    async before(ctx: { path: string; body?: unknown }): Promise<void> {
+    async before(ctx: { path?: string; body?: unknown }): Promise<void> {
       if (ctx.path === "/sign-up/email") return refuseSignUp((ctx.body as { email?: unknown } | undefined)?.email);
       if (ctx.path === "/sign-in/sso") return onlyOurs(ctx.body);
       // The plugin can also be asked to add and change providers, and speaks SAML. Neither is offered: providers are the organisation's settings (api: sso/).
-      if (ctx.path.startsWith("/sso/") && !isCallback(ctx.path)) throw new APIError("NOT_FOUND");
+      if (ctx.path?.startsWith("/sso/") && !isCallback(ctx.path)) throw new APIError("NOT_FOUND");
     },
     /**
      * A sign-in this short would be written again on every request, to make it longer. The library leaves one alone that isn't to be remembered, so that's

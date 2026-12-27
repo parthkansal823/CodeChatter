@@ -12,6 +12,7 @@ import type { OriginPolicy } from "./origins.js";
 import { schemaShapingOptions } from "./options.js";
 import { ensurePersonalOrg } from "./personal-org.js";
 import { passwordGuardHooks } from "./password-guard.js";
+import { makeAccountPlugin } from "./make-account.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { privateSsoOrigins, ssoHooks, ssoOrgId, ssoProviderId, ssoProviderReads, type SsoOptions } from "./sso.js";
 import { valkeyStorage } from "./storage.js";
@@ -233,6 +234,7 @@ export function createAuth(options: CreateAuthOptions) {
     user: { ...shaping.user, validateUserInfo: sso.validateUserInfo },
     plugins: [
       ...shaping.plugins,
+      makeAccountPlugin(),
       // Members are made in sso.ts, for whoever came through the provider. The plugin would also add people who signed in with Google.
       ...(options.sso ? [ssoPlugin({ organizationProvisioning: { disabled: true }, domainVerification: { enabled: true } })] : []),
     ],

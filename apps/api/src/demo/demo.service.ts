@@ -1,4 +1,4 @@
-import { ensurePersonalOrg, hashPassword, type Auth, type AuthSession } from "@codechatter/auth";
+import { ensurePersonalOrg, type Auth, type AuthSession } from "@codechatter/auth";
 import { schema, type DbHandle } from "@codechatter/db";
 import { HttpException, HttpStatus, Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { and, eq, inArray, like, lt, notExists } from "drizzle-orm";
@@ -63,13 +63,9 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
 
   /** A guest account and nothing else; returns the credentials to sign in with. */
   async createGuestAccount(name: string): Promise<GuestAccount> {
-    const ctx = await this.auth.$context;
     const email = `guest-${randomBytes(6).toString("hex")}@${GUEST_DOMAIN}`;
     const password = randomBytes(18).toString("base64url");
-    // Through Better Auth's own adapter, like the dev seed: same ids, hooks
-    // and credential account as a normal sign-up, minus the email step.
-    const user = await ctx.internalAdapter.createUser({ name, email, emailVerified: true }, { method: "admin" });
-    await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: await hashPassword(password) });
+    const user = await this.auth.api.makeAccount({ body: { name, email, password } });
     const orgId = await ensurePersonalOrg(this.handle.db, user);
     return { id: user.id, email, password, name, orgId, user };
   }

@@ -66,7 +66,7 @@ async function userState() {
 }
 async function fixture() {
   if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(BASE).hostname)) throw new Error("LocalDevelopmentOnly");
-  const [{ createAuth, hashPassword }, { createDb }, { default: Redis }] = await Promise.all([load("@codechatter/auth"), load("@codechatter/db"), load("ioredis")]);
+  const [{ createAuth }, { createDb }, { default: Redis }] = await Promise.all([load("@codechatter/auth"), load("@codechatter/db"), load("ioredis")]);
   dbHandle = createDb(process.env.DATABASE_URL, { max: 2 });
   redis = new Redis(process.env.VALKEY_URL, { maxRetriesPerRequest: 2 });
   redis.on("error", () => {});
@@ -74,9 +74,7 @@ async function fixture() {
   auth = createAuth({ db: dbHandle.db, redis, appUrl: BASE, secret: process.env.BETTER_AUTH_SECRET, production: false, mail: { sendVerificationEmail: noMail, sendPasswordResetEmail: noMail, sendOrgInvitationEmail: noMail } });
   const ctx = await auth.$context;
   for (const key of Object.keys(ctx.logger)) if (typeof ctx.logger[key] === "function") ctx.logger[key] = () => {};
-  const user = await ctx.internalAdapter.createUser({ name, email, emailVerified: true }, { method: "admin" });
-  userId = user.id;
-  await ctx.internalAdapter.linkAccount({ userId, providerId: "credential", accountId: userId, password: await hashPassword(password) });
+  userId = (await auth.api.makeAccount({ body: { name, email, password } })).id;
 }
 async function cleanup() {
   if (!auth || !dbHandle) return;
