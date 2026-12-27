@@ -1,13 +1,14 @@
 "use client";
 
 import { toast } from "sonner";
+import { expandInstances } from "@codechatter/workspace-model/canvas/components";
+import { exportSvg, frameHtml, shapeCss, type ExportContext } from "@codechatter/workspace-model/canvas/export";
 
 import { copyText } from "@/lib/clipboard";
 import { resolveColor } from "@/lib/css-color";
 
-import { expandInstances } from "./components";
 import type { Editor } from "./editor";
-import { exportSvg, frameHtml, shapeCss, type ExportContext } from "./export";
+import { freehandPath } from "./freehand";
 import { fontStacks, measureText } from "./measure";
 import { imagesToPdf, type PdfPage } from "./pdf";
 
@@ -28,6 +29,7 @@ export function exportContext(editor: Editor): ExportContext {
       return resolved;
     },
     measure: measureText,
+    pen: freehandPath,
     fonts: fontStacks(),
   };
 }

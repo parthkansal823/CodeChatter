@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-
 import {
   alignRects,
   distributeRects,
@@ -12,9 +11,10 @@ import {
   scalePoints,
   snapAngle,
   unionRects,
-} from "./geometry";
+} from "@codechatter/workspace-model/canvas/geometry";
+import { layoutText, type Measure } from "@codechatter/workspace-model/canvas/text-layout";
+
 import { snapRect } from "./snap";
-import { layoutText, type Measure } from "./text-layout";
 
 const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
 

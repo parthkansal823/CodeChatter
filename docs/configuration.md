@@ -164,7 +164,7 @@ With `RUNNER_DRIVER=kubernetes`:
 | `API_PORT`, `COLLAB_PORT`, `RUNNER_PORT` | 4000, 4100, 4200 | Ports behind Caddy. | each |
 | `RUNNER_HOST` | `127.0.0.1`; all addresses in production | What the runner listens on. Never put it on the internet. | runner |
 | `RUNNER_URL` | `http://127.0.0.1:4200` | Where the API finds the runner. Fixed. | api |
-| `COLLAB_INTERNAL_URL` | `ws://127.0.0.1:4100` | Where the runner finds collab. Fixed. | runner, api |
+| `COLLAB_INTERNAL_URL` | `ws://127.0.0.1:4100` | Where the runner and the API find collab. Fixed. Without it in production, an organisation's export comes without rooms' pages, drawings and tasks, and says so. | runner, api |
 | `API_INTERNAL_URL` | `http://127.0.0.1:4000` | Where the runner and web find the API. Fixed. | runner, web |
 
 ## Set when the web app is built

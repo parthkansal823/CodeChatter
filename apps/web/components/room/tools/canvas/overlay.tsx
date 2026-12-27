@@ -1,13 +1,15 @@
 "use client";
 
+import { linearEnds, shapeBounds } from "@codechatter/workspace-model/canvas/draw";
+import { HANDLES, unionRects, type Handle, type Rect } from "@codechatter/workspace-model/canvas/geometry";
+import { isLinear, type Shape } from "@codechatter/workspace-model/canvas/shape";
+
 import { presenceSoftVar, presenceVar } from "@/components/presence/presence";
 
-import { freehandPath, linearEnds, shapeBounds } from "./draw";
 import type { Camera } from "./editor";
-import { HANDLES, unionRects, type Handle, type Rect } from "./geometry";
+import { freehandPath } from "./freehand";
 import { useAllShapes, useAtom, useEditor, useSession } from "./hooks";
 import { measureAtom } from "./measure";
-import { isLinear, type Shape } from "./shape";
 
 const BRAND = "var(--brand)";
 const HANDLE = 8;

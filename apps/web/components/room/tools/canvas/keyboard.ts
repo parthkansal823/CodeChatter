@@ -1,11 +1,11 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
+import { hasText } from "@codechatter/workspace-model/canvas/shape";
 
 import { copySelection } from "./clipboard-io";
 import type { ToolId } from "./editor";
 import type { CanvasSession } from "./session";
-import { hasText } from "./shape";
 import { groupWithFeedback } from "./group-controls";
 
 const isEditable = (target: EventTarget | null) =>

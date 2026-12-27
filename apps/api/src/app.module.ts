@@ -79,6 +79,7 @@ import { RetentionService } from "./orgs/retention.service.js";
 import { UnusedRoomsService } from "./orgs/unused-rooms.service.js";
 import { UsageReportsController } from "./orgs/usage-reports.controller.js";
 import { RoomsService } from "./rooms/rooms.service.js";
+import { CollabClient } from "./collab/collab.client.js";
 import { RunnerClient } from "./runner/runner.client.js";
 import { DatabasesController } from "./sandbox/databases.controller.js";
 import { RoomJanitor } from "./rooms/room-janitor.js";
@@ -168,6 +169,7 @@ const dev = process.env.NODE_ENV !== "production";
     RoomsService,
     MessagesService,
     RunnerClient,
+    CollabClient,
     EventsGateway,
     LiveSockets,
     CallsService,

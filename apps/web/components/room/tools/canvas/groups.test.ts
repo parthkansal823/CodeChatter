@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as Y from "yjs";
+import { linearEnds } from "@codechatter/workspace-model/canvas/draw";
+import { normalizeGroups } from "@codechatter/workspace-model/canvas/groups";
+import { parseShape, type Shape, type ShapePatch } from "@codechatter/workspace-model/canvas/shape";
+import { ancestors, childrenIndex, descendantsOf, effectiveHidden, effectiveLocked, effectiveParent, topLevelIds } from "@codechatter/workspace-model/canvas/tree";
 
 import { Editor } from "./editor";
-import { linearEnds } from "./draw";
-import { normalizeGroups } from "./groups";
-import { parseShape, type Shape, type ShapePatch } from "./shape";
-import { ancestors, childrenIndex, descendantsOf, effectiveHidden, effectiveLocked, effectiveParent, topLevelIds } from "./tree";
 
 const measure = (text: string, font: { size: number }) => text.length * font.size * 0.5;
 const setup = (doc = new Y.Doc(), kind: "design" | "board" = "design") => new Editor(doc, kind, measure);

@@ -1,4 +1,5 @@
-import type { Rect } from "./geometry";
+import type { Rect } from "@codechatter/workspace-model/canvas/geometry";
+
 
 /** A snap guide line in canvas units: `at` on its axis, spanning from→to on the other. */
 export type Guide = { axis: "x" | "y"; at: number; from: number; to: number };

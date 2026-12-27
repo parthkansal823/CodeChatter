@@ -1,7 +1,7 @@
 /** Shared style validation and pure shape resolution; retained tombstones preserve the last value for late peers. */
 import * as Y from "yjs";
-import type { Shape, ShapePatch } from "./shape";
-import { layoutText, lineHeight, STICKY_PADDING, type Measure } from "./text-layout";
+import type { Shape, ShapePatch } from "./shape.js";
+import { layoutText, lineHeight, STICKY_PADDING, type Measure } from "./text-layout.js";
 
 export type TextStyleValue = { fontSize: number; fontWeight: number; lineHeight: number };
 export type SharedStyle = { id: string; name: string; kind: "colour"; value: string; deleted?: boolean } | { id: string; name: string; kind: "text"; value: TextStyleValue; deleted?: boolean };

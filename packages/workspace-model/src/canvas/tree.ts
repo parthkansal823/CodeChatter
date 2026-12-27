@@ -1,5 +1,5 @@
-import { compareOrder } from "./order";
-import type { Shape } from "./shape";
+import { compareOrder } from "./order.js";
+import type { Shape } from "./shape.js";
 
 /** Frames clip children; groups carry children without painting or clipping. */
 export const isContainer = (shape: Shape | undefined): boolean => shape?.type === "frame" || shape?.type === "group";

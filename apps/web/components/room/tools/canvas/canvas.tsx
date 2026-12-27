@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { hasText } from "@codechatter/workspace-model/canvas/shape";
 
 import { insertImage } from "./clipboard-io";
 import { useAtom, useChildIds, useSession } from "./hooks";
 import type { Hit, HandleId, PointerInfo } from "./interaction";
 import { DraftStroke, GestureOverlay, PresenceLayer, SelectionOverlay } from "./overlay";
-import { hasText } from "./shape";
 import { ShapeLayer } from "./shape-view";
 import { TextEditor } from "./text-editor";
 

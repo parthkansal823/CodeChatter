@@ -1,15 +1,16 @@
 "use client";
 
 import { useSyncExternalStore, type ReactNode } from "react";
+import { expandInstances } from "@codechatter/workspace-model/canvas/components";
+import { fontOf, linearPaths, rotationTransform, STICKY_TEXT, textFrame } from "@codechatter/workspace-model/canvas/draw";
+import type { Shape } from "@codechatter/workspace-model/canvas/shape";
+import { alignX, layoutText, lineHeight } from "@codechatter/workspace-model/canvas/text-layout";
+import { childrenIndex } from "@codechatter/workspace-model/canvas/tree";
 
-import { expandInstances } from "./components";
-import { fontOf, freehandPath, linearPaths, rotationTransform, STICKY_TEXT, textFrame } from "./draw";
 import type { Editor } from "./editor";
+import { freehandPath } from "./freehand";
 import { useAllShapes, useAtom, useAtomSelector, useChildIds, useEditor, useShape } from "./hooks";
 import { measureAtom } from "./measure";
-import type { Shape } from "./shape";
-import { alignX, layoutText, lineHeight } from "./text-layout";
-import { childrenIndex } from "./tree";
 
 const paint = (color: string) => (color === "none" || !color ? "none" : color);
 

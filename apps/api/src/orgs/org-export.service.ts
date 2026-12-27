@@ -1,7 +1,7 @@
 /**
  * An organisation's owner takes out what it has, as one zip written while it downloads: room by room, a page of files at a time, so
  * its size is never held here. Owning an organisation doesn't open its rooms (RoomsService.roleIn), so each room is asked about, and one this person couldn't open
- * comes by name only. Nothing here starts a sandbox: files come from the live document.
+ * comes by name only. Nothing here starts a sandbox: files come from the live document, and pages, drawings and tasks from collab.
  */
 import type { AuthSession } from "@codechatter/auth";
 import type { RoomFiles } from "../blobs/room-files.js";
@@ -18,6 +18,7 @@ import { RateLimiter } from "../ai/rate-limit.js";
 import { auditCsv, auditCsvRow } from "../audit/audit-csv.js";
 import { auditItems } from "../audit/audit-items.js";
 import { AuditService } from "../audit/audit.service.js";
+import { CollabClient } from "../collab/collab.client.js";
 import { DB, ROOM_FILES, VALKEY } from "../infra/tokens.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { MessagesService } from "../messages/messages.service.js";
@@ -39,6 +40,8 @@ const STALLED_MS = 10 * 60_000;
 /** No word for this long from an export that said it was running: its API went away. */
 const LOST_MS = 60_000;
 const FILES_WITHIN_MS = 60_000;
+/** Someone's place in a room is asked about again after this many of its pages and drawings. */
+const ASK_EVERY = 50;
 /** With this many rooms' files unread one after another, it's the service that's away, and waiting for each would take hours. */
 const GIVE_UP_AFTER = 5;
 /** In room.json; past this, only how many. */
@@ -89,6 +92,7 @@ export class OrgExportService {
     private readonly messages: MessagesService,
     private readonly interviews: InterviewsService,
     private readonly runner: RunnerClient,
+    private readonly collab: CollabClient,
     private readonly audit: AuditService,
   ) {
     this.limit = new RateLimiter(redis, { limit: 5, windowSeconds: 3600, prefix: "org:export" });
@@ -218,7 +222,7 @@ export class OrgExportService {
     const closed: ClosedRoom[] = [];
     const incomplete: IncompleteRoom[] = [];
     let opened = 0;
-    let unread = 0;
+    const unread = { files: 0, rest: 0 };
     for await (const room of this.roomsOf(org.id)) {
       if (signal.aborted) throw new Stopped();
       // An export can take long enough for someone to stop being an owner.
@@ -238,8 +242,9 @@ export class OrgExportService {
         progress.closed += 1;
       } else {
         opened += 1;
-        const { notes, filesRead } = await this.room({ zip, folder, facts, room, user, signal, readFiles: unread < GIVE_UP_AFTER });
-        unread = filesRead ? 0 : unread + 1;
+        const { notes, read } = await this.room({ zip, folder, facts, room, user, signal, ask: { files: unread.files < GIVE_UP_AFTER, rest: unread.rest < GIVE_UP_AFTER } });
+        unread.files = read.files ? 0 : unread.files + 1;
+        unread.rest = read.rest ? 0 : unread.rest + 1;
         if (notes.length > 0) {
           incomplete.push({ id: room.id, name: room.name, notes });
           progress.incomplete += 1;
@@ -337,8 +342,8 @@ export class OrgExportService {
   }
 
   /** One room they may open. Whatever can't be read is noted, and the rest carries on: only the zip itself failing stops the export. */
-  private async room(job: { zip: ZipWriter; folder: string; facts: object; room: RoomRow; user: Person; signal: AbortSignal; readFiles: boolean }): Promise<{ notes: string[]; filesRead: boolean }> {
-    const { zip, folder, facts, room, user, signal } = job;
+  private async room(job: { zip: ZipWriter; folder: string; facts: object; room: RoomRow; user: Person; signal: AbortSignal; ask: Record<"files" | "rest", boolean> }): Promise<{ notes: string[]; read: Record<"files" | "rest", boolean> }> {
+    const { zip, folder, facts, room, user, signal, ask } = job;
     const notes: string[] = [];
     const paths = new ZipPaths();
     const failed = (what: string, error: unknown) => {
@@ -356,7 +361,7 @@ export class OrgExportService {
     const renamed: Array<{ from: string; to: string }> = [];
     let files = 0;
     let filesRead = false;
-    if (!job.readFiles) notes.push("Its files weren't read: the service that has them wasn't answering.");
+    if (!ask.files) notes.push("Its files weren't read: the service that has them wasn't answering.");
     else {
       try {
         for await (const file of this.files(room.id, user, signal)) {
@@ -380,6 +385,9 @@ export class OrgExportService {
         failed(error instanceof NoLongerOpen ? "You could no longer open it part of the way, so the rest of its files aren't here." : files > 0 ? "Its files stopped part of the way." : "Its files couldn't be read.", error);
       }
     }
+    let restRead = false;
+    if (ask.rest) restRead = await this.rest({ zip, folder, room, user, signal, notes, failed });
+    else notes.push("Its pages, drawings, tasks and the rest weren't read: the service that has them wasn't answering.");
     if (leftOut.length > 0) notes.push(leftOut.length === 1 ? `1 file was left out: ${leftOut[0]!.path} (${leftOut[0]!.why}).` : `${leftOut.length.toLocaleString("en")} files were left out. room.json says which.`);
 
     const about = await this.about(room.id, user.id).catch((error: unknown) => (failed("Its settings and members couldn't be read.", error), {}));
@@ -395,7 +403,31 @@ export class OrgExportService {
       }),
       room.lastActiveAt,
     );
-    return { notes, filesRead };
+    return { notes, read: { files: filesRead, rest: restRead } };
+  }
+
+  /** Its pages, drawings, tasks and whatever else the room's tools keep, beside its files. False if none of it could be asked for. */
+  private async rest(job: { zip: ZipWriter; folder: string; room: RoomRow; user: Person; signal: AbortSignal; notes: string[]; failed: (what: string, error: unknown) => void }): Promise<boolean> {
+    const { zip, folder, room, user, signal, notes, failed } = job;
+    const paths = new ZipPaths();
+    let pieces = 0;
+    try {
+      for await (const piece of this.collab.takeOut(room.id, signal)) {
+        if (pieces % ASK_EVERY === 0 && (await this.refusal(room.id, user.id))) throw new NoLongerOpen();
+        pieces += 1;
+        if ("problem" in piece) notes.push(piece.problem);
+        else
+          await zip.add(`${folder}${paths.file(piece.path)}`, piece.text, room.lastActiveAt).catch((error: unknown) => {
+            throw new ZipFailed(error);
+          });
+      }
+      return true;
+    } catch (error) {
+      if (error instanceof ZipFailed) throw error.cause;
+      const closed = error instanceof NoLongerOpen;
+      failed(closed ? "You could no longer open it part of the way, so the rest of it isn't here." : `Its pages, drawings, tasks and the rest ${pieces > 0 ? "stopped part of the way" : "couldn't be read"}.`, error);
+      return closed;
+    }
   }
 
   /** What the room's own page shows of it. A room's settings also hold its connections, variables and hooks, so nothing is taken from them as they are. */

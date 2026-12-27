@@ -3,11 +3,11 @@
 
 import { Group, Ungroup } from "lucide-react";
 import { toast } from "sonner";
+import { effectiveLocked, topLevelIds } from "@codechatter/workspace-model/canvas/tree";
 
 import { ToolButton } from "./chrome";
 import type { Editor } from "./editor";
 import { useAllShapes, useAtom, useEditor } from "./hooks";
-import { effectiveLocked, topLevelIds } from "./tree";
 
 /** Grouping failure is visible, including selections from different frames or groups. */
 export function groupWithFeedback(editor: Editor) {

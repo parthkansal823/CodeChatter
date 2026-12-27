@@ -4,11 +4,11 @@ import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/pro
 import { roomDocName } from "@codechatter/workspace-model";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
+import { allPages, pagesMap, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import { slotFor, type PresenceSlot } from "@/components/presence/presence";
 import type { Me } from "@/lib/me";
 
-import { allPages, pagesMap, type PageRecord } from "./pages-model";
 
 function collabUrl() {
   const { protocol, host } = window.location;

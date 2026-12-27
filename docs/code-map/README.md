@@ -20,6 +20,7 @@ browser ─► Caddy :8080 ─┬─ /                     web     Next.js :3000
                         └─ /collab               collab  Hocuspocus :4100 ─► Postgres
 api ─(service token)─► runner :4200 ─► Docker, or Kubernetes (RUNNER_DRIVER) ─► one sandbox per room
 runner ─(service token)─► collab: a peer on each room's files document
+api ─(service token)─► collab: a room's pages, drawings and tasks as files, for an organisation's export
 ```
 
 Browsers never reach the runner. Services call each other with service tokens (`packages/auth`, `service-token`), and browsers use the Better Auth session cookie.

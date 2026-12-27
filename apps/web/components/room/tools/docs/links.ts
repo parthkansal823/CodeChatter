@@ -1,7 +1,7 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { TEXT_EXCERPT, type PageSummary } from "@codechatter/workspace-model/docs/pages-model";
+import type { WikiAttrs } from "@codechatter/workspace-model/docs/markdown";
 
-import type { WikiAttrs } from "./extensions/wiki-link";
-import { TEXT_EXCERPT, type PageSummary } from "./pages-model";
 import { findTags } from "./tags";
 
 /**

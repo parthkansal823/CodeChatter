@@ -1,8 +1,8 @@
 /** Read-time group geometry: peers only write leaf geometry, never stale group unions. */
-import { shapeBounds } from "./draw";
-import { center, pointsBounds, rotatePoint, unionRects } from "./geometry";
-import type { Shape } from "./shape";
-import { childrenIndex } from "./tree";
+import { shapeBounds } from "./draw.js";
+import { center, pointsBounds, rotatePoint, unionRects } from "./geometry.js";
+import type { Shape } from "./shape.js";
+import { childrenIndex } from "./tree.js";
 
 /** Derive transparent group boxes bottom-up. Unchanged snapshots retain their identity. */
 export function normalizeGroups(shapes: ReadonlyMap<string, Shape>): ReadonlyMap<string, Shape> {

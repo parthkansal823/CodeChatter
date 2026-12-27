@@ -1,6 +1,6 @@
-// An organisation taken out as one zip, on the dev stack, in a throwaway organisation: its owner gets exactly what's in the rooms they may open,
-// and by name only those they may not; an admin and a stranger are refused; no secret is anywhere in the bytes; no sandbox is started; a download
-// that's cut short says so; and, with an API of its own whose runner is away, the rest still comes.
+// An organisation taken out as one zip, on the dev stack, in a throwaway organisation: its owner gets exactly what's in the rooms they may open (files, chat,
+// pages, drawings, tasks and the rest), and by name only those they may not; an admin and a stranger are refused; no secret and nobody's private notes are
+// anywhere in the bytes; no sandbox is started; a download that's cut short says so; and, with APIs of its own whose runner or collab is away, the rest still comes.
 //   node --env-file=../../.env test/org-export.e2e.mjs        (from apps/api, with the dev stack running and the dev watcher's dist built)
 import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -30,7 +30,8 @@ const check = (name, ok, detail = "") => {
 /** Yjs and the live document, as collab has them: the API has neither. */
 const collab = new URL("../../collab/node_modules/", import.meta.url);
 const Y = await import(new URL("yjs/dist/yjs.mjs", collab));
-const { createBinaryFileAtPath, filesDocName } = await import(new URL("@codechatter/workspace-model/dist/index.js", collab));
+const { addTask, addTour, addTourStop, createBinaryFileAtPath, createCommentThread, filesDocName, findByPath, roomDocName } = await import(new URL("@codechatter/workspace-model/dist/index.js", collab));
+const { createPage, trashPage } = await import(new URL("@codechatter/workspace-model/dist/docs/pages-model.js", collab));
 const { HocuspocusProvider, HocuspocusProviderWebsocket } = await import(new URL("@hocuspocus/provider/dist/hocuspocus-provider.esm.js", collab));
 const { default: WebSocket } = await import("ws");
 
@@ -65,18 +66,92 @@ async function write(room, files) {
   const answer = await response.json();
   if (!answer.ok) throw new Error(`Couldn't write ${room}'s files: ${JSON.stringify(answer)}`);
 }
-/** Binary files into its tree; their bytes are uploaded apart. */
-async function writeBinary(room, blobs) {
+/** Changes one of a room's live documents, as someone with it open does. */
+async function edit(name, change) {
   const doc = new Y.Doc();
-  const name = filesDocName(room);
   const socket = new HocuspocusProviderWebsocket({ url: process.env.COLLAB_INTERNAL_URL ?? "ws://127.0.0.1:4100", WebSocketPolyfill: WebSocket });
   const provider = new HocuspocusProvider({ websocketProvider: socket, name, document: doc, token: () => signServiceToken(process.env.SERVICE_SECRET, { aud: "collab", sub: name }, 300) });
   provider.attach();
-  await Promise.race([new Promise((resolve) => provider.on("synced", resolve)), sleep(15_000).then(() => Promise.reject(new Error("the room's files didn't come")))]);
-  for (const [path, blob] of Object.entries(blobs)) createBinaryFileAtPath(doc, path, blob);
+  await Promise.race([new Promise((resolve) => provider.on("synced", resolve)), sleep(15_000).then(() => Promise.reject(new Error(`${name} didn't come`)))]);
+  const answer = change(doc);
   for (let i = 0; i < 100 && provider.hasUnsyncedChanges; i += 1) await sleep(50);
   provider.destroy();
   socket.destroy();
+  return answer;
+}
+/** Binary files into its tree; their bytes are uploaded apart. */
+const writeBinary = (room, blobs) => edit(filesDocName(room), (doc) => {
+  for (const [path, blob] of Object.entries(blobs)) createBinaryFileAtPath(doc, path, blob);
+});
+
+const mapOf = (fields) => new Y.Map(Object.entries(fields));
+const say = (text) => (doc) => {
+  const block = new Y.XmlElement("paragraph");
+  block.insert(0, [new Y.XmlText(text)]);
+  doc.getXmlFragment("content").push([block]);
+};
+const put = (map, entries) => (doc) => {
+  for (const [id, fields] of Object.entries(entries)) doc.getMap(map).set(id, mapOf(fields));
+};
+/** A page, a drawing of each kind, a task and one of each other thing, with `word` in them all. */
+async function fill(room, by, word) {
+  const id = (what) => `${what}-${randomBytes(6).toString("hex")}`;
+  const [board, bin, design, diagram] = ["board", "bin", "design", "diagram"].map(id);
+  const [page, gone] = await edit(roomDocName(room, "pages"), (doc) => {
+    const ids = [`Plan ${word}`, `Old ${hidden("trashed-page")}`].map((title) => createPage(doc, { title, createdBy: by.id }));
+    createPage(doc, { title: "Inside", parentId: ids[0], createdBy: by.id });
+    trashPage(doc, ids[1]);
+    return ids;
+  });
+  const { file, stop, about } = await edit(filesDocName(room), (doc) => {
+    const found = findByPath(doc, "src/app.ts");
+    const [comments, tours] = [new Y.Doc(), new Y.Doc()];
+    if (found) {
+      createCommentThread(comments, doc, { fileId: found.id, from: 0, to: 6, by, text: `Why ${word}?` });
+      addTourStop(tours, doc, addTour(tours, { title: `Tour ${word}`, createdBy: by.id }), { fileId: found.id, startLine: 1, endLine: 1, title: "Here" });
+    }
+    return { file: found, about: Y.encodeStateAsUpdate(comments), stop: Y.encodeStateAsUpdate(tours) };
+  });
+  const item = (name, trashedAt = null) => ({ name, createdAt: Date.now(), trashedAt });
+  const shape = (text) => ({ s1: { type: "text", x: 0, y: 0, w: 200, h: 30, z: "a0", text, fill: "var(--foreground)" } });
+  await Promise.all([
+    edit(roomDocName(room, "page", page), (doc) => {
+      say(`On the page: ${word}`)(doc);
+      doc.getMap("comments").set("t1", mapOf({ quote: "On the page", at: Date.now(), messages: Y.Array.from([{ id: "m1", by, at: Date.now(), text: `Beside it: ${word}` }]) }));
+    }),
+    edit(roomDocName(room, "page", gone), say(hidden("trashed-page-text"))),
+    edit(roomDocName(room, "notes"), say(`Shared: ${word}`)),
+    edit(roomDocName(room, "mine", by.id), say(hidden("private-notes"))),
+    edit(roomDocName(room, "boards"), put("items", { [board]: item("Ideas: one"), [bin]: item("Thrown away", Date.now()) })),
+    edit(roomDocName(room, "board", board), put("shapes", shape(`Drawn ${word}`))),
+    edit(roomDocName(room, "board", bin), put("shapes", shape(hidden("trashed-board")))),
+    edit(roomDocName(room, "designs"), put("items", { [design]: item("Home") })),
+    edit(roomDocName(room, "design", design), put("shapes", shape(`Designed ${word}`))),
+    edit(roomDocName(room, "diagrams"), put("items", { [diagram]: item("Flow") })),
+    edit(roomDocName(room, "diagram", diagram), (doc) => doc.getMap("diagram").set("xml", `<mxfile ${word}="1"/>`)),
+    edit(roomDocName(room, "tasks"), (doc) => addTask(doc, { title: `=Do ${word}`, createdBy: by.id })),
+    edit(roomDocName(room, "prompts"), put("prompts", { p1: { id: "p1", name: `Ask ${word}`, createdAt: 1 } })),
+    edit(roomDocName(room, "api"), (doc) => {
+      put("nodes", { r1: { id: "r1", kind: "request", name: `Get ${word}`, parentId: null, order: 1, method: "GET", url: new Y.Text("https://api.example.test") } })(doc);
+      put("environments", { e1: { id: "e1", name: "Live", order: 1, variables: Y.Array.from([mapOf({ id: "v1", key: "token", value: hidden("api-secret"), secret: true, enabled: true })]) } })(doc);
+      doc.getMap("settings").set("mockToken", hidden("mock-token"));
+    }),
+    file && edit(roomDocName(room, "comments"), (doc) => Y.applyUpdate(doc, about)),
+    file && edit(roomDocName(room, "tours"), (doc) => Y.applyUpdate(doc, stop)),
+  ]);
+}
+/** An API of the test's own on :4028, with something of its settings changed. */
+async function apiWith(changed) {
+  child = spawn(process.execPath, ["--enable-source-maps", "--env-file-if-exists=../../.env", "dist/main.js"], { env: { ...process.env, API_PORT: "4028", LOG_LEVEL: "silent", NODE_ENV: "test", APP_URL: ORIGIN, ...changed }, stdio: ["ignore", "ignore", "inherit"] });
+  for (let tries = 0; !(await fetch(`${AWAY}/healthz`).then(() => true, () => false)); tries += 1) {
+    if (child.exitCode !== null || tries > 80) throw new Error("The test's own API didn't start.");
+    await sleep(500);
+  }
+  return async () => {
+    const ended = new Promise((resolve) => child.once("exit", resolve));
+    child.kill();
+    await ended;
+  };
 }
 
 let owner;
@@ -149,6 +224,8 @@ try {
   await writeBinary(open.id, { "img/logo.png": uploaded.body, "img/gone.png": { sha256: createHash("sha256").update(tag).digest("hex"), size: 9, type: "image/png" } });
   await write(closed.id, { "secret.txt": hidden("closed-file") });
   await write(shown.id, { "public.txt": "for everyone\n" });
+  const [me, them] = [{ id: owner.id, name: "Owner" }, { id: other.id, name: "Other" }];
+  await Promise.all([fill(open.id, me, "INSIDE"), fill(closed.id, them, hidden("closed-room"))]);
   const chat = Array.from({ length: 1_203 }, (_, i) => ({ roomId: open.id, userId: i % 2 ? owner.id : other.id, body: `Message ${i} "quoted" 🎉` }));
   for (const message of chat.splice(0, 3)) await db.insert(messages).values(message);
   await db.insert(messages).values(chat);
@@ -193,6 +270,22 @@ try {
   const talk = all.json(`${base}chat.json`);
   check("the chat is all there, in order, without what was deleted", talk.complete === true && talk.messages.length === 1_203 && talk.messages.every((message, i) => message.text === `Message ${i} "quoted" 🎉`) && talk.messages[1].from.id === owner.id, `${talk.messages.length} ${JSON.stringify(talk.messages.slice(0, 2))}`);
   check("a public room of the organisation comes in full too", all.text(`rooms/${shown.id} Open to all/files/public.txt`) === "for everyone\n");
+
+  const text = (path) => all.text(`${base}${path}`);
+  const rest = names.filter((name) => name.startsWith(base) && !name.startsWith(`${base}files/`)).map((name) => name.slice(base.length)).sort();
+  check("its pages, drawings, tasks and the rest are in it, without what's in a bin", rest.join() === ["api-requests.json", "chat.json", "comments.json", "designs/Home.svg", "diagrams/Flow.drawio", "notes.md", "pages/Plan INSIDE.md", "pages/Plan INSIDE/Inside.md", "prompts.json", "room.json", "tasks.csv", "tours.json", "whiteboards/Ideas_ one.svg"].sort().join(), rest.join("\n"));
+  check("a page is Markdown, with what's said beside it", text("pages/Plan INSIDE.md").startsWith("# Plan INSIDE\n\nOn the page: INSIDE\n") && text("pages/Plan INSIDE.md").includes("> On the page\n\n- **Owner**, ") && text("pages/Plan INSIDE.md").includes(": Beside it: INSIDE") && text("notes.md") === "# Notes\n\nShared: INSIDE\n", text("pages/Plan INSIDE.md"));
+  check("drawings open anywhere", /^<svg /.test(text("whiteboards/Ideas_ one.svg")) && text("whiteboards/Ideas_ one.svg").includes("Drawn INSIDE") && !text("whiteboards/Ideas_ one.svg").includes("var(") && text("designs/Home.svg").includes("Designed INSIDE") && text("diagrams/Flow.drawio") === '<mxfile INSIDE="1"/>', text("whiteboards/Ideas_ one.svg"));
+  check("tasks are a table that a spreadsheet won't run, with people's names", /^\ufeffColumn,Title,/.test(text("tasks.csv")) && text("tasks.csv").includes(",'=Do INSIDE,"), text("tasks.csv"));
+  const [comment, tour, saved] = ["comments.json", "tours.json", "api-requests.json"].map((name) => all.json(`${base}${name}`));
+  check("comments and tours say which file and line", comment?.[0].file === "src/app.ts" && comment[0].line === 1 && comment[0].messages[0].text === "Why INSIDE?" && tour?.[0].stops[0].file === "src/app.ts", JSON.stringify([comment, tour]));
+  check("saved requests come with their environments, and a secret by its name only", saved?.requests[0].name === "Get INSIDE" && saved.requests[0].url === "https://api.example.test" && JSON.stringify(saved.environments) === JSON.stringify([{ name: "Live", variables: [{ key: "token", secret: true, enabled: true }] }]) && all.json(`${base}prompts.json`)?.[0].name === "Ask INSIDE", JSON.stringify(saved));
+
+  const inside = `${(process.env.COLLAB_INTERNAL_URL ?? "ws://127.0.0.1:4100").replace(/^ws/, "http")}/internal/rooms/${open.id}/take-out`;
+  const token = (sub, aud = "collab") => ({ authorization: `Bearer ${signServiceToken(process.env.SERVICE_SECRET, { aud, sub })}` });
+  const right = token(`take-out:${open.id}`);
+  const refused = await Promise.all([{}, token(`take-out:${closed.id}`), token(filesDocName(open.id)), token(`take-out:${open.id}`, "runner"), { ...right, "x-forwarded-for": "203.0.113.9" }].map(async (headers) => (await fetch(inside, { headers })).status));
+  check("collab gives them to the API's own token for that room, and to nothing else", (await fetch(inside, { headers: right })).status === 200 && refused.every((status) => status === 404) && (await fetch(`${ORIGIN}/collab/internal/rooms/${open.id}/take-out`, { headers: right })).status !== 200, refused.join(" "));
 
   const shut = `rooms/${closed.id} Board only/`;
   check("a private room the owner isn't in is its name and dates, and nothing else", names.filter((name) => name.startsWith(`rooms/${closed.id}`)).join() === `${shut}room.json` && Object.keys(all.json(`${shut}room.json`)).sort().join() === "code,createdAt,inFull,kind,lastActiveAt,name,why", JSON.stringify(all.json(`${shut}room.json`)));
@@ -239,14 +332,18 @@ try {
   await db.update(orgPolicies).set({ policy: policy(false) }).where(eq(orgPolicies.orgId, orgId));
 
   // An API whose runner is away: files can't be read, and everything else can.
-  child = spawn(process.execPath, ["--enable-source-maps", "--env-file-if-exists=../../.env", "dist/main.js"], { env: { ...process.env, API_PORT: "4028", RUNNER_URL: "http://127.0.0.1:9", LOG_LEVEL: "silent", NODE_ENV: "test", APP_URL: ORIGIN }, stdio: ["ignore", "ignore", "inherit"] });
-  for (let tries = 0; !(await fetch(`${AWAY}/healthz`).then(() => true, () => false)); tries += 1) {
-    if (child.exitCode !== null || tries > 80) throw new Error("The API without a runner didn't start.");
-    await sleep(500);
-  }
+  let stop = await apiWith({ RUNNER_URL: "http://127.0.0.1:9" });
   const partly = await exported(AWAY);
   check("with the runner away, the chat, the rest and what's missing still come", partly.progress.state === "done" && partly.progress.incomplete === 3 && partly.json(`${base}chat.json`).messages.length === 1_203 && ![...partly.files.keys()].some((name) => name.includes("/files/")) && partly.json(`${base}room.json`).notes.includes("Its files couldn't be read.") && partly.text("README.txt").includes("ROOMS WITH SOMETHING MISSING"), JSON.stringify(partly.progress));
-  child.kill();
+  check("the pages and drawings among them", partly.text(`${base}pages/Plan INSIDE.md`) === text("pages/Plan INSIDE.md") && partly.files.has(`${base}whiteboards/Ideas_ one.svg`));
+  await stop();
+
+  // And one whose collab is away.
+  stop = await apiWith({ COLLAB_INTERNAL_URL: "ws://127.0.0.1:9" });
+  await quota();
+  const without = await exported(AWAY);
+  check("with collab away, the files and the chat still come, and what's missing is said", without.progress.state === "done" && without.progress.incomplete === 3 && without.text(`${base}files/src/app.ts`) === files["src/app.ts"] && without.json(`${base}chat.json`).messages.length === 1_203 && !without.files.has(`${base}tasks.csv`) && without.json(`${base}room.json`).notes.includes("Its pages, drawings, tasks and the rest couldn't be read.") && without.text("README.txt").includes("Its pages, drawings, tasks and the rest couldn't be read."), `${JSON.stringify(without.progress)} ${without.text("README.txt")}`);
+  await stop();
 
   // More than the connection's buffers hold, so a browser that goes is noticed.
   const heavy = await room(owner, "Heavy");

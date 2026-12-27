@@ -34,6 +34,8 @@ const Env = z.object({
   SERVICE_SECRET: z.string().min(32, "SERVICE_SECRET must be at least 32 characters (see .env.example)"),
   /** apps/runner, on the private network (never exposed through Caddy). */
   RUNNER_URL: z.url().default("http://127.0.0.1:4200"),
+  /** apps/collab, on the private network: an organisation's export asks it for rooms' pages and drawings, and Instance admin for its health. */
+  COLLAB_INTERNAL_URL: z.string().regex(/^wss?:/).optional(),
   /**
    * Origin for live previews of dev servers: each room+port gets
    * p<port>-<room>.<host>. Must be a different site from APP_URL (a separate

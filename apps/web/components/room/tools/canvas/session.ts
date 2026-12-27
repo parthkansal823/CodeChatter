@@ -2,15 +2,15 @@
 
 import type { HocuspocusProvider } from "@hocuspocus/provider";
 import type * as Y from "yjs";
+import type { Point } from "@codechatter/workspace-model/canvas/geometry";
+import type { CanvasKind } from "@codechatter/workspace-model/canvas/shape";
 
 import { slotFor, type PresenceSlot } from "@/components/presence/presence";
 
 import { Atom } from "./atom";
 import { Editor, type Camera } from "./editor";
-import type { Point } from "./geometry";
 import { Interaction } from "./interaction";
 import { measureAtom, measureText } from "./measure";
-import type { CanvasKind } from "./shape";
 
 export type PeerUser = { id: string; name: string; slot: PresenceSlot; image: string | null };
 

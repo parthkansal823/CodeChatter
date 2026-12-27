@@ -2,13 +2,13 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import type { SharedStyle } from "@codechatter/workspace-model/canvas/styles";
 
 import { Button } from "@/components/ui/button";
 
 import { ColorField, Field, NumberField, TextField } from "./fields";
 import { useAllShapes, useAtom, useEditor } from "./hooks";
 import { useStyles } from "./style-controls";
-import type { SharedStyle } from "./styles";
 
 /** Design owns this panel; Whiteboard keeps its simpler per-shape controls. */
 export function StylesPanel() {

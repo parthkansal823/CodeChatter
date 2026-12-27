@@ -12,7 +12,7 @@ flowchart LR
   caddy --> collab[collab<br/>Hocuspocus :4100]
   browser <-. calls .-> livekit[LiveKit]
   api --> runner[runner :4200]
-  runner --> collab
+  api & runner --> collab
   api & collab --> pg[(PostgreSQL)]
   api & collab --> valkey[(Valkey)]
   api --> s3[(Object store)]

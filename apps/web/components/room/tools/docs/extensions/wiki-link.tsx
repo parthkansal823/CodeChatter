@@ -6,16 +6,15 @@ import { InputRule, mergeAttributes, Node, NodeViewWrapper, ReactNodeViewRendere
 import { Suggestion } from "@tiptap/suggestion";
 import { FileCode2, FilePlus2, FileText } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent } from "react";
+import { titleOf } from "@codechatter/workspace-model/docs/pages-model";
+import type { WikiAttrs } from "@codechatter/workspace-model/docs/markdown";
 
 import { cn } from "@/lib/utils";
 
 import { useDocs } from "../docs-context";
-import { titleOf } from "../pages-model";
 import { renderSuggestion } from "./suggestion-menu";
 
 /** A link to a page (target = page id) or a room file (target = file id, path kept as a fallback). */
-export type WikiAttrs = { kind: "page" | "file"; target: string; path: string | null; label: string };
-
 export type WikiItem =
   | { type: "page"; id: string; title: string; icon: string; hint: string }
   | { type: "file"; id: string; path: string }

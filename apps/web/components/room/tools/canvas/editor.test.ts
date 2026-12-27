@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as Y from "yjs";
+import type { Measure } from "@codechatter/workspace-model/canvas/text-layout";
 
 import { Editor } from "./editor";
-import type { Measure } from "./text-layout";
 
 const measure: Measure = (text, font) => text.length * font.size * 0.5;
 

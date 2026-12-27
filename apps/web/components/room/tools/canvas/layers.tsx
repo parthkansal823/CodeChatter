@@ -22,6 +22,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { TYPE_LABEL, type ShapeType } from "@codechatter/workspace-model/canvas/shape";
+import { effectiveHidden, effectiveLocked, effectiveParent, isContainer } from "@codechatter/workspace-model/canvas/tree";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -29,8 +31,6 @@ import { cn } from "@/lib/utils";
 import { Atom } from "./atom";
 import type { Editor, LayerDrop } from "./editor";
 import { useAtom, useAtomSelector, useChildIds, useEditor, useIsSelected, useShape } from "./hooks";
-import { TYPE_LABEL, type ShapeType } from "./shape";
-import { effectiveHidden, effectiveLocked, effectiveParent, isContainer } from "./tree";
 
 const ICONS: Record<ShapeType, LucideIcon> = {
   frame: Frame,

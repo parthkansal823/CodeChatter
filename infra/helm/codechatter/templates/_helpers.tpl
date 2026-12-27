@@ -78,6 +78,8 @@ capabilities: { drop: [ALL] }
 {{- define "cc.apiEnv" -}}
 - name: RUNNER_URL
   value: http://{{ .Release.Name }}-runner:4200
+- name: COLLAB_INTERNAL_URL
+  value: ws://{{ .Release.Name }}-collab:4100
 - name: PREVIEW_ORIGIN
   value: {{ include "cc.previewOrigin" . | quote }}
 - name: MAIL_FROM

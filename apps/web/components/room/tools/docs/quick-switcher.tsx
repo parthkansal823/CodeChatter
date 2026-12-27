@@ -2,11 +2,11 @@
 
 import { CalendarDays, FilePlus2, FileText, Waypoints } from "lucide-react";
 import { useState } from "react";
+import { ancestorsOf, titleOf } from "@codechatter/workspace-model/docs/pages-model";
 
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
 import { useDocs } from "./docs-context";
-import { ancestorsOf, titleOf } from "./pages-model";
 
 /** Ctrl+K inside the docs tool: jump to a page, or create one with the typed title. */
 export function QuickSwitcher({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

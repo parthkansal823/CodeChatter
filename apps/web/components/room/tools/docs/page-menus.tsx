@@ -2,6 +2,7 @@
 
 import { ArrowUpToLine, FilePlus2, Pencil, Star, StarOff, Trash2 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
+import { movePage, trashPage, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import {
   ContextMenuItem,
@@ -24,7 +25,6 @@ import {
 
 import { useDocs } from "./docs-context";
 import { useDocsStore, useRoomDocsState } from "./docs-store";
-import { movePage, trashPage, type PageRecord } from "./pages-model";
 import { TEMPLATES } from "./templates";
 
 /** The same menu renders as a dropdown (the row's "…" button) or a right-click menu. */

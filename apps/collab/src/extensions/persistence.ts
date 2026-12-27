@@ -8,6 +8,19 @@ import * as Y from "yjs";
 
 import type { CollabContext } from "./access.js";
 
+/** Puts what's saved of a document into `doc`. False if nothing ever was. */
+export async function loadInto({ db, vault }: DbHandle, doc: Y.Doc, docName: string): Promise<boolean> {
+  const snap = await db.query.docSnapshots.findFirst({ where: eq(schema.docSnapshots.docName, docName) });
+  if (snap) Y.applyUpdate(doc, vault.openBytes("doc", docName, snap.state));
+  const rows = await db
+    .select({ update: schema.docUpdates.update })
+    .from(schema.docUpdates)
+    .where(and(eq(schema.docUpdates.docName, docName), gt(schema.docUpdates.seq, snap?.seq ?? 0)))
+    .orderBy(asc(schema.docUpdates.seq));
+  for (const row of rows) Y.applyUpdate(doc, vault.openBytes("doc", docName, row.update));
+  return Boolean(snap) || rows.length > 0;
+}
+
 /**
  * Postgres persistence, as proven in spike S3b (ADR 0005):
  *  - onChange appends each locally originated update to doc_updates, buffered
@@ -37,17 +50,6 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
   }
   const timer = setInterval(() => void flush().catch((e) => console.error("[collab] flush failed", e)), 100);
   timer.unref();
-
-  async function loadInto(doc: Y.Doc, docName: string) {
-    const snap = await db.query.docSnapshots.findFirst({ where: eq(schema.docSnapshots.docName, docName) });
-    if (snap) Y.applyUpdate(doc, vault.openBytes("doc", docName, snap.state));
-    const rows = await db
-      .select({ update: schema.docUpdates.update })
-      .from(schema.docUpdates)
-      .where(and(eq(schema.docUpdates.docName, docName), gt(schema.docUpdates.seq, snap?.seq ?? 0)))
-      .orderBy(asc(schema.docUpdates.seq));
-    for (const row of rows) Y.applyUpdate(doc, vault.openBytes("doc", docName, row.update));
-  }
 
   async function seedIfEmpty(doc: Y.Doc, docName: string) {
     const parsed = parseDocName(docName);
@@ -114,7 +116,7 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
     extensionName: "pg-persistence",
 
     async onLoadDocument({ document, documentName }: onLoadDocumentPayload) {
-      await loadInto(document, documentName);
+      await loadInto(handle, document, documentName);
       // Only the files document is seeded from the room's template.
       if (parseDocName(documentName)?.kind === "files" && !isInitialised(document)) await seedIfEmpty(document, documentName);
       persistedSV.set(documentName, Y.encodeStateVector(document));

@@ -13,6 +13,7 @@ import { lineStoryExtension } from "./extensions/line-story.js";
 import { metricsExtension } from "./extensions/metrics.js";
 import { persistenceExtension } from "./extensions/persistence.js";
 import { revocationExtension } from "./extensions/revocation.js";
+import { takeOutExtension } from "./extensions/take-out.js";
 
 /**
  * Real-time document server (Hocuspocus 4). Runs as N instances behind Caddy
@@ -62,6 +63,7 @@ const server = new Server({
     checkpointsExtension(handle),
     lineStoryExtension(handle),
     automationEventsExtension(redis),
+    takeOutExtension(handle, env.SERVICE_SECRET),
   ],
 });
 

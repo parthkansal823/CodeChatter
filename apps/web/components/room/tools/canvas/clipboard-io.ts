@@ -2,11 +2,11 @@
 
 import type { ClipboardEvent as ReactClipboardEvent } from "react";
 import { toast } from "sonner";
+import type { Point } from "@codechatter/workspace-model/canvas/geometry";
 
 import { copyText } from "@/lib/clipboard";
 
 import type { ClipboardPayload, Editor } from "./editor";
-import type { Point } from "./geometry";
 
 /**
  * Copy and paste of shapes. Copies go to the system clipboard as JSON (so

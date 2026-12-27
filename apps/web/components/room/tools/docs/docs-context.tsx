@@ -3,11 +3,11 @@
 import type { TreeNode } from "@codechatter/workspace-model";
 import { createContext, useContext } from "react";
 import type * as Y from "yjs";
+import type { PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import type { PresenceSlot } from "@/components/presence/presence";
 import type { Me } from "@/lib/me";
 
-import type { PageRecord } from "./pages-model";
 import type { TemplateId } from "./templates";
 
 export type NewPageInput = { parentId?: string | null; template?: TemplateId; title?: string; open?: boolean };

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { expandInstances, instanceContent, instancesOf, mainOf, overridableIn, virtualId, withOverrides } from "@codechatter/workspace-model/canvas/components";
+import { defaultsFor, parseShape, shapeEntries, type Shape, type ShapeProps } from "@codechatter/workspace-model/canvas/shape";
 
-import { expandInstances, instanceContent, instancesOf, mainOf, overridableIn, virtualId, withOverrides } from "./components";
-import { defaultsFor, parseShape, shapeEntries, type Shape, type ShapeProps } from "./shape";
 
 const shape = (id: string, props: Partial<ShapeProps> & Pick<ShapeProps, "type">): Shape => ({ ...defaultsFor(props.type, "design"), ...props, id });
 

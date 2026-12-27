@@ -3,6 +3,8 @@
 import type { Editor } from "@tiptap/react";
 import { History, MessageSquare, MoreHorizontal } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { titleOf, updatePage, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
+import { resolverFor, toMarkdown } from "@codechatter/workspace-model/docs/markdown";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -16,12 +18,10 @@ import { useDocs } from "./docs-context";
 import { DocsHeader } from "./docs-header";
 import { saveSnapshot, type Snapshot } from "./history";
 import { HistoryPanel, SnapshotPreview } from "./history-panel";
-import { resolverFor, toMarkdown } from "./markdown";
 import { unlinkedMentions } from "./mentions";
 import { Breadcrumbs, PagePeers, PageTitle, TrashBanner } from "./page-chrome";
 import { PageEditor } from "./page-editor";
 import { DROPDOWN_KIT, PageActions } from "./page-menus";
-import { titleOf, updatePage, type PageRecord } from "./pages-model";
 import { SelectionMenu } from "./selection-menu";
 import { SharePopover } from "./share-popover";
 

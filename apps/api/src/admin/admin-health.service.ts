@@ -4,6 +4,7 @@ import type { DbHandle } from "@codechatter/db";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Redis } from "ioredis";
 
+import { collabAddress } from "../collab/collab.client.js";
 import type { Env } from "../config/env.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
 import { ResealService, type VaultState } from "../vault/reseal.service.js";
@@ -106,9 +107,7 @@ export class AdminHealthService {
   }
 
   async read(): Promise<AdminHealth> {
-    // COLLAB_INTERNAL_URL already exists in the runner configuration. Operators
-    // may supply it to the API too; never invent a production service hostname.
-    const collab = process.env.COLLAB_INTERNAL_URL?.replace(/^ws:/, "http:").replace(/^wss:/, "https:") || (this.env.NODE_ENV !== "production" ? "http://127.0.0.1:4100" : undefined);
+    const collab = collabAddress(this.env) ?? undefined;
     const [database, vault, valkey, runner, runnerMetrics, collabMetrics] = await Promise.all([
       this.probe("database", "Database", () => this.handle.sql`select 1`),
       this.vault(),

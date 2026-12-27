@@ -3,6 +3,8 @@
 
 import { Link2, Unlink } from "lucide-react";
 import { useId, useState, useSyncExternalStore } from "react";
+import type { Shape } from "@codechatter/workspace-model/canvas/shape";
+import type { SharedStyle, StyleSlot } from "@codechatter/workspace-model/canvas/styles";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -10,8 +12,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Editor } from "./editor";
 import { Swatch } from "./fields";
 import { useEditor } from "./hooks";
-import type { Shape } from "./shape";
-import type { SharedStyle, StyleSlot } from "./styles";
 
 /** The catalog snapshot is stable until a document change, like the shape store snapshots. */
 export function useStyles(editor: Editor): ReadonlyMap<string, SharedStyle> {

@@ -1,6 +1,6 @@
 import type * as Y from "yjs";
 
-import type { AlignItems, Justify, LayoutDirection } from "./autolayout";
+import type { AlignItems, Justify, LayoutDirection } from "./autolayout.js";
 
 /**
  * One shape on a design canvas or whiteboard, as stored in the document:

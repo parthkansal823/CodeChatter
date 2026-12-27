@@ -86,7 +86,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   state = { ...state, state: "done", done: 12, incomplete: 2 };
   await page.getByText("Exported, with something missing").waitFor();
-  check("it says when some rooms couldn't be read whole", await page.getByText("2 rooms have files or chat that couldn't be read.", { exact: false }).isVisible());
+  check("it says when some rooms couldn't be read whole", await page.getByText("2 rooms have something in them that couldn't be read.", { exact: false }).isVisible());
   await page.screenshot({ path: join(tmpdir(), "org-export-incomplete-dark.png") });
   for (const [ended, words] of [["stopped", "The download stopped before the end"], ["failed", "The export failed part of the way"]]) {
     // Another export: its progress is read afresh.

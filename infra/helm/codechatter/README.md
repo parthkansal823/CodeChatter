@@ -45,7 +45,7 @@ Uninstall with `helm uninstall codechatter -n codechatter`, then delete the room
 | edge | Caddy: every route on one origin, as `infra/caddy` does for Docker | browsers, as a LoadBalancer on port 8090 |
 | web | Next.js | the edge |
 | api | NestJS: REST, auth, Socket.IO, terminals, previews | the edge and web |
-| collab | Hocuspocus: the shared documents | the edge, and the runner as a peer |
+| collab | Hocuspocus: the shared documents | the edge, the runner as a peer, and the API for an organisation's export |
 | livekit | calls, with built-in TURN/UDP and optional TURN/TLS | signalling through the edge (`/livekit`); media and optional TLS relay use their own LoadBalancers |
 | runner | each room's sandbox, databases and package proxy, on this cluster | the API only |
 | postgres, valkey | the app's data | the app |

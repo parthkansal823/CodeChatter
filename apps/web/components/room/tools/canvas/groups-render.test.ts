@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as Y from "yjs";
+import { expandInstances, overridableIn, virtualId } from "@codechatter/workspace-model/canvas/components";
+import { exportSvg, frameHtml, shapeCss, type ExportContext } from "@codechatter/workspace-model/canvas/export";
+import { defaultsFor, type Shape, type ShapeProps } from "@codechatter/workspace-model/canvas/shape";
+import { effectiveHidden, effectiveLocked } from "@codechatter/workspace-model/canvas/tree";
 
-import { expandInstances, overridableIn, virtualId } from "./components";
 import { Editor } from "./editor";
-import { exportSvg, frameHtml, shapeCss, type ExportContext } from "./export";
 import { Interaction, type PointerInfo } from "./interaction";
-import { defaultsFor, type Shape, type ShapeProps } from "./shape";
-import { effectiveHidden, effectiveLocked } from "./tree";
 
 const shape = (id: string, props: Partial<ShapeProps> & Pick<ShapeProps, "type">): Shape => ({ ...defaultsFor(props.type, "design"), ...props, id });
 const measure: ExportContext["measure"] = (text, font) => text.length * font.size * 0.5;

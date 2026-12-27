@@ -3,7 +3,7 @@
 export type OrgExportView = {
   /** Every room the organisation has. */
   rooms: number;
-  /** Those this owner may open: only these come with their files and chat. */
+  /** Those this owner may open: only these come with what's in them. */
   open: number;
   /** Why the organisation's rules keep them out of its rooms, if they do. */
   refusal: string | null;
@@ -32,3 +32,12 @@ export type OrgExportProgress = {
   incomplete: number;
   bytes: number;
 };
+
+/**
+ * What collab answers with when the API takes out a room's pages, drawings, tasks and the rest: one of these on each line. The last is `done`, so an answer that was
+ * cut off never looks whole.
+ */
+export type TakenOutLine = { path: string; text: string } | { problem: string } | { done: true };
+
+/** What the token for it names, so it opens nothing else. */
+export const takeOutSubject = (roomId: string) => `take-out:${roomId}`;

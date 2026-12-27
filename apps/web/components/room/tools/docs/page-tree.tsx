@@ -3,6 +3,7 @@
 import { ChevronRight, FileText, MoreHorizontal, Plus } from "lucide-react";
 import { useState, type DragEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
+import { movePage, siblingsOf, titleOf, trashPage, updatePage, type PageNode, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import { Threads } from "@/components/presence/presence";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,6 @@ import { cn } from "@/lib/utils";
 import { useDocs } from "./docs-context";
 import { useDocsStore, useRoomDocsState } from "./docs-store";
 import { CONTEXT_KIT, DROPDOWN_KIT, NewPageMenu, PageActions } from "./page-menus";
-import { movePage, siblingsOf, titleOf, trashPage, updatePage, type PageNode, type PageRecord } from "./pages-model";
 
 const DRAG_TYPE = "text/cc-page";
 

@@ -11,7 +11,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- Nothing half done. Encryption at rest is finished ([ADR 0013](adr/0013-encryption-at-rest.md) says what it leaves out, and why).
+- **Claude:** step 5's API Studio: multipart bodies, WebSocket requests and server-sent events.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -120,7 +120,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 8 · Teams and admin
 
 - ⬜ Teams, later: a guest role, auto-join by email domain, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
-- ⬜ The organisation's export, later: rooms' pages, notes, whiteboards, designs, diagrams, tasks, comments, API Studio and prompts (it has their files and chat), and carrying on a download that was cut short
+- ⬜ The organisation's export, later: carrying on a download that was cut short, and saved API requests in Postman's format too
 - ⬜ Usage, later: a limit on runs, and limits for one room or person rather than the whole organisation
 
 ## Step 9 · Automations and platform

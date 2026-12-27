@@ -1,9 +1,9 @@
 import type * as Y from "yjs";
-import { normalizeGroups } from "./groups";
-import { readShape, type CanvasKind, type Shape } from "./shape";
-import { readStyles, resolveStyle, type SharedStyle } from "./styles";
-import type { Measure } from "./text-layout";
-import { childrenIndex } from "./tree";
+import { normalizeGroups } from "./groups.js";
+import { readShape, type CanvasKind, type Shape } from "./shape.js";
+import { readStyles, resolveStyle, type SharedStyle } from "./styles.js";
+import type { Measure } from "./text-layout.js";
+import { childrenIndex } from "./tree.js";
 
 type Listener = () => void;
 const sameIds = (a: string[] | undefined, b: string[]) => !!a && a.length === b.length && a.every((id, i) => id === b[i]);

@@ -2,12 +2,12 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import type { CanvasKind } from "@codechatter/workspace-model/canvas/shape";
 
 import { itemsOf, readItems, type ListItem } from "./list";
 import type { LiveDoc } from "./live-doc";
 import { startMeasuring } from "./measure";
 import { CanvasSession } from "./session";
-import type { CanvasKind } from "./shape";
 
 const snapshots = new WeakMap<Y.Doc, ListItem[]>();
 const EMPTY: ListItem[] = [];

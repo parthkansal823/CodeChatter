@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { exportSvg, frameHtml, shapeCss, type ExportContext } from "@codechatter/workspace-model/canvas/export";
+import { defaultsFor, type Shape, type ShapeProps } from "@codechatter/workspace-model/canvas/shape";
 
-import { exportSvg, frameHtml, shapeCss, type ExportContext } from "./export";
-import { defaultsFor, type Shape, type ShapeProps } from "./shape";
 
 const shape = (id: string, props: Partial<ShapeProps> & Pick<ShapeProps, "type">): Shape => ({
   ...defaultsFor(props.type, "design"),

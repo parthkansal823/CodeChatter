@@ -3,6 +3,7 @@
 import type { HocuspocusProvider } from "@hocuspocus/provider";
 import { ChevronRight, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ancestorsOf, restorePage, titleOf, UNTITLED, updatePage, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import { PresenceAvatar } from "@/components/presence/presence";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,6 @@ import { formatRelativeTime } from "@/lib/format";
 import { useAwarenessPeers } from "./connection";
 import { useDocs } from "./docs-context";
 import { IconPicker } from "./icon-picker";
-import { ancestorsOf, restorePage, titleOf, UNTITLED, updatePage, type PageRecord } from "./pages-model";
 
 export function Breadcrumbs({ page }: { page: PageRecord }) {
   const { byId, openPage } = useDocs();

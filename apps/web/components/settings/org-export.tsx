@@ -77,7 +77,7 @@ function Following({ path, id }: { path: `/api/orgs/${string}/export`; id: strin
     return (
       <Banner kind={now.incomplete > 0 ? "warning" : "success"} role="status" title={now.incomplete > 0 ? "Exported, with something missing" : "Exported"}>
         {now.incomplete > 0 ? many(now.done, "room", "rooms") : `${many(now.done - now.closed, "room", "rooms")} in full`}{now.closed > 0 && <>, {inFull.format(now.closed)} by name only</>}, {size(now.bytes)}.
-        {now.incomplete > 0 && <> {now.incomplete === 1 ? "One room has" : `${inFull.format(now.incomplete)} rooms have`} files or chat that couldn&apos;t be read. README.txt in the zip says which.</>} It&apos;s with your browser&apos;s downloads.
+        {now.incomplete > 0 && <> {now.incomplete === 1 ? "One room has" : `${inFull.format(now.incomplete)} rooms have`} something in them that couldn&apos;t be read. README.txt in the zip says which.</>} It&apos;s with your browser&apos;s downloads.
       </Banner>
     );
   if (now?.state === "stopped") return <Banner kind="warning" role="alert" title="The download stopped before the end">What was saved can&apos;t be opened, so delete it and export again.</Banner>;
@@ -142,6 +142,7 @@ function OrganisationExport({ org, personal }: { org: { id: string; name: string
               <><Name>The organisation:</Name> members and roles, policies, webhooks, which AI account it uses, and what it used each month.</>,
               <><Name>The audit log,</Name> all of it, as CSV.</>,
               <><Name>Rooms you can open:</Name> their files, chat, settings and members.</>,
+              <><Name>What was made in them:</Name> pages and shared notes as Markdown, whiteboards and designs as SVG, diagrams, tasks as CSV, and comments, code tours, saved requests and prompts as JSON.</>,
               <><Name>Interviews you&apos;re in:</Name> questions, answers, runs, and the scorecards you may see.</>,
               <><Name>README.txt:</Name> what each file is, and everything that was left out.</>,
             ]}
@@ -149,9 +150,9 @@ function OrganisationExport({ org, personal }: { org: { id: string; name: string
           <List title="What isn't" icon={Minus}>
             {[
               <><Name>Rooms you can&apos;t open.</Name> Only their name, code, kind and dates. Owning the organisation doesn&apos;t open private rooms; ask a room&apos;s owner to let you in.</>,
-              <><Name>Keys and secrets:</Name> the AI key, webhooks&apos; secrets, and what automations sign in with.</>,
+              <><Name>Keys and secrets:</Name> the AI key, webhooks&apos; secrets, secret variables, and what automations sign in with.</>,
               <><Name>Interviews&apos; recordings,</Name> hidden tests, right answers and the question bank.</>,
-              <><Name>Pages, whiteboards, designs, tasks</Name> and the rest of a room&apos;s tools, and its history. Save those from the room.</>,
+              <><Name>Private notes,</Name> which are only their writer&apos;s, a room&apos;s history, its AI traces, and what&apos;s in a bin.</>,
               <><Name>What&apos;s only in a sandbox:</Name> databases, installed packages and git history.</>,
             ]}
           </List>

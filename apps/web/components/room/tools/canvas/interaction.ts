@@ -1,7 +1,6 @@
 "use client";
 
-import { linearEnds } from "./draw";
-import type { Editor, ToolId } from "./editor";
+import { linearEnds } from "@codechatter/workspace-model/canvas/draw";
 import {
   handlePoint,
   mapRect,
@@ -15,10 +14,12 @@ import {
   type Handle,
   type Point,
   type Rect,
-} from "./geometry";
-import { isLinear, pointStride, type Shape, type ShapePatch, type ShapeType } from "./shape";
+} from "@codechatter/workspace-model/canvas/geometry";
+import { isLinear, pointStride, type Shape, type ShapePatch, type ShapeType } from "@codechatter/workspace-model/canvas/shape";
+import { effectiveHidden, effectiveLocked } from "@codechatter/workspace-model/canvas/tree";
+
+import type { Editor, ToolId } from "./editor";
 import { snapRect } from "./snap";
-import { effectiveHidden, effectiveLocked } from "./tree";
 
 export type HandleId = Handle | "start" | "end";
 

@@ -3,6 +3,7 @@
 import { Check, Copy, Globe2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { setPublished, titleOf, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,6 @@ import { copyText } from "@/lib/clipboard";
 import { formatRelativeTime } from "@/lib/format";
 
 import { useDocs } from "./docs-context";
-import { setPublished, titleOf, type PageRecord } from "./pages-model";
 import { publicUrl, writePublished } from "./publish";
 
 type Props = {

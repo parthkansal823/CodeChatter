@@ -1,4 +1,4 @@
-import type { Point, Rect } from "./geometry";
+import type { Point, Rect } from "./geometry.js";
 
 /**
  * Auto layout for frames: children flow in a row or a column, like flexbox.

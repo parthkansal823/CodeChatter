@@ -1,9 +1,7 @@
 import { randomId } from "@codechatter/workspace-model";
 import * as Y from "yjs";
-
-import { Atom } from "./atom";
-import { expandInstances } from "./components";
-import { fontOf, linearEnds, shapeBounds, textFrame } from "./draw";
+import { expandInstances } from "@codechatter/workspace-model/canvas/components";
+import { fontOf, linearEnds, shapeBounds, textFrame } from "@codechatter/workspace-model/canvas/draw";
 import {
   alignRects,
   center,
@@ -16,8 +14,8 @@ import {
   type AlignMode,
   type Point,
   type Rect,
-} from "./geometry";
-import { isValidKey, keyBetween, keysBetween } from "./order";
+} from "@codechatter/workspace-model/canvas/geometry";
+import { isValidKey, keyBetween, keysBetween } from "@codechatter/workspace-model/canvas/order";
 import {
   defaultsFor,
   hasText,
@@ -32,12 +30,14 @@ import {
   type ShapePatch,
   type ShapeProps,
   type ShapeType,
-} from "./shape";
+} from "@codechatter/workspace-model/canvas/shape";
+import { isDeletedStyle, readStyle, stylePatch, validStyleName, validStyleValue, withoutStyleLinks, STYLE_SLOTS, type SharedStyle, type StyleSlot, type TextStyleValue } from "@codechatter/workspace-model/canvas/styles";
+import { layoutText, lineHeight, STICKY_PADDING, type Measure } from "@codechatter/workspace-model/canvas/text-layout";
+import { ancestors, childrenIndex, descendantsOf, effectiveHidden, effectiveLocked, effectiveParent, isContainer, topLevelIds } from "@codechatter/workspace-model/canvas/tree";
+import { ShapeStore } from "@codechatter/workspace-model/canvas/store";
+
+import { Atom } from "./atom";
 import type { Guide } from "./snap";
-import { ShapeStore } from "./store";
-import { isDeletedStyle, readStyle, stylePatch, validStyleName, validStyleValue, withoutStyleLinks, STYLE_SLOTS, type SharedStyle, type StyleSlot, type TextStyleValue } from "./styles";
-import { layoutText, lineHeight, STICKY_PADDING, type Measure } from "./text-layout";
-import { ancestors, childrenIndex, descendantsOf, effectiveHidden, effectiveLocked, effectiveParent, isContainer, topLevelIds } from "./tree";
 
 export type ToolId = "select" | "hand" | "frame" | "rect" | "ellipse" | "line" | "arrow" | "text" | "pen" | "sticky" | "eraser";
 

@@ -1,6 +1,6 @@
 import type { TreeNode } from "@codechatter/workspace-model";
+import { isPageLink, titleOf, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
-import { isPageLink, titleOf, type PageRecord } from "./pages-model";
 
 export type GraphNode = { id: string; kind: "page" | "file"; label: string; icon: string; fileId: string | null; degree: number };
 export type GraphEdge = { source: string; target: string };

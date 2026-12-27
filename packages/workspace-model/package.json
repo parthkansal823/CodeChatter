@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "files": ["dist"],
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./canvas/*": { "types": "./dist/canvas/*.d.ts", "default": "./dist/canvas/*.js" },
+    "./docs/*": { "types": "./dist/docs/*.d.ts", "default": "./dist/docs/*.js" },
+    "./take-out": { "types": "./dist/take-out.d.ts", "default": "./dist/take-out.js" }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",

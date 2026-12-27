@@ -1,6 +1,6 @@
-import { OVERRIDABLE, type Overrides, type Shape } from "./shape";
-import { normalizeGroups } from "./groups";
-import { childrenIndex, descendantsOf } from "./tree";
+import { OVERRIDABLE, type Overrides, type Shape } from "./shape.js";
+import { normalizeGroups } from "./groups.js";
+import { childrenIndex, descendantsOf } from "./tree.js";
 
 /**
  * Components: a frame marked as a main component, and instances that show

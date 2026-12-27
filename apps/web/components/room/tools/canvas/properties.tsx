@@ -16,6 +16,8 @@ import {
   Copy,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { isLinear, TYPE_LABEL, type Shape, type ShapePatch } from "@codechatter/workspace-model/canvas/shape";
+import { effectiveLocked } from "@codechatter/workspace-model/canvas/tree";
 
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,9 +27,7 @@ import { copyCss, copyHtml } from "./export-actions";
 import { ColorField, Field, NumberField, Section, TextField } from "./fields";
 import { useAllShapes, useAtom, useEditor, usePick } from "./hooks";
 import { ToolButton } from "./chrome";
-import { isLinear, TYPE_LABEL, type Shape, type ShapePatch } from "./shape";
 import { StyleControl } from "./style-controls";
-import { effectiveLocked } from "./tree";
 
 /** The value every shape agrees on, or null when they differ. */
 function common<T>(shapes: Shape[], get: (s: Shape) => T): T | null {

@@ -1,6 +1,7 @@
 "use client";
 
 import { BringToFront, Copy, SendToBack, Trash2 } from "lucide-react";
+import type { Shape } from "@codechatter/workspace-model/canvas/shape";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -9,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { ToolButton } from "../canvas/chrome";
 import { useAtom, useEditor, usePick } from "../canvas/hooks";
 import { INK_SWATCHES, NOTE_SWATCHES, type Swatch } from "../canvas/palette";
-import type { Shape } from "../canvas/shape";
 
 const SIZES = [12, 14, 16, 18, 20, 24, 32, 48, 64];
 const WEIGHTS = [

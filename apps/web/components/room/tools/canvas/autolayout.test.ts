@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { computeLayout, insertionIndex, type LayoutSpec } from "@codechatter/workspace-model/canvas/autolayout";
 
-import { computeLayout, insertionIndex, type LayoutSpec } from "./autolayout";
 
 const base: LayoutSpec = { direction: "row", gap: 10, padX: 20, padY: 10, justify: "start", alignItems: "start", hug: false };
 const frame = { x: 100, y: 50, w: 300, h: 100 };

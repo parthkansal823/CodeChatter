@@ -1,15 +1,15 @@
-import { freehandPath, fontOf, linearPaths, rotationTransform, shapeBounds, STICKY_TEXT, textFrame, type Lookup } from "./draw";
-import { round, unionRects, type Rect } from "./geometry";
-import { normalizeGroups } from "./groups";
-import { TYPE_LABEL, type Shape } from "./shape";
-import type { SharedStyle } from "./styles";
-import { alignX, layoutText, lineHeight, type Measure } from "./text-layout";
-import { childrenIndex, descendantsOf, effectiveHidden, topLevelIds } from "./tree";
+import { fontOf, linearPaths, rotationTransform, shapeBounds, STICKY_TEXT, textFrame, type Lookup } from "./draw.js";
+import { round, unionRects, type Rect } from "./geometry.js";
+import { normalizeGroups } from "./groups.js";
+import { TYPE_LABEL, type Shape } from "./shape.js";
+import type { SharedStyle } from "./styles.js";
+import { alignX, layoutText, lineHeight, type Measure } from "./text-layout.js";
+import { childrenIndex, descendantsOf, effectiveHidden, topLevelIds } from "./tree.js";
 
 /**
  * Export and handoff: SVG, CSS and HTML as strings. Pure, so it runs in unit
- * tests; the browser side (export-actions.ts) supplies colour resolution
- * (tokens → "#rrggbb" in the current theme) and text measuring.
+ * tests and on a server (still.ts); the browser side (export-actions.ts) supplies colour
+ * resolution (tokens → "#rrggbb" in the current theme), text measuring and the pen.
  */
 export type ExportContext = {
   shapes: ReadonlyMap<string, Shape>;
@@ -18,10 +18,13 @@ export type ExportContext = {
   /** A stored colour (token or custom) → a concrete CSS colour. */
   resolve: (color: string) => string;
   measure: Measure;
+  /** A pen's stroke as an outline to fill. Without it, strokes are lines of one width. */
+  pen?: (points: number[], strokeWidth: number) => string;
   fonts: { sans: string; note: string };
 };
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// Control characters, such as a terminal's colours pasted into a note, aren't allowed in XML: with one, the whole file wouldn't open.
+const esc = (s: string) => s.replace(/[^\P{Cc}\t\n\r]/gu, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const n = (v: number) => String(round(v));
 const paint = (ctx: ExportContext, color: string) => (!color || color === "none" ? "none" : esc(ctx.resolve(color)));
 
@@ -43,6 +46,13 @@ function textSvg(shape: Shape, ctx: ExportContext): string {
     .map((line, i) => `<tspan x="${n(x)}" y="${n(frame.y + i * lh + lh / 2)}">${esc(line) || " "}</tspan>`)
     .join("");
   return `<text font-family="${esc(family)}" font-size="${n(font.size)}" font-weight="${font.weight}" fill="${paint(ctx, color)}" text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve">${spans}</text>`;
+}
+
+/** Through a pen's points, which are x, y and pressure. A dot is a line to where it started. */
+function penLine(points: number[]): string {
+  const at: string[] = [];
+  for (let i = 0; i + 2 < points.length; i += 3) at.push(`${n(points[i]!)} ${n(points[i + 1]!)}`);
+  return at.length ? `M ${at.join(" L ")}${at.length === 1 ? ` L ${at[0]}` : ""}` : "";
 }
 
 function strokeAttrs(shape: Shape, ctx: ExportContext): string {
@@ -85,7 +95,9 @@ function shapeSvg(shape: Shape, ctx: ExportContext, index: Map<string | null, Sh
       break;
     }
     case "path":
-      body = `<path transform="translate(${n(x)} ${n(y)})" d="${freehandPath(shape.points, shape.strokeWidth)}" fill="${paint(ctx, shape.stroke)}"/>`;
+      body = ctx.pen
+        ? `<path transform="translate(${n(x)} ${n(y)})" d="${ctx.pen(shape.points, shape.strokeWidth)}" fill="${paint(ctx, shape.stroke)}"/>`
+        : `<path transform="translate(${n(x)} ${n(y)})" d="${penLine(shape.points)}" fill="none" stroke="${paint(ctx, shape.stroke)}" stroke-width="${n(Math.max(1, shape.strokeWidth * 2))}" stroke-linecap="round" stroke-linejoin="round"/>`;
       break;
     case "text":
       body = textSvg(shape, ctx);

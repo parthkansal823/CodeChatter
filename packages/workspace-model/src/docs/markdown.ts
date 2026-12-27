@@ -1,6 +1,17 @@
-import type { JSONContent } from "@tiptap/react";
+/** A page's content as Markdown, and a link's own attributes. */
 
-import type { WikiAttrs } from "./extensions/wiki-link";
+/** One block or piece of text, as Tiptap writes a page out as JSON. */
+export type DocNode = {
+  type?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each kind of block has its own
+  attrs?: Record<string, any>;
+  content?: DocNode[];
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+  text?: string;
+};
+
+/** A [[link]] to a page or a file of the room. */
+export type WikiAttrs = { kind: "page" | "file"; target: string; path: string | null; label: string };
 
 export type Resolve = { pageTitle: (id: string) => string | null; filePath: (id: string) => string | null };
 
@@ -17,7 +28,7 @@ const escapeText = (text: string) => text.replace(/([\\`*[\]])/g, "\\$1");
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 
 /** A details summary is HTML, so escape text and use HTML for its inline formatting. */
-function summaryHtml(nodes: JSONContent[] | undefined, resolve: Resolve): string {
+function summaryHtml(nodes: DocNode[] | undefined, resolve: Resolve): string {
   return (nodes ?? []).map((node) => {
     if (node.type === "hardBreak") return "<br>";
     if (node.type === "wikiLink") {
@@ -45,7 +56,7 @@ function wrap(text: string, open: string, close = open): string {
   return core ? `${lead}${open}${core}${close}${trail}` : text;
 }
 
-function inline(nodes: JSONContent[] | undefined, resolve: Resolve): string {
+function inline(nodes: DocNode[] | undefined, resolve: Resolve): string {
   return (nodes ?? [])
     .map((node) => {
       if (node.type === "hardBreak") return "\\\n";
@@ -73,7 +84,7 @@ const indent = (text: string, prefix: string, first = prefix) =>
     .map((line, i) => (i === 0 ? first : line ? prefix : prefix.trimEnd()) + line)
     .join("\n");
 
-function listItems(node: JSONContent, marker: (index: number, item: JSONContent) => string, resolve: Resolve): string {
+function listItems(node: DocNode, marker: (index: number, item: DocNode) => string, resolve: Resolve): string {
   return (node.content ?? [])
     .map((item, index) => {
       const bullet = marker(index, item);
@@ -82,7 +93,7 @@ function listItems(node: JSONContent, marker: (index: number, item: JSONContent)
     .join("\n");
 }
 
-function cell(node: JSONContent, resolve: Resolve): string {
+function cell(node: DocNode, resolve: Resolve): string {
   return (node.content ?? [])
     .map((child) => inline(child.content, resolve))
     .join("<br>")
@@ -90,7 +101,7 @@ function cell(node: JSONContent, resolve: Resolve): string {
     .replace(/\n/g, "<br>");
 }
 
-function table(node: JSONContent, resolve: Resolve): string {
+function table(node: DocNode, resolve: Resolve): string {
   const rows = (node.content ?? []).map((row) => (row.content ?? []).map((c) => cell(c, resolve)));
   const width = Math.max(1, ...rows.map((row) => row.length));
   const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, i) => cells[i] ?? "").join(" | ")} |`;
@@ -98,7 +109,7 @@ function table(node: JSONContent, resolve: Resolve): string {
   return [line(head), line(Array.from({ length: width }, () => "---")), ...body.map(line)].join("\n");
 }
 
-function block(node: JSONContent, resolve: Resolve): string {
+function block(node: DocNode, resolve: Resolve): string {
   switch (node.type) {
     case "paragraph":
       return inline(node.content, resolve);
@@ -137,30 +148,12 @@ function block(node: JSONContent, resolve: Resolve): string {
   }
 }
 
-function blocks(nodes: JSONContent[] | undefined, resolve: Resolve, gap = "\n\n"): string {
+function blocks(nodes: DocNode[] | undefined, resolve: Resolve, gap = "\n\n"): string {
   return (nodes ?? []).map((node) => block(node, resolve)).join(gap);
 }
 
 /** A page as GitHub-flavoured Markdown, with [[wiki links]] kept as text. */
-export function toMarkdown(title: string, doc: JSONContent, resolve: Resolve): string {
+export function toMarkdown(title: string, doc: DocNode, resolve: Resolve): string {
   const body = blocks(doc.content, resolve).replace(/\n{3,}/g, "\n\n").trim();
   return `# ${escapeText(title)}\n\n${body}\n`;
 }
-
-export function downloadText(filename: string, text: string, type = "text/markdown") {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
-  const link = Object.assign(document.createElement("a"), { href: url, download: filename });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
-export const markdownFilename = (title: string) =>
-  `${
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "page"
-  }.md`;

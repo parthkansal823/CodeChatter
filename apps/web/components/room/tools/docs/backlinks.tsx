@@ -1,9 +1,9 @@
 "use client";
 
 import { FileText } from "lucide-react";
+import { ancestorsOf, titleOf } from "@codechatter/workspace-model/docs/pages-model";
 
 import { useDocs } from "./docs-context";
-import { ancestorsOf, titleOf } from "./pages-model";
 
 /** Pages that link here, read from the index (no other page documents are loaded). */
 export function Backlinks({ pageId }: { pageId: string }) {

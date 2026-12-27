@@ -1,11 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import type { Shape } from "@codechatter/workspace-model/canvas/shape";
 
 import type { Atom } from "./atom";
 import type { Editor } from "./editor";
 import type { CanvasSession } from "./session";
-import type { Shape } from "./shape";
 
 export const SessionContext = createContext<CanvasSession | null>(null);
 

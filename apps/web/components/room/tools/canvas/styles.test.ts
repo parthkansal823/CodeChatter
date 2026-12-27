@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as Y from "yjs";
-import { expandInstances, virtualId, withOverrides } from "./components";
+import { expandInstances, virtualId, withOverrides } from "@codechatter/workspace-model/canvas/components";
+import { exportSvg, shapeCss, styleCssNames, type ExportContext } from "@codechatter/workspace-model/canvas/export";
+import { parseShape } from "@codechatter/workspace-model/canvas/shape";
+import { validStyleName, validStyleValue, type SharedStyle } from "@codechatter/workspace-model/canvas/styles";
 import { Editor, type ClipboardPayload } from "./editor";
-import { exportSvg, shapeCss, styleCssNames, type ExportContext } from "./export";
-import { parseShape } from "./shape";
-import { validStyleName, validStyleValue, type SharedStyle } from "./styles";
 
 const SKY = "var(--p-3)", IRIS = "var(--p-2)";
 const measure = (text: string, font: { size: number }) => text.length * font.size * 0.5;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { compareOrder, isValidKey, keyBetween, keysBetween } from "@codechatter/workspace-model/canvas/order";
 
-import { compareOrder, isValidKey, keyBetween, keysBetween } from "./order";
 
 describe("fractional order keys", () => {
   it("starts at a0 and appends in order", () => {

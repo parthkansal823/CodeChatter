@@ -8,6 +8,8 @@ import type { Transaction } from "@tiptap/pm/state";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { allPages, ancestorsOf, createPage, isLive, recordEdit, syncSummary, titleOf } from "@codechatter/workspace-model/docs/pages-model";
+import { resolverFor, toMarkdown, type WikiAttrs } from "@codechatter/workspace-model/docs/markdown";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -19,11 +21,9 @@ import { BlockMoves } from "./extensions/block-handle";
 import { COMMENT_EVENT } from "./extensions/comment";
 import { SlashCommand } from "./extensions/slash-command";
 import { TAG_EVENT } from "./extensions/tag-highlight";
-import { WIKI_OPEN_EVENT, type WikiAttrs, type WikiItem } from "./extensions/wiki-link";
+import { WIKI_OPEN_EVENT, type WikiItem } from "./extensions/wiki-link";
 import { saveSnapshot, SNAPSHOT_EVERY_MS, shouldSnapshot } from "./history";
 import { summarize } from "./links";
-import { resolverFor, toMarkdown } from "./markdown";
-import { allPages, ancestorsOf, createPage, isLive, recordEdit, syncSummary, titleOf } from "./pages-model";
 import { writePublished } from "./publish";
 import { pendingContent } from "./templates";
 import "./docs.css";

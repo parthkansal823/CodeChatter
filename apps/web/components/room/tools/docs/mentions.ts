@@ -1,4 +1,5 @@
-import { titleOf, type PageRecord } from "./pages-model";
+import { titleOf, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
+
 
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

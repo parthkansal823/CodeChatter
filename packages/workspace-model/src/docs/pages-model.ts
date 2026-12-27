@@ -1,4 +1,4 @@
-import { randomId } from "@codechatter/workspace-model";
+import { randomId } from "../model.js";
 import * as Y from "yjs";
 
 /**

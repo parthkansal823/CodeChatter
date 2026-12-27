@@ -1,7 +1,8 @@
 "use client";
 
+import type { Font, FontFamily, Measure } from "@codechatter/workspace-model/canvas/text-layout";
+
 import { Atom } from "./atom";
-import type { Font, FontFamily, Measure } from "./text-layout";
 
 /** The CSS font-family stacks the canvas draws with (next/font sets the variables on <html>). */
 export function fontStacks(): Record<FontFamily, string> {

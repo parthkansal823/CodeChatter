@@ -3,6 +3,7 @@
 import { flatten } from "@codechatter/workspace-model";
 import { CalendarDays, NotebookText, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { ancestorsOf, createPage, dailyId, isLive, localDate, restorePage } from "@codechatter/workspace-model/docs/pages-model";
 
 import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
@@ -19,7 +20,6 @@ import { GraphView } from "./graph-view";
 import { NewPageMenu } from "./page-menus";
 import { PageSidebar } from "./page-sidebar";
 import { PageView } from "./page-view";
-import { ancestorsOf, createPage, dailyId, isLive, localDate, restorePage } from "./pages-model";
 import { QuickSwitcher } from "./quick-switcher";
 import { pendingContent, templateById } from "./templates";
 

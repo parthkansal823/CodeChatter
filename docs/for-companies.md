@@ -87,15 +87,16 @@ To keep the log somewhere else as it happens, send it with a webhook.
 - the organisation: members and roles, policies, webhooks, which AI account it uses, its single sign-on, its company directory's people and groups, and what it used each month
 - the whole audit log, as CSV
 - for each room the owner can open: its files, chat, settings and members, and an interview's questions, answers, runs and the scorecards they may see
+- what was made in those rooms, as files that open anywhere: pages and shared notes as Markdown (with the comments beside them), whiteboards and designs as SVG, diagrams for draw.io, the task board as CSV, and comments on code, code tours, saved API requests and prompts as JSON
 - `README.txt`, which says what each file is and lists what was left out, and why
 
 **It doesn't open private rooms.** Owning the organisation doesn't let you into a private room, and neither does the export. A room you can't open is there by name, code, kind and dates only. To have it in full, ask one of its owners to let you in, then export again. The policies count too: where they require two-factor sign-in, turn it on first.
 
 Also left out:
 
-- Keys and secrets: the AI key, single sign-on's client secret, the company directory's token, webhooks' secrets and full addresses (only the server is named), invite links, and what automations sign in with.
+- Keys and secrets: the AI key, single sign-on's client secret, the company directory's token, webhooks' secrets and full addresses (only the server is named), invite links, secret variables of saved API requests (their names are there), and what automations sign in with.
 - Interviews' recordings, hidden tests, right answers, integrity records and AI reviews, and the question bank.
-- What rooms hold besides files and chat: pages, notes, whiteboards, designs, tasks, comments, saved API requests, history and AI traces.
+- Private notes, which are only their writer's, rooms' history and AI traces, and what's in a bin.
 - What's only in a sandbox, such as databases and git history. The export doesn't start sandboxes.
 
 It downloads as it's made, room by room, so it can take many minutes for hundreds of rooms. The page shows which room it's at. A room that can't be read doesn't stop it: the rest comes, and the page and `README.txt` say what's missing. A download that's cut short can't be opened, so start it again. One person can make five an hour.
@@ -163,4 +164,3 @@ pnpm --filter @codechatter/api admin:grant someone@example.com
 Said plainly, so you can plan:
 
 - SAML. Single sign-on works with OpenID Connect.
-- Rooms' pages, whiteboards, designs, tasks and other tools in the organisation's export. It has their files and chat.

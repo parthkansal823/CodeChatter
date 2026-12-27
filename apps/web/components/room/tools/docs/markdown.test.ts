@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { JSONContent } from "@tiptap/react";
+import { toMarkdown } from "@codechatter/workspace-model/docs/markdown";
 
-import { toMarkdown } from "./markdown";
 
 const resolve = { pageTitle: () => "Linked page", filePath: () => "src/main.ts" };
 const paragraph = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });

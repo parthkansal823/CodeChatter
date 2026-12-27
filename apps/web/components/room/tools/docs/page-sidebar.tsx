@@ -2,6 +2,7 @@
 
 import { Calendar, CalendarDays, ChevronLeft, ChevronRight, FileText, Hash, Plus, RotateCcw, Search, Star, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ancestorsOf, buildTree, dailyId, deletePageForever, movePage, restorePage, titleOf, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import {
   AlertDialog,
@@ -23,7 +24,6 @@ import { useDocs } from "./docs-context";
 import { useRoomDocsState } from "./docs-store";
 import { NewPageMenu } from "./page-menus";
 import { PageTree } from "./page-tree";
-import { ancestorsOf, buildTree, dailyId, deletePageForever, movePage, restorePage, titleOf, type PageRecord } from "./pages-model";
 import { addMonths, monthGrid, monthKey, monthLabel, today, WEEKDAYS } from "./calendar";
 import { tagCounts } from "./tags";
 

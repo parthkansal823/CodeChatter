@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { fontOf, STICKY_TEXT, textFrame } from "@codechatter/workspace-model/canvas/draw";
+import type { Shape } from "@codechatter/workspace-model/canvas/shape";
+import { lineHeight } from "@codechatter/workspace-model/canvas/text-layout";
 
 import { cn } from "@/lib/utils";
 
-import { fontOf, STICKY_TEXT, textFrame } from "./draw";
 import type { Camera, Editor } from "./editor";
 import { useAtom, useEditor, useShape } from "./hooks";
-import type { Shape } from "./shape";
-import { lineHeight } from "./text-layout";
 
 /**
  * Editing a text box or sticky note: a textarea laid exactly over the shape,

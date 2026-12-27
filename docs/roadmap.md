@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Choosing the next improvement from [pending.md](pending.md).
+- Step 5, the workspace suite: API Studio gets multipart bodies, WebSocket requests and server-sent events.
 
 **Next, in this order**
 1. The other improvements in [pending.md](pending.md), one at a time.
@@ -28,6 +28,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Demo guests and a fresh database's seed work again: single sign-on had broken both for some hours |
+| 27 Dec | An organisation's export has everything made in its rooms: pages, whiteboards, designs, diagrams, tasks, comments, tours, saved requests and prompts |
 | 27 Dec | Pipelines keep the files a run makes, to download; stages can run only when something's so; and CI or a script can run one with `cc pipeline` |
 | 27 Dec | SCIM: a company's directory (Okta, Entra ID) adds its people here and takes them out at once, and one of its groups can be the admins |
 | 27 Dec | Someone who leaves an organisation, or is taken out of it, is out of its rooms at once, and a room only they owned gets a new owner |
@@ -177,7 +179,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Audit log with filters and CSV export
 - ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
-- ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the files and chat of the rooms they can open. The others are listed by name only
+- ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the rooms they can open: files, chat, pages, drawings, tasks and the rest. The others are listed by name only
 - ✅ Rooms nobody uses deleted after a time the organisation sets, off unless it's chosen: owners are told 14 days before, and opening a room keeps it
 - ✅ Single sign-on with OpenID Connect: a domain proved by DNS, members who sign in this way only, and sign-ins that end on time
 - ✅ Leaving an organisation takes someone out of its rooms too, closes what they have open there, and gives a room only they owned to the longest-standing owner
