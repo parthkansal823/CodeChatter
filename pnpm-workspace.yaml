@@ -48,7 +48,23 @@ overrides:
   # kept to the major version those others ask for.
   body-parser: "^2.4.0"
   multer: "^2.5.0"
-  dompurify: "^3.4.17"
+  dompurify: "^3.5.2"
+  # The security review of 2026-12-27 (docs/security.md). What serves people:
+  ws: "^8.23.4"
+  engine.io: "^6.6.13"
+  qs: "^6.17.2"
+  fast-uri: "^3.1.9"
+  ip-address: "^10.7.8"
+  seroval: "~1.6.10"
+  # Only 4.x has the fix, and it's asked for by nothing but the emails' plain text:
+  # packages/emails renders the same with it.
+  "htmlparser2@8>domutils": "^4.1.2"
+  # What only builds and tests it:
+  cross-spawn: "^7.1.2"
+  http-cache-semantics: "^4.3.0"
+  "semver@6": "^6.3.2"
+  "semver@7": "^7.8.6"
+  vite: "~8.3.8"
   undici: "^8.12.3"
   sharp: "^0.35.5"
   source-map-js: "^1.2.2"

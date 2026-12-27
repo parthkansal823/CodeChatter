@@ -18,11 +18,10 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Nothing is half-built: what's next is below.
 
 **Next, in this order**
-1. Before launch: package updates that close published problems, then the cutover from v1 (step 10).
+1. Before launch: the cutover from v1 (step 10).
 2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
-- A yes to updating `ws`, `engine.io` and `nodemailer`, which have published security problems. It changes the shared lockfile.
 - A yes to installing `@better-auth/sso`, for single sign-on.
 - Changing v1's old secrets, choosing hosting, and legal advice before real candidates are recorded.
 
@@ -30,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Packages with published security problems updated: none rated high is left |
 | 27 Dec | The security review before launch: every way in tried as an attacker would, six problems fixed |
 | 27 Dec | gVisor: a server can run rooms' code behind a kernel of its own, on Docker or Kubernetes |
 | 27 Dec | "Why is this code here?": who wrote a line, when, whether an AI did, and what was said in chat around then |
@@ -53,7 +53,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
 | 8 · Teams and admin | 🟡 | Single sign-on |
 | 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
-| 10 · Hardening and launch | 🟡 | Package updates, the cutover from v1 |
+| 10 · Hardening and launch | 🟡 | The cutover from v1 |
 | 11 · Interviews and assessments | ✅ | |
 | 12 · Recruiter kit | 🟡 | A GIF and the video |
 | 13 · Advanced features | 🟡 | Suggestion mode, room branches, an AI team, classroom mode |
@@ -201,7 +201,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Documentation for using, running, securing and building it, checked against the code (`docs/README.md`)
 - ✅ Sandbox security: rooms' code can run behind gVisor (`SANDBOX_RUNTIME`, off until a server has it)
 - ✅ A security review of every way in, with what it found fixed and tested ([what and how](security.md#the-review-before-launch))
-- ⬜ Updating the packages with published security problems (`ws`, `engine.io`, `nodemailer`)
+- ✅ Packages with published security problems updated (`ws`, `engine.io`, `nodemailer` and ten more)
 - ⬜ Cutover from v1
 
 ## Step 11 · Interviews and assessments ✅

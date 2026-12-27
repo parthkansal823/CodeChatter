@@ -127,6 +127,8 @@ On 27 December 2026, Claude read every way into the app as an attacker would, an
 
 It covered the API's public routes and WebSockets, live documents, the runner, previews, requests to addresses people type, notebooks, Markdown and files in the browser, sign-in, webhooks, agents' tokens, the production Compose and Helm files, and the packages' published problems. It didn't cover breaking out of a sandbox on a real Linux server, being flooded from many addresses, or LiveKit, draw.io and the other programs we use as they come.
 
+The packages with published problems were updated straight after. None rated high is left, and CI fails if one appears.
+
 *Tests:* `upgrades`, `preview-paths`, `route-access` and `api-limits`, in `apps/api/test`.
 
 ## Before you open it to people

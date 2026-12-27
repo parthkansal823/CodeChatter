@@ -176,10 +176,10 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - installing packages is slower with it: look for a way round that;
   - "When did it break?" isn't on Kubernetes yet, with or without it.
 - ⬜ Cutover from v1: move the data from MongoDB, then delete `client/` and `server/`
-- ⬜ Packages with published security problems, found by the security review (needs the owner's yes, as it changes the shared lockfile):
-  - `ws` 8.21.3 to 8.23.0 or later, and `engine.io` 6.6.11 to 6.6.13 or later: both are on the public side, and rated high, so CI's `pnpm audit` will probably fail until they're in;
-  - `nodemailer` 10.0.10 to 10.1.4 or later: only the mail server it talks to could use most of them;
-  - `dompurify`, `qs`, `fast-uri`, `seroval`, `cross-spawn`, `domutils`, `vite`: none was found to be reachable from outside, but update them at the same time.
+- ⬜ Three packages with published problems we can't update yet, none rated high. Each is fixed only in a version the package that brings it in doesn't take:
+  - `minimatch` (through `vscode-languageclient`, in the browser): a bad file pattern could slow down the tab it's in;
+  - `katex` (through `mermaid`): low;
+  - `esbuild` 0.18 (through `drizzle-kit`): only on a developer's machine.
 - ⬜ A limit on wrong passwords for each account, beside the one for each address
 
 ## Bugs to look at
