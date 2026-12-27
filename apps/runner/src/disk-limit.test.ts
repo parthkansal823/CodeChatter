@@ -102,7 +102,8 @@ describe("a room being cleaned up", () => {
   it.runIf(process.platform === "linux")("can delete, not write, and a shell that tries goes on", () => {
     const { stdout, stderr } = sh('d=$(mktemp -d); echo hello > "$d/file" || echo refused; rm -r "$d" && echo deleted');
     expect(stdout).toBe("refused\ndeleted\n");
-    expect(stderr).toMatch(/File too large/i);
+    // What it's called depends on the shell: bash says the file is too large, Ubuntu's dash "I/O error".
+    expect(stderr).toMatch(/File too large|I\/O error/i);
   });
 
   it("passes the command on as it was", () => {

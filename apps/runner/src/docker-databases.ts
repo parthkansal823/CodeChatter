@@ -5,7 +5,7 @@ import type { Duplex } from "node:stream";
 import { databasePassword, LABEL_KIND, SPECS, type DatabaseDriver, type Observed } from "./databases.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
-import { hasOwnKernel, runtimeLimits, runtimeShape, serviceAddress } from "./runtime.js";
+import { hasOwnKernel, runtimeLimits, runtimeShape, servicePlace } from "./runtime.js";
 import {
   createWithRuntime,
   LABEL_CONFIG,
@@ -145,7 +145,7 @@ export class DockerDatabases implements DatabaseDriver {
     const labels = { [LABEL_MANAGED]: "1", [LABEL_NAMESPACE]: this.env.SANDBOX_NAMESPACE, [LABEL_ROOM]: roomId, [LABEL_ROLE]: "database", [LABEL_KIND]: kind };
     const mb = spec.memoryMb * 1024 * 1024;
     const shape = runtimeShape(this.env);
-    const address = hasOwnKernel(this.env) && { IPAMConfig: { IPv4Address: serviceAddress(await roomSubnet(this.docker, network), kind) } };
+    const place = hasOwnKernel(this.env) && servicePlace(await roomSubnet(this.docker, network), kind);
     // A new volume starts as the image's data folder, owned by its database user.
     await this.docker.createVolume({ Name: this.volume(roomId, kind), Labels: labels });
     await createWithRuntime(this.docker, this.env, {
@@ -170,7 +170,7 @@ export class DockerDatabases implements DatabaseDriver {
         Mounts: [{ Type: "volume", Source: this.volume(roomId, kind), Target: spec.data }],
         LogConfig: { Type: "json-file", Config: { "max-size": "2m", "max-file": "1" } },
       },
-      NetworkingConfig: { EndpointsConfig: { [network]: { Aliases: [kind], ...address } } },
+      NetworkingConfig: { EndpointsConfig: { [network]: { Aliases: [kind], ...place } } },
     });
   }
 

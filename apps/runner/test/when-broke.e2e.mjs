@@ -21,12 +21,12 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : `  — ${String(detail).slice(0, 500)}`}`);
 };
 const boxes = async () => (await docker.listContainers({ all: true })).filter((one) => one.Names.some((name) => name.includes(`-judge-${ROOM.toLowerCase()}-`)));
-/** A shell command on the room's volume. */
+/** A shell command on the room's volume, where the sandbox has it: a volume this is the first to use then gets the folder's owner from the image, as it does from the sandbox. */
 async function volume(script) {
   let out = "";
   const { PassThrough } = await import("node:stream");
   const stream = new PassThrough().on("data", (chunk) => (out += chunk));
-  await docker.run(process.env.SANDBOX_IMAGE ?? "codechatter-sandbox:dev", ["-c", script], stream, { Entrypoint: ["sh"], WorkingDir: "/w", HostConfig: { AutoRemove: true, NetworkMode: "none", Mounts: [{ Type: "volume", Source: VOLUME, Target: "/w" }] } });
+  await docker.run(process.env.SANDBOX_IMAGE ?? "codechatter-sandbox:dev", ["-c", script], stream, { Entrypoint: ["sh"], WorkingDir: "/workspace", HostConfig: { AutoRemove: true, NetworkMode: "none", Mounts: [{ Type: "volume", Source: VOLUME, Target: "/workspace" }] } });
   return out.trim();
 }
 

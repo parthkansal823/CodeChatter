@@ -182,11 +182,15 @@ export function automationEventsExtension(redis: Pick<Redis, "rpush" | "ltrim">,
         entry.quiet = setTimeout(() => void send(documentName), wait);
       });
       watched.set(documentName, entry);
+      // Not when it's about to close: closing takes a second (the Redis extension's), and someone back by then, as on a reload, keeps it open.
+      document.on("destroy", () => {
+        clearTimeout(entry.quiet);
+        entry.stop();
+        if (watched.get(documentName) === entry) watched.delete(documentName);
+      });
     },
     async beforeUnloadDocument({ documentName }) {
       await send(documentName);
-      watched.get(documentName)?.stop();
-      watched.delete(documentName);
     },
     async onDestroy() {
       await Promise.all([...watched.keys()].map((name) => send(name)));

@@ -49,5 +49,10 @@
     "@activepieces/piece-webhook": "0.1.42",
     "@activepieces/piece-xml": "0.2.1",
     "socket.io": "4.8.1"
+  },
+  "overrides": {
+    "jsdom": {
+      "parse5": "8.1.1"
+    }
   }
 }

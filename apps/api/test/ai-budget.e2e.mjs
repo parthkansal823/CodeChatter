@@ -38,7 +38,7 @@ const child = spawn(process.execPath, ["--enable-source-maps", "--env-file-if-ex
 
 const { db, close } = createDb(process.env.DATABASE_URL, { max: 2 });
 const redis = new Redis(process.env.VALKEY_URL, { maxRetriesPerRequest: 2 });
-const { auditEvents, member, notifications, organization, user } = schema;
+const { auditEvents, member, notifications, organization, rooms, user } = schema;
 const tag = `ai-budget-${randomBytes(4).toString("hex")}`;
 const people = { admin: `${tag}-admin`, member: `${tag}-member` };
 let orgId;
@@ -56,10 +56,14 @@ try {
   };
   const owner = (await api("GET", "/me")).body.user.id;
   orgId = (await api("POST", "/auth/organization/create", { name: tag, slug: tag })).body.id;
-  await api("POST", "/auth/organization/set-active", { organizationId: orgId });
+  const active = await api("POST", "/auth/organization/set-active", { organizationId: orgId });
+  if (active.status !== 200) throw new Error(`The new organisation wasn't made active: ${active.status} ${JSON.stringify(active.body)}`);
   await db.insert(user).values(Object.values(people).map((id) => ({ id, name: id, email: `${id}@codechatter.local`, emailVerified: true })));
   await db.insert(member).values(Object.entries(people).map(([role, userId]) => ({ id: userId, organizationId: orgId, userId, role, createdAt: new Date() })));
-  const room = (await api("POST", "/rooms", { name: "Budget", description: "", templateId: "blank", visibility: "private", joinPolicy: "invite" })).body.id;
+  const made = await api("POST", "/rooms", { name: "Budget", description: "", templateId: "blank", visibility: "private", joinPolicy: "invite" });
+  const room = made.body.id;
+  const [placed] = await db.select({ orgId: rooms.orgId }).from(rooms).where(eq(rooms.id, room ?? ""));
+  if (placed?.orgId !== orgId) throw new Error(`The room isn't in the new organisation: ${made.status}, in ${placed?.orgId}, not ${orgId}`);
   const budget = (aiMonthlyTokens) => api("PUT", `/orgs/${orgId}/policy`, { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, aiEdits: true, internet: true, aiMonthlyTokens, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null });
   /** An answer that uses this many tokens. */
   const ask = async (used) => {

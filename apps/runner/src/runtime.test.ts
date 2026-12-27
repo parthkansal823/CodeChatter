@@ -1,7 +1,7 @@
 import { DATABASE_KINDS } from "@codechatter/contracts";
 import { describe, expect, it } from "vitest";
 
-import { hasOwnKernel, isUnknownRuntime, missingRuntime, ownKernelStats, processesOf, runtimeLimits, runtimeShape, serviceAddress, serviceHosts } from "./runtime.js";
+import { hasOwnKernel, isUnknownRuntime, missingRuntime, ownKernelStats, processesOf, runtimeLimits, runtimeShape, serviceAddress, serviceHosts, servicePlace } from "./runtime.js";
 
 const on = (SANDBOX_RUNTIME: string) => ({ SANDBOX_RUNTIME });
 
@@ -53,6 +53,11 @@ describe("the room's services at fixed addresses", () => {
     expect(hosts).toContain("egress:10.213.0.124");
     expect(hosts).toHaveLength(DATABASE_KINDS.length + 1);
     expect(new Set(hosts.map((host) => host.split(":")[1])).size).toBe(hosts.length);
+  });
+
+  it("gives a service the same hardware address each time it starts, another one than its neighbours'", () => {
+    expect(servicePlace("10.213.0.64/26", "postgres")).toEqual({ IPAMConfig: { IPv4Address: "10.213.0.114" }, MacAddress: "02:42:0a:d5:00:72" });
+    expect(servicePlace("10.213.0.64/26", "egress").MacAddress).toBe("02:42:0a:d5:00:7c");
   });
 
   it("refuses a block without room for them", () => {

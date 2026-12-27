@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { ROOM_EVENTS_QUEUE } from "@codechatter/contracts";
 import { createFileAtPath, createFolder, findByPath, initDoc, move, rename, restore, setFileText, trash } from "@codechatter/workspace-model";
+import { Hocuspocus } from "@hocuspocus/server";
 import * as Y from "yjs";
 
 import { automationEventsExtension, FileChanges, personOf, watchFileChanges } from "./automation-events.js";
@@ -142,6 +143,33 @@ test("the extension queues one event once the edits stop", async () => {
   page.transact(() => page.getMap("x").set("a", 1), ana);
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(pushed.length, 2);
+});
+
+test("someone back within the second a document takes to close is still heard, and a closed one is let go of", async () => {
+  const pushed: string[] = [];
+  const redis = { rpush: async (_key: string, value: string) => (pushed.push(value), 1), ltrim: async () => "OK" as const };
+  // The real server, with another extension that takes its time closing, as the Redis one does.
+  const server = new Hocuspocus({ quiet: true, extensions: [automationEventsExtension(redis as never, { quietMs: 20 }), { beforeUnloadDocument: () => new Promise((resolve) => setTimeout(resolve, 100)) }] });
+  const name = "room:ABC123:files";
+  const first = await server.openDirectConnection(name);
+  const doc = first.document!;
+  initDoc(doc, "blank", [{ path: "src/app.py", content: "print(1)\n" }]);
+  const leaving = first.disconnect();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const back = await server.openDirectConnection(name);
+  await leaving;
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(back.document, doc);
+  as(doc, ana, () => setFileText(doc, idOf(doc, "src/app.py"), "print(2)\n"));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(pushed.length, 1);
+
+  await back.disconnect();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(server.documents.size, 0, "closed once nobody's back");
+  as(doc, ana, () => setFileText(doc, idOf(doc, "src/app.py"), "print(3)\n"));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(pushed.length, 1);
 });
 
 test("a long stream of edits still sends within the most wait", async () => {

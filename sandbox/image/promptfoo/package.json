@@ -5,5 +5,10 @@
   "description": "The Evals tool's promptfoo, for the sandbox image. Its lockfile checks all its packages against their hashes.",
   "dependencies": {
     "promptfoo": "0.125.1"
+  },
+  "overrides": {
+    "@opencode-ai/sdk": {
+      "cross-spawn": "7.1.2"
+    }
   }
 }

@@ -45,6 +45,17 @@ export function serviceAddress(subnet: string, service: RoomService): string {
   return toIp(range.start + PLACES[service]);
 }
 
+/**
+ * A service's end of the room's network: its fixed address, and a hardware address made from it. Docker gives a container another hardware
+ * address each time it starts, and gVisor goes on sending to the one it knew, so a sandbox couldn't reach a database that was stopped and started
+ * for some 20 seconds.
+ */
+export function servicePlace(subnet: string, service: RoomService): { IPAMConfig: { IPv4Address: string }; MacAddress: string } {
+  const address = serviceAddress(subnet, service);
+  const parts = address.split(".").map((part) => Number(part).toString(16).padStart(2, "0"));
+  return { IPAMConfig: { IPv4Address: address }, MacAddress: ["02", "42", ...parts].join(":") };
+}
+
 /** The sandbox's hosts file: every service it could have, whether or not it's up. */
 export const serviceHosts = (subnet: string): string[] => (Object.keys(PLACES) as RoomService[]).map((service) => `${service}:${serviceAddress(subnet, service)}`);
 

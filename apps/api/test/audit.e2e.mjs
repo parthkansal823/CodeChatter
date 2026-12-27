@@ -2,6 +2,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { AuditActions, AuditActors, AuditPage } from "@codechatter/contracts";
+import { createDb, schema } from "@codechatter/db";
+import { and, eq } from "drizzle-orm";
 
 const BASE = process.env.APP_URL ?? "http://localhost:8080";
 const results = [];
@@ -161,15 +163,32 @@ try {
   const invalidExport = await one(`${audit}/export.csv?limit=1`);
   check("exportRejectsPaging", invalidExport.status === 400, invalidExport.status);
 
-  // One disposable room creates enough real audit entries to cross a 1,000-row CSV page.
+  // Enough entries to cross a 1,000-row CSV page: a real one of a disposable room, and copies of it put in the database. Asking the API a thousand times
+  // would use up what this person may ask in a minute, for the suites after this one too. Three to a moment, so a page can end between two of the same time.
   const streamingRoom = await one("/api/rooms", { method: "POST", body: { name: "Audit streaming export e2e" } });
   streamingRoomId = streamingRoom.json?.id;
   if (streamingRoom.status !== 201 || !streamingRoomId) throw new Error("The streaming export room could not be created.");
   const updateCount = 1_001;
-  for (let index = 0; index < updateCount; index++) {
-    const updated = await one(`/api/rooms/${streamingRoomId}`, { method: "PATCH", body: { description: `CSV page fixture ${index}` } });
-    if (updated.status !== 200) throw new Error(`Streaming export fixture update ${index} returned ${updated.status}.`);
-    if ((index + 1) % 250 === 0) console.log(`Created ${index + 1}/${updateCount} streaming export events`);
+  const updated = await one(`/api/rooms/${streamingRoomId}`, { method: "PATCH", body: { description: "CSV page fixture 0" } });
+  if (updated.status !== 200) throw new Error(`The streaming export room's update returned ${updated.status}.`);
+  const { db, close } = createDb(process.env.DATABASE_URL, { max: 1 });
+  try {
+    const { auditEvents } = schema;
+    let real;
+    for (let tries = 0; !real && tries < 40; tries++) {
+      [real] = await db.select().from(auditEvents).where(and(eq(auditEvents.targetId, streamingRoomId), eq(auditEvents.action, "room.update")));
+      if (!real) await sleep(100);
+    }
+    const { id: _, ...entry } = real;
+    await db.insert(auditEvents).values(
+      Array.from({ length: updateCount - 1 }, (_, index) => ({
+        ...entry,
+        data: { ...entry.data, description: `CSV page fixture ${index + 1}` },
+        createdAt: new Date(entry.createdAt.getTime() - Math.floor(index / 3)),
+      })),
+    );
+  } finally {
+    await close();
   }
   const streamingFilter = new URLSearchParams({ room: streamingRoomId, action: "room.update" });
   const streamed = await one(`${audit}/export.csv?${streamingFilter}`, { accept: "text/csv" });

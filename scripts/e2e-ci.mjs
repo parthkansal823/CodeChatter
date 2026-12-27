@@ -247,18 +247,27 @@ const clock = (ms) => {
 };
 
 /**
- * Forget recent sign-ins in the dev stack's Valkey. The auth rate limit (10 sign-ins a minute
- * per address) stays as it is, and a test checks it; but suites run back to back would hit
- * it together, so each one starts with a clean count.
+ * Forget recent sign-ins and requests in the dev stack's Valkey. The limits (10 sign-ins a minute
+ * per address, and the API's requests a minute per person) stay as they are, and tests check them;
+ * but suites run back to back would hit them together, so each one starts with a clean count.
  */
-function forgetSignIns() {
-  const script = `valkey-cli --scan --pattern 'ba:*|/sign-in/email' | while read -r key; do valkey-cli del "$key" > /dev/null; done`;
+function forgetRequests() {
+  const script = `for pattern in 'ba:*|/sign-in/email' 'api:person:*' 'api:address:*'; do valkey-cli --scan --pattern "$pattern"; done | while read -r key; do valkey-cli del "$key" > /dev/null; done`;
   spawnSync("docker", ["compose", "-f", "infra/compose.dev.yaml", "exec", "-T", "valkey", "sh", "-c", script], { cwd: ROOT, stdio: "ignore" });
+}
+
+/** What a suite that stopped halfway says of it: the error, what it was waiting for and where, not the braces and the Node.js version that come last. */
+function whyItStopped(output) {
+  const lines = output.replace(/\x1b\[[0-9;]*m/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
+  const at = lines.findLastIndex((line) => /^(?:Uncaught |\[?cause\]?: )?[\w.]*(?:Error|Exception)\b.*:/.test(line));
+  if (at === -1) return lines.slice(-3).join(" | ").slice(0, 400);
+  const where = lines.slice(at).find((line) => /^at .*\/test\//.test(line));
+  return [...lines.slice(at, at + 4).filter((line) => !/^(?:at |Node\.js v)/.test(line)), ...(where ? [where.replace(/file:\/\/\S*\/(apps|scripts)\//, "$1/")] : [])].join(" | ").slice(0, 600);
 }
 
 /** One attempt: its output goes to the suite's log, and comes back to read its results. */
 function attempt(suite, number) {
-  forgetSignIns();
+  forgetRequests();
   const started = Date.now();
   const log = createWriteStream(join(LOGS, `${suite.name}.log`), { flags: number === 1 ? "w" : "a" });
   if (number > 1) log.write(`\n--- attempt ${number} ---\n`);
@@ -285,7 +294,7 @@ function attempt(suite, number) {
       log.end();
       const failures = output.split("\n").filter((line) => line.startsWith("FAIL"));
       if (timedOut) failures.push(`FAIL  the suite took over ${LIMIT_MINUTES} minutes and was stopped`);
-      else if (code !== 0 && failures.length === 0) failures.push(`FAIL  exited with code ${code}: ${output.trim().split("\n").slice(-3).join(" | ").slice(0, 400)}`);
+      else if (code !== 0 && failures.length === 0) failures.push(`FAIL  exited with code ${code}: ${whyItStopped(output)}`);
       done({ passed: code === 0 && !timedOut, failures, tally: /(\d+)\/(\d+) passed/.exec(output)?.[0] ?? "", ms: Date.now() - started });
     };
     child.on("error", (error) => {
@@ -304,7 +313,7 @@ for (const suite of chosen) {
     const first = result.failures;
     console.log(`again  ${suite.name}: ${first[0] ?? "failed"}`);
     result = await attempt(suite, 2);
-    if (result.passed) note = `passed on the second try; first: ${first[0]?.slice(0, 120) ?? "failed"}`;
+    if (result.passed) note = `passed on the second try; first: ${first[0]?.slice(0, 500) ?? "failed"}`;
   }
   console.log(`${result.passed ? "PASS" : "FAIL"}  ${suite.name}  ${result.tally}  (${clock(result.ms)})${note ? `  ${note}` : ""}`);
   for (const failure of result.failures.slice(0, result.passed ? 0 : 10)) {

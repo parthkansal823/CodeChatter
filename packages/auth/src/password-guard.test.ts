@@ -93,7 +93,8 @@ describe("a browser that has signed in before", () => {
   });
 });
 
-describe("wrong passwords with the installed Better Auth", () => {
+// Each guess is a real password hash, slow on purpose: two seconds of them here, more than vitest's five on CI's machines.
+describe("wrong passwords with the installed Better Auth", { timeout: 60_000 }, () => {
   it("stops a stranger after ten, right password or not, and lets the owner's own browser in", async () => {
     const { browser, owner } = await fixture();
     for (let i = 0; i < WRONG_PASSWORDS; i += 1) expect((await browser().signIn(`wrong ${i} wrong`)).status).toBe(401);

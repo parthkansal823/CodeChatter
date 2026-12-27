@@ -165,13 +165,15 @@ export class RunManager {
       const code = await active.handle.exitCode().catch(() => null);
       const output = this.last?.info.id === active.info.id ? this.last.output : "";
       const exhausted = code !== null && code >= 126 && /Resource temporarily unavailable|unable to start container process/i.test(output);
+      const outOfMemory = active.handle.outOfMemory?.() ?? false;
       const exit: RunExit = {
         runId: active.info.id,
         code,
-        reason: exhausted ? "reset" : (active.stopReason ?? "exit"),
+        reason: exhausted || outOfMemory ? "reset" : (active.stopReason ?? "exit"),
         durationMs: Date.now() - active.startedAt,
         ...(active.message && { message: active.message }),
         ...(exhausted && { message: "The sandbox ran out of processes and was restarted." }),
+        ...(outOfMemory && { message: "The sandbox ran out of memory and stopped. The next run starts it again." }),
       };
       if (exhausted) await this.sandbox.reset().catch((e) => log.error("sandbox reset failed", e));
       if (this.last?.info.id === active.info.id) this.last.exit = exit;

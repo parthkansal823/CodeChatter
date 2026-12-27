@@ -39,28 +39,33 @@ const { ownKernel } = await fetch(`${RUNNER}/healthz`).then((r) => r.json());
 const put = (name, content) => createFileAtPath(doc, `${dir}/${name}`, content, null);
 const stateVector = () => Buffer.from(Y.encodeStateVector(doc)).toString("base64");
 
-/** Start a run and collect its NDJSON events. `onStarted(runId)` can send input or stop. */
+/** Start a run and collect its NDJSON events. `onStarted(runId)` can send input or stop. One that never ends fails its own check, by name, and the rest go on. */
 async function run(path, { onStarted, timeoutMs = 60000 } = {}) {
-  const res = await fetch(`${RUNNER}/rooms/${ROOM}/runs`, {
-    method: "POST",
-    headers: { authorization: token(), "content-type": "application/json" },
-    body: JSON.stringify({ path, stateVector: stateVector() }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
   const events = [];
   let output = "";
-  let buffer = "";
-  const decoder = new TextDecoder();
-  for await (const chunk of res.body) {
-    buffer += decoder.decode(chunk, { stream: true });
-    let i;
-    while ((i = buffer.indexOf("\n")) !== -1) {
-      const event = JSON.parse(buffer.slice(0, i));
-      buffer = buffer.slice(i + 1);
-      events.push(event);
-      if (event.type === "output") output += event.data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
-      if (event.type === "started" && onStarted) void onStarted(event.run.id);
+  try {
+    const res = await fetch(`${RUNNER}/rooms/${ROOM}/runs`, {
+      method: "POST",
+      headers: { authorization: token(), "content-type": "application/json" },
+      body: JSON.stringify({ path, stateVector: stateVector() }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    let buffer = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let i;
+      while ((i = buffer.indexOf("\n")) !== -1) {
+        const event = JSON.parse(buffer.slice(0, i));
+        buffer = buffer.slice(i + 1);
+        events.push(event);
+        if (event.type === "output") output += event.data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+        if (event.type === "started" && onStarted) void onStarted(event.run.id);
+      }
     }
+  } catch (error) {
+    if (error.name !== "TimeoutError") throw error;
+    return { events, output, error: `${path} hadn't ended after ${timeoutMs / 1000} s` };
   }
   const exit = events.find((e) => e.type === "exit")?.exit;
   const error = events.find((e) => e.type === "error")?.message;
@@ -262,8 +267,8 @@ try {
   const after = await run(`${dir}/hello.py`, { timeoutMs: 90000 });
   record("recoversFromForkBomb", after.output.includes("hello from the sandbox 42"), `bomb exit ${JSON.stringify(bomb.exit)}; after: ${after.error ?? after.output}`);
 
-  // 11b. Running out of memory: Docker kills the program; Kubernetes (1.32+) the whole
-  // container, agent and terminals too. Either way the next run works.
+  // 11b. Running out of memory: Docker kills the program; Kubernetes (1.32+), and gVisor on some
+  // servers, the whole container, agent and terminals too. Either way the next run works.
   put("hog.py", "chunks = []\nfor _ in range(64):\n    chunks.append(b'x' * (64 * 1024 * 1024))\nprint('survived')\n");
   const hog = await run(`${dir}/hog.py`, { timeoutMs: 120000 });
   const afterHog = await run(`${dir}/hello.py`, { timeoutMs: 180000 });

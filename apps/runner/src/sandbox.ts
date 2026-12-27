@@ -113,6 +113,8 @@ export type ExecHandle = {
   resize(cols: number, rows: number): Promise<void>;
   /** Its exit code once it has ended; null while it runs, or when that can't be told. */
   exitCode(): Promise<number | null>;
+  /** After `exitCode`: the whole sandbox ran out of memory and ended with it. */
+  outOfMemory?(): boolean;
 };
 
 /** An exec's exit code, once its stream has ended: the code can be recorded a moment after. */
@@ -132,6 +134,9 @@ export type ContainerStats = {
   memory_stats?: { usage?: number; limit?: number; stats?: { inactive_file?: number } };
   blkio_stats?: { io_service_bytes_recursive?: { op: string; value: number }[] | null };
 };
+
+/** What gVisor gives as the exit code of a program whose sandbox ended under it. */
+const GONE_WITH_IT = 128;
 
 const isUp = async (container: Docker.Container) => (await container.inspect().catch(missingAsNull))?.State.Running === true;
 
@@ -191,7 +196,9 @@ export class Sandbox implements RoomSandbox {
     if (this.full && !options.whileFull) throw new SandboxUnavailableError(this.full);
     await this.ensure(options.whileFull);
     const size: [number, number] | undefined = options.tty ? [options.rows ?? 24, options.cols ?? 80] : undefined;
-    const exec = await this.container!.exec({
+    const container = this.container!;
+    let outOfMemory = false;
+    const exec = await container.exec({
       Cmd: this.full ? readOnly(cmd) : cmd,
       User: USER,
       WorkingDir: "/workspace",
@@ -212,9 +219,36 @@ export class Sandbox implements RoomSandbox {
       },
       exitCode: async () => {
         const info = await exec.inspect().catch(() => null);
-        return info && !info.Running ? (info.ExitCode ?? null) : null;
+        const code = info && !info.Running ? (info.ExitCode ?? null) : null;
+        if (code === GONE_WITH_IT && hasOwnKernel(this.env)) outOfMemory = (await this.endedWith(container))?.OOMKilled ?? false;
+        return code;
       },
+      outOfMemory: () => outOfMemory,
     };
+  }
+
+  /**
+   * Out of memory, a sandbox with a kernel of its own may end whole instead of losing one program. Docker notices a moment later, and whatever is
+   * started in between fails. So this waits for Docker and lets go of the container, and the next use starts it again. How the container ended,
+   * or null if it's still up (a program may well give that exit code itself: git does).
+   */
+  private async endedWith(container: Docker.Container): Promise<{ OOMKilled?: boolean } | null> {
+    if (this.container === container && (await this.countInside()) !== null) return null;
+    const until = Date.now() + 5000;
+    for (;;) {
+      const state = (await container.inspect().catch(missingAsNull))?.State;
+      if (!state?.Running) {
+        if (this.container === container) {
+          log.warn(`${this.name}: the sandbox ended with the program in it${state?.OOMKilled ? ", out of memory" : ""}`);
+          this.agent?.close(new Error("sandbox ended"));
+          this.agent = null;
+          this.container = null;
+        }
+        return state ?? {};
+      }
+      if (this.container !== container || Date.now() > until) return null;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
 
   /**

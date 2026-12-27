@@ -28,6 +28,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | Automations and pipelines that start when files change no longer miss changes after a reload; and with gVisor, databases and runs come back at once |
 | 27 Dec | Demo guests and a fresh database's seed work again: single sign-on had broken both for some hours |
 | 27 Dec | An organisation's export has everything made in its rooms: pages, whiteboards, designs, diagrams, tasks, comments, tours, saved requests and prompts |
 | 27 Dec | Pipelines keep the files a run makes, to download; stages can run only when something's so; and CI or a script can run one with `cc pipeline` |
