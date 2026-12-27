@@ -114,3 +114,12 @@ export async function joinOrganisation(tx: Tx, orgId: string, person: { id: stri
   await returnToRooms(tx, orgId, person.id);
   return true;
 }
+
+/** Whether the organisation's directory has taken this person out (scim.ts), and hasn't put them back. */
+export async function takenOutByDirectory(db: Db, orgId: string, userId: string): Promise<boolean> {
+  const { scimIdentityTombstone, scimUser } = schema;
+  const known = await db.select({ active: scimUser.active }).from(scimUser).where(and(eq(scimUser.provisioningDomainId, orgId), eq(scimUser.userId, userId)));
+  if (known.length) return !known.some((one) => one.active);
+  const [gone] = await db.select({ id: scimIdentityTombstone.id }).from(scimIdentityTombstone).where(and(eq(scimIdentityTombstone.provisioningDomainId, orgId), eq(scimIdentityTombstone.userId, userId))).limit(1);
+  return Boolean(gone);
+}

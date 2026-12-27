@@ -279,9 +279,9 @@ export class OrgExportService {
   }
 
   private async organisation(org: { id: string; name: string; slug: string; createdAt: Date }, user: Person, at: Date) {
-    const { member, orgAi, orgSso, orgSsoDomains, usageDaily, user: people, webhooks } = schema;
+    const { member, orgAi, orgScim, orgSso, orgSsoDomains, scimGroup, scimGroupMember, scimUser, usageDaily, user: people, webhooks } = schema;
     const month = sql<string>`to_char(${usageDaily.day}, 'YYYY-MM')`;
-    const [members, policy, [ai], [sso], ssoDomains, hooks, usage] = await Promise.all([
+    const [members, policy, [ai], [sso], ssoDomains, [directory], known, groups, hooks, usage] = await Promise.all([
       this.db.select({ id: people.id, name: people.name, email: people.email, role: member.role, since: member.createdAt }).from(member).innerJoin(people, eq(member.userId, people.id)).where(eq(member.organizationId, org.id)).orderBy(asc(member.createdAt), asc(people.id)),
       this.policies.of(org.id),
       this.db.select({ provider: orgAi.provider, model: orgAi.model, completeModel: orgAi.completeModel }).from(orgAi).where(eq(orgAi.orgId, org.id)).limit(1),
@@ -291,6 +291,16 @@ export class OrgExportService {
         .where(eq(orgSso.orgId, org.id))
         .limit(1),
       this.db.select({ domain: orgSsoDomains.domain, provedAt: orgSsoDomains.verifiedAt }).from(orgSsoDomains).where(eq(orgSsoDomains.orgId, org.id)).orderBy(asc(orgSsoDomains.domain)),
+      this.db.select({ connectedAt: orgScim.createdAt, adminGroupId: orgScim.adminGroupId }).from(orgScim).where(eq(orgScim.orgId, org.id)).limit(1),
+      this.db.select({ member: scimUser.userId, userName: scimUser.userName, email: scimUser.primaryEmail, name: scimUser.displayName, active: scimUser.active, since: scimUser.createdAt }).from(scimUser).where(eq(scimUser.provisioningDomainId, org.id)).orderBy(asc(scimUser.userName)),
+      this.db
+        .select({ id: scimGroup.id, name: scimGroup.displayName, people: sql<string[]>`coalesce(array_agg(${scimUser.userName} order by ${scimUser.userName}) filter (where ${scimUser.id} is not null), '{}')` })
+        .from(scimGroup)
+        .leftJoin(scimGroupMember, eq(scimGroupMember.groupId, scimGroup.id))
+        .leftJoin(scimUser, eq(scimUser.id, scimGroupMember.scimUserId))
+        .where(eq(scimGroup.provisioningDomainId, org.id))
+        .groupBy(scimGroup.id)
+        .orderBy(asc(scimGroup.displayName)),
       this.db.select({ url: webhooks.url, events: webhooks.events, active: webhooks.active, description: webhooks.description, since: webhooks.createdAt }).from(webhooks).where(eq(webhooks.orgId, org.id)).orderBy(asc(webhooks.createdAt)),
       this.db
         .select({ month, kind: usageDaily.kind, count: sql<string>`sum(${usageDaily.count})`, ms: sql<string>`sum(${usageDaily.ms})`, tokens: sql<string>`sum(${usageDaily.tokens})` })
@@ -309,6 +319,7 @@ export class OrgExportService {
       policies: policy,
       aiAccount: ai ?? null,
       singleSignOn: sso || ssoDomains.length ? { provider: sso ?? null, domains: ssoDomains } : null,
+      companyDirectory: directory ? { connectedAt: directory.connectedAt, adminsAreTheGroup: groups.find((group) => group.id === directory.adminGroupId)?.name ?? null, people: known, groups: groups.map(({ name, people }) => ({ name, people })) } : null,
       webhooks: hooks.map(({ url, ...hook }) => ({ address: webhookAddress(this.handle.vault.readText("webhook-url", org.id, url, "")), ...hook })),
       // Months in UTC. "sandbox" is how long sandboxes were up; "ai-code" is the model called from code and automations.
       usageByMonth: usage.map((row) => ({ month: row.month, kind: row.kind, count: Number(row.count), seconds: Math.round(Number(row.ms) / 1000), tokens: Number(row.tokens) })),

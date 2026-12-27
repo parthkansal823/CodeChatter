@@ -15,10 +15,10 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- SCIM: a company's identity provider adds and removes its people here.
+- What pipelines still miss: keeping the files a run makes, and starting when someone pushes to GitHub from outside.
 
 **Next, in this order**
-1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
+1. The other improvements in [pending.md](pending.md), one at a time.
 2. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
@@ -28,6 +28,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | SCIM: a company's directory (Okta, Entra ID) adds its people here and takes them out at once, and one of its groups can be the admins |
 | 27 Dec | Someone who leaves an organisation, or is taken out of it, is out of its rooms at once, and a room only they owned gets a new owner |
 | 27 Dec | Pipelines: a room's checks, tests and builds, stage by stage, by hand, on a schedule, after a commit, when files change or from the chat |
 | 27 Dec | Single sign-on: an organisation's people sign in with its own accounts (Okta, Entra ID, Google Workspace, Keycloak), and it can ask for nothing else |
@@ -63,7 +64,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
-| 8 · Teams and admin | 🟡 | SCIM |
+| 8 · Teams and admin | ✅ | SAML, plans and billing, if they're wanted |
 | 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; files kept from pipelines |
 | 10 · Hardening and launch | 🟡 | Deploying, when the owner chooses where; traces |
 | 11 · Interviews and assessments | ✅ | |
@@ -165,7 +166,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Secret scanning before a push
 - ✅ Source control: the GitHub API way, and **real git in the sandbox** (stage, commit, branches, history; push to a remote ⬜)
 
-## Step 8 · Teams and admin 🟡
+## Step 8 · Teams and admin ✅
 
 *Goal: what an organisation needs.* Details: §8.
 
@@ -179,7 +180,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Rooms nobody uses deleted after a time the organisation sets, off unless it's chosen: owners are told 14 days before, and opening a room keeps it
 - ✅ Single sign-on with OpenID Connect: a domain proved by DNS, members who sign in this way only, and sign-ins that end on time
 - ✅ Leaving an organisation takes someone out of its rooms too, closes what they have open there, and gives a room only they owned to the longest-standing owner
-- 🟡 SCIM: people added and removed by the company's identity provider
+- ✅ SCIM: people added and taken out by the company's identity provider, and its group for the organisation's admins
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
 - ✅ Usage: runs, time running, sandbox hours and AI tokens by day, room and person, as CSV too, with a monthly AI budget and a monthly limit on sandbox hours: both warn the admins at 80%, then the AI pauses, and stopped sandboxes don't start
 

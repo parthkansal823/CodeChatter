@@ -70,6 +70,8 @@ express.use(
   urlencoded({ extended: false, limit: "1mb", verify: keepRawBody }),
   text({ type: ["text/*", "application/xml"], limit: "1mb", verify: keepRawBody }),
 );
+// What a company's directory sends (scim/scim.controller.ts): JSON, by the protocol's own name for it too.
+express.use("/api/scim/v2", json({ limit: "2mb", type: ["application/json", "application/scim+json"] }));
 // A commit carries the room's changed files, up to what an import takes; everything else stays at 1 MB.
 express.use("/api/rooms/:roomId/repo/commit", json({ limit: "30mb" }));
 express.use("/api/rooms/:roomId/repo/publish", json({ limit: "30mb" }));

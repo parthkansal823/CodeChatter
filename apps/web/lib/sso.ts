@@ -21,6 +21,8 @@ export function ssoProblem(code: string | undefined): string | null {
       return "Your email address is already connected to someone else's account there. Ask an owner of the organisation to remove the old member first.";
     case "SSO_SIGN_IN_FIRST":
       return "Your account has two-factor sign-in on. Sign in as usual, then connect single sign-on in Settings, Preferences.";
+    case "SSO_TAKEN_OUT":
+      return "Your organisation has taken you out of CodeChatter. Ask whoever looks after your account there.";
     case "SSO_GONE":
       return "That organisation doesn't use single sign-on any more. Sign in another way.";
     case "ACCESS_DENIED":

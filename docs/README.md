@@ -11,6 +11,7 @@
 **In a company**
 - [CodeChatter for companies](for-companies.md): people, policies, usage, the audit log
 - [Single sign-on](sso.md): people sign in with your company's own accounts
+- [Your company directory](scim.md): people added and taken out by your identity provider (SCIM)
 - [Webhooks](webhooks.md): events sent to your own systems
 - [Security](security.md): how rooms and data are kept apart, and the known gaps
 

@@ -26,6 +26,7 @@ const PUBLIC = {
   "GET /api/meta": "the sign-in page's settings",
   "POST /api/demo/start": "makes a guest, where the demo is on",
   "GET /api/sso/for": "whose single sign-on a domain uses, for the sign-in page",
+  "ALL /api/scim/v2/*path": "the organisation's directory token",
   "GET /api/interview-invites/:token": "the invitation's token",
   "POST /api/interview-invites/:token/guest": "the invitation's token",
   "POST /api/github/webhooks/:roomId": "GitHub's signature",

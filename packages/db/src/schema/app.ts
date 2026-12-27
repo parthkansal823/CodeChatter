@@ -302,6 +302,25 @@ export const orgSsoDomains = pgTable(
 );
 
 /**
+ * An organisation's company directory may add and take out its people (SCIM, auth: scim.ts). One token at a time, of which only the hash is kept. What the
+ * directory said is in the scim_ tables of auth.ts, with the organisation as their `provisioningDomainId`.
+ */
+export const orgScim = pgTable("org_scim", {
+  orgId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  tokenHash: text().notNull().unique(),
+  /** Its last few characters, to tell it by. */
+  tokenEnd: text().notNull(),
+  tokenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt: timestamp({ withTimezone: true }),
+  /** The directory's group (scim_group) whose people are admins. It may have been deleted there, and then nobody is through it. */
+  adminGroupId: text(),
+  /** The last thing it asked that wasn't done, about whom, until that works. */
+  refused: jsonb().$type<{ who: string; why: string; at: string }>(),
+  createdBy: text().references(() => user.id, { onDelete: "set null" }),
+  ...timestamps,
+});
+
+/**
  * What an organisation's rooms used in a UTC day, by kind ("run", "tests", "ai", "ai-code" for the model called from code and automations, or "sandbox" for how long
  * the room's sandbox was up), room and person. Counts only. The room and the person are plain ids, so a month's total holds when either is deleted; `userId` is "" for nobody in particular.
  */

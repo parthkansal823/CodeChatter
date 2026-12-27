@@ -19,6 +19,7 @@ describe("scanSecrets", () => {
       { path: "src/config.ts", line: 3, kind: "GitHub token", preview: `ghp_…${GITHUB.slice(-4)}` },
     ]);
     expect(kinds("pay.py", `stripe.api_key = "${STRIPE}"`)).toEqual(["Stripe live key"]);
+    for (const kind of ["agent", "scim"]) expect(kinds("ci.env.md", `token cc${kind}_${"Qz7-_kT9rQ"}${"b".repeat(12)}${"X4mZp8LwN2sYv6HcJ1fGd"}`)).toEqual(["CodeChatter token"]);
     expect(kinds("index.html", `<script src="https://maps.googleapis.com/maps/api/js?key=${GOOGLE}"></script>`)).toEqual(["Google API key"]);
     expect(kinds("notify.js", `fetch("https://hooks.slack.com/services/T0ABCDEF1/B0ABCDEF2/${"kT9rQ2vX7mZp4LwN8sYb"}")`)).toEqual(["Slack webhook"]);
   });

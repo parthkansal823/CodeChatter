@@ -2105,7 +2105,16 @@ Also: the step panel's "it works on a list of items" now shows only for the step
   - **The audit log** has `org.member.remove`, `org.member.leave` and `room.handed`, and webhooks get them.
   - **Where:** `packages/auth/src/membership.ts` (every way in and out goes through it), `apps/api/src/orgs/leaving.service.ts`.
   - **Tests:** `apps/collab/test/leaving.e2e.mjs` (25: two open editors, one of which closes, the rooms handed over, coming back, the last owner).
-- ⬜ **SCIM,** for adding and removing people from the identity provider, and SAML.
+- ✅ **The company directory, SCIM** (2026-12-27): Settings, Single sign-on, for an organisation's owners. Guide: `docs/scim.md`; why it's built this way: `docs/adr/0015-company-directory.md`.
+  - **Connecting it:** an address and a token to paste into the provider, once a domain is proved. The token is shown once and kept as a hash. Replacing it stops the old one at once.
+  - **Adding someone** makes them a member, with an account if they have none and the role they were invited with if they were. An account that exists keeps its name and password, and its holder is told by email. Refused: an address outside the proved domains, and an account with two-factor sign-in or an instance admin's until its person has joined by themselves.
+  - **Taking someone out** ends their membership, their rooms there and every sign-in, in one go. The account stays theirs. The last owner can't be taken out. Single sign-on doesn't let them back in until the directory or an invitation does, and then they have the rooms they had.
+  - **Groups:** one can be chosen for the admins. Whoever is in it is one, and the others the directory looks after are members. Owners are left alone.
+  - **What the owner sees:** how many it looks after, when it was last heard from, and the last thing that was refused, until it works. Changes are in the audit log (`org.scim`, `org.scim.add`, `org.scim.remove`, `org.scim.role`), in the organisation's export and in "Download my data".
+  - **Found while testing:** changes sent at the same time deadlocked in Postgres, and a large import could have taken every database connection the API has. One organisation's changes now run one at a time, and past 100 waiting the directory is told to come back.
+  - **Where:** `packages/auth/src/scim.ts` and `scim-body.ts`, `apps/api/src/scim/`, `packages/contracts/src/org-scim.ts`, `apps/web/components/settings/org-directory.tsx`, tables `org_scim` and `scim_*` (migration 0029). Package: `@better-auth/scim`.
+  - **Tests:** `apps/api/test/scim.e2e.mjs` (63, with requests written as Okta and Entra ID write them) and the directory's part of `apps/web/test/sso.e2e.mjs` (39 in all). Not tried with a real Okta or Entra ID, which need accounts there.
+- ⬜ **SAML,** if a customer has nothing else.
 - ⬜ **Plans and billing:** Stripe in test mode, with quotas per plan.
 - ✅ **Your data** (2026-12-26): Settings, Account.
   - **Download my data:** one JSON file of what the database keeps about you: profile, ways to sign in, devices, settings, organisations, rooms, messages, notifications, activity, what you asked the AI, and your own answers in interviews. Passwords, tokens and codes are left out, and so is what interviewers wrote. A room's files download from the room.

@@ -21,7 +21,7 @@ Companies want one place that says who works there. When an account is shut ther
 
 **An organisation can ask its members to sign in this way only.** Owners are exempt, so that a broken provider locks nobody out for good. So are people whose address isn't at the organisation's domains, since they have no account there.
 
-**A sign-in ends on time.** It has an end that using it doesn't move. A job looks every 20 seconds, and ending one closes the person's editors, terminals, calls and previews too. Without SCIM, this is how someone who left is shut out.
+**A sign-in ends on time.** It has an end that using it doesn't move. A job looks every 20 seconds, and ending one closes the person's editors, terminals, calls and previews too. Without a [company directory](0015-company-directory.md), this is how someone who left is shut out.
 
 **What someone leaves working stops too.** Agents' tokens don't sign in. For someone held to single sign-on, they stop working 30 days after the last time through the provider.
 
@@ -32,10 +32,9 @@ Companies want one place that says who works there. When an account is shut ther
 ## What was left out
 
 - **SAML.** Its signed XML has a long record of ways round it, and the providers companies use speak OpenID Connect too. It can be added if a customer has only SAML.
-- **SCIM.** It would shut someone out within minutes instead of at their next sign-in, and add people before they arrive. It needs another package, and is the next step for larger companies.
 - **Asking the provider in the background** whether someone is still there. That means keeping a token for each person that works while they're away.
 
 ## What it costs
 
-- Someone removed only at the provider stays in until their sign-in ends: 12 hours at the shortest.
+- Someone removed only at the provider stays in until their sign-in ends, 12 hours at the shortest, unless the organisation connects its [directory](0015-company-directory.md) too.
 - The DNS record isn't looked at again by itself. An organisation that has given up a domain keeps it here until it removes it, or its new holder proves it.

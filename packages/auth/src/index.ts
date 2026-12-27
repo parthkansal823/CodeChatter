@@ -10,6 +10,7 @@ import { uuidv7 } from "./ids.js";
 import { afterLeaving, returnToRooms, type Left, type Tx } from "./membership.js";
 import type { OriginPolicy } from "./origins.js";
 import { schemaShapingOptions } from "./options.js";
+import { ensurePersonalOrg } from "./personal-org.js";
 import { passwordGuardHooks } from "./password-guard.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { privateSsoOrigins, ssoHooks, ssoOrgId, ssoProviderId, ssoProviderReads, type SsoOptions } from "./sso.js";
@@ -133,6 +134,8 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso
 
 export { hashPassword, verifyPassword } from "./password.js";
 export { uuidv7 } from "./ids.js";
+export { ensurePersonalOrg } from "./personal-org.js";
+export { createScim, type DirectoryChange, type Scim, type ScimOptions } from "./scim.js";
 export type { Left } from "./membership.js";
 export { createOriginPolicy, type OriginPolicy } from "./origins.js";
 export { domainOf, ssoForDomain, ssoLapsed, ssoOrgId, ssoProviderId, ssoRedirectUri, SSO_TOKEN_DAYS, type SsoOptions } from "./sso.js";
@@ -165,31 +168,6 @@ export interface CreateAuthOptions {
   onMemberRemoved?: (input: { orgId: string; userId: string; by: string }) => Promise<void>;
   /** Organisations' own identity providers (sso.ts). Left out where nobody signs in, as in the collab server: sign-ins made through them still end on time there. */
   sso?: SsoOptions;
-}
-
-/** Every user owns exactly one personal organization; rooms always have an org. */
-export async function ensurePersonalOrg(db: Db, user: { id: string; name: string }): Promise<string> {
-  const slug = `u-${user.id}`;
-  const existing = await db.query.organization.findFirst({ where: eq(schema.organization.slug, slug) });
-  if (existing) return existing.id;
-  const orgId = uuidv7();
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(schema.organization)
-      .values({
-        id: orgId,
-        name: `${user.name || "My"} workspace`,
-        slug,
-        createdAt: new Date(),
-        metadata: JSON.stringify({ personal: true }),
-      })
-      .onConflictDoNothing();
-    await tx
-      .insert(schema.member)
-      .values({ id: uuidv7(), organizationId: orgId, userId: user.id, role: "owner", createdAt: new Date() })
-      .onConflictDoNothing();
-  });
-  return orgId;
 }
 
 /** http://localhost, 127.0.0.1 or [::1]: a secure context to browsers, so Secure cookies work over plain http. */

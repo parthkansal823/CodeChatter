@@ -62,6 +62,7 @@ const TOKENS: Array<[kind: string, pattern: string, strict?: true]> = [
   ["Supabase key", "\\bsb(?:p_[a-f0-9]{40}|_secret_[A-Za-z0-9_-]{20,})\\b"],
   ["Databricks token", "\\bdapi[a-f0-9]{32}\\b"],
   ["Azure storage key", "\\bAccountKey=[A-Za-z0-9+/]{86}=="],
+  ["CodeChatter token", "\\bcc(?:agent|scim)_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"],
   ["Sign-in token", "\\beyJ[A-Za-z0-9_-]{10,1000}\\.eyJ[A-Za-z0-9_-]{10,8000}\\.[A-Za-z0-9_-]{10,1000}", true],
 ];
 

@@ -1,4 +1,4 @@
-import { createAuth, createOriginPolicy, type Auth, type OriginPolicy } from "@codechatter/auth";
+import { createAuth, createOriginPolicy, createScim, type Auth, type OriginPolicy, type Scim } from "@codechatter/auth";
 import { SESSION_ENDED_CHANNEL } from "@codechatter/contracts";
 import { objectStoreFromEnv } from "@codechatter/auth/s3";
 import { createDb, type DbHandle } from "@codechatter/db";
@@ -14,7 +14,11 @@ import { loadEnv, type Env } from "../config/env.js";
 import { AuthEvents } from "../auth/auth-events.js";
 import { MailService } from "../mail/mail.service.js";
 import { PreviewHosts } from "../preview/preview-proxy.js";
-import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tokens.js";
+import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, SCIM, VALKEY } from "./tokens.js";
+
+async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
+  await redis.publish(SESSION_ENDED_CHANNEL, sessionId).catch((error: unknown) => console.warn(`session ended: ${String(error)}`));
+}
 
 @Global()
 @Module({
@@ -59,9 +63,7 @@ import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tok
           production: env.NODE_ENV === "production",
           origins,
           // Sockets check once, when they connect. Better to leave one open than to fail a sign-out.
-          onSessionEnded: async (sessionId) => {
-            await redis.publish(SESSION_ENDED_CHANNEL, sessionId).catch((error: unknown) => console.warn(`session ended: ${String(error)}`));
-          },
+          onSessionEnded: (sessionId) => sessionEnded(redis, sessionId),
           onLeft: (left) => events.left(left),
           onMemberRemoved: (input) => events.removed(input),
           oauth: {
@@ -79,8 +81,22 @@ import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, VALKEY } from "./tok
           },
         }),
     },
+    {
+      provide: SCIM,
+      inject: [ENV, DB, VALKEY, AuthEvents],
+      useFactory: (env: Env, db: DbHandle, redis: Redis, events: AuthEvents): Scim =>
+        createScim({
+          db: db.db,
+          redis,
+          appUrl: env.APP_URL,
+          secret: env.BETTER_AUTH_SECRET,
+          onSessionEnded: (sessionId) => sessionEnded(redis, sessionId),
+          onLeft: (left) => events.left(left),
+          onChanged: (change) => events.directory(change),
+        }),
+    },
   ],
-  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService, AuthEvents],
+  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, SCIM, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService, AuthEvents],
 })
 export class InfraModule implements OnApplicationShutdown {
   constructor(

@@ -221,7 +221,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
   - AI code review.
 - ⬜ **Learning:** classroom mode, contest and hackathon mode
 - ⬜ **Enterprise:**
-  - SCIM, so that removing someone at the identity provider removes them here within minutes (needs `@better-auth/scim`, a package for the owner to approve);
+  - rooms opened to one of the company directory's groups, and trying the directory with a real Okta and Entra ID, which needs accounts there;
   - SAML, if a customer has nothing else;
   - plans and billing, a plugin SDK
 - ⬜ **Reach:** a Hindi and English interface, editing offline in the installed app, a mobile layout, embeddable read-only rooms

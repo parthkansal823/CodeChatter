@@ -68,6 +68,22 @@ export function ssoConnectedEmail(input: { name: string; orgName: string; url: s
   );
 }
 
+export function addedByDirectoryEmail(input: { name: string; orgName: string; url: string }) {
+  return build(
+    `You’re now in ${input.orgName} on CodeChatter`,
+    <EmailLayout preview={`${input.orgName} added your account`}>
+      <Heading>You’ve been added to {input.orgName}</Heading>
+      <Paragraph>
+        Hi {input.name || "there"}, <strong>{input.orgName}</strong> connected its company directory to CodeChatter, and your account is in it. You’re now a member there, as well as
+        everywhere you were before. Your own workspace stays yours.
+      </Paragraph>
+      <Paragraph>If you leave the company, its directory takes you out of its rooms and signs you out. If you don’t belong there, you can leave it in Settings, Members.</Paragraph>
+      <Action href={input.url}>Open CodeChatter</Action>
+      <FallbackLink href={input.url} />
+    </EmailLayout>,
+  );
+}
+
 export function orgInvitationEmail(input: { inviterName: string; orgName: string; url: string }) {
   return build(
     `${input.inviterName} invited you to ${input.orgName} on CodeChatter`,

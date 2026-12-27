@@ -1,17 +1,19 @@
 /**
  * An organisation's single sign-on (contracts/org-sso.ts), for its owners, in the order it's set up: prove the email domain, connect the identity
- * provider, then say what's asked of people. The client secret is never shown again.
+ * provider, then say what's asked of people. The client secret is never shown again. The company directory comes last (org-directory.tsx).
  */
 "use client";
 
 import { OrgSsoDomainInput, OrgSsoInput, SSO_SESSION_HOURS, type OrgSsoDomainView, type OrgSsoRules, type OrgSsoView } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleDashed, Loader2, Lock, Trash2 } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { PageHeader, useMe } from "@/components/app/app-shell";
 import { CopyField } from "@/components/settings/copy-field";
+import { OrgDirectory } from "@/components/settings/org-directory";
+import { detail, many, Section } from "@/components/settings/section";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -21,12 +23,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/format";
 
 const LASTS: Record<OrgSsoRules["sessionHours"], string> = { 12: "12 hours", 24: "A day", 168: "A week", 720: "30 days" };
-const detail = (error: unknown) => (error instanceof ApiError ? (error.errors?.[0]?.message ?? error.detail) : "Couldn't reach the server. Try again.");
-const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 type Path = `/api/orgs/${string}/sso`;
 type Said = (next: OrgSsoView, words?: string) => void;
 
@@ -72,6 +72,7 @@ function OrganisationSso({ org }: { org: { id: string; name: string } }) {
             {/* Remade when it's saved, so the form starts from what's there now. */}
             <Provider key={view.provider?.updatedAt ?? "new"} path={path} view={view} org={org} said={said} />
             {view.provider && <Rules path={path} view={view} said={said} />}
+            <OrgDirectory org={org} proved={view.domains.some((one) => one.verifiedAt)} />
           </>
         )}
       </div>
@@ -92,19 +93,6 @@ function Standing({ view }: { view: OrgSsoView }) {
       {people.connected === 0 ? "Nobody has signed in with it yet. Try it yourself in a private window." : `${people.connected} of ${many(people.members, "member has", "members have")} signed in with it.`}
       {people.elsewhere > 0 && ` ${many(people.elsewhere, "member has an address", "members have addresses")} somewhere else and can't use it.`}
     </Banner>
-  );
-}
-
-function Section({ title, about, children }: { title: string; about: ReactNode; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="grid gap-3">
-      <div className="grid gap-1">
-        <h2 id={id} className="font-medium">{title}</h2>
-        <p className="text-sm text-muted-foreground">{about}</p>
-      </div>
-      {children}
-    </section>
   );
 }
 

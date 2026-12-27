@@ -116,6 +116,8 @@ try {
   await a.getByRole("link", { name: "Open single sign-on" }).click();
   await a.getByText("Not in use yet").waitFor();
   check("an owner finds it in Settings, and it says nothing has changed yet", await a.getByText("Nothing changes for anyone until both are done.").isVisible());
+  const directory = a.getByRole("region", { name: "Your company directory (optional)" });
+  check("the company directory waits for a domain", await directory.getByRole("button", { name: "Connect your directory" }).isDisabled() && await directory.getByText(/Prove one of your domains first/).isVisible());
   await a.getByLabel("Domain", { exact: true }).fill("acme");
   await a.getByRole("button", { name: "Add domain" }).click();
   check("something that isn't a domain is said beside it", await a.getByText("Write a domain, such as example.com.").isVisible());
@@ -229,6 +231,61 @@ try {
   await d.getByRole("heading", { name: `Sign in to ${name}` }).waitFor();
   check("making an account with an address there goes on to it", true);
 
+  // The company directory: it adds and takes people out by itself. Its requests are sent from here, as Okta and Entra ID send them.
+  await directory.getByRole("button", { name: "Connect your directory" }).click();
+  const token = await directory.getByLabel(/^Token/).inputValue();
+  const scim = async (method, path, data) => {
+    const answer = await fetch(`http://127.0.0.1:${API_PORT}/api/scim/v2${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/scim+json" }, ...(data && { body: JSON.stringify(data) }) });
+    return answer.json().catch(() => null);
+  };
+  const theirs = (called, email) => ({ schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"], userName: email, displayName: called, emails: [{ value: email, primary: true }], active: true });
+  const off = { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "Replace", path: "active", value: "False" }] };
+  check("connecting it gives an address and a token to copy", token.startsWith("ccscim_") && (await directory.getByLabel(/^Address/).inputValue()) === `${SITE}/api/scim/v2` && await directory.getByText("Copy the token now").isVisible());
+  await shot(a, "directory-token");
+  await a.reload();
+  await directory.getByText("Waiting for your directory").waitFor();
+  check("the token isn't shown again", (await directory.getByLabel(/^Token/).count()) === 0 && await directory.getByText(new RegExp(`Ends in ${token.slice(-4)}\\. Made .* by Olga Owner\\.`)).isVisible());
+  const devi = await scim("POST", "/Users", theirs("Devi Das", `devi@${DOMAIN}`));
+  const herself = await scim("POST", "/Users", theirs("Asha Rao", `asha@${DOMAIN}`));
+  await scim("POST", "/Groups", { schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group"], displayName: "Platform team", members: [{ value: devi.id }] });
+  await scim("POST", "/Users", theirs("Gita Guest", `gita@elsewhere-${tag}.example`));
+  await a.reload();
+  await directory.getByText(/It looks after 2 members/).waitFor();
+  check("the owner sees what it did, and what it couldn't", await directory.getByText(/isn't at a domain this organisation has proved/).isVisible() && await directory.getByText(/Last heard from/).isVisible());
+  await directory.getByLabel("Who the admins are").click();
+  await a.getByRole("option", { name: "Platform team (1)" }).click();
+  await a.getByRole("alertdialog").getByText(/1 person in it becomes an admin now/).waitFor();
+  await shot(a, "directory-admins");
+  await a.getByRole("button", { name: "Use this group" }).click();
+  await a.getByText("Saved", { exact: true }).waitFor();
+  const roles = await db.select({ email: user.email, role: member.role }).from(member).innerJoin(user, eq(user.id, member.userId)).where(eq(member.organizationId, org));
+  const roleOf = (email) => roles.find((one) => one.email === `${email}@${DOMAIN}`)?.role;
+  const shown = await directory.getByLabel("Who the admins are").innerText();
+  check("choosing its group makes the people in it admins", roleOf("devi") === "admin" && roleOf("asha") === "member" && shown.includes("Platform team"), `${roleOf("devi")} ${roleOf("asha")} ${shown}`);
+  await e.goto(`${SITE}/dashboard`);
+  await scim("PATCH", `/Users/${herself.id}`, off);
+  await e.goto(`${SITE}/dashboard`);
+  await e.waitForURL(/\/sign-in/);
+  await e.goto(`${SITE}/sign-in`);
+  await e.getByLabel("Email").fill(`asha@${DOMAIN}`);
+  await e.getByRole("button", { name: "Single sign-on" }).click();
+  await e.getByRole("link", { name: "Asha Rao" }).click();
+  await e.getByText(/has taken you out of CodeChatter/).waitFor();
+  check("someone it takes out is signed out, and told why they can't come back", (await ashaContext.request.get(`${SITE}/api/me`)).status() === 401, await e.locator("main").innerText());
+  await shot(e, "taken-out");
+  await a.reload();
+  await directory.getByText(/It looks after 1 member and has taken 1 person out/).waitFor();
+  await audit(a, "the company directory");
+  await shot(a, "directory");
+  await a.evaluate(() => localStorage.setItem("theme", "dark"));
+  await a.reload();
+  await directory.getByText(/It looks after 1 member/).waitFor();
+  await audit(a, "the company directory in the dark");
+  await shot(a, "directory-dark");
+  await a.evaluate(() => localStorage.removeItem("theme"));
+  await a.reload();
+  await directory.getByText(/It looks after 1 member/).waitFor();
+
   // A phone, then turning it off.
   await a.setViewportSize({ width: 390, height: 844 });
   await sleep(400);
@@ -237,6 +294,14 @@ try {
   check("on a phone nothing runs off the side, and buttons can be pressed", wide <= 0 && small.length === 0, `${wide} ${small}`);
   await shot(a, "phone");
   await a.setViewportSize({ width: 1280, height: 900 });
+  await directory.getByRole("button", { name: "Replace token…" }).click();
+  await a.getByRole("alertdialog").getByRole("button", { name: "Replace token" }).click();
+  await directory.getByText("Copy the token now").waitFor();
+  check("the token can be replaced, and the old one stops", (await directory.getByLabel(/^Token/).inputValue()) !== token && (await scim("GET", "/Users")).status === "401");
+  await directory.getByRole("button", { name: "Disconnect directory…" }).click();
+  await a.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await directory.getByRole("button", { name: "Connect your directory" }).waitFor();
+  check("disconnecting it leaves the people it added", (await db.select().from(member).where(eq(member.organizationId, org))).length === roles.length - 1);
   await a.getByRole("button", { name: "Disconnect…" }).click();
   const sure = a.getByRole("alertdialog");
   check("disconnecting says who'd have no way in", /1 person has no other way to sign in/.test(await sure.textContent()), await sure.textContent());

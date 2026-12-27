@@ -2,7 +2,7 @@
 
 People sign in to CodeChatter with your company's own accounts: Okta, Microsoft Entra ID, Google Workspace, Keycloak, or anything else that speaks OpenID Connect. This page is for the organisation's owner who sets it up. You'll need someone who can make an application at your provider, and someone who can change your domain's DNS.
 
-SAML and SCIM aren't supported.
+SAML isn't supported. Your provider can also add and take out people by itself: see [your company directory](scim.md).
 
 ## Set it up
 
@@ -53,6 +53,8 @@ You can give people a link that goes straight to your sign-in: `/sign-in?sso=exa
 
 ## When someone leaves
 
+With [your company directory](scim.md) connected, taking them off CodeChatter at your provider is enough. Without it:
+
 1. **Shut their account at your provider first.** While it works there, they can sign in again, and that makes them a member again.
 2. **Then remove them in Settings → Members.** They're out of your rooms at once.
 
@@ -66,6 +68,7 @@ If you only do the first, they're out when their sign-in ends, at the latest aft
 | The address calls itself something else | Use the issuer address your provider shows, not the address of its sign-in page |
 | Your provider says the redirect address is wrong | Copy it again from the page. It has to be the same to the letter |
 | That account's email address isn't one of the organisation's | The person signed in with an address at a domain you haven't proved |
+| Your organisation has taken you out of CodeChatter | Your [directory](scim.md) took them out. Assign them to CodeChatter at your provider again, or invite them in **Settings → Members** |
 | Your organisation's sign-in says your email address isn't confirmed | Confirm it at your provider |
 | Nobody can sign in through it | The client secret ran out or was changed. An owner signs in with a password and enters the new one |
 | Another organisation here has proved that domain too | Its record is still in your DNS. Remove that one, leave yours, and check again |

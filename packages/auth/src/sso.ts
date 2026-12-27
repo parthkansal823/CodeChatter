@@ -10,10 +10,10 @@ import { APIError } from "better-auth/api";
 import type { BetterAuthOptions, GenericEndpointContext } from "better-auth";
 import { and, eq, gt, isNotNull } from "drizzle-orm";
 
-import { joinOrganisation } from "./membership.js";
-import { ssoOrgId, ssoProviderId } from "./sso-ids.js";
+import { joinOrganisation, takenOutByDirectory } from "./membership.js";
+import { domainOf, ssoOrgId, ssoProviderId } from "./sso-ids.js";
 
-export { ssoOrgId, ssoProviderId } from "./sso-ids.js";
+export { domainOf, ssoOrgId, ssoProviderId } from "./sso-ids.js";
 
 export interface SsoOptions {
   /** The provider's client secret, or null when this server can't open it. */
@@ -33,13 +33,6 @@ const HOUR = 3600_000;
 const GOOGLE = "https://accounts.google.com";
 const CALLBACK = /^\/sso\/callback\/[^/]+$/;
 const isCallback = (path: string | undefined): boolean => path !== undefined && CALLBACK.test(path);
-
-/** The domain of a plain address, in lower case. Null for anything with more than one @, which programs read differently. */
-export function domainOf(email: unknown): string | null {
-  if (typeof email !== "string") return null;
-  const parts = email.trim().toLowerCase().split("@");
-  return parts.length === 2 && parts[0] && parts[1] ? parts[1] : null;
-}
 
 /** Whose single sign-on people at this domain use, once it's proved and connected. */
 export async function ssoForDomain(db: Db, domain: string | null): Promise<SsoOrg | null> {
@@ -208,6 +201,9 @@ export function ssoHooks(db: Db, sso: SsoOptions | undefined, appUrl: string, cu
             const [row] = await db.select({ hours: orgSso.sessionHours }).from(orgSso).where(eq(orgSso.orgId, orgId)).limit(1);
             const [person] = await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.id, made.userId)).limit(1);
             if (!row || !person) throw new APIError("FORBIDDEN", { code: "SSO_GONE", message: "That organisation doesn't use single sign-on any more." });
+            const [there] = await db.select({ id: member.id }).from(member).where(and(eq(member.organizationId, orgId), eq(member.userId, person.id))).limit(1);
+            // The provider may still know someone its directory has taken out.
+            if (!there && (await takenOutByDirectory(db, orgId, person.id))) throw new APIError("FORBIDDEN", { code: "SSO_TAKEN_OUT", message: "Your organisation has taken you out of CodeChatter. Ask whoever looks after your account there." });
             await db.transaction((tx) => joinOrganisation(tx, orgId, person));
             const endsAt = new Date(Date.now() + row.hours * HOUR);
             return { data: { ...made, ssoProviderId: ssoProviderId(orgId), endsAt, expiresAt: endsAt < made.expiresAt ? endsAt : made.expiresAt, activeOrganizationId: orgId } };
