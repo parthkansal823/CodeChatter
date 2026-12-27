@@ -2,6 +2,7 @@ import type { TerminalClientMessage, TerminalServerMessage } from "@codechatter/
 import WebSocket from "ws";
 
 import { drained } from "./dev-server.js";
+import { cleaningEnv } from "./disk-limit.js";
 import { log } from "./log.js";
 import { JAIL } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
@@ -15,7 +16,7 @@ const DRAWN_WITHIN_MS = 5_000;
  */
 const ATTACH = `umask 002
 if ! tmux has-session -t "=$1" 2>/dev/null; then
-  tmux -u new-session -d -s "$1" -x "$2" -y "$3" bash \\; set-option -g default-command bash 2>/dev/null
+  tmux -u new-session -d -s "$1" -x "$2" -y "$3" "\${CC_NOTICE:+printf '%s' \\"\\$CC_NOTICE\\"; unset CC_NOTICE; exec }bash" \\; set-option -g default-command bash 2>/dev/null
   n=0
   while [ "$(tmux display-message -p -t "=$1:" '#{cursor_x}' 2>/dev/null)" = 0 ] && [ $n -lt 100 ]; do n=$((n+1)); sleep 0.02; done
 fi
@@ -38,7 +39,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
 
   let handle;
   try {
-    await session.ready();
+    await session.ready(true);
     if (closed) return;
     // Plain (not login) bash, in the first window and any opened later: a login
     // shell's /etc/profile would reset PATH and drop ~/.local/bin and friends,
@@ -47,6 +48,8 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
       tty: true,
       cols: options.cols,
       rows: options.rows,
+      whileFull: true,
+      ...(session.sandbox.full && { env: cleaningEnv(session.sandbox.full) }),
     });
   } catch (error) {
     session.terminals -= 1;
@@ -78,7 +81,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
   });
   const end = () => {
     clearTimeout(slow);
-    send(ws, { t: "status", state: "closed" });
+    send(ws, { t: "status", state: "closed", ...(session.sandbox.full && { message: session.sandbox.full }) });
     ws.close(1000);
   };
   stream.on("end", end);
@@ -115,7 +118,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
  */
 export async function closeTerminals(session: RoomSession, prefix: string): Promise<void> {
   const script = `tmux list-sessions -F '#S' 2>/dev/null | while read -r name; do case "$name" in "$1"*) tmux kill-session -t "=$name";; esac; done`;
-  const handle = await session.sandbox.exec([JAIL, "sh", "-c", script, "cc-term", prefix], { tty: false, stdin: false });
+  const handle = await session.sandbox.exec([JAIL, "sh", "-c", script, "cc-term", prefix], { tty: false, stdin: false, whileFull: true });
   await drained(handle.stream);
 }
 

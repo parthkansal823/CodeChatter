@@ -59,6 +59,12 @@ export type SandboxStatus = {
   cpuPercent: number | null;
   memory: { usedMb: number; limitMb: number } | null;
   processes: { current: number; limit: number } | null;
+  /**
+   * What the room's files and all it has installed take (null until they've been counted), and how
+   * much a room may take. `full` says why nothing but a terminal starts, while it's over. Null on
+   * Kubernetes, whose volumes have a size of their own.
+   */
+  disk: { usedMb: number | null; limitMb: number; full: string | null } | null;
   /** While the owner allows package installs: until when (ISO time), and who allowed them. */
   installs: { until: string; by: string } | null;
   /**

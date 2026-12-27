@@ -166,9 +166,15 @@ services:
       SANDBOX_PIDS: ${SANDBOX_PIDS:-256}
       # runsc: rooms' code behind a kernel of its own (docs/deploy.md, gVisor).
       SANDBOX_RUNTIME: ${SANDBOX_RUNTIME:-}
+      # A room may fill twice this: its files, and its home folder with what it installs.
+      SANDBOX_STORAGE_GB: ${SANDBOX_STORAGE_GB:-5}
+      # And under this much free, nothing starts and whoever is filling the disk stops.
+      SANDBOX_DISK_PATH: /disk
+      SANDBOX_DISK_RESERVE_GB: ${SANDBOX_DISK_RESERVE_GB:-3}
       SANDBOX_IDLE_MINUTES: ${SANDBOX_IDLE_MINUTES:-15}
       RUN_TIMEOUT_MINUTES: ${RUN_TIMEOUT_MINUTES:-30}
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    # The second is empty: it's on the disk rooms' volumes are on, which is how the runner sees that disk.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock", "disk:/disk:ro"]
     depends_on:
       collab: { condition: service_healthy }
       sandbox-image: { condition: service_completed_successfully }
@@ -245,6 +251,7 @@ volumes:
   pg-data:
   valkey-data:
   backups:
+  disk:
 
 # Narrow PROXY-protocol trust: Caddy has one fixed address on this isolated link.
 networks:

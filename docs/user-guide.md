@@ -54,7 +54,7 @@ Press **Run**, or `Ctrl+Enter`. The output is shared, so everyone sees the same 
 - **Output:** what the last run printed. It can also take input.
 - **Problems:** what the language's tools say about your files.
 - **Tests:** give an input and the output you expect, and run them all.
-- **Ports:** what's listening in the sandbox, its preview, and package installs.
+- **Ports:** what's listening in the sandbox, its preview, what the room uses (processor, memory, disk), and package installs.
 - **Dev server:** start your app, for everyone.
 - **Terminals:** up to four of your own. Don't know the command? Press `Ctrl+I`, say what you want, and the AI suggests one. It runs only when you say so, and warns you when something could be lost.
 
@@ -192,5 +192,6 @@ Settings has your theme and editor preferences, your password, two-factor sign-i
 - **The first Run is slow:** the room was asleep, or is fetching a language for the first time.
 - **You can't type:** your role is Runner or Viewer. Ask an owner.
 - **Run or the terminal says this month's sandbox hours are used up:** your organisation set a limit. You can still edit, chat and call; an owner or admin can raise it.
+- **The room is out of disk space:** open a terminal and delete what isn't needed, such as old downloads and build folders. You can delete there but not write, and the terminal lists what's biggest with one command. The room starts again by itself once there's space.
 - **The preview is blank:** look at **Ports** to see whether your app is listening, and at its terminal for errors.
 - **Everything looks stuck:** restart the sandbox from **Ports**. Your files are safe.

@@ -62,8 +62,18 @@ const Env = z.object({
    */
   RUNNER_DRIVER: z.enum(["docker", "kubernetes"]).default("docker"),
   KUBE_CONTEXT: z.string().optional(),
-  /** Kubernetes: the size of each room's workspace and home volumes, and their storage class (the cluster's default if unset). */
-  SANDBOX_STORAGE_GB: z.coerce.number().int().min(1).default(5),
+  /**
+   * The size of each of a room's two volumes: its files, and its home folder with what it installs.
+   * On Docker they share twice this (disk-limit.ts).
+   */
+  SANDBOX_STORAGE_GB: z.coerce.number().positive().default(5),
+  /**
+   * Docker: a folder on the disk Docker keeps volumes on, and how much of that disk is kept free.
+   * Under it no sandbox starts, and whoever is filling it stops. Unset: nobody looks.
+   */
+  SANDBOX_DISK_PATH: z.string().optional(),
+  SANDBOX_DISK_RESERVE_GB: z.coerce.number().positive().default(3),
+  /** Kubernetes: those volumes' storage class (the cluster's default if unset). */
   SANDBOX_STORAGE_CLASS: z.string().optional(),
   /**
    * Kubernetes: when a pod looks for a newer sandbox image. "Always" (the default) picks up

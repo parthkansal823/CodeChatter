@@ -151,6 +151,9 @@ export class KubeSandbox implements RoomSandbox {
     await this.ensure().finally(() => (this.restarting = false));
   }
 
+  /** Never: its volumes have a size of their own. */
+  readonly full = null;
+
   async stop(): Promise<void> {
     this.agent?.close(new Error("sandbox stopped"));
     this.agent = null;

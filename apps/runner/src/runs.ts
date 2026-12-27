@@ -17,6 +17,8 @@ type Active = {
   startedAt: number;
   bytes: number;
   stopReason: RunExitReason | null;
+  /** Why it was ended, in words, when that isn't plain from the reason. */
+  message?: string;
   done: Promise<RunExit>;
   timeout: NodeJS.Timeout;
 };
@@ -98,6 +100,13 @@ export class RunManager {
     return true;
   }
 
+  /** The sandbox is about to stop, and the run with it: what it's told ended it. */
+  endsWith(message: string): void {
+    if (!this.active) return;
+    this.active.stopReason ??= "error";
+    this.active.message = message;
+  }
+
   /** Ctrl-C first (programs can clean up), then kill the process group, then give up on it. */
   async stop(reason: RunExitReason = "stopped"): Promise<void> {
     const active = this.active;
@@ -161,6 +170,7 @@ export class RunManager {
         code,
         reason: exhausted ? "reset" : (active.stopReason ?? "exit"),
         durationMs: Date.now() - active.startedAt,
+        ...(active.message && { message: active.message }),
         ...(exhausted && { message: "The sandbox ran out of processes and was restarted." }),
       };
       if (exhausted) await this.sandbox.reset().catch((e) => log.error("sandbox reset failed", e));

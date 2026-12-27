@@ -115,6 +115,28 @@ tests:
       - eval_time: 15m
         alertname: CodeChatterCollabSlowStore
         exp_alerts: []
+  - name: a disk that's filling alerts before sandboxes stop starting, and one nobody looks at doesn't
+    interval: 1m
+    input_series:
+      - series: 'codechatter_runner_disk_free_bytes{job="runner",instance="filling"}'
+        values: '10737418240x9 5368709120x20'
+      - series: 'codechatter_runner_disk_reserve_bytes{job="runner",instance="filling"}'
+        values: '3221225472x30'
+      - series: 'codechatter_runner_disk_free_bytes{job="runner",instance="unknown"}'
+        values: '_x30'
+      - series: 'codechatter_runner_disk_reserve_bytes{job="runner",instance="unknown"}'
+        values: '_x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CodeChatterDiskFilling
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CodeChatterDiskFilling
+        exp_alerts:
+          - exp_labels: {severity: warning, job: runner, instance: filling}
+            exp_annotations:
+              summary: "The disk rooms are kept on is nearly full"
+              description: "5GiB left. Under SANDBOX_DISK_RESERVE_GB no sandbox starts."
   - name: a page that keeps breaking alerts by its name, and a few errors don't
     interval: 1m
     input_series:

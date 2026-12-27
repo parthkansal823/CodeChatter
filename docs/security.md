@@ -13,6 +13,7 @@ Each room runs in a container of its own (a pod, on Kubernetes) with:
 - an unprivileged user, no capabilities, and no way to gain more (`no-new-privileges`);
 - a read-only system. Only the project, the home folder and `/tmp` can be written;
 - limits on memory, processors and processes. A fork bomb resets the room, not the server;
+- a limit on what it keeps on the disk (10 GB unless you change it). A room over it stops, and opens only to be cleaned up: a terminal where files can be deleted and not written;
 - none of the server's secrets.
 
 Only the runner can reach Docker or the cluster, and only the API can reach the runner. On Kubernetes, an admission policy also keeps the runner to its rooms' namespaces.
@@ -140,7 +141,7 @@ An organisation's audit log says who did what, when and from which address. Inst
 ## Known gaps
 
 - gVisor is off until you [turn it on](deploy.md#gvisor), so sandboxes share the host's kernel by default.
-- A room's disk use has no limit on Docker.
+- On Docker a room's disk use is counted every 20 seconds or so, not held to a size as on Kubernetes, so a program can go over for a moment, and one that hides its files (a folder nobody may open, a deleted file still open) isn't counted in full. What a room's databases take isn't counted either. The server's own guard is behind all of these: when the disk is nearly full nothing starts, and whoever is writing to it stops.
 - There's no single sign-on or SCIM.
 - An outside security review hasn't been done. Claude has done [one from the inside](#the-review-before-launch).
 - While someone is guessing at your account, signing in with a password from a browser you've never used for it is refused as well. Set a new password from the link in your mail, or use Google or GitHub if you've connected them.

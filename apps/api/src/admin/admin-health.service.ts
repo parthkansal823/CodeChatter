@@ -27,6 +27,14 @@ export function runnerDetail(body: { driver?: unknown; runtime?: unknown; ownKer
   return `Driver: ${driver}`;
 }
 
+/** The disk rooms are kept on, when the runner looks at it (SANDBOX_DISK_PATH). */
+export function diskDetail(disk: unknown): { low: boolean; text: string } {
+  const { freeMb, low } = (disk ?? {}) as { freeMb?: unknown; low?: unknown };
+  if (typeof freeMb !== "number" || !Number.isFinite(freeMb)) return { low: false, text: "" };
+  const free = `${(freeMb / 1024).toFixed(freeMb < 10_240 ? 1 : 0)} GB`;
+  return low === true ? { low: true, text: ` The disk is nearly full (${free} left), so no sandbox starts.` } : { low: false, text: ` ${free} of disk left.` };
+}
+
 /** Whether what the database keeps is encrypted, and with which key, in words. */
 export function vaultDetail(state: VaultState): string {
   if (!state.on) return "Not encrypted in the database: DATA_KEY isn't set.";
@@ -84,8 +92,9 @@ export class AdminHealthService {
   private async runner(): Promise<Check> {
     try {
       const response = await fetch(new URL("/healthz", this.env.RUNNER_URL), { signal: AbortSignal.timeout(3_000), redirect: "error" });
-      const body = JSON.parse(await responseText(response)) as Parameters<typeof runnerDetail>[0];
-      return this.check("runner", "Runner", response.ok ? "up" : "down", runnerDetail(body));
+      const body = JSON.parse(await responseText(response)) as Parameters<typeof runnerDetail>[0] & { disk?: unknown };
+      const disk = diskDetail(body.disk);
+      return this.check("runner", "Runner", response.ok && !disk.low ? "up" : "down", runnerDetail(body).replace(/([^.])$/, "$1.") + disk.text);
     } catch { return this.check("runner", "Runner", "down", "The runner health check could not be reached."); }
   }
 

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { openPreview } from "@/components/room/open-preview";
 import { useRoom } from "@/components/room/room-context";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,7 @@ const KNOWN: Record<number, string> = {
 };
 
 /**
- * The room's sandbox at a glance: live CPU, memory and processes, package
+ * The room's sandbox at a glance: live CPU, memory, processes and disk, package
  * installs, its image (base or full, where the server offers both), the ports
  * servers listen on (each opens as a live preview on its own origin), and
  * Restart for a sandbox that's stuck.
@@ -61,6 +62,14 @@ export function PortsPanel({ visible }: { visible: boolean }) {
           max={data?.processes?.limit ?? 0}
           unit=""
         />
+        {data?.disk && (
+          <Meter
+            label="Disk"
+            value={data.disk.usedMb === null ? null : gigabytes(data.disk.usedMb)}
+            max={gigabytes(data.disk.limitMb)}
+            unit=" GB"
+          />
+        )}
         {can("terminal.open") && (
           <Button
             size="xs"
@@ -80,6 +89,12 @@ export function PortsPanel({ visible }: { visible: boolean }) {
           </Button>
         )}
       </div>
+
+      {data?.disk?.full && (
+        <Banner kind="warning" title="This room is out of disk space" role="status" className="mt-3">
+          {data.disk.full}
+        </Banner>
+      )}
 
       <Installs roomId={room.id} installs={data?.installs ?? null} canSwitch={can("sandbox.network")} allowed={room.policy.internet} />
       {data?.image.offered && <ImageChoice roomId={room.id} choice={data.image.choice} canPick={can("room.manage")} />}
@@ -249,6 +264,8 @@ function ImageChoice({ roomId, choice, canPick }: { roomId: string; choice: Sand
   );
 }
 
+const gigabytes = (mb: number) => Math.round((mb / 1024) * 10) / 10;
+
 function Meter({
   label,
   value,
@@ -262,7 +279,7 @@ function Meter({
 }) {
   const ratio = value !== null && max > 0 ? Math.min(1, value / max) : 0;
   return (
-    <div className="min-w-36">
+    <div role="group" aria-label={label} className="min-w-36">
       <div className="flex items-baseline justify-between gap-3 text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className="font-mono tabular-nums">

@@ -89,6 +89,9 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 | `SANDBOX_MEMORY_MB` | 768 | Memory for each room. |
 | `SANDBOX_CPUS` | 1 | Processors for each room. |
 | `SANDBOX_PIDS` | 256 | Processes for each room. |
+| `SANDBOX_STORAGE_GB` | 5 | The size of each of a room's two volumes: its files, and its home folder with what it installs. On Docker they share twice this, and a room over it stops until it's cleaned up. |
+| `SANDBOX_DISK_PATH` | empty | Docker only: a folder on the disk Docker keeps volumes on, which the runner watches. Empty: it doesn't. Production Compose sets it. Fixed. |
+| `SANDBOX_DISK_RESERVE_GB` | 3 | How much of that disk is kept free. With less left, no sandbox starts, and a room or database that's writing to it stops. |
 | `SANDBOX_RUNTIME` | empty | `runsc` runs rooms' code behind [gVisor](deploy.md#gvisor), once Docker has it. On Kubernetes, a RuntimeClass. Empty is Docker's own runtime, which shares the server's kernel. |
 | `SANDBOX_IDLE_MINUTES` | 15 | A room with no run and no open terminal sleeps after this. |
 | `RUN_TIMEOUT_MINUTES` | 30 | The longest a run may take. |
@@ -105,7 +108,6 @@ With `RUNNER_DRIVER=kubernetes`:
 | Setting | Default | What it does |
 |---|---|---|
 | `KUBE_CONTEXT` | the current one | Which cluster. |
-| `SANDBOX_STORAGE_GB` | 5 | The size of a room's volumes. |
 | `SANDBOX_STORAGE_CLASS` | the cluster's | Their storage class. |
 | `DATABASE_STORAGE_GB` | 2 | The size of each room database's volume. |
 | `SANDBOX_IMAGE_PULL` | `Always` | `IfNotPresent` for a pinned image. |

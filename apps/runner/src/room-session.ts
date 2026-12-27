@@ -6,6 +6,7 @@ import { databaseEnv, databasePassword, Databases, ended } from "./databases.js"
 import { DockerDatabases } from "./docker-databases.js";
 import { GatewayHub } from "./gateway.js";
 import { KubeDatabases } from "./kube-databases.js";
+import { diskUse, ROOM_FILLING, RoomDisk, roomFull, SERVER_FULL, ServerDisk, writtenBytes, type Writer } from "./disk-limit.js";
 import { DocSync } from "./doc-sync.js";
 import { Egress, LABEL_UNTIL, type PackageProxy } from "./egress.js";
 import { judge } from "./judge.js";
@@ -13,14 +14,14 @@ import { JudgeBox } from "./judge-box.js";
 import { JAIL, type RunContext } from "./plans.js";
 import { KubeEgress } from "./kube-egress.js";
 import type { Env } from "./env.js";
-import { log } from "./log.js";
+import { log, messageOf } from "./log.js";
 import { RunManager } from "./runs.js";
 import { KubeSandbox, roomNamespace, type Kube } from "./kube-sandbox.js";
 import { DebugHub } from "./debug.js";
 import { NotebookKernels } from "./notebooks.js";
 import { sendCommits } from "./room-events.js";
 import { askToStart, SandboxHours, sendToApi } from "./sandbox-hours.js";
-import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandbox, type RoomSandbox } from "./sandbox.js";
+import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandbox, SandboxUnavailableError, type RoomSandbox } from "./sandbox.js";
 import { StoredFiles } from "./stored-files.js";
 import { TunnelHub } from "./tunnel.js";
 import { WarmIndex } from "./warm-cache.js";
@@ -52,6 +53,9 @@ export class RoomSession {
   readonly debugger: DebugHub;
   /** A debug session is on: a paused program counts as work. */
   debugging = false;
+  private readonly disk: RoomDisk;
+  /** Stopped for filling the server's disk rather than for its own size, so it's over when the server has room. */
+  private filling = false;
   private lastCpu: { total: number; system: number } | null = null;
   private lastActive = Date.now();
   private used = false;
@@ -66,10 +70,17 @@ export class RoomSession {
     private readonly kube: Kube | null,
     /** The image this room's sandbox runs now (the owner's pick, or the server's default). */
     private readonly image: () => string = () => env.SANDBOX_IMAGE,
+    /** Whether the server's disk is nearly full. */
+    private readonly serverFull: () => boolean = () => false,
   ) {
-    const mayStart = () => askToStart({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
+    const mayStart = async () => {
+      // One that's being cleaned up can't write, and may be what frees it.
+      if (this.serverFull() && !this.sandbox.full) throw new SandboxUnavailableError(SERVER_FULL);
+      await askToStart({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
+    };
     // Kubernetes takes the room's settings from its Secret (kube-sandbox.ts); Docker gets them with each exec.
     this.sandbox = kube ? new KubeSandbox(kube, roomId, env, image, mayStart) : new Sandbox(docker, roomId, env, databaseEnv(databasePassword(env.SERVICE_SECRET, roomId)), image, mayStart);
+    this.disk = new RoomDisk(env.SANDBOX_STORAGE_GB * 2 * 1024, () => diskUse(this.sandbox));
     this.files = new StoredFiles({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
     this.sync = new DocSync(roomId, { collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, files: this.files, openFolders: () => this.openFolders() });
     this.runs = new RunManager(this.sandbox, env.RUN_TIMEOUT_MINUTES * 60_000);
@@ -156,9 +167,11 @@ export class RoomSession {
    * Container running, agent connected, and its files equal to the room's.
    * A sandbox that is (nearly) out of processes, e.g. after a fork bomb that
    * escaped with setsid, is reset first: otherwise the next exec would fail.
+   * One over its disk limit gets ready for a terminal only (`whileFull`).
    */
-  async ready(): Promise<void> {
+  async ready(whileFull = false): Promise<void> {
     this.touch();
+    if (this.sandbox.full && !whileFull) throw new SandboxUnavailableError(this.sandbox.full);
     const processes = await this.sandbox.processes();
     if (processes && processes.current >= processes.limit - 8) {
       log.warn(`room ${this.roomId}: ${processes.current}/${processes.limit} processes in use`);
@@ -168,26 +181,64 @@ export class RoomSession {
     }
     this.readying ??= (async () => {
       await this.sync.synced();
-      await this.sandbox.ensure();
+      await this.sandbox.ensure(true); // whether it may be is said above
       // A new agent (first start or after a reset) gets the full file set,
       // and databases that slept with the sandbox wake up.
       if (!this.sync.isAttachedTo(this.sandbox.agent)) {
         await this.sync.attach(this.sandbox.agent!);
-        void this.databases.resume(this.roomId);
+        if (!this.sandbox.full) void this.databases.resume(this.roomId);
+        this.disk.soon();
       }
     })().finally(() => (this.readying = null));
     return this.readying;
   }
 
+  /** Every so often, while its sandbox is up (Docker): stops one over its limit, and one that has been cleaned up, which then starts as usual. */
+  async lookAtDisk(): Promise<void> {
+    if (this.filling) {
+      if (!this.serverFull()) await this.cleaned();
+      return;
+    }
+    if (!this.sandbox.agent?.alive) return;
+    const change = await this.disk.look(this.sandbox.full !== null);
+    if (change === "full") await this.stopForDisk();
+    else if (change === "cleaned") await this.cleaned();
+  }
+
+  /** What's open in it could only delete: it stops, and the next thing someone opens starts it as usual. */
+  private async cleaned(): Promise<void> {
+    log.info(`room ${this.roomId}: there's room on the disk again`);
+    this.filling = false;
+    this.sandbox.full = null;
+    if (this.sandbox.agent?.alive) await this.sandbox.stop(true);
+  }
+
+  /** Over its limit, or filling the server's disk: it stops now, and starts again only to be cleaned up. */
+  async stopForDisk(): Promise<void> {
+    const { used, limitMb } = this.disk;
+    log.warn(`room ${this.roomId}: stopped for its disk use (${used ?? "?"} of ${limitMb} MB)`);
+    this.filling = used === null || used <= limitMb;
+    this.sandbox.full = this.filling ? ROOM_FILLING : roomFull(used!, limitMb);
+    this.runs.endsWith(this.sandbox.full);
+    this.disk.soon();
+    await this.sandbox.stop(true);
+    this.notebooks.closeAll(this.sandbox.full);
+    await this.databases.pause(this.roomId).catch(() => {});
+  }
+
   /** Before something of the room's starts beside its sandbox (a database): allowed while that's up, else when it could start itself. */
   async mayStart(): Promise<void> {
+    if (this.sandbox.full) throw new SandboxUnavailableError(this.sandbox.full);
+    if (this.serverFull()) throw new SandboxUnavailableError(SERVER_FULL);
     if (!this.sandbox.agent?.alive) await askToStart({ apiUrl: this.env.API_INTERNAL_URL, secret: this.env.SERVICE_SECRET }, this.roomId);
   }
 
   /** Ports, CPU, memory and processes for the Ports and resources panel. */
   async status(): Promise<Omit<SandboxStatus, "installs" | "image">> {
     const stats = await this.sandbox.stats();
-    if (!stats) return { running: false, ports: [], cpuPercent: null, memory: null, processes: null };
+    const { used, limitMb } = this.disk;
+    const disk = this.kube ? null : { usedMb: used, limitMb, full: this.sandbox.full };
+    if (!stats) return { running: false, ports: [], cpuPercent: null, memory: null, processes: null, disk };
     // CPU% needs two samples; one-shot stats have no "previous", so keep our own.
     let cpuPercent: number | null = null;
     const total = stats.cpu_stats?.cpu_usage?.total_usage;
@@ -208,6 +259,7 @@ export class RoomSession {
       cpuPercent: cpuPercent === null ? null : Math.round(cpuPercent * 10) / 10,
       memory: typeof usage === "number" && typeof limit === "number" ? { usedMb: Math.round((usage - cache) / 1048576), limitMb: Math.round(limit / 1048576) } : null,
       processes: typeof stats.pids_stats?.current === "number" ? { current: stats.pids_stats.current, limit: stats.pids_stats.limit ?? this.env.SANDBOX_PIDS } : null,
+      disk,
     };
   }
 
@@ -242,6 +294,9 @@ export class RoomSession {
 }
 
 const GLANCE_MS = 30_000;
+/** How often rooms are asked whether it's time to count their files, and how often the server's disk is looked at: a program can write gigabytes in seconds. */
+const ROOM_DISKS_MS = 5_000;
+const SERVER_DISK_MS = 2_000;
 
 export class RoomRegistry {
   readonly egress: PackageProxy;
@@ -253,6 +308,9 @@ export class RoomRegistry {
   private readonly glances = new Map<string, NodeJS.Timeout>();
   private readonly images = new Map<string, "base" | "full">();
   private readonly sweeper: NodeJS.Timeout;
+  /** Docker only, and the server's own when SANDBOX_DISK_PATH says where to look. */
+  readonly disk: ServerDisk | null;
+  private readonly diskTimers: NodeJS.Timeout[] = [];
   private readonly hours: SandboxHours;
 
   constructor(
@@ -266,6 +324,30 @@ export class RoomRegistry {
     this.warm = new WarmIndex(kube ? null : () => listWarm(docker, env));
     this.hours = new SandboxHours(sendToApi({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }));
     this.sweeper = setInterval(() => void this.sweep(), 60_000);
+    this.disk = kube || !env.SANDBOX_DISK_PATH ? null : new ServerDisk(env.SANDBOX_DISK_RESERVE_GB * 1024, ServerDisk.freeAt(env.SANDBOX_DISK_PATH), () => this.writers());
+    if (!kube) this.diskTimers.push(setInterval(() => this.lookAtRooms(), ROOM_DISKS_MS));
+    if (this.disk) {
+      void this.disk.look();
+      this.diskTimers.push(setInterval(() => void this.disk!.look(), SERVER_DISK_MS));
+    }
+  }
+
+  private lookAtRooms(): void {
+    for (const [roomId, session] of this.sessions) void session.lookAtDisk().catch((error: unknown) => log.warn(`room ${roomId}: looking at its disk use: ${messageOf(error)}`));
+  }
+
+  /** Every container of a room's that runs, for when the server's disk is filling. */
+  private async writers(): Promise<Writer[]> {
+    const filters = { label: [`${LABEL_MANAGED}=1`, `${LABEL_NAMESPACE}=${this.env.SANDBOX_NAMESPACE}`] };
+    return (await this.docker.listContainers({ filters })).map((info) => {
+      const container = this.docker.getContainer(info.Id);
+      const session = info.Labels[LABEL_ROLE] ? undefined : this.sessions.get(info.Labels[LABEL_ROOM] ?? "");
+      return {
+        name: info.Names[0]?.replace(/^\//, "") ?? info.Id,
+        writtenBytes: async () => writtenBytes(await container.stats({ stream: false, "one-shot": true } as { stream: false }).catch(() => null)),
+        stop: async () => (session ? session.stopForDisk() : container.kill()),
+      };
+    });
   }
 
   /**
@@ -291,7 +373,7 @@ export class RoomRegistry {
   get(roomId: string): RoomSession {
     let session = this.sessions.get(roomId);
     if (!session) {
-      session = new RoomSession(this.docker, roomId, this.env, this.databases, this.kube, () => this.imageFor(roomId));
+      session = new RoomSession(this.docker, roomId, this.env, this.databases, this.kube, () => this.imageFor(roomId), () => this.disk?.low ?? false);
       this.sessions.set(roomId, session);
     }
     return session;
@@ -384,6 +466,7 @@ export class RoomRegistry {
 
   async shutdown(): Promise<void> {
     clearInterval(this.sweeper);
+    for (const timer of this.diskTimers) clearInterval(timer);
     await this.hours.flush(Date.now(), 2_000);
     // Containers keep running (a dev restart shouldn't kill terminals); the
     // next runner reconnects to them, and the sweep stops unclaimed ones.

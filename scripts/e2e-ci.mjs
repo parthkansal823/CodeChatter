@@ -27,6 +27,7 @@ const SUITES = [
     ["runner", "runner"],
     // On a Docker without gVisor, only that a missing runtime starts nothing.
     ["runtime", "runtime"],
+    ["disk-limit", "disk-limit"],
     ["judge", "judge"],
     ["judge-isolated", "judge-isolated"],
     ["when-broke-runner", "when-broke"],
@@ -127,6 +128,7 @@ const SUITES = [
     "account-security",
     "account-data",
     "sign-out-device",
+    "room-disk",
     "analysis",
     "prompts",
     "evals",

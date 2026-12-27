@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isRawAdminPath } from "./admin-auth-boundary.js";
-import { readPrometheusGauge, runnerDetail } from "./admin-health.service.js";
+import { diskDetail, readPrometheusGauge, runnerDetail } from "./admin-health.service.js";
 import { assertRoleChange, isBanned, isInstanceAdmin } from "./admin-policy.js";
 
 describe("instance administrator authority", () => {
@@ -67,5 +67,8 @@ describe("where rooms run, for the health page", () => {
   it("claims nothing it wasn't told", () => {
     expect(runnerDetail({ driver: "docker" })).toBe("Driver: docker");
     expect(runnerDetail({ driver: "<b>", runtime: "<script>", ownKernel: true })).toBe("Driver: unknown");
+    expect(diskDetail({ freeMb: 86_016, low: false })).toEqual({ low: false, text: " 84 GB of disk left." });
+    expect(diskDetail({ freeMb: 2_150, low: true })).toEqual({ low: true, text: " The disk is nearly full (2.1 GB left), so no sandbox starts." });
+    for (const unknown of [undefined, null, { freeMb: null, low: false }, { freeMb: "<b>", low: true }]) expect(diskDetail(unknown)).toEqual({ low: false, text: "" });
   });
 });

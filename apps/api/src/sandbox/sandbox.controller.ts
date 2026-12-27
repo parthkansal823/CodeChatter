@@ -41,7 +41,7 @@ export class SandboxController {
     await this.rooms.require(room, session.user.id, "room.view");
     const status = await this.runner
       .status(room, session.user)
-      .catch((): SandboxStatus => ({ running: false, ports: [], cpuPercent: null, memory: null, processes: null, installs: null, image: { choice: null, offered: false } }));
+      .catch((): SandboxStatus => ({ running: false, ports: [], cpuPercent: null, memory: null, processes: null, disk: null, installs: null, image: { choice: null, offered: false } }));
     return { ...status, previews: this.hosts.enabled };
   }
 

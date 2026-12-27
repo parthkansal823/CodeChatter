@@ -23,7 +23,7 @@ Files: [`infra/compose.yaml`](../infra/compose.yaml), [`infra/docker/app.Dockerf
 - Login cookies and every socket rely on one shared origin. Splitting web and API across providers breaks that.
 
 Any VM works: Hetzner, DigitalOcean, AWS Lightsail/EC2, Azure, GCP.
-Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and suits a small team. Each room in use can take up to `SANDBOX_MEMORY_MB` (768 MB), so add memory for more rooms at once.
+Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and suits a small team. Each room in use can take up to `SANDBOX_MEMORY_MB` (768 MB), so add memory for more rooms at once. On the disk, a room's files and what it installs can take 10 GB ([Disk space](#disk-space)).
 
 ## First deploy
 
@@ -479,6 +479,23 @@ Text files live in the room's document. Binary files (up to 20 MB from an upload
 Objects are kept under `rooms/<room code>/<sha256>`, encrypted with `DATA_KEY` ([the data key](#the-data-key)). Only the API reaches the bucket: browsers get files from it once it has checked the room, and so does the runner. The bucket needs no public access and no CORS. Files are deleted with their room. One deleted from a room stays until then, so History can restore it.
 
 Give each installation a bucket of its own: files of rooms that an installation doesn't know are deleted.
+
+## Disk space
+
+Two limits keep rooms from filling the server. Both work without being set up.
+
+- **Each room** may take twice `SANDBOX_STORAGE_GB` (5, so 10 GB): its files, and its home folder with what it has installed. A room over that stops. Someone in it opens a terminal, where files can be deleted and not written, and it starts as usual once it's under nine tenths of the limit.
+- **The server** keeps `SANDBOX_DISK_RESERVE_GB` (3) free. With less left, no sandbox or database starts, and a room or database that's writing to the disk stops. Rooms that aren't writing carry on.
+
+Instance admin → Health shows how much is left, and marks the runner as down while the disk is nearly full. With [monitoring](metrics.md), an alert comes at twice what's kept free. To make room:
+
+```sh
+docker system df             # what takes it
+docker image prune -a        # images no container uses, such as earlier versions
+docker builder prune         # what builds left behind
+```
+
+Never run `docker volume prune -a`, or `docker system prune --volumes`: a sleeping room's files are in volumes no container uses.
 
 ## gVisor
 

@@ -84,6 +84,8 @@ No metric has room codes, document names, file paths, user IDs, emails or reques
 | `codechatter_runner_run_duration_seconds{language}` | Completed Run execution duration, excluding synchronization/preparation/startup. Buckets extend through 30, 60, 300 and 1800 seconds beyond the API buckets. |
 | `codechatter_runner_sandboxes` | Running managed room sandbox containers (Docker or Kubernetes). Warm containers, database and egress containers are excluded. Inventory errors/timeouts yield `NaN`, not an inaccurate zero. |
 | `codechatter_runner_terminals` | Authenticated attached terminal WebSocket clients, including terminal startup; detached tmux shells are excluded. |
+| `codechatter_runner_disk_free_bytes` | Free space on the disk rooms are kept on. `NaN` without `SANDBOX_DISK_PATH`, on Kubernetes, or when it can't be read. |
+| `codechatter_runner_disk_reserve_bytes` | The free space under which no sandbox starts (`SANDBOX_DISK_RESERVE_GB`). |
 | `codechatter_web_vital_seconds{name,page}` | How fast pages were in signed-in people's browsers: `LCP` (the main content), `INP` (answering a click or a key), `FCP` (the first thing drawn) and `TTFB` (the server's first byte). `page` is one of the app's page patterns, such as `/rooms/[roomId]`. |
 | `codechatter_web_layout_shift{page}` | How much a page moved while it was open (CLS, a score with no unit). |
 | `codechatter_web_errors_total{page}` | Uncaught errors in signed-in people's browsers: each different one once per page load, ten at most. The browser's own noise, extensions and cancelled requests aren't counted. |
@@ -103,6 +105,7 @@ Prometheus loads `infra/prometheus/alerts.yml`:
 | `CodeChatterApiHighErrorRate` | API 5xx responses / all API HTTP requests is greater than 5% for five minutes. |
 | `CodeChatterCollabSlowStore` | The p95 of successful collab store duration is greater than one second for five minutes. |
 | `CodeChatterRunnerHighFailureRate` | Failed completed Runs / all completed started Runs is greater than 50% for ten minutes. Errors, timeouts, output limits and resets are failures; user stops are in the denominator but not the numerator. |
+| `CodeChatterDiskFilling` | The disk rooms are kept on has less free than twice what's kept free, for five minutes. |
 | `CodeChatterPageBreaking` | More than 20 browser errors on one page in fifteen minutes, for five minutes. |
 
 Rates use five-minute windows and aggregate across replicas. Zero traffic does not produce ratio alerts. A small number of requests can still cross a threshold; choose minimum traffic criteria for your workload. Missing targets need a separate `up == 0` availability alert. Alerts are visible in Prometheus; this dev setup has no Alertmanager and sends no notifications.

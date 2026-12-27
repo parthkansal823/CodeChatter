@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- A limit on how much disk a room may fill, so one room can't fill the server.
+- The next improvement from [pending.md](pending.md).
 
 **Next, in this order**
 1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | A room can't fill the server's disk: past its limit it stops, and opens only to be cleaned up |
 | 27 Dec | Signing out a device, from there or another, ends its video call and its previews too |
 | 27 Dec | Interviews' questions, answers, test runs and notes are encrypted too, and webhooks' addresses |
 | 27 Dec | Images, files and interview recordings are encrypted in the object store, and the sandbox runner no longer has its keys |
@@ -208,6 +209,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Accessibility: no axe violations across the app; Lighthouse 90+ on the marketing page
 - ✅ Limits on the whole API, per person and per address; a test that tries every API route as a stranger, an outsider and a viewer
 - ✅ Documentation for using, running, securing and building it, checked against the code (`docs/README.md`)
+- ✅ Disk space: a limit for each room, and a guard for the server's own disk
 - ✅ Sandbox security: rooms' code can run behind gVisor (`SANDBOX_RUNTIME`, off until a server has it)
 - ✅ No AI is shown a room's keys and passwords, whichever way it's asked ([why and how](adr/0012-secrets-and-ai.md))
 - ✅ Code, chat, interviews and keys encrypted in the database, and files and recordings in the object store, with keys of its own for each room ([why and how](adr/0013-encryption-at-rest.md))

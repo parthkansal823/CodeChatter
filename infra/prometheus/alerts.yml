@@ -40,6 +40,14 @@ groups:
         annotations:
           summary: "Runner failures exceed 50%"
           description: "Over 50% of completed started Runs have failed for ten minutes; user stops are not failures."
+      - alert: CodeChatterDiskFilling
+        expr: codechatter_runner_disk_free_bytes{job="runner"} < 2 * codechatter_runner_disk_reserve_bytes{job="runner"}
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The disk rooms are kept on is nearly full"
+          description: "{{ $value | humanize1024 }}B left. Under SANDBOX_DISK_RESERVE_GB no sandbox starts."
       - alert: CodeChatterPageBreaking
         expr: sum by (page) (increase(codechatter_web_errors_total{job="api"}[15m])) > 20
         for: 5m

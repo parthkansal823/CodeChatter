@@ -20,7 +20,7 @@ export const runDuration = new Histogram({
   labelNames: ["language"] as const, buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 1800], registers: [registry],
 });
 
-let collectors = { sandboxes: async () => Number.NaN, terminals: () => 0 };
+let collectors = { sandboxes: async () => Number.NaN, terminals: () => 0, disk: () => ({ free: Number.NaN, reserve: Number.NaN }) };
 let sandboxRead: Promise<number> | null = null;
 
 export const sandboxes = new Gauge({
@@ -41,6 +41,15 @@ export const sandboxes = new Gauge({
 export const terminals = new Gauge({
   name: "codechatter_runner_terminals", help: "Attached terminal WebSocket clients, including startup; detached tmux shells are not counted.", registers: [registry],
   collect() { this.set(collectors.terminals()); },
+});
+
+export const diskFree = new Gauge({
+  name: "codechatter_runner_disk_free_bytes", help: "Free space on the disk rooms are kept on (SANDBOX_DISK_PATH); NaN if nobody looks or it can't be told.", registers: [registry],
+  collect() { this.set(collectors.disk().free); },
+});
+export const diskReserve = new Gauge({
+  name: "codechatter_runner_disk_reserve_bytes", help: "Free space under which no sandbox starts (SANDBOX_DISK_RESERVE_GB); NaN if nobody looks.", registers: [registry],
+  collect() { this.set(collectors.disk().reserve); },
 });
 
 export function configureRunnerCollectors(next: typeof collectors): void { collectors = next; }

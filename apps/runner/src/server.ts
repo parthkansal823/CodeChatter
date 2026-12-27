@@ -93,7 +93,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  * (aud "runner", sub = room id, uid = user); the API has already checked the
  * person's room permissions.
  *
- *   GET  /healthz                   { status, driver, namespace, runtime, ownKernel }
+ *   GET  /healthz                   { status, driver, namespace, runtime, ownKernel, disk }
  *   DELETE /rooms/:id               the room was deleted: its containers, volumes and network go
  *   POST /maintenance/prune         { rooms } the rooms that exist (a "maintenance" token); the rest are removed
  *   POST /rooms/:id/runs            start; streams NDJSON RunnerEvents
@@ -102,7 +102,7 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   GET  /rooms/:id/runs/current    RunSnapshot
  *   POST /rooms/:id/judge           run test cases against a file; streams NDJSON JudgeEvents
  *   POST /rooms/:id/when-broke      find the edit after which a command stopped working; streams NDJSON WhenBrokeEvents
- *   GET  /rooms/:id/sandbox         SandboxStatus (ports, CPU, memory, processes, installs)
+ *   GET  /rooms/:id/sandbox         SandboxStatus (ports, CPU, memory, processes, disk, installs)
  *   POST /rooms/:id/sandbox/restart
  *   POST /rooms/:id/terminals/close  { sessionPrefix }
  *   PUT  /rooms/:id/sandbox/installs  { minutes } allow package installs (ADR 0007)
@@ -201,7 +201,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       // What the driver runs rooms on: Docker, or the cluster (which then needs no Docker at all).
       const up = rooms.kube ? await rooms.kube.core.listNamespace({ limit: 1 }).then(() => true, () => false) : await deps.docker.ping().then(() => true, () => false);
       const status = up ? "ok" : rooms.kube ? "kubernetes unavailable" : "docker unavailable";
-      return json(res, status === "ok" ? 200 : 503, { status, driver: env.RUNNER_DRIVER, namespace: env.SANDBOX_NAMESPACE, runtime: env.SANDBOX_RUNTIME || null, ownKernel: hasOwnKernel(env) });
+      return json(res, status === "ok" ? 200 : 503, { status, driver: env.RUNNER_DRIVER, namespace: env.SANDBOX_NAMESPACE, runtime: env.SANDBOX_RUNTIME || null, ownKernel: hasOwnKernel(env), disk: rooms.disk && { freeMb: rooms.disk.freeMb, low: rooms.disk.low } });
     }
 
     const preview = PREVIEW_PATH.exec(url.pathname);
@@ -290,7 +290,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     }
     if (route === "GET sandbox") {
       const session = rooms.peek(roomId);
-      const status = session ? await session.status() : { running: false, ports: [], cpuPercent: null, memory: null, processes: null };
+      const status = session ? await session.status() : { running: false, ports: [], cpuPercent: null, memory: null, processes: null, disk: null };
       return json(res, 200, { ...status, installs: await rooms.egress.status(roomId), image: rooms.imageInfo(roomId) } satisfies SandboxStatus);
     }
     // The API has checked that the caller may switch the room's network (the owner).
@@ -1047,6 +1047,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   configureRunnerCollectors({
     terminals: () => wss.clients.size,
+    disk: () => ({ free: (rooms.disk?.freeMb ?? Number.NaN) * 1048576, reserve: rooms.disk ? env.SANDBOX_DISK_RESERVE_GB * 1024 ** 3 : Number.NaN }),
     sandboxes: async () => {
       if (rooms.kube) {
         const pods = await rooms.kube.core.listPodForAllNamespaces({ labelSelector: `${LABEL_MANAGED}=1,${LABEL_NAMESPACE}=${env.SANDBOX_NAMESPACE},${LABEL_ROLE}=sandbox` });

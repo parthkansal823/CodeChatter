@@ -6,6 +6,7 @@ import { PassThrough, type Duplex, type Writable } from "node:stream";
 import { AgentChannel } from "./agent-channel.js";
 import { connectAgent } from "./agent-connect.js";
 import { devScriptMounts } from "./dev-scripts.js";
+import { readOnly } from "./disk-limit.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
 import { hasOwnKernel, isUnknownRuntime, missingRuntime, processesOf, runtimeLimits, runtimeShape, serviceHosts } from "./runtime.js";
@@ -61,7 +62,15 @@ export type MayStart = () => Promise<void>;
 /** A room's Docker network (ADR 0007): its sandbox, databases and package proxy are on it. */
 export const roomNetwork = (namespace: string, roomId: string) => `cc-${namespace}-net-${roomId.toLowerCase()}`;
 
-export type ExecOptions = { tty: boolean; cols?: number; rows?: number; env?: string[]; stdin?: boolean };
+export type ExecOptions = {
+  tty: boolean;
+  cols?: number;
+  rows?: number;
+  env?: string[];
+  stdin?: boolean;
+  /** Also in a room that's over its disk limit, where it can delete and not write (disk-limit.ts). Everything else is refused there. */
+  whileFull?: boolean;
+};
 
 /**
  * What a room needs from its sandbox, whichever driver runs it: Docker (this
@@ -70,12 +79,14 @@ export type ExecOptions = { tty: boolean; cols?: number; rows?: number; env?: st
 export interface RoomSandbox {
   readonly roomId: string;
   agent: AgentChannel | null;
+  /** Set while the room is over its disk limit: why nothing but a terminal starts, in words for people. */
+  full: string | null;
   /** Called for each change the agent reports from inside the sandbox. */
   onAgentEvent: (event: AgentEvent) => void;
   /** Called when the agent connection ends (stop, reset, crash). */
   onAgentClosed: () => void;
   /** Start (or reconnect to) it and its agent. Safe to call concurrently. */
-  ensure(): Promise<void>;
+  ensure(whileFull?: boolean): Promise<void>;
   /**
    * What the room's services (databases, package proxy) need before they start, without
    * starting the sandbox: its network on Docker, its namespace on Kubernetes.
@@ -85,8 +96,8 @@ export interface RoomSandbox {
   exec(cmd: string[], options: ExecOptions): Promise<ExecHandle>;
   /** Start it again from nothing but its volumes (out of processes, stuck). */
   reset(): Promise<void>;
-  /** Stop it (idle). The volumes, and so the files, stay. */
-  stop(): Promise<void>;
+  /** Stop it (idle), or `atOnce`, without asking. The volumes, and so the files, stay. */
+  stop(atOnce?: boolean): Promise<void>;
   stats(): Promise<ContainerStats | null>;
   processes(): Promise<{ current: number; limit: number } | null>;
 }
@@ -119,6 +130,7 @@ export type ContainerStats = {
   pids_stats?: { current?: number; limit?: number };
   cpu_stats?: { cpu_usage?: { total_usage?: number }; system_cpu_usage?: number; online_cpus?: number };
   memory_stats?: { usage?: number; limit?: number; stats?: { inactive_file?: number } };
+  blkio_stats?: { io_service_bytes_recursive?: { op: string; value: number }[] | null };
 };
 
 const isUp = async (container: Docker.Container) => (await container.inspect().catch(missingAsNull))?.State.Running === true;
@@ -134,6 +146,7 @@ export class Sandbox implements RoomSandbox {
   readonly home: string;
   readonly network: string;
   agent: AgentChannel | null = null;
+  full: string | null = null;
   /** Called for each change the agent reports from inside the sandbox. */
   onAgentEvent: (event: AgentEvent) => void = () => {};
   /** Called when the agent connection ends (stop, reset, crash). */
@@ -165,8 +178,9 @@ export class Sandbox implements RoomSandbox {
   }
 
   /** Start (or reconnect to) the container and its agent. Safe to call concurrently. */
-  ensure(): Promise<void> {
+  ensure(whileFull = false): Promise<void> {
     if (this.agent?.alive && this.container) return Promise.resolve();
+    if (this.full && !whileFull) return Promise.reject(new SandboxUnavailableError(this.full));
     this.starting ??= this.start().finally(() => (this.starting = null));
     return this.starting;
   }
@@ -174,10 +188,11 @@ export class Sandbox implements RoomSandbox {
   /** Run a process as the sandbox user. TTY for terminals and runs, so programs behave interactively. */
   async exec(cmd: string[], options: ExecOptions): Promise<ExecHandle> {
     const stdin = options.stdin ?? true;
-    await this.ensure();
+    if (this.full && !options.whileFull) throw new SandboxUnavailableError(this.full);
+    await this.ensure(options.whileFull);
     const size: [number, number] | undefined = options.tty ? [options.rows ?? 24, options.cols ?? 80] : undefined;
     const exec = await this.container!.exec({
-      Cmd: cmd,
+      Cmd: this.full ? readOnly(cmd) : cmd,
       User: USER,
       WorkingDir: "/workspace",
       Env: [...USER_ENV, ...this.roomEnv, ...(options.env ?? [])],
@@ -216,7 +231,7 @@ export class Sandbox implements RoomSandbox {
     await container.kill().catch(() => {});
     await container.wait().catch(() => {});
     this.container = null;
-    await this.ensure().finally(() => (this.restarting = false));
+    await this.ensure(true).finally(() => (this.restarting = false));
   }
 
   /** Docker's stats for the container, or null if it isn't running. */
@@ -265,12 +280,12 @@ export class Sandbox implements RoomSandbox {
   }
 
   /** Stop the container (idle). The volume, and so the files, stay. */
-  async stop(): Promise<void> {
+  async stop(atOnce = false): Promise<void> {
     this.agent?.close(new Error("sandbox stopped"));
     this.agent = null;
     const container = this.container ?? this.docker.getContainer(this.name);
     this.container = null;
-    await container.stop({ t: 3 }).catch(() => {});
+    await (atOnce ? container.kill() : container.stop({ t: 3 })).catch(() => {});
   }
 
   private async start(): Promise<void> {
