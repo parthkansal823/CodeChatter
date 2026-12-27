@@ -11,6 +11,38 @@ import { Workspace } from "./workspace.js";
 const binary = (size: number) => Buffer.alloc(size, 0);
 const kinds = (events: Array<{ ev: string }>) => events.map((event) => event.ev);
 
+describe("Workspace.vanished", () => {
+  let root: string;
+  let workspace: Workspace;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "cc-workspace-"));
+    workspace = new Workspace(root);
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it("tells the room of files and folders removed before the folder was watched", async () => {
+    await workspace.write("new/tree/deep/one.txt", "1");
+    await workspace.write("new/tree/two.txt", "2");
+    await workspace.write("new/emptied/three.txt", "3");
+    await workspace.write("new/stays.txt", "4");
+    await workspace.write("newer/elsewhere.txt", "5");
+    rmSync(join(root, "new/tree"), { recursive: true });
+    rmSync(join(root, "new/emptied/three.txt"));
+    rmSync(join(root, "newer/elsewhere.txt"));
+    // The files first, then their folders from the inside out. One that's only been emptied stays, and so does another folder's file.
+    expect(await workspace.vanished("new")).toEqual(["new/tree/deep/one.txt", "new/tree/two.txt", "new/emptied/three.txt", "new/tree/deep", "new/tree"]);
+    // Said once.
+    expect(await workspace.vanished("new")).toEqual([]);
+  });
+
+  it("says nothing of what's there, or of what the room removed itself", async () => {
+    await workspace.write("new/a.txt", "1");
+    await workspace.write("new/gone/b.txt", "2");
+    await workspace.delete("new/gone");
+    expect(await workspace.vanished("new")).toEqual([]);
+  });
+});
+
 describe("Workspace.inspect", () => {
   let root: string;
   let workspace: Workspace;

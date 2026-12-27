@@ -172,6 +172,22 @@ export class Workspace {
     return out;
   }
 
+  /**
+   * What the room has in a folder that's no longer there: its files, then the folders that went with them, the deepest first. For a folder that has only
+   * just been watched, as what a program removed before that made no event. The room's own writes must not be under way: a file is known before it's written.
+   */
+  async vanished(relDir: string): Promise<string[]> {
+    const missing = async (rel: string) => (await lstat(this.resolve(rel)).catch(() => null)) === null;
+    const files: string[] = [];
+    const folders = new Set<string>();
+    for (const path of [...this.known.keys()].filter((known) => known.startsWith(`${relDir}/`))) {
+      if (!(await missing(path))) continue;
+      files.push(...this.forget(path));
+      for (let dir = posix.dirname(path); dir !== relDir && !folders.has(dir) && (await missing(dir)); dir = posix.dirname(dir)) folders.add(dir);
+    }
+    return [...files, ...[...folders].sort().reverse()];
+  }
+
   /** Drop a path (and everything under it) from `known`; returns the files that were known. */
   private forget(rel: string): string[] {
     const gone: string[] = [];

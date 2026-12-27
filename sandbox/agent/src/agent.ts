@@ -27,6 +27,9 @@ function emit(event: AgentEvent): void {
   process.stdout.write(`${JSON.stringify(event)}\n`);
 }
 
+// Ops run strictly in order: a delete sent after a write must land after it.
+let queue: Promise<void> = Promise.resolve();
+
 const watcher = new TreeWatcher(workspace.root, async (paths) => {
   for (const path of paths) {
     const { events, isDir, gone } = await workspace.inspect(path).catch((error: Error) => ({
@@ -40,6 +43,10 @@ const watcher = new TreeWatcher(workspace.root, async (paths) => {
       // files whose events came before the folder was watched.
       await watcher.watchTree(path);
       for (const file of await workspace.listFiles(path)) (await workspace.inspect(file)).events.forEach(emit);
+      // And a program may already have removed some of what the room put in it. Looked at between the room's writes, not during one.
+      const looked = queue.then(async () => (await workspace.vanished(path)).forEach((gone) => emit({ ev: "removed", path: gone })));
+      queue = looked.catch(() => {});
+      await queue;
     } else if (gone && (watcher.isWatching(path) || events.some((event) => event.ev === "removed" && event.path !== path))) {
       // It was a folder (one being watched, or so new that only the files in it say so). Told of after the files that were in it: an empty one would stay in the room.
       watcher.unwatch(path);
@@ -74,8 +81,6 @@ new ReflogWatcher(workspace.root, emit).start();
 startRelay();
 gateway.start();
 
-// Ops run strictly in order: a delete sent after a write must land after it.
-let queue: Promise<void> = Promise.resolve();
 createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", (line) => {
   if (!line.trim()) return;
   let op: AgentOp | TunnelOp;
