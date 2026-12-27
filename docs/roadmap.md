@@ -12,10 +12,10 @@ Both this page and pending.md are updated after every finished piece.
 
 ## Where we are (2026-12-27)
 
-The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting, and changing the old secrets.
+The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Choosing the next piece from the owner's ideas and the improvements in [pending.md](pending.md).
+- Signing out ends everything that sign-in had open: a video call and an app's preview too, which carried on until now.
 
 **Next, in this order**
 1. The owner's ideas and the improvements in [pending.md](pending.md), one at a time.
@@ -23,7 +23,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 **Waiting for the owner**
 - A yes to installing `@better-auth/sso`, for single sign-on.
-- Changing v1's old secrets, choosing hosting, and legal advice before real candidates are recorded.
+- Choosing hosting, and legal advice before real candidates are recorded.
 
 **Finished lately**
 

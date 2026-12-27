@@ -77,6 +77,3 @@ e2e-logs/
 # Load test output (apps/collab/test/load.mjs)
 apps/collab/test/load-report.json
 apps/collab/load-*.log
-
-# What v1 left that git never had (its .env): this machine only, delete it once its secrets are changed
-/v1-backup/

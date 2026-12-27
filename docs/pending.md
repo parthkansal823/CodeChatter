@@ -26,11 +26,10 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - **Push** the new commits (Claude commits, you push), then say how the CI run on GitHub went: it can't be read from here.
 - **Keep a copy of `DATA_KEY`** from `.env` in a password manager. Claude made one on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat, interviews, files and saved keys there can't be read.
 - **Say yes or no to installing `@better-auth/sso`:** single sign-on for companies needs it.
-- **Point dev mail at Mailpit:** `.env` sends through real Gmail, so tests that invite people send real mail to addresses that don't exist. Set `SMTP_HOST=localhost`, `SMTP_PORT=1025` and empty `SMTP_USER`/`SMTP_PASS` unless you're testing real delivery. `org-rules` already does this for itself; `org-members` and the interview suites don't.
+- **Put the new Google secret in `.env`** (`GOOGLE_CLIENT_SECRET`): it still has the one v1 used, so signing in with Google stops working here once Google drops the old one. Restart the API afterwards.
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
   - make a `DATA_KEY` for the server, and keep a copy somewhere else (`docs/deploy.md`, "The data key");
-  - change every secret v1 used, where each was made: Google's and GitHub's sign-in, Gmail, and the MongoDB Atlas account (its database is already gone). Their names are in `v1-backup/server.env`, on your disk only; delete that folder once they're changed;
   - add the Google OAuth callback (`http://localhost:8080/api/auth/callback/google`);
   - choose hosting (`docs/deploy.md`).
 - **Later:** `prom-client` was deprecated in August 2026 in favour of `@prometheus-io/client`, so moving to it is a package change for you to approve. (Installing `prom-client` made pnpm keep two copies of drizzle; `@opentelemetry/api` at the root fixed that, with your OK.)

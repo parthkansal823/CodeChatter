@@ -827,7 +827,7 @@ What's left is in `docs/pending.md` under step 11.
 - ✅ **Cutover from v1** (2026-12-27; the owner left the choice to Claude): v2 starts fresh.
   - **Its database:** the address in v1's settings no longer exists (no DNS record for the Atlas cluster), so there were no accounts, rooms or chats to move. Its folder of rooms held one empty file.
   - **Deleted:** `client/`, `server/`, and v1's `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml` and `ruff.toml` at the root. The last commit with them is `f4753fa`.
-  - **Kept:** `server/.env`, which git never had, as `v1-backup/server.env` on the owner's machine (git and Docker ignore it), so the old secrets can be found and changed.
+  - **Its settings file,** which git never had, was kept on the owner's machine until they had changed the secrets in it, and then deleted (both 27 December).
   - **Sign-in:** the code that took v1's PBKDF2 passwords is gone (`packages/auth/src/password.ts`). No account used it.
   - **Tests:** auth 39 unit tests, `wrong-passwords` 21/21, `account-security` 32/32 and `auth-flow` 11/11.
 - ✅ **No AI is shown a secret** (2026-12-27): keys and passwords are swapped for marks before anything goes to a model, and put back when the AI edits the file they came from. Before, some ways of asking took out what looked like a key, and others sent it: the open file was one.
@@ -2817,6 +2817,5 @@ A real cluster normally needs privileged containers. Those can't be given to cod
 
 ## Housekeeping (owner actions)
 
-- Change every secret v1 used (`v1-backup/server.env` has their names) before any deployment.
 - Add `http://localhost:8080/api/auth/callback/google` to the Google OAuth client. Create a GitHub OAuth App to enable GitHub sign-in.
 - Choose hosting: Azure for Students with a college email, or your own PC with Tailscale Funnel. See `docs/deploy.md`.

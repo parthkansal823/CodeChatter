@@ -385,7 +385,7 @@ the shared dev database.
 - **The app containers run as the unprivileged `node` user.**
 - **Images never contain `.env` files or spikes.** The Dockerfile has its own allow-list ignore file.
 
-**Before the first deploy, rotate every secret the old app (v1) used:** the Google and GitHub client secrets, the Gmail sign-in, and the database's. Their names are in `v1-backup/server.env` on the owner's machine, which can go once they're changed. Put the new values in `infra/.env.production` only.
+**Use new secrets, never the old app's (v1).** Its Google and GitHub client secrets, Gmail sign-in and database password were changed on 27 December. Put the server's in `infra/.env.production` only.
 
 ## The data key
 
