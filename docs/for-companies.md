@@ -138,7 +138,7 @@ pnpm --filter @codechatter/api admin:grant someone@example.com
 
 - [Deploying](deploy.md): one server, or Kubernetes, with backups and restoring
 - [Settings](configuration.md): every one, and its default
-- [Security](security.md): how rooms and data are kept apart, and what's encrypted. Code, chat and keys are, in the database and its backups, with a key only the server has.
+- [Security](security.md): how rooms and data are kept apart, and what's encrypted. Code, chat, interviews and keys are, in the database and its backups, with a key only the server has.
 - [Metrics](metrics.md): what to watch, with a dashboard and alerts
 
 ## Not there yet

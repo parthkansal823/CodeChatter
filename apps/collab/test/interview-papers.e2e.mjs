@@ -287,6 +287,12 @@ try {
   record("aDesignWaitsForAMark", liveMarked.body.score.unmarked >= 1);
   record("itKnowsWhoSaidWhatAboutTheAnswer", liveMarked.body.answers.some((answer) => answer.text === "Boxes and arrows."));
 
+  // The paper is one sealed text (ADR 0013), so asking reads it and writes it back.
+  const asked = (await seenBy(c2, liveRoom)).body.paper.length;
+  const together = await Promise.all(["One", "Two", "Three"].map((title) => api(c1, asks, "POST", { adhoc: { kind: "short", title } })));
+  const afterTogether = (await seenBy(c2, liveRoom)).body.paper;
+  record("askedAtTheSameMomentNoneIsLost", together.every((one) => one.status === 201) && afterTogether.length === asked + 3 && new Set(afterTogether.map((item) => item.id)).size === afterTogether.length, afterTogether.map((item) => `${item.id} ${item.title}`).join(", "));
+
   // The interviewer decides about the AI.
   const complete = (cookie) => api(cookie, `/api/rooms/${liveRoom}/ai/complete`, "POST", { path: "a.py", language: "python", prefix: "print(", suffix: "" });
   const chat = async () => {

@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Env } from "../config/env.js";
 import { DB, ENV, ROOM_FILES } from "../infra/tokens.js";
+import type { InterviewRow } from "./interview-vault.js";
 import { InterviewsService } from "./interviews.service.js";
 
 const CLEANUP_MS = 60 * 60_000;
@@ -59,10 +60,9 @@ export class InterviewRecordingsService implements OnModuleInit, OnModuleDestroy
   }
 
   /** The sitting this person may send a clip of now, or why not: asked before the clip is read, so nobody else can fill the server's memory with one. */
-  async sittingFor(roomId: string, userId: string, stream: RecordingStream): Promise<typeof schema.interviews.$inferSelect> {
+  async sittingFor(roomId: string, userId: string, stream: RecordingStream): Promise<InterviewRow> {
     this.requireFiles();
-    const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.roomId, roomId)).limit(1);
-    if (!row) throw new NotFoundException("This room isn't an interview.");
+    const row = await this.interviews.ofRoom(roomId);
     if (row.candidateUserId !== userId) throw new ForbiddenException("Only the candidate's page sends this.");
     if (!row.recordingConsentAt) throw new ConflictException("Nobody has agreed to being recorded here.");
     if (!(stream === "webcam" ? row.recordWebcam : row.recordScreen)) throw new ConflictException("This assessment doesn't record that.");

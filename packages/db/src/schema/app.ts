@@ -15,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { sealedBytes, sealedText } from "../sealed-columns.js";
+import { sealedBytes, sealedJson, sealedText } from "../sealed-columns.js";
 import type { SealedText } from "../vault.js";
 import { organization, user } from "./auth.js";
 
@@ -290,7 +290,7 @@ export const webhooks = pgTable(
   {
     id: uuidv7Pk(),
     orgId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
-    url: text().notNull(),
+    url: sealedText<"webhook-url">().notNull(),
     secretSealed: sealedText<"webhook">().notNull(),
     /** Local E2E fixtures belong to one opted-in dev worker; ordinary workers must not claim them. */
     privateTestOwner: text(),
@@ -429,16 +429,16 @@ export const interviewQuestions = pgTable(
     /** What it's worth in a paper. */
     marks: integer().notNull().default(1),
     /** Multiple choice: the options, and which are right. */
-    choices: jsonb().$type<Array<{ id: string; text: string; correct: boolean }>>().notNull().default([]),
+    choices: sealedJson<"question", Array<{ id: string; text: string; correct: boolean }>>().notNull().default(sql`'[]'::jsonb`),
     /** Short answers and system designs: what a good one says, for whoever marks it. */
-    modelAnswer: text().notNull().default(""),
+    modelAnswer: sealedText<"question">().notNull().default(sql`''`),
     /** Markdown, shown to the candidate. */
-    prompt: text().notNull().default(""),
+    prompt: sealedText<"question">().notNull().default(sql`''`),
     /** The file the tests run (coding). */
     file: text().notNull(),
-    starterFiles: jsonb().$type<Array<{ path: string; content: string }>>().notNull(),
-    tests: jsonb().$type<Array<{ id: string; input: string; expected: string; hidden: boolean }>>().notNull().default([]),
-    rubric: jsonb().$type<Array<{ id: string; label: string }>>().notNull().default([]),
+    starterFiles: sealedJson<"question", Array<{ path: string; content: string }>>().notNull(),
+    tests: sealedJson<"question", Array<{ id: string; input: string; expected: string; hidden: boolean }>>().notNull().default(sql`'[]'::jsonb`),
+    rubric: sealedJson<"question", Array<{ id: string; label: string }>>().notNull().default(sql`'[]'::jsonb`),
     durationMinutes: integer().notNull().default(60),
     timeLimitMs: integer().notNull().default(2000),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
@@ -502,8 +502,8 @@ export const interviews = pgTable(
     mode: text().$type<"interview" | "assessment">().notNull().default("interview"),
     batchId: uuid().references(() => interviewBatches.id, { onDelete: "set null" }),
     /** This candidate's questions, in their order, right answers included. Empty for one coding question (`question`). */
-    paper: jsonb()
-      .$type<
+    paper: sealedJson<
+        "interview",
         Array<{
           id: string;
           bankId: string | null;
@@ -524,7 +524,7 @@ export const interviews = pgTable(
         }>
       >()
       .notNull()
-      .default([]),
+      .default(sql`'[]'::jsonb`),
     /** Whether the candidate may use the AI: the interviewer's call, and they can change it as it runs. */
     aiAllowed: boolean().notNull().default(false),
     /** An assessment can be started in this window. */
@@ -540,7 +540,7 @@ export const interviews = pgTable(
     /** Whether the AI may look at stills from the recording, which the candidate is told before they agree. */
     aiReviewRecording: boolean().notNull().default(false),
     /** The AI's latest reading, for interviewers. It points; a person decides. */
-    aiReview: jsonb().$type<{
+    aiReview: sealedJson<"interview", {
       at: string;
       model: string;
       summary: string;
@@ -554,8 +554,9 @@ export const interviews = pgTable(
     beatNetwork: text(),
     beatAt: timestamp({ withTimezone: true }),
     /** The questions as they were when it was scheduled, hidden tests and rubric included. */
-    question: jsonb()
-      .$type<{
+    question: sealedJson<
+      "interview",
+      {
         title: string;
         prompt: string;
         file: string;
@@ -563,8 +564,8 @@ export const interviews = pgTable(
         tests: Array<{ id: string; input: string; expected: string; hidden: boolean }>;
         rubric: Array<{ id: string; label: string }>;
         timeLimitMs: number;
-      }>()
-      .notNull(),
+      }
+    >().notNull(),
     candidateName: text().notNull(),
     candidateEmail: text(),
     interviewerId: text().references(() => user.id, { onDelete: "set null" }),
@@ -602,10 +603,10 @@ export const interviewScorecards = pgTable(
     id: uuidv7Pk(),
     interviewId: uuid().notNull().references(() => interviews.id, { onDelete: "cascade" }),
     interviewerId: text().references(() => user.id, { onDelete: "set null" }),
-    scores: jsonb().$type<Array<{ id: string; score: number | null; note: string }>>().notNull().default([]),
+    scores: sealedJson<"scorecard", Array<{ id: string; score: number | null; note: string }>>().notNull().default(sql`'[]'::jsonb`),
     overall: integer(),
     recommendation: text().$type<"yes" | "maybe" | "no">(),
-    notes: text().notNull().default(""),
+    notes: sealedText<"scorecard">().notNull().default(sql`''`),
     submittedAt: timestamp({ withTimezone: true }),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
@@ -624,8 +625,8 @@ export const interviewAnswers = pgTable(
       .notNull()
       .references(() => interviews.id, { onDelete: "cascade" }),
     questionId: text().notNull(),
-    choiceIds: jsonb().$type<string[]>().notNull().default([]),
-    text: text().notNull().default(""),
+    choiceIds: sealedJson<"answer", string[]>().notNull().default(sql`'[]'::jsonb`),
+    text: sealedText<"answer">().notNull().default(sql`''`),
     awarded: integer(),
     ...timestamps,
   },
@@ -688,11 +689,8 @@ export const interviewRuns = pgTable(
     questionId: text(),
     path: text().notNull(),
     /** Set when the program didn't compile. */
-    compileError: text(),
-    results: jsonb()
-      .$type<Array<{ id: string; hidden: boolean; verdict: string; stdout: string; stderr: string; timeMs: number }>>()
-      .notNull()
-      .default([]),
+    compileError: sealedText<"interview-run">(),
+    results: sealedJson<"interview-run", Array<{ id: string; hidden: boolean; verdict: string; stdout: string; stderr: string; timeMs: number }>>().notNull().default(sql`'[]'::jsonb`),
     passed: integer().notNull().default(0),
     total: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -721,7 +719,7 @@ export const aiTraces = pgTable(
     firstMs: integer(),
     totalMs: integer().notNull(),
     /** Sealed JSON, as one string. Traces from before that are the list itself. */
-    input: jsonb().$type<SealedText<"trace"> | Array<{ role: string; content: string }>>().notNull(),
+    input: sealedJson<"trace", Array<{ role: string; content: string }>>().notNull(),
     output: sealedText<"trace">().notNull().default(sql`''`),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

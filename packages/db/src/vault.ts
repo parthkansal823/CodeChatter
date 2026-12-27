@@ -29,12 +29,23 @@ export type SealedKind =
   | "github-webhook" // by room
   | "github-token" // by person
   | "org-ai" // an organisation's AI key, by organisation
+  | "question" // in an organisation's bank, by organisation
+  | "interview" // its questions with their answers and hidden tests, and the AI's reading of it, by room
+  | "answer" // a candidate's, by interview
+  | "interview-run" // what each test printed, by interview
+  | "scorecard" // an interviewer's scores and notes, by interview
   | "file" // a room's binary file or a recording, in the object store, by its name there
-  | "webhook"; // an organisation's webhook secret, by organisation
+  | "webhook" // an organisation's webhook secret, by organisation
+  | "webhook-url"; // where it goes: with Slack and Discord, whoever has the address may post. By organisation
 
 declare const sealedAs: unique symbol;
 export type SealedBytes<K extends SealedKind> = { readonly [sealedAs]: K; readonly as: "bytes" };
 export type SealedText<K extends SealedKind> = { readonly [sealedAs]: K; readonly as: "text" };
+/** JSON is sealed as one text, whatever `T` is. Never a string: that's how a sealed one is known. */
+export type SealedJson<K extends SealedKind, T extends object> = { readonly [sealedAs]: K; readonly as: "json"; readonly of: T };
+/** A row whose sealed columns have been opened. */
+export type Opened<Row> = { [Column in keyof Row]: OpenedValue<Row[Column]> };
+type OpenedValue<Value> = Value extends { readonly [sealedAs]: SealedKind; readonly as: "json"; readonly of: infer T } ? T : Value extends { readonly [sealedAs]: SealedKind; readonly as: "text" } ? string : Value;
 
 /** Says what to do about it. Never has a key or any content in it. */
 export class VaultError extends Error {
@@ -100,6 +111,15 @@ export class Vault {
     if (!sealed) return text;
     const bytes = Buffer.from(sealed[2]!, "base64url");
     return isSealed(bytes) ? Buffer.from(this.open(kind, of, bytes)).toString("utf8") : text;
+  }
+
+  sealJson<K extends SealedKind, T extends object>(kind: K, of: string, plain: T): SealedJson<K, T> {
+    return (this.on ? this.sealText(kind, of, JSON.stringify(plain)) : plain) as unknown as SealedJson<K, T>;
+  }
+
+  openJson<K extends SealedKind, T extends object>(kind: K, of: string, stored: SealedJson<K, T>): T {
+    const json = stored as unknown as T | string;
+    return typeof json === "string" ? (JSON.parse(this.openText(kind, of, json as unknown as SealedText<K>)) as T) : json;
   }
 
   /** For a list, where one that can't be opened shouldn't hide the rest. */

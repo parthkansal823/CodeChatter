@@ -67,7 +67,7 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       const repo = await tx.query.roomRepos.findFirst({ where: eq(schema.roomRepos.roomId, parsed.roomId), columns: { files: true } });
       // An interview's room starts with its question's files.
       const interview = repo ? null : await tx.query.interviews.findFirst({ where: eq(schema.interviews.roomId, parsed.roomId), columns: { question: true } });
-      const files = interview ? interview.question.starterFiles : repo ? (JSON.parse(gunzipSync(vault.openBytes("repository", parsed.roomId, repo.files)).toString("utf8")) as Array<{ path: string; content: string }>) : templateFiles(room?.templateId);
+      const files = interview ? vault.openJson("interview", parsed.roomId, interview.question).starterFiles : repo ? (JSON.parse(gunzipSync(vault.openBytes("repository", parsed.roomId, repo.files)).toString("utf8")) as Array<{ path: string; content: string }>) : templateFiles(room?.templateId);
       const seeded = new Y.Doc();
       initDoc(seeded, room?.templateId ?? "blank", files);
       const update = Y.encodeStateAsUpdate(seeded);

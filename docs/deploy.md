@@ -389,7 +389,7 @@ the shared dev database.
 
 ## The data key
 
-`DATA_KEY` encrypts the code, chat and keys in the database, and the files and recordings in the object store ([what it covers](security.md#secrets)).
+`DATA_KEY` encrypts the code, chat, interviews and keys in the database, and the files and recordings in the object store ([what it covers](security.md#secrets)).
 
 **Keep a copy of it in a password manager.** Without it, neither the database nor any backup of it can be read, by anyone. Don't keep it beside the backups.
 
@@ -408,7 +408,7 @@ With several copies of a service, restart in two steps, so that none meets a key
 - When few people are on, have Postgres write its tables afresh. Each is locked while it's done:
 
   ```sh
-  dc exec postgres psql -U codechatter -c "vacuum full doc_updates" -c "vacuum full doc_snapshots" -c "vacuum full checkpoints" -c "vacuum full messages" -c "vacuum full ai_traces" -c "vacuum full rooms" -c "vacuum full room_repos" -c "vacuum full notifications"
+  dc exec postgres psql -U codechatter -c "vacuum full doc_updates" -c "vacuum full doc_snapshots" -c "vacuum full checkpoints" -c "vacuum full messages" -c "vacuum full ai_traces" -c "vacuum full rooms" -c "vacuum full room_repos" -c "vacuum full notifications" -c "vacuum full interviews" -c "vacuum full interview_questions" -c "vacuum full interview_answers" -c "vacuum full interview_runs" -c "vacuum full interview_scorecards" -c "vacuum full webhooks"
   ```
 
 ## Interviews and assessments

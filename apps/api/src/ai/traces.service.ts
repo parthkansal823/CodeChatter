@@ -53,7 +53,7 @@ export class AiTraces implements OnModuleInit, OnModuleDestroy {
       estimated: trace.estimated,
       firstMs: trace.firstMs,
       totalMs: trace.totalMs,
-      input: seal(JSON.stringify(trace.input)),
+      input: this.handle.vault.sealJson("trace", trace.roomId, trace.input),
       output: seal(trace.output),
     });
   }

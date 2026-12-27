@@ -1,4 +1,4 @@
-# ADR 0013: Code, chat, files and keys are encrypted at rest
+# ADR 0013: Code, chat, interviews, files and keys are encrypted at rest
 
 - **Status:** Accepted (2026-12-27). Builds on ADR 0005 (live documents).
 - **Code:** `packages/db/src/vault.ts` (sealing and opening), `sealed-columns.ts` (the column types), `data-keys.ts` (the check at start), and `apps/api/src/vault/` (kept keys, and sealing what was written before)
@@ -15,7 +15,7 @@ A room's files are in Postgres: every edit, a snapshot of each document, the che
 
 **A key for each room and each kind of thing,** worked out from `DATA_KEY` with HKDF: a room's documents, its checkpoints, its chat, an organisation's AI key, a person's GitHub token. The encryption is AES-256-GCM, which also notices changes. Something copied into another room's row doesn't open there.
 
-**Forgetting doesn't compile.** Sealed columns have types of their own (`SealedBytes<"doc">`, `SealedText<"chat">`). They take nothing that isn't sealed, and what's read from them is no use until it's opened. A test compares the columns with the list that gets sealed again, so a new one can't be missed.
+**Forgetting doesn't compile.** Sealed columns have types of their own (`SealedBytes<"doc">`, `SealedText<"chat">`, `SealedJson<"interview", …>`). They take nothing that isn't sealed, and what's read from them is no use until it's opened. A test compares the columns with the list that gets sealed again, so a new one can't be missed.
 
 **Compressed first.** Postgres compresses large values, and can't once they're encrypted. So the vault does it before. On the development database the checkpoints went from 30 MB to 18 MB.
 
@@ -24,6 +24,10 @@ A room's files are in Postgres: every edit, a snapshot of each document, the che
 **A wrong key stops the server.** The database remembers which keys it has things sealed with, by an id that says nothing about them. Without one of those, the API and collab don't start, and say which is missing. Otherwise rooms would fail to open, one at a time, and new ones would be sealed with something else. In production there's no starting without a key.
 
 **What can't be opened is never written over.** A document that doesn't open isn't loaded, so it isn't started again from its template and saved. In a chat, one message that can't be read says so, and the rest are shown.
+
+**Interviews are opened in one place,** `interview-vault.ts`: the question bank under its organisation's key, a sitting's questions and the AI's reading of it under its room's, and answers, test runs and scorecards under the interview's. A paper is one sealed text, so the database can't add a question to it. The API reads and writes it with the row held instead, and two interviewers asking at the same moment both count.
+
+**A webhook's address is a key too.** With Slack and Discord, whoever has it may post, so it's sealed like the signing secret.
 
 **Files in the object store are sealed the same way,** each with a key of its own, worked out from its name there. One copied over another doesn't open. They aren't compressed: pictures and video are already.
 
@@ -42,7 +46,7 @@ A room's files are in Postgres: every edit, a snapshot of each document, the che
 ## What isn't covered
 
 - **Names and lists:** people, emails, rooms, organisations, checkpoints' names, who did what and when.
-- **Interviews:** questions, answers, results of runs, scorecards. They hold code, and are the next to do.
+- **Facts about an interview:** questions' titles and tags, candidates' names and emails, times, marks, overall scores and recommendations, and the record of what happened. The app sorts and counts by them.
 - **A file's name, size and type in the object store.** The name has the file's SHA-256 in it, so someone with a copy of the store can tell whether a room has a file that they have too.
 - **A room's sandbox.** Programs need real files, on the server's disk. Encrypt that disk.
 - **What's on its way:** edits pass between collab servers through Valkey, and events that start automations wait there for a moment. Both stay on the server's private network.

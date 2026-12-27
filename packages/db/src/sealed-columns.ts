@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { customType, type AnyPgColumn } from "drizzle-orm/pg-core";
 
-import type { SealedBytes, SealedKind, SealedText } from "./vault.js";
+import type { SealedBytes, SealedJson, SealedKind, SealedText } from "./vault.js";
 
 /** `bytea` that holds only what the vault sealed (vault.ts): `handle.vault.sealBytes(kind, of, bytes)`. */
 export const sealedBytes = <K extends SealedKind>() =>
@@ -17,6 +17,14 @@ export const sealedText = <K extends SealedKind>() =>
     dataType: () => "text",
     toDriver: (value) => value as unknown as string,
     fromDriver: (value) => value as unknown as SealedText<K>,
+  })();
+
+/** `jsonb` that holds only what the vault sealed: `handle.vault.sealJson(kind, of, value)`. Queries can't look inside it. */
+export const sealedJson = <K extends SealedKind, T extends object>() =>
+  customType<{ data: SealedJson<K, T>; driverData: string }>({
+    dataType: () => "jsonb",
+    toDriver: (value) => JSON.stringify(value),
+    fromDriver: (value) => value as unknown as SealedJson<K, T>,
   })();
 
 const isSealed = (column: AnyPgColumn): SQL => sql`substring(${column} from 1 for 4) = '\\x00004343'::bytea`;

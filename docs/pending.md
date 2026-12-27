@@ -11,7 +11,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-27)
 
-- **Claude:** the rest of encryption at rest ([ADR 0013](adr/0013-encryption-at-rest.md)): interviews' questions, answers, runs and scorecards, and binary files and recordings, encrypted by the app before they reach the object store.
+- Nothing half done. Encryption at rest is finished ([ADR 0013](adr/0013-encryption-at-rest.md) says what it leaves out, and why).
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -24,7 +24,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Your actions
 
 - **Push** the new commits (Claude commits, you push), then say how the CI run on GitHub went: it can't be read from here.
-- **Keep a copy of `DATA_KEY`** from `.env` in a password manager. Claude made one on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat and saved keys there can't be read.
+- **Keep a copy of `DATA_KEY`** from `.env` in a password manager. Claude made one on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat, interviews, files and saved keys there can't be read.
 - **Say yes or no to installing `@better-auth/sso`:** single sign-on for companies needs it.
 - **Point dev mail at Mailpit:** `.env` sends through real Gmail, so tests that invite people send real mail to addresses that don't exist. Set `SMTP_HOST=localhost`, `SMTP_PORT=1025` and empty `SMTP_USER`/`SMTP_PASS` unless you're testing real delivery. `org-rules` already does this for itself; `org-members` and the interview suites don't.
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.

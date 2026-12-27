@@ -1,4 +1,4 @@
-import { schema, Vault, type SealedBytes, type SealedText } from "@codechatter/db";
+import { schema, Vault, type SealedBytes, type SealedJson, type SealedText } from "@codechatter/db";
 import { getTableColumns, is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
@@ -20,10 +20,10 @@ describe("sealing again under the newest key", () => {
       .flatMap((one) => (is(one, PgTable) ? [one as PgTable] : []))
       .flatMap((table) =>
         Object.values(getTableColumns(table))
-          .filter((column) => column.columnType === "PgCustomColumn" && ["bytea", "text"].includes(column.getSQLType()))
+          .filter((column) => column.columnType === "PgCustomColumn" && ["bytea", "text", "jsonb"].includes(column.getSQLType()))
           .map((column) => `${getTableConfig(table).name}.${column.name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`),
       );
-    expect(sealed.length).toBeGreaterThan(8);
+    expect(sealed.length).toBeGreaterThan(24);
     const covered = SEALED_PLACES.map((place) => `${place.table}.${place.column}`);
     expect(sealed.filter((name) => !covered.includes(name))).toEqual([]);
   });
@@ -48,6 +48,18 @@ describe("sealing again under the newest key", () => {
     expect(resealed(place, { owner: "org1", value: sealToken("x".repeat(40), "sk-one", "org-ai-key v1") }, both, box)).toEqual({ next: null, unreadable: 1 });
     // Not sealed at all: someone else wrote it there.
     expect(resealed(place, { owner: "org1", value: "sk-planted" }, both, box)).toEqual({ next: null, unreadable: 1 });
+  });
+
+  it("takes JSON as it was before there was a key, and from an older one", () => {
+    const place = placeOf("interviews", "paper");
+    const paper = [{ id: "q1", prompt: "Reverse a string" }];
+    // The query reads either as text.
+    for (const value of [JSON.stringify(paper), String(older.sealJson("interview", "ROOM01", paper))]) {
+      const { next, unreadable } = resealed(place, { owner: "ROOM01", value }, both, box);
+      expect(unreadable).toBe(0);
+      expect(new Vault("a".repeat(40)).openJson("interview", "ROOM01", next as SealedJson<"interview", typeof paper>)).toEqual(paper);
+    }
+    expect(resealed(place, { owner: "ROOM02", value: String(older.sealJson("interview", "ROOM01", paper)) }, both, box)).toEqual({ next: null, unreadable: 1 });
   });
 
   it("goes into a room's settings, and changes nothing else there", () => {

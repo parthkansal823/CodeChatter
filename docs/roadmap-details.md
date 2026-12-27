@@ -233,7 +233,7 @@ Tests:
     - errors say what to do ("ollama pull …", "start Ollama")
     - a smaller context by default, so small models don't silently lose their instructions
   - ✅ Claude, or any OpenAI-compatible server: OpenAI, Gemini, Groq, OpenRouter
-  - ⬜ per-organisation keys, encrypted at rest
+  - ✅ per-organisation keys, encrypted at rest ("An organisation's own AI account")
 - ✅ **AI panel:**
   - streamed answers, with context chips for the file, the selection, the last Run output and the file list
   - pasted images, kept per room
@@ -856,6 +856,14 @@ What's left is in `docs/pending.md` under step 11.
   - **Deleting a recording** now holds its row while the bytes go, so one being sealed again meanwhile isn't written back.
   - **Tests:** `vault` 18/18 (now with a bucket of its own), `blobs` 29/29 in `apps/api/test` and 8/8 in `apps/runner/test`, unit tests for both sides. The suites around exports, deletions, recordings, forks and "When did it break?" pass.
   - **Found on the way:** Docker Desktop's port forwarding can swallow an answer that comes before a big upload has finished, so refusing a file over 20 MB sometimes hung in the test. It isn't the app: from inside Docker's network it answered every time.
+- ✅ **Interviews encrypted in the database** (2026-12-27), and webhooks' addresses, which was the last of what [ADR 0013](adr/0013-encryption-at-rest.md) set out to cover.
+  - **What:** the bank's questions, right answers, hidden tests and criteria; each sitting's own copy of them and the AI's review; candidates' answers; what each test printed; interviewers' scores and notes. Titles, names, marks and recommendations stay readable, as lists sort by them.
+  - **One place opens and seals them:** `apps/api/src/interviews/interview-vault.ts`. The columns are `sealedJson` and `sealedText` (`packages/db/src/sealed-columns.ts`), so a query that forgets doesn't compile. That's how the organisation export's use of webhooks' addresses was found.
+  - **Asking a question** used to be added by the database itself. Now `changePaper` reads and writes the paper with its row held, so questions asked at the same moment are all kept, their criteria too (those could be lost before).
+  - **One that can't be opened** is still listed, saying so, and never written over.
+  - **What was there before** was sealed as the API started, like everything else: no migration.
+  - **Webhooks' addresses:** with Slack and Discord the address is the key to post. Admins still see it.
+  - **Tests:** `apps/api/test/vault.e2e.mjs` 18/18 now reads every interview table as a thief would and changes the key under them; `interview-papers` 113/113 asks three questions at one moment; unit tests in `interview-vault.test.ts`, `reseal.test.ts` and `vault.test.ts`. Every interview suite passes with it on, in `apps/collab/test` and in a browser, and so do the webhook, export and AI review ones.
 - ✅ **Warnings as a key is about to get out** (2026-12-27): the person is told at the moment it matters, and decides.
   - **In code:** a key is underlined and listed in Problems, found by its shape or because the room's `.env` has that value. Pasting one says so at once. `Ctrl+.` offers **Move it to .env**, which adds the setting, makes the code read it in the file's own language (20 of them), and keeps `.env` in `.gitignore`; or **Not a secret**, which adds `gitleaks:allow`. In code that runs in a visitor's browser there's no move, only the reason a key can't be kept there. A `HIDDEN_SECRET_…` mark an AI left behind is marked too.
   - **In chat and comments:** asked before it's sent, with **Hide it and send** or **Send it as it is**.

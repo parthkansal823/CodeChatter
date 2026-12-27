@@ -183,12 +183,12 @@ export class InterviewTestsService {
   /** The results table: one line a candidate, with nothing the table doesn't need. */
   async results(id: string, userId: string): Promise<BatchResults> {
     const batch = await this.batchFor(id, userId);
-    const rows = await this.db.select().from(schema.interviews).where(eq(schema.interviews.batchId, id)).orderBy(schema.interviews.candidateName);
+    const rows = (await this.db.select().from(schema.interviews).where(eq(schema.interviews.batchId, id)).orderBy(schema.interviews.candidateName)).map(this.interviews.vault.listed);
     if (rows.some((row) => row.candidateUserId === userId)) throw new ForbiddenException("Candidates can't view batch results.");
     const ids = rows.map((row) => row.id);
     const [answers, runs, events, bigEdits, scorecards] = ids.length
       ? await Promise.all([
-          this.db.select().from(schema.interviewAnswers).where(inArray(schema.interviewAnswers.interviewId, ids)),
+          this.interviews.answersOf(ids),
           this.db.select({ interviewId: schema.interviewRuns.interviewId, questionId: schema.interviewRuns.questionId, passed: schema.interviewRuns.passed, total: schema.interviewRuns.total }).from(schema.interviewRuns).where(inArray(schema.interviewRuns.interviewId, ids)),
           this.db.select({ interviewId: schema.interviewEvents.interviewId, kind: schema.interviewEvents.kind, n: count() }).from(schema.interviewEvents).where(inArray(schema.interviewEvents.interviewId, ids)).groupBy(schema.interviewEvents.interviewId, schema.interviewEvents.kind),
           this.interviews.bigEditsByRoom(rows.map((row) => row.roomId)),
@@ -236,8 +236,7 @@ export class InterviewTestsService {
   // The candidate's side.
 
   private async candidateSitting(roomId: string, userId: string) {
-    const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.roomId, roomId)).limit(1);
-    if (!row) throw new NotFoundException("This room isn't an interview.");
+    const row = await this.interviews.ofRoom(roomId);
     if (row.candidateUserId !== userId) throw new ForbiddenException("Only the candidate can do that.");
     return row;
   }
@@ -253,11 +252,12 @@ export class InterviewTestsService {
     const awarded = question.kind === "mcq" ? markChoices(question, input.choiceIds) : null;
     const text = question.kind === "mcq" ? "" : input.text;
     const now = new Date();
+    const saved = { ...this.interviews.vault.sealAnswer(row.id, { choiceIds: input.choiceIds, text }), awarded };
     await this.db
       .insert(schema.interviewAnswers)
-      .values({ interviewId: row.id, questionId, choiceIds: input.choiceIds, text, awarded })
+      .values({ interviewId: row.id, questionId, ...saved })
       // A changed written answer needs marking again.
-      .onConflictDoUpdate({ target: [schema.interviewAnswers.interviewId, schema.interviewAnswers.questionId], set: { choiceIds: input.choiceIds, text, awarded, updatedAt: now } });
+      .onConflictDoUpdate({ target: [schema.interviewAnswers.interviewId, schema.interviewAnswers.questionId], set: { ...saved, updatedAt: now } });
     // An interviewer's watching; in an assessment nobody needs telling.
     if (row.mode === "interview") this.events.interviewChanged(roomId);
     return { questionId, choiceIds: input.choiceIds, text, at: now.toISOString() };

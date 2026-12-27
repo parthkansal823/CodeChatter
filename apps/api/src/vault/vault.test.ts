@@ -68,6 +68,21 @@ describe("the vault", () => {
     expect(() => off.openText("chat", "ABC123", new Vault(KEY).sealText("chat", "ABC123", "hello"))).toThrow(VaultError);
   });
 
+  it("seals JSON as one text, and knows a sealed one from one written before there was a key", () => {
+    const vault = new Vault(KEY);
+    const value = [{ id: "a", input: "dragonfly", expected: null }];
+    const sealed = vault.sealJson("question", "org1", value);
+    expect(typeof sealed).toBe("string");
+    expect(JSON.stringify(sealed)).not.toMatch(/dragonfly|expected/);
+    // As a `jsonb` column gives it back.
+    const back = JSON.parse(JSON.stringify(sealed)) as typeof sealed;
+    expect(vault.openJson("question", "org1", back)).toEqual(value);
+    expect(() => vault.openJson("question", "org2", back)).toThrow(VaultError);
+    const before = new Vault("").sealJson("question", "org1", value);
+    expect(before).toEqual(value);
+    expect(vault.openJson("question", "org1", before)).toEqual(value);
+  });
+
   it("refuses a short key", () => {
     expect(() => new Vault("short")).toThrow(/32 characters/);
     expect(() => new Vault(`${KEY},short`)).toThrow(/32 characters/);

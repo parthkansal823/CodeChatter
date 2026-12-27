@@ -76,18 +76,19 @@ Organisation policies (two-factor, outsiders, public rooms, AI, internet) are en
 | What | How it's kept |
 |---|---|
 | Rooms' files (`.env` too), pages and boards, every edit, checkpoints, imported files, chat, notifications, and what the AI was asked | Encrypted in the database with AES-256-GCM. Each room has keys of its own, worked out from `DATA_KEY`, which is never in the database |
+| Interviews: the question bank with its right answers and hidden tests, candidates' answers, what their code printed, interviewers' notes, and the AI's review | Encrypted the same way. Titles, names, marks and recommendations stay readable |
 | Images, PDFs and other binary files, and interview recordings | Encrypted the same way before they reach the object store. Only the API has the store's keys: the runner asks it for a room's files |
-| GitHub tokens, organisations' own AI keys, automations' connections and variables, webhook signing secrets | Encrypted the same way |
+| GitHub tokens, organisations' own AI keys, automations' connections and variables, webhooks' signing secrets and addresses | Encrypted the same way |
 | Room database passwords | Never stored: worked out from `SERVICE_SECRET` and the room |
 | Tokens between services | Signed with `SERVICE_SECRET`, for one receiver, valid for about a minute |
 | Your settings | `.env` files, which Git ignores and images never contain |
 
-So a stolen backup, or a copy of the database or the object store, shows who uses the app and what their rooms are called, but not their code, chat or keys. The key's own rules:
+So a stolen backup, or a copy of the database or the object store, shows who uses the app and what their rooms are called, but not their code, chat, interviews or keys. The key's own rules:
 - In production the app doesn't start without one, or with the wrong one.
 - It can be changed while the app runs: [how](deploy.md#the-data-key).
 - If it's lost, so is everything it encrypted.
 
-**Not encrypted by the app:** names and emails, interviews' questions and answers, and the files in a running sandbox (on the server's disk). Encrypt that disk for the last. [ADR 0013](adr/0013-encryption-at-rest.md) has the reasons.
+**Not encrypted by the app:** names and emails, who did what and when, interviews' marks, and the files in a running sandbox (on the server's disk). Encrypt that disk for the last. [ADR 0013](adr/0013-encryption-at-rest.md) has the reasons.
 
 **The room says so when one is about to get out:**
 - A key written in code is marked in the editor and in Problems, whether by its shape or because the room's `.env` has it. **Move to .env** puts it there and has the code read it from there, in twenty languages. In code that goes to a page's visitors it says that no key can be kept there.

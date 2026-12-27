@@ -1,5 +1,4 @@
 import { ensurePersonalOrg, type AuthSession } from "@codechatter/auth";
-import type { RoomFiles } from "../blobs/room-files.js";
 import {
   can,
   type AskQuestionData,
@@ -23,22 +22,24 @@ import {
   type ScorecardInterviewer,
 } from "@codechatter/contracts";
 import { plainLength, schema, type DbHandle } from "@codechatter/db";
-import { UNREADABLE_MESSAGE } from "../messages/messages.helpers.js";
 import { BadRequestException, ConflictException, ForbiddenException, GoneException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { createHash, randomBytes } from "node:crypto";
 
+import type { RoomFiles } from "../blobs/room-files.js";
 import type { Env } from "../config/env.js";
 import { DB, ENV, ROOM_FILES, VALKEY } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
+import { UNREADABLE_MESSAGE } from "../messages/messages.helpers.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
 import { newRoomCode, RoomsService } from "../rooms/rooms.service.js";
 import { RunnerClient, RunnerUnavailableError, type RunnerUser } from "../runner/runner.client.js";
 import { AssessmentReminders } from "./assessment-reminders.js";
+import { InterviewVault, type QuestionRow } from "./interview-vault.js";
 import { adhocPaperQuestion, askedOf, drawQuestions, nextQuestionId, PaperError, paperQuestion, secureRandom, sittingFrom, type BankQuestion } from "./paper.js";
-import { candidateInterview, candidateRun, interviewerInterview, interviewerRun, interviewListItem, scorecardView, testsOf, type InterviewRow, type RunRow, type ScorecardRow, type ScorecardViewer } from "./views.js";
+import { candidateInterview, candidateRun, interviewerInterview, interviewerRun, interviewListItem, scorecardView, testsOf, type AnswerRow, type InterviewRow, type RunRow, type ScorecardRow, type ScorecardViewer } from "./views.js";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const SYSTEM: RunnerUser = { id: "interview-timer", name: "Interview timer" };
@@ -88,6 +89,8 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   private readonly testing = new Set<string>();
   private readonly reminders: AssessmentReminders;
   private reminding = false;
+  /** For the services beside this one too: rows are opened here after they're read, and sealed before they're written. */
+  readonly vault: InterviewVault;
 
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
@@ -100,10 +103,11 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     private readonly events: EventsGateway,
     @Inject(VALKEY) redis: Redis,
   ) {
+    this.vault = new InterviewVault(handle.vault);
     this.reminders = new AssessmentReminders(redis, {
       reload: async (id) => {
         const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.id, id)).limit(1);
-        return row ?? null;
+        return row ? this.vault.interview(row) : null;
       },
       send: async (row, now) => this.mail.sendAssessmentReminder({
         email: row.candidateEmail!, candidateName: row.candidateName, title: row.question.title,
@@ -146,7 +150,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       .from(schema.interviewQuestions)
       .where(and(eq(schema.interviewQuestions.orgId, orgId), isNull(schema.interviewQuestions.archivedAt)))
       .orderBy(desc(schema.interviewQuestions.updatedAt));
-    return rows.map((row) => ({
+    return rows.map(this.vault.question).map((row) => ({
       id: row.id,
       kind: row.kind,
       title: row.title,
@@ -164,8 +168,9 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Everything in an organisation's bank, to draw from. */
-  bankOf(orgId: string): Promise<BankQuestion[]> {
-    return this.db.select().from(schema.interviewQuestions).where(and(eq(schema.interviewQuestions.orgId, orgId), isNull(schema.interviewQuestions.archivedAt)));
+  async bankOf(orgId: string): Promise<BankQuestion[]> {
+    const rows = await this.db.select().from(schema.interviewQuestions).where(and(eq(schema.interviewQuestions.orgId, orgId), isNull(schema.interviewQuestions.archivedAt)));
+    return rows.map(this.vault.question);
   }
 
   private async questionRow(session: AuthSession, id: string) {
@@ -176,10 +181,10 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(schema.interviewQuestions.id, id), eq(schema.interviewQuestions.orgId, orgId), isNull(schema.interviewQuestions.archivedAt)))
       .limit(1);
     if (!row) throw new NotFoundException("That question isn't in this organisation's bank.");
-    return row;
+    return this.vault.question(row);
   }
 
-  private questionItem(row: typeof schema.interviewQuestions.$inferSelect): QuestionItem {
+  private questionItem(row: QuestionRow): QuestionItem {
     return {
       id: row.id,
       kind: row.kind,
@@ -208,21 +213,21 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
 
   async createQuestion(session: AuthSession, input: QuestionData): Promise<QuestionItem> {
     const orgId = await this.orgOf(session);
-    const [row] = await this.db.insert(schema.interviewQuestions).values({ ...input, orgId, createdBy: session.user.id }).returning();
-    return this.questionItem(row!);
+    const [row] = await this.db.insert(schema.interviewQuestions).values({ ...this.vault.sealQuestion(orgId, input), orgId, createdBy: session.user.id }).returning();
+    return this.questionItem(this.vault.question(row!));
   }
 
   /** All of them or none: half a bank is harder to fix than a paste. */
   async importQuestions(session: AuthSession, questions: QuestionData[]): Promise<{ imported: number }> {
     const orgId = await this.orgOf(session);
-    const rows = await this.db.insert(schema.interviewQuestions).values(questions.map((question) => ({ ...question, orgId, createdBy: session.user.id }))).returning({ id: schema.interviewQuestions.id });
+    const rows = await this.db.insert(schema.interviewQuestions).values(questions.map((question) => ({ ...this.vault.sealQuestion(orgId, question), orgId, createdBy: session.user.id }))).returning({ id: schema.interviewQuestions.id });
     return { imported: rows.length };
   }
 
   async updateQuestion(session: AuthSession, id: string, input: QuestionData): Promise<QuestionItem> {
-    await this.questionRow(session, id);
-    const [row] = await this.db.update(schema.interviewQuestions).set({ ...input, updatedAt: new Date() }).where(eq(schema.interviewQuestions.id, id)).returning();
-    return this.questionItem(row!);
+    const { orgId } = await this.questionRow(session, id);
+    const [row] = await this.db.update(schema.interviewQuestions).set({ ...this.vault.sealQuestion(orgId, input), updatedAt: new Date() }).where(eq(schema.interviewQuestions.id, id)).returning();
+    return this.questionItem(this.vault.question(row!));
   }
 
   /** Archived, not deleted: interviews keep their own snapshot anyway. */
@@ -242,7 +247,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     return member?.role === "owner" || member?.role === "admin";
   }
 
-  private async interviewerName(row: InterviewRow): Promise<string | null> {
+  private async interviewerName(row: Pick<InterviewRow, "interviewerId">): Promise<string | null> {
     if (!row.interviewerId) return null;
     const [user] = await this.db.select({ name: schema.user.name }).from(schema.user).where(eq(schema.user.id, row.interviewerId)).limit(1);
     return user?.name ?? null;
@@ -259,7 +264,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(schema.interviews.orgId, orgId), everything ? undefined : eq(schema.interviews.interviewerId, session.user.id)))
       .orderBy(desc(schema.interviews.createdAt))
       .limit(200);
-    return rows.map((row) => interviewListItem(row.interview, row.interviewerName));
+    return rows.map((row) => interviewListItem(this.vault.listed(row.interview), row.interviewerName));
   }
 
   /**
@@ -345,8 +350,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
             questionId: input.questionId,
             mode: input.mode,
             batchId: input.batchId,
-            question: input.snapshot,
-            paper: input.paper,
+            ...this.vault.sealPaper(room.id, { question: input.snapshot, paper: input.paper }),
             candidateName: input.candidateName,
             candidateEmail: input.candidateEmail,
             interviewerId: session.user.id,
@@ -362,7 +366,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
             candidateTokenHash: tokenHash,
           })
           .returning();
-        return row!;
+        return this.vault.interview(row!);
       } catch (error) {
         if (attempt < 4 && (error as { code?: string }).code === "23505") continue;
         throw error;
@@ -373,7 +377,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   private async row(id: string): Promise<InterviewRow> {
     const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.id, id)).limit(1);
     if (!row) throw new NotFoundException("That interview doesn't exist.");
-    return row;
+    return this.vault.interview(row);
   }
 
   /** The interview, for someone who may see its rubric: its interviewers, and the organisation's owners and admins. */
@@ -394,7 +398,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       .where(eq(schema.interviewRuns.interviewId, interviewId))
       .orderBy(desc(schema.interviewRuns.createdAt))
       .limit(RUNS_SHOWN);
-    return rows.map((row) => ({ ...row.run, byName: row.byName }));
+    return rows.map((row) => ({ ...this.vault.run(row.run), byName: row.byName }));
   }
 
   /** How many big edits each room's files have had, the seed aside. The server counts these: a page can't hide them. */
@@ -410,7 +414,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Load scorecard facts in bulk; views.ts alone decides which of them may be disclosed. */
-  private async scorecardContexts(rows: readonly InterviewRow[], userId: string) {
+  private async scorecardContexts(rows: ReadonlyArray<Pick<InterviewRow, "id" | "roomId" | "orgId">>, userId: string) {
     type Context = { scorecards: ScorecardRow[]; interviewers: ScorecardInterviewer[]; viewer: ScorecardViewer };
     const result = new Map<string, Context>();
     if (!rows.length) return result;
@@ -430,7 +434,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     for (const row of rows) {
       const interviewers = people.filter((person) => person.roomId === row.roomId).map(({ id, name, image }) => ({ id, name, image }));
       result.set(row.id, {
-        scorecards: saved.filter(({ card }) => card.interviewId === row.id).map(({ card, name, image }) => ({ ...card, interviewerName: name, interviewerImage: image })),
+        scorecards: saved.filter(({ card }) => card.interviewId === row.id).map(({ card, name, image }) => ({ ...this.vault.scorecard(card), interviewerName: name, interviewerImage: image })),
         interviewers,
         viewer: { userId, interviewer: interviewers.some((person) => person.id === userId), admin: memberships.some((member) => member.orgId === row.orgId && (member.role === "owner" || member.role === "admin")) },
       });
@@ -447,11 +451,16 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
+  async answersOf(interviewIds: string[]): Promise<AnswerRow[]> {
+    const rows = await this.db.select().from(schema.interviewAnswers).where(inArray(schema.interviewAnswers.interviewId, interviewIds)).orderBy(asc(schema.interviewAnswers.updatedAt));
+    return rows.map(this.vault.answer);
+  }
+
   private async interviewerView(row: InterviewRow, userId: string): Promise<InterviewerInterview> {
     const [runs, name, answers, events, bigEdits, runScores, contexts, assessmentReminder] = await Promise.all([
       this.runRows(row.id),
       this.interviewerName(row),
-      this.db.select().from(schema.interviewAnswers).where(eq(schema.interviewAnswers.interviewId, row.id)),
+      this.answersOf([row.id]),
       this.db.select().from(schema.interviewEvents).where(eq(schema.interviewEvents.interviewId, row.id)).orderBy(asc(schema.interviewEvents.at)),
       this.bigEditsByRoom([row.roomId]),
       this.db.select({ questionId: schema.interviewRuns.questionId, passed: schema.interviewRuns.passed, total: schema.interviewRuns.total }).from(schema.interviewRuns).where(eq(schema.interviewRuns.interviewId, row.id)),
@@ -469,13 +478,19 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     return this.interviewerView(await this.asInterviewer(id, userId), userId);
   }
 
+  /** The room's interview. The caller checks who's asking. */
+  async ofRoom(roomId: string): Promise<InterviewRow> {
+    const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.roomId, roomId)).limit(1);
+    if (!row) throw new NotFoundException("This room isn't an interview.");
+    return this.vault.interview(row);
+  }
+
   /** The room's interview, as this person may see it. */
   async forRoom(roomId: string, userId: string): Promise<RoomInterview> {
     const { role } = await this.rooms.require(roomId, userId, "room.view");
-    const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.roomId, roomId)).limit(1);
-    if (!row) throw new NotFoundException("This room isn't an interview.");
+    const row = await this.ofRoom(roomId);
     if (row.candidateUserId !== userId && (role === "owner" || can(role, "interview.rubric"))) return this.interviewerView(row, userId);
-    const answers = await this.db.select().from(schema.interviewAnswers).where(eq(schema.interviewAnswers.interviewId, row.id));
+    const answers = await this.answersOf([row.id]);
     return { ...candidateInterview(row, await this.runRows(row.id), await this.interviewerName(row), new Date(), answers), role: "candidate" };
   }
 
@@ -485,7 +500,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     this.events.interviewChanged(row.roomId);
   }
 
-  private async setCandidateRole(row: InterviewRow, role: "candidate" | "viewer"): Promise<void> {
+  private async setCandidateRole(row: Pick<InterviewRow, "roomId" | "candidateUserId">, role: "candidate" | "viewer"): Promise<void> {
     if (!row.candidateUserId) return;
     await this.db
       .insert(schema.roomMembers)
@@ -505,7 +520,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     await this.setCandidateRole(started, "candidate");
     // Nobody's rights shrink, and the candidate had no connection to close.
     await this.announce(started, false);
-    return started;
+    return this.vault.interview(started);
   }
 
   async start(id: string, userId: string): Promise<InterviewerInterview> {
@@ -549,64 +564,68 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
    * yet: the interviewer's browser adds them (the API doesn't touch live documents).
    */
   async askQuestion(id: string, userId: string, input: AskQuestionData): Promise<AskedQuestion> {
-    const row = await this.asInterviewer(id, userId);
-    this.assertAskable(row);
-    const questionId = nextQuestionId(row.paper);
-    let question: PaperQuestion;
-    let rubric: Array<{ id: string; label: string }> = [];
-    if ("adhoc" in input) {
-      question = adhocPaperQuestion(input.adhoc, questionId, secureRandom);
-    } else {
-      const bank = await this.bankOf(row.orgId);
-      let source: BankQuestion | undefined;
-      if ("bankId" in input) {
-        source = bank.find((item) => item.id === input.bankId);
-        if (!source) throw new NotFoundException("That question isn't in this organisation's bank.");
+    const { orgId } = await this.asInterviewer(id, userId);
+    const bank = "adhoc" in input ? [] : await this.bankOf(orgId);
+    return this.changePaper(id, userId, (row) => {
+      const questionId = nextQuestionId(row.paper);
+      let question: PaperQuestion;
+      let rubric: Array<{ id: string; label: string }> = [];
+      if ("adhoc" in input) {
+        question = adhocPaperQuestion(input.adhoc, questionId, secureRandom);
       } else {
-        const onPaper = new Set(row.paper.map((item) => item.bankId));
-        try {
-          source = drawQuestions(bank.filter((item) => !onPaper.has(item.id)), { fixed: [], random: [{ ...input.random, count: 1 }] }, secureRandom)[0];
-        } catch (error) {
-          if (error instanceof PaperError) throw new BadRequestException(error.message);
-          throw error;
+        let source: BankQuestion | undefined;
+        if ("bankId" in input) {
+          source = bank.find((item) => item.id === input.bankId);
+          if (!source) throw new NotFoundException("That question isn't in this organisation's bank.");
+        } else {
+          const onPaper = new Set(row.paper.map((item) => item.bankId));
+          try {
+            source = drawQuestions(bank.filter((item) => !onPaper.has(item.id)), { fixed: [], random: [{ ...input.random, count: 1 }] }, secureRandom)[0];
+          } catch (error) {
+            if (error instanceof PaperError) throw new BadRequestException(error.message);
+            throw error;
+          }
         }
+        question = paperQuestion(source!, questionId, `${questionId}/`, secureRandom);
+        rubric = source!.rubric;
       }
-      question = paperQuestion(source!, questionId, `${questionId}/`, secureRandom);
-      rubric = source!.rubric;
-    }
-    const now = new Date();
-    if (row.status === "live") question = { ...question, askedAt: now.toISOString() };
-    const known = new Set(row.question.rubric.map((criterion) => criterion.label));
-    const added = rubric.filter((criterion) => !known.has(criterion.label)).map((criterion) => ({ id: `${questionId}-${criterion.id}`.slice(0, 64), label: criterion.label }));
-    const [saved] = await this.db
-      .update(schema.interviews)
-      .set({
-        // Added to what's there, not the copy read above, so two interviewers asking at once both count.
-        paper: sql`${schema.interviews.paper} || ${JSON.stringify([question])}::jsonb`,
-        question: { ...row.question, rubric: [...row.question.rubric, ...added] },
-        updatedAt: now,
-      })
-      .where(eq(schema.interviews.id, id))
-      .returning();
-    await this.announce(saved!, false);
-    return { interview: await this.interviewerView(saved!, userId), question };
+      if (row.status === "live") question = { ...question, askedAt: new Date().toISOString() };
+      const known = new Set(row.question.rubric.map((criterion) => criterion.label));
+      const added = rubric.filter((criterion) => !known.has(criterion.label)).map((criterion) => ({ id: `${questionId}-${criterion.id}`.slice(0, 64), label: criterion.label }));
+      return { paper: [...row.paper, question], question: { ...row.question, rubric: [...row.question.rubric, ...added] }, asked: question };
+    });
+  }
+
+  /** The paper is read and written with its row held, so two interviewers asking at once both count. */
+  private async changePaper(
+    id: string,
+    userId: string,
+    change: (row: InterviewRow) => { paper: InterviewRow["paper"]; question?: InterviewRow["question"]; asked: PaperQuestion },
+  ): Promise<AskedQuestion> {
+    const { saved, asked } = await this.db.transaction(async (tx) => {
+      const mine = eq(schema.interviews.id, id);
+      const [stored] = await tx.select().from(schema.interviews).where(mine).for("update");
+      if (!stored) throw new NotFoundException("That interview doesn't exist.");
+      const row = this.vault.interview(stored);
+      this.assertAskable(row);
+      const { paper, question = row.question, asked } = change(row);
+      const [saved] = await tx.update(schema.interviews).set({ ...this.vault.sealPaper(row.roomId, { paper, question }), updatedAt: new Date() }).where(mine).returning();
+      return { saved: this.vault.interview(saved!), asked };
+    });
+    await this.announce(saved, false);
+    return { interview: await this.interviewerView(saved, userId), question: asked };
   }
 
   /** Ask a question that's been waiting on the paper. */
   async askPrepared(id: string, userId: string, questionId: string): Promise<AskedQuestion> {
-    const row = await this.asInterviewer(id, userId);
-    this.assertAskable(row);
-    if (row.status !== "live") throw new ConflictException("Start the interview first.");
-    const question = row.paper.find((item) => item.id === questionId);
-    if (!question) throw new NotFoundException("That question isn't on this paper.");
-    const asked = { ...question, askedAt: question.askedAt ?? new Date().toISOString() };
-    const [saved] = await this.db
-      .update(schema.interviews)
-      .set({ paper: row.paper.map((item) => (item.id === questionId ? asked : item)), updatedAt: new Date() })
-      .where(eq(schema.interviews.id, id))
-      .returning();
-    await this.announce(saved!, false);
-    return { interview: await this.interviewerView(saved!, userId), question: asked };
+    await this.asInterviewer(id, userId);
+    return this.changePaper(id, userId, (row) => {
+      if (row.status !== "live") throw new ConflictException("Start the interview first.");
+      const question = row.paper.find((item) => item.id === questionId);
+      if (!question) throw new NotFoundException("That question isn't on this paper.");
+      const asked = { ...question, askedAt: question.askedAt ?? new Date().toISOString() };
+      return { paper: row.paper.map((item) => (item.id === questionId ? asked : item)), asked };
+    });
   }
 
   /** The interviewer's call, and they can change it as it runs. It goes on the record. */
@@ -615,7 +634,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     const [saved] = await this.db.update(schema.interviews).set({ aiAllowed: allowed, updatedAt: new Date() }).where(eq(schema.interviews.id, id)).returning();
     if (row.aiAllowed !== allowed && row.status === "live") await this.db.insert(schema.interviewEvents).values({ interviewId: id, kind: allowed ? "ai-on" : "ai-off", source: "server" });
     await this.announce(saved!, false);
-    return this.interviewerView(saved!, userId);
+    return this.interviewerView(this.vault.interview(saved!), userId);
   }
 
   /** Whether the room's candidate may use the AI right now. */
@@ -639,7 +658,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       .returning();
     if (!row) throw new ConflictException("Only a running interview can be extended.");
     await this.announce(row, false);
-    return this.interviewerView(row, userId);
+    return this.interviewerView(this.vault.interview(row), userId);
   }
 
   /** End one: the only code that does. Whoever wins the conditional update does the rest. */
@@ -655,7 +674,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     await this.announce(row, true);
     // Ends their terminals and programs. A viewer can't open another.
     await this.runner.restart(row.roomId, user).catch((error: unknown) => this.logger.warn(`interview ${row.id}: sandbox restart: ${String(error)}`));
-    return row;
+    return this.vault.interview(row);
   }
 
   async finish(id: string, session: AuthSession): Promise<InterviewerInterview> {
@@ -697,7 +716,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
         gt(schema.interviews.closesAt, new Date(now.getTime() + 15 * 60_000)),
         lte(schema.interviews.closesAt, new Date(now.getTime() + 24 * 60 * 60_000)),
       ));
-      for (const row of rows) if (await this.reminders.sendDue(row)) this.events.interviewChanged(row.roomId);
+      for (const row of rows.map(this.vault.listed)) if (await this.reminders.sendDue(row)) this.events.interviewChanged(row.roomId);
     } finally {
       this.reminding = false;
     }
@@ -712,7 +731,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       .returning();
     if (!cancelled) throw new ConflictException(`This interview is ${row.status}, so it can't be cancelled.`);
     await this.announce(cancelled, false);
-    return this.interviewerView(cancelled, userId);
+    return this.interviewerView(this.vault.interview(cancelled), userId);
   }
 
   /** A new link, when the first went astray. The old one stops working. Not once someone has used it. */
@@ -754,11 +773,11 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       if (row.candidateUserId === userId || member?.status !== "active" || (member.role !== "interviewer" && member.role !== "owner")) {
         throw new ForbiddenException("Only an active interviewer on this interview can write a scorecard. Organisation admins can read submitted scorecards.");
       }
-      const known = new Set(row.question.rubric.map((criterion) => criterion.id));
+      const known = new Set(this.vault.interview(row).question.rubric.map((criterion) => criterion.id));
       if (input.scores.some((score) => !known.has(score.id))) throw new BadRequestException("That score isn't for one of this interview's criteria.");
       if (new Set(input.scores.map((score) => score.id)).size !== input.scores.length) throw new BadRequestException("Each criterion can be scored once.");
       const now = new Date();
-      const values = { scores: input.scores, overall: input.overall, recommendation: input.recommendation, notes: input.notes, updatedAt: now };
+      const values = { ...this.vault.sealScorecard(id, input), overall: input.overall, recommendation: input.recommendation, updatedAt: now };
       await tx.insert(schema.interviewScorecards).values({ interviewId: id, interviewerId: userId, ...values, submittedAt: input.submit ? now : null })
         .onConflictDoUpdate({ target: [schema.interviewScorecards.interviewId, schema.interviewScorecards.interviewerId], set: {
           ...values,
@@ -775,7 +794,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   private async byToken(token: string): Promise<InterviewRow> {
     const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.candidateTokenHash, sha256(token))).limit(1);
     if (!row) throw new NotFoundException("This interview link isn't valid. Ask your interviewer for a new one.");
-    return row;
+    return this.vault.interview(row);
   }
 
   /** The landing page: nothing about the question. */
@@ -853,8 +872,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
    */
   async runTests(roomId: string, session: AuthSession, stateVector: string, questionId?: string): Promise<{ run: ReturnType<typeof candidateRun> | ReturnType<typeof interviewerRun> }> {
     const { role } = await this.rooms.require(roomId, session.user.id, "code.run");
-    const [row] = await this.db.select().from(schema.interviews).where(eq(schema.interviews.roomId, roomId)).limit(1);
-    if (!row) throw new NotFoundException("This room isn't an interview.");
+    const row = await this.ofRoom(roomId);
     if (row.status !== "live" || (row.endsAt && row.endsAt <= new Date())) throw new ConflictException("The tests run while the interview is running.");
     const onPaper = questionId ? row.paper.find((question) => question.id === questionId && question.kind === "coding") : undefined;
     if (questionId && (!onPaper || (!can(role, "interview.rubric") && !askedOf(row.mode, onPaper)))) throw new NotFoundException("That isn't one of this interview's coding questions.");
@@ -888,14 +906,13 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
           userId: session.user.id,
           questionId: questionId ?? null,
           path,
-          compileError: compile?.output.slice(0, KEEP_OUTPUT) ?? null,
-          results,
+          ...this.vault.sealRun(row.id, { results, compileError: compile?.output.slice(0, KEEP_OUTPUT) ?? null }),
           passed: results.filter((result) => result.verdict === "passed").length,
           total: tests.length,
         })
         .returning();
       this.events.interviewChanged(roomId);
-      const run: RunRow = { ...saved!, byName: session.user.name };
+      const run: RunRow = { ...this.vault.run(saved!), byName: session.user.name };
       return { run: can(role, "interview.rubric") ? interviewerRun(run, tests) : candidateRun(run, tests) };
     } finally {
       this.testing.delete(row.id);

@@ -3,13 +3,14 @@ import type { CandidateAnswer, CandidateInterview, CandidatePaperQuestion, Candi
 import { summarizeScorecards, type InterviewScorecard, type InterviewScorecards, type ScorecardInterviewer } from "@codechatter/contracts";
 import type { schema } from "@codechatter/db";
 
+import type * as open from "./interview-vault.js";
 import { askedOf, integrityReport, scorePaper } from "./paper.js";
 
-export type InterviewRow = typeof schema.interviews.$inferSelect;
-export type RunRow = typeof schema.interviewRuns.$inferSelect & { byName?: string | null };
-export type AnswerRow = typeof schema.interviewAnswers.$inferSelect;
+export type InterviewRow = open.InterviewRow;
+export type RunRow = open.RunRow & { byName?: string | null };
+export type AnswerRow = open.AnswerRow;
 export type EventRow = typeof schema.interviewEvents.$inferSelect;
-export type ScorecardRow = typeof schema.interviewScorecards.$inferSelect & { interviewerName?: string | null; interviewerImage?: string | null };
+export type ScorecardRow = open.ScorecardRow & { interviewerName?: string | null; interviewerImage?: string | null };
 export type ScorecardViewer = { userId: string; interviewer: boolean; admin: boolean };
 type Test = InterviewRow["question"]["tests"][number];
 /** Every run's score, not only the ones shown: a coding question counts its best. */

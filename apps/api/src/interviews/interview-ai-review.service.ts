@@ -3,7 +3,7 @@ import type { AuthSession } from "@codechatter/auth";
 import type { AiReview, AiReviewFinding, AiReviewInput, InterviewerInterview } from "@codechatter/contracts";
 import { plainLength, schema, type DbHandle } from "@codechatter/db";
 import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, GatewayTimeoutException, HttpException, HttpStatus, Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, sql, isNull } from "drizzle-orm";
 
 import { AiService } from "../ai/ai.service.js";
 import type { ModelRequest } from "../ai/prompts.js";
@@ -71,8 +71,8 @@ export class InterviewAiReviewService {
         .where(and(eq(docUpdates.docName, `room:${row.roomId}:files`), sql`${docUpdates.origin} not like '%:seed'`))
         .groupBy(sql`1`)
         .orderBy(sql`1`),
-      this.db.select().from(schema.interviewRuns).where(eq(schema.interviewRuns.interviewId, id)).orderBy(asc(schema.interviewRuns.createdAt)),
-      this.db.select().from(schema.interviewAnswers).where(eq(schema.interviewAnswers.interviewId, id)).orderBy(asc(schema.interviewAnswers.updatedAt)),
+      this.db.select({ passed: schema.interviewRuns.passed, total: schema.interviewRuns.total, questionId: schema.interviewRuns.questionId, createdAt: schema.interviewRuns.createdAt, compiled: isNull(schema.interviewRuns.compileError) }).from(schema.interviewRuns).where(eq(schema.interviewRuns.interviewId, id)).orderBy(asc(schema.interviewRuns.createdAt)),
+      this.interviews.answersOf([id]),
     ]);
 
     const facts: ReviewFacts = {
@@ -84,7 +84,7 @@ export class InterviewAiReviewService {
       questions: row.paper.filter((question) => askedOf(row.mode, question)),
       events: events.map((event) => ({ kind: event.kind, at: event.at, detail: event.detail })),
       edits: edits.map((item) => ({ minute: new Date(item.minute), edits: item.edits, bytes: item.bytes })),
-      runs: runs.map((run) => ({ at: run.createdAt, questionId: run.questionId, passed: run.passed, total: run.total, compileError: run.compileError !== null })),
+      runs: runs.map((run) => ({ at: run.createdAt, questionId: run.questionId, passed: run.passed, total: run.total, compileError: !run.compiled })),
       answers: answers.map((answer) => ({ questionId: answer.questionId, at: answer.updatedAt, text: answer.text, chose: answer.choiceIds.length, awarded: answer.awarded })),
       files: input.files,
     };
@@ -124,7 +124,7 @@ export class InterviewAiReviewService {
 
     const review: AiReview = { at: new Date().toISOString(), model: provider.settings.model, summary: found.summary, findings: [...reviewSignals(facts), ...found.findings, ...stills], questions: found.questions, looked, note: notes.join(" ") || null };
     // Only its own column. A score and the record's level are never the AI's to change.
-    await this.db.update(schema.interviews).set({ aiReview: review }).where(eq(schema.interviews.id, id));
+    await this.db.update(schema.interviews).set(this.interviews.vault.sealAiReview(row.roomId, review)).where(eq(schema.interviews.id, id));
     return { interview: await this.interviews.viewFor(id, session.user.id), orgId: row.orgId, looked };
   }
 }

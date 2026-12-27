@@ -8,7 +8,7 @@ import type { SecretBox, SecretKind } from "./secret-box.js";
 export type SealedPlace =
   | { table: string; key: string[]; column: string; owner: string; kind: SealedKind; as: "bytes" }
   | { table: string; key: string[]; column: string; owner: string; kind: SealedKind; as: "text"; secret?: boolean }
-  | { table: string; key: string[]; column: string; owner: string; kind: "trace"; as: "json" }
+  | { table: string; key: string[]; column: string; owner: string; kind: SealedKind; as: "json" }
   | { table: string; key: string[]; column: string; owner: string; as: "settings" }
   | { table: string; key: string[]; column: string; owner: string; kind: "notification"; as: "payload" };
 
@@ -16,6 +16,7 @@ export type SealedPlace =
 export const SEALED_PLACES: SealedPlace[] = [
   { table: "org_ai", key: ["org_id"], column: "key_sealed", owner: "org_id", kind: "org-ai", as: "text", secret: true },
   { table: "webhooks", key: ["id"], column: "secret_sealed", owner: "org_id", kind: "webhook", as: "text", secret: true },
+  { table: "webhooks", key: ["id"], column: "url", owner: "org_id", kind: "webhook-url", as: "text" },
   { table: "github_tokens", key: ["user_id"], column: "sealed", owner: "user_id", kind: "github-token", as: "text", secret: true },
   { table: "room_repos", key: ["room_id"], column: "webhook_secret", owner: "room_id", kind: "github-webhook", as: "text", secret: true },
   { table: "rooms", key: ["id"], column: "settings", owner: "id", as: "settings" },
@@ -28,6 +29,15 @@ export const SEALED_PLACES: SealedPlace[] = [
   { table: "ai_traces", key: ["id"], column: "error", owner: "room_id", kind: "trace", as: "text" },
   { table: "ai_traces", key: ["id"], column: "output", owner: "room_id", kind: "trace", as: "text" },
   { table: "ai_traces", key: ["id"], column: "input", owner: "room_id", kind: "trace", as: "json" },
+  ...(["prompt", "model_answer"] as const).map((column): SealedPlace => ({ table: "interview_questions", key: ["id"], column, owner: "org_id", kind: "question", as: "text" })),
+  ...(["choices", "starter_files", "tests", "rubric"] as const).map((column): SealedPlace => ({ table: "interview_questions", key: ["id"], column, owner: "org_id", kind: "question", as: "json" })),
+  ...(["question", "paper", "ai_review"] as const).map((column): SealedPlace => ({ table: "interviews", key: ["id"], column, owner: "room_id", kind: "interview", as: "json" })),
+  { table: "interview_answers", key: ["interview_id", "question_id"], column: "choice_ids", owner: "interview_id", kind: "answer", as: "json" },
+  { table: "interview_answers", key: ["interview_id", "question_id"], column: "text", owner: "interview_id", kind: "answer", as: "text" },
+  { table: "interview_runs", key: ["id"], column: "results", owner: "interview_id", kind: "interview-run", as: "json" },
+  { table: "interview_runs", key: ["id"], column: "compile_error", owner: "interview_id", kind: "interview-run", as: "text" },
+  { table: "interview_scorecards", key: ["id"], column: "scores", owner: "interview_id", kind: "scorecard", as: "json" },
+  { table: "interview_scorecards", key: ["id"], column: "notes", owner: "interview_id", kind: "scorecard", as: "text" },
 ];
 
 /** The room settings that have secrets in them. */
@@ -50,7 +60,7 @@ export function queriesFor(place: SealedPlace): { first: string; next: string; w
   }[place.as];
   const takesId = place.as !== "settings";
   const keys = place.key.map((name) => `"${name}"`);
-  const types = place.key.map((name) => (name === "seq" ? "bigint" : name === "id" && place.table !== "rooms" ? "uuid" : "text"));
+  const types = place.key.map((name) => (name === "seq" ? "bigint" : (name === "id" && place.table !== "rooms") || name === "interview_id" ? "uuid" : "text"));
   // An edit is a few bytes, a checkpoint can be megabytes.
   const batch = place.as !== "bytes" || place.table === "doc_updates" ? 500 : 10;
   const page = (more: string) =>

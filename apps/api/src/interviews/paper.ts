@@ -1,9 +1,10 @@
 /** A candidate's paper: drawing it from the bank, marking it, and reading the integrity record. Pure, so all of it can be tested alone. */
 import { integrityLevel, type AskQuestionData, type GradedAnswer, type IntegrityEvent, type IntegrityReport, type PaperQuestion, type PaperRule, type PaperScore, type PaperSpec, type QuestionKind } from "@codechatter/contracts";
-import type { schema } from "@codechatter/db";
 import { randomInt } from "node:crypto";
 
-export type BankQuestion = typeof schema.interviewQuestions.$inferSelect;
+import type { QuestionRow } from "./interview-vault.js";
+
+export type BankQuestion = QuestionRow;
 type AskAdhoc = Extract<AskQuestionData, { adhoc: unknown }>["adhoc"];
 export type Random = (below: number) => number;
 /** A candidate can't guess or influence what they'll be asked. */

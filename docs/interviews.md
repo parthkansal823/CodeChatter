@@ -157,11 +157,11 @@ The replay reads the room's edit log (`doc_updates`), which is only deleted with
 
 An interview or a candidate's sitting: the people with the `interviewer` role in its room, and the organisation's owners and admins. An interviewer can bring a colleague in as a second interviewer. A batch's results: whoever made it, and the organisation's owners and admins. Deleting one (not while it's running) deletes its rooms, files, answers, runs, scorecards and replays.
 
+**In the database** the questions, right answers, hidden tests, candidates' answers, what their code printed and interviewers' notes are encrypted ([Security](security.md#secrets)). Someone with a copy of it sees titles, names, times, marks and recommendations.
+
 ## Limits
 
 - **Kubernetes driver:** hidden tests need a throwaway container, so on that driver **Run tests** refuses with a clear message. Everything else works.
-- **One scorecard per sitting:** two interviewers saving at once means the last save wins.
-- **Two interviewers asking at once:** both questions get on the paper, but could share an id. Rare, and one person normally runs it.
 - **Guests** are deleted a day after they're made, unless they're waiting for or in an interview. A deleted guest's runs stay, without their name. Guest sign-ins are limited to 20 an hour per network, so a whole class on one network should use accounts.
 - **The replay shows files**, not Diagrams or Boards. Those stay in the room to look at.
 
@@ -169,6 +169,7 @@ An interview or a candidate's sitting: the people with the `interviewer` role in
 
 - `apps/api/src/interviews/paper.test.ts`: drawing papers, shuffling, marking, scoring, telling a reload from a second tab.
 - `apps/api/src/interviews/views.test.ts`: a candidate's view has no hidden data, whichever mode.
+- `apps/api/src/interviews/interview-vault.test.ts`: nothing readable is kept, and one moved to another interview doesn't open.
 - `packages/contracts/src/interviews.test.ts`: a question's and a batch's rules, reading pasted candidates and questions, reading the record.
 - `apps/web/components/interviews/similarity.test.ts`: renaming doesn't hide a copy; starter code doesn't count.
 - `apps/runner/test/judge-isolated.e2e.mjs`: a program trying to keep or send hidden inputs can't.

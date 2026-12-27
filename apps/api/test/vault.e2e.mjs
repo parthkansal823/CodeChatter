@@ -1,4 +1,4 @@
-// Code, chat, files and keys encrypted (ADR 0013), on a real Postgres and object store, in a database and a bucket of its own: what was written before there was a key gets
+// Code, chat, interviews, files and keys encrypted (ADR 0013), on a real Postgres and object store, in a database and a bucket of its own: what was written before there was a key gets
 // sealed by the API, nothing readable is left in any table, the key is changed and the old one forgotten, a row changed meanwhile isn't overwritten,
 // and servers with the wrong key, or none in production, don't start. Rooms themselves working with it on is what every other suite checks.
 //   node --env-file=../../.env test/vault.e2e.mjs        (from apps/api, with the dev stack running: it uses the watcher's dist)
@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 import { objectStoreFromEnv, signRequest } from "@codechatter/auth/s3";
 import { blobKey } from "@codechatter/contracts";
@@ -14,6 +15,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 
 import { RoomFiles } from "../dist/blobs/room-files.js";
+import { InterviewVault } from "../dist/interviews/interview-vault.js";
 import { MessagesService } from "../dist/messages/messages.service.js";
 import { ResealService } from "../dist/vault/reseal.service.js";
 import { SecretBox } from "../dist/vault/secret-box.js";
@@ -72,7 +74,7 @@ async function start(service, port, env, until = async () => false, most = 40_00
   return { running, code, said };
 }
 
-const SECRETS = { code: "const launch = 'dragonfly-7731';", chat: "the staging password is marmalade-42", asked: "why does tangerine-19 fail", key: "sk-quince-5512", github: "token-papaya-88", hook: "whsec-mulberry-3", variable: "variable-kumquat-6", connection: "db-damson-90" };
+const SECRETS = { address: "https://chat.example.com/services/kumquat-61", task: "sort the pomegranates", answer: "by hand, tamarind first", expected: "lychee-3306", judged: "explains persimmon well",  code: "const launch = 'dragonfly-7731';", chat: "the staging password is marmalade-42", asked: "why does tangerine-19 fail", key: "sk-quince-5512", github: "token-papaya-88", hook: "whsec-mulberry-3", variable: "variable-kumquat-6", connection: "db-damson-90" };
 /** Every table, as text, read by someone with a copy of the database. */
 async function readable(handle) {
   const tables = await handle.sql`select table_name from information_schema.tables where table_schema = 'public'`;
@@ -91,7 +93,7 @@ try {
   await migrate(before.db, { migrationsFolder: fileURLToPath(new URL("../../../packages/db/drizzle", import.meta.url)) });
 
   // As a server without a DATA_KEY wrote it.
-  const { aiTraces, checkpoints, dataKeys, docSnapshots, docUpdates, githubTokens, messages, notifications, orgAi, organization, roomRepos, rooms, user, webhooks } = schema;
+  const { aiTraces, checkpoints, dataKeys, docSnapshots, docUpdates, githubTokens, interviewAnswers, interviewQuestions, interviewRuns, interviews, interviewScorecards, messages, notifications, orgAi, organization, roomRepos, rooms, user, webhooks } = schema;
   const { db } = before;
   const [ROOM, ORG, PERSON] = ["VAULT1", "vault-org", "vault-person"];
   const DOC = `room:${ROOM}:files`;
@@ -116,12 +118,28 @@ try {
   await db.insert(aiTraces).values({ roomId: ROOM, userId: PERSON, source: "chat", model: "m", status: "ok", totalMs: 1, error: SECRETS.asked, input: [{ role: "user", content: SECRETS.asked }], output: SECRETS.code });
   await db.insert(orgAi).values({ orgId: ORG, provider: "openai", model: "m", vision: false, keySealed: sealToken(AUTH, SECRETS.key, "org-ai-key v1"), keyHint: "5512" });
   await db.insert(githubTokens).values({ userId: PERSON, login: "asha", sealed: sealToken(AUTH, SECRETS.github) });
-  await db.insert(webhooks).values({ orgId: ORG, url: "https://example.com", secretSealed: sealToken(AUTH, SECRETS.hook), events: ["room.created"] });
+  await db.insert(webhooks).values({ orgId: ORG, url: SECRETS.address, secretSealed: sealToken(AUTH, SECRETS.hook), events: ["room.created"] });
+  const plain = new InterviewVault(before.vault);
+  const asked = {
+    prompt: SECRETS.task, modelAnswer: SECRETS.answer, choices: [{ id: "a", text: SECRETS.answer, correct: true }], starterFiles: [{ path: "main.py", content: SECRETS.code }],
+    tests: [{ id: "t1", input: "1", expected: SECRETS.expected, hidden: true }], rubric: [{ id: "r1", label: SECRETS.judged }],
+  };
+  const sitting = { title: "Fruit", prompt: asked.prompt, file: "main.py", starterFiles: asked.starterFiles, tests: asked.tests, rubric: asked.rubric, timeLimitMs: 1_000 };
+  const paper = [{ id: "q1", bankId: null, kind: "coding", title: "Fruit", prompt: asked.prompt, marks: 1, tests: asked.tests }];
+  await db.insert(interviewQuestions).values({ ...plain.sealQuestion(ORG, asked), orgId: ORG, title: "Fruit", file: "main.py" });
+  const [{ id: SITTING }] = await db.insert(interviews).values({
+    ...plain.sealPaper(ROOM, { question: sitting, paper }), ...plain.sealAiReview(ROOM, { summary: SECRETS.judged }),
+    orgId: ORG, roomId: ROOM, candidateName: "Asha", durationMinutes: 60, language: "python", candidateTokenHash: "hash", linkExpiresAt: now,
+  }).returning({ id: interviews.id });
+  await db.insert(interviewAnswers).values({ interviewId: SITTING, questionId: "q2", ...plain.sealAnswer(SITTING, { choiceIds: ["a"], text: SECRETS.answer }) });
+  const printed = [{ id: "t1", hidden: true, verdict: "passed", stdout: SECRETS.expected, stderr: "", timeMs: 1 }];
+  await db.insert(interviewRuns).values({ interviewId: SITTING, path: "main.py", ...plain.sealRun(SITTING, { results: printed, compileError: SECRETS.code }) });
+  await db.insert(interviewScorecards).values({ interviewId: SITTING, interviewerId: PERSON, ...plain.sealScorecard(SITTING, { scores: [{ id: "r1", score: 4, note: SECRETS.judged }], notes: SECRETS.judged }) });
   const PICTURE = blobKey(ROOM, "ab".repeat(32));
   await store.ensureBucket();
   for (const key of [PICTURE, "rooms/THEIRS/one"]) await filesOf(before).put(key, code, "image/png");
   const was = await readable(before);
-  check("without a key, a copy of the database shows code and chat", ["code in doc_updates", "code in checkpoints", "chat in messages", "chat in notifications", "variable in rooms"].every((one) => was.includes(one)), was.join(", "));
+  check("without a key, a copy of the database shows code and chat", ["code in doc_updates", "code in checkpoints", "chat in messages", "chat in notifications", "variable in rooms", "address in webhooks", "expected in interview_questions", "expected in interviews", "answer in interview_answers", "expected in interview_runs", "judged in interview_scorecards"].every((one) => was.includes(one)), was.join(", "));
 
   // Servers that mustn't start, and one that seals what's there by itself. A key is in use from the first one's start.
   const a = open(KEY_A);
@@ -151,6 +169,12 @@ try {
     const [hook] = await handle.db.select().from(webhooks);
     const [notice] = await handle.db.select().from(notifications);
     const picture = await filesOf(handle).get(PICTURE);
+    const kept = new InterviewVault(vault);
+    const [inBank] = (await handle.db.select().from(interviewQuestions)).map(kept.question);
+    const [interview] = (await handle.db.select().from(interviews)).map(kept.interview);
+    const [answer] = (await handle.db.select().from(interviewAnswers)).map(kept.answer);
+    const [run] = (await handle.db.select().from(interviewRuns)).map(kept.run);
+    const [card] = (await handle.db.select().from(interviewScorecards)).map(kept.scorecard);
     const chat = await new MessagesService(handle).search(ROOM, { q: "MARMALADE staging" });
     return {
       picture: picture.body.equals(code) && picture.contentType === "image/png",
@@ -162,7 +186,13 @@ try {
       notification: notice.payload.path === "app.py" && vault.openText("notification", PERSON, notice.payload.excerpt) === SECRETS.chat,
       trace: JSON.parse(vault.openText("trace", ROOM, trace.input))[0].content === SECRETS.asked && vault.openText("trace", ROOM, trace.output) === SECRETS.code && vault.openText("trace", ROOM, trace.error) === SECRETS.asked,
       ai: box.open("org-ai", ORG, ai.keySealed) === SECRETS.key,
+      bank: Object.entries(asked).every(([part, value]) => isDeepStrictEqual(inBank[part], value)),
+      interview: isDeepStrictEqual([interview.question, interview.paper, interview.aiReview.summary], [sitting, paper, SECRETS.judged]),
+      answers: answer.text === SECRETS.answer && answer.choiceIds[0] === "a",
+      runs: isDeepStrictEqual(run.results, printed) && run.compileError === SECRETS.code,
+      scorecards: card.notes === SECRETS.judged && card.scores[0].note === SECRETS.judged,
       github: box.open("github-token", PERSON, github.sealed) === SECRETS.github,
+      webhookAddress: vault.openText("webhook-url", ORG, hook.url) === SECRETS.address,
       webhooks: box.open("webhook", ORG, hook.secretSealed) === SECRETS.hook && box.open("github-webhook", ROOM, repo.webhookSecret) === SECRETS.hook,
       settings: room.settings.sandboxImage === "full" && room.settings.automationVariables.FRUIT.by === "Asha" && box.open("variable", ROOM, room.settings.automationVariables.FRUIT.value) === SECRETS.variable && box.open("connection", ROOM, room.settings.automationConnections.db.sealed) === SECRETS.connection,
     };

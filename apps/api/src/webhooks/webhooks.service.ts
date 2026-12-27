@@ -75,7 +75,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     const target = await this.savedTarget(input.url);
     const secret = randomBytes(32).toString("base64url");
     const [row] = await this.handle.db.insert(schema.webhooks).values({
-      orgId, createdBy: userId, ...input, url: target.url.href, privateTestOwner: target.privateTestOwner,
+      orgId, createdBy: userId, ...input, url: this.handle.vault.sealText("webhook-url", orgId, target.url.href), privateTestOwner: target.privateTestOwner,
       secretSealed: this.secrets.seal("webhook", orgId, secret),
     }).returning();
     return { webhook: this.item(row!), secret };
@@ -101,8 +101,9 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
           status: "failed", lastError: "Expired while the webhook was paused", nextAttemptAt: null,
         }).where(and(eq(d.webhookId, id), eq(d.status, "pending"), lt(d.createdAt, sql`now() - interval '24 hours'`)));
       }
+      const { url: _, ...rest } = input;
       const [updated] = await tx.update(schema.webhooks).set({
-        ...input, ...(target && { url: target.url.href, privateTestOwner: target.privateTestOwner }), updatedAt: new Date(),
+        ...rest, ...(target && { url: this.handle.vault.sealText("webhook-url", orgId, target.url.href), privateTestOwner: target.privateTestOwner }), updatedAt: new Date(),
       }).where(and(eq(schema.webhooks.id, id), eq(schema.webhooks.orgId, orgId))).returning();
       return updated!;
     });
@@ -307,7 +308,9 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   private async deliveryTarget(hook: Hook, timeoutMs = 10_000): Promise<VettedTarget> {
     const ownTest = hook.privateTestOwner === this.workerId && this.allowPrivate();
     if (hook.privateTestOwner && !ownTest) throw new BlockedTargetError("This private test webhook belongs to a different API process.");
-    return this.target(hook.url, !ownTest, timeoutMs);
+    const url = this.handle.vault.readText("webhook-url", hook.orgId, hook.url, null);
+    if (!url) throw new InvalidTargetError("The webhook's address could not be opened. Save it again.");
+    return this.target(url, !ownTest, timeoutMs);
   }
 
   private async target(raw: string, strict: boolean, timeoutMs = 10_000): Promise<VettedTarget> {
@@ -347,7 +350,9 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   }
 
   private item(row: Hook, lastDelivery: LastDelivery = null): WebhookItem {
-    return { id: row.id, orgId: row.orgId, url: row.url, events: row.events, active: row.active, description: row.description,
+    // One that can't be opened is still listed, so it can be given again or deleted.
+    const url = this.handle.vault.readText("webhook-url", row.orgId, row.url, "This address can't be read. Save it again.");
+    return { id: row.id, orgId: row.orgId, url, events: row.events, active: row.active, description: row.description,
       createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), lastDelivery };
   }
 

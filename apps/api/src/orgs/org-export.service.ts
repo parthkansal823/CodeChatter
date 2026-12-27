@@ -302,7 +302,7 @@ export class OrgExportService {
       members,
       policies: policy,
       aiAccount: ai ?? null,
-      webhooks: hooks.map(({ url, ...hook }) => ({ address: webhookAddress(url), ...hook })),
+      webhooks: hooks.map(({ url, ...hook }) => ({ address: webhookAddress(this.handle.vault.readText("webhook-url", org.id, url, "")), ...hook })),
       // Months in UTC. "sandbox" is how long sandboxes were up; "ai-code" is the model called from code and automations.
       usageByMonth: usage.map((row) => ({ month: row.month, kind: row.kind, count: Number(row.count), seconds: Math.round(Number(row.ms) / 1000), tokens: Number(row.tokens) })),
     };

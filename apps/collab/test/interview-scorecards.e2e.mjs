@@ -16,7 +16,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 const requireDb = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
 const postgres = requireDb("postgres");
 const ORIGIN = process.env.APP_URL ?? "http://localhost:8080";
-const database = createDb(process.env.DATABASE_URL, { max: 3 });
+const database = createDb(process.env.DATABASE_URL, { max: 3, dataKey: process.env.DATA_KEY });
 const signedIn = [];
 let passed = 0;
 function check(name, ok) {
@@ -128,7 +128,9 @@ async function apiChecks() {
     const saved = await Promise.all([one(`${path}/scorecard`, "PUT", { ...a, interviewerId: secondId }), two(`${path}/scorecard`, "PUT", b)]);
     check("simultaneous drafts each save under the authenticated author", saved.every((r) => r.status === 200));
     const rows = await database.db.select().from(schema.interviewScorecards).where(eq(schema.interviewScorecards.interviewId, interviewId));
-    check("both drafts survive; a supplied author cannot overwrite another", rows.length === 2 && rows.find((r) => r.interviewerId === firstId).notes === a.notes && rows.find((r) => r.interviewerId === secondId).notes === b.notes);
+    const notesOf = (author) => database.vault.openText("scorecard", interviewId, rows.find((r) => r.interviewerId === author).notes);
+    check("both drafts survive; a supplied author cannot overwrite another", rows.length === 2 && notesOf(firstId) === a.notes && notesOf(secondId) === b.notes);
+    if (database.vault.on) check("in the database, neither can be read", !/JUDGEMENT|criterion/.test(JSON.stringify(rows)));
     for (const [caller, own, other] of [[one, a, b], [two, b, a]]) {
       const view = (await caller(path)).body;
       check("a draft author sees only their own judgement", view.scorecards.own.notes === own.notes && view.scorecards.locked && view.scorecards.summary === null && view.scorecards.submitted.length === 0 && !JSON.stringify(view).includes(other.notes));

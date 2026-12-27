@@ -21,8 +21,10 @@ type Hook = typeof schema.webhooks.$inferSelect;
 type Delivery = typeof schema.webhookDeliveries.$inferSelect;
 const key = "a".repeat(40);
 const now = new Date("2026-01-01T00:00:00Z");
+const vault = new Vault("");
+const ADDRESS = "https://receiver.example/events";
 const hook: Hook = {
-  id: "019b76da-a800-7000-8000-000000000001", orgId: "org", url: "https://receiver.example/events", events: ["room.create"],
+  id: "019b76da-a800-7000-8000-000000000001", orgId: "org", url: vault.sealText("webhook-url", "org", ADDRESS), events: ["room.create"],
   secretSealed: sealToken(key, "webhook-secret") as unknown as SealedText<"webhook">, privateTestOwner: null, active: true, description: "", createdBy: "owner", createdAt: now, updatedAt: now,
 };
 const delivery: Delivery = {
@@ -41,7 +43,7 @@ function query(rows: unknown[]) {
   return q;
 }
 
-function setup(selectRows: unknown[][] = [], overrides: Partial<Env> = {}) {
+function setup(selectRows: unknown[][] = [], overrides: Partial<Env> = {}, keep = vault) {
   const selected: ReturnType<typeof query>[] = [];
   const sets: Record<string, unknown>[] = [];
   const inserted: unknown[] = [];
@@ -91,7 +93,7 @@ function setup(selectRows: unknown[][] = [], overrides: Partial<Env> = {}) {
     }),
   };
   const env = { NODE_ENV: "test", BETTER_AUTH_SECRET: key, WEBHOOKS_ALLOW_PRIVATE: false, ...overrides } as Env;
-  const service = new WebhooksService({ db } as unknown as DbHandle, env, new SecretBox(new Vault(""), key));
+  const service = new WebhooksService({ db, vault: keep } as unknown as DbHandle, env, new SecretBox(keep, key));
   return { service, db, selected, sets, inserted, returns, claims, predicates, cleanupLimits, deleted, acknowledgements, inTransaction: () => inTransaction };
 }
 
@@ -114,12 +116,29 @@ describe("outgoing webhook administration", () => {
 
   it("returns a new secret once and seals it at rest", async () => {
     const { service, inserted } = setup([[{ role: "owner" }]]);
-    const result = await service.create("org", "owner", { url: hook.url, events: ["room.create"], description: "", active: true });
+    const result = await service.create("org", "owner", { url: ADDRESS, events: ["room.create"], description: "", active: true });
     expect(Buffer.from(result.secret, "base64url")).toHaveLength(32);
     const saved = inserted[0] as Record<string, unknown>;
     expect(openToken(key, saved.secretSealed as unknown as string)).toBe(result.secret);
     expect(JSON.stringify(result.webhook)).not.toContain("secret");
     expect(JSON.stringify(result.webhook)).not.toContain("privateTestOwner");
+  });
+
+  it("keeps the address where nobody with a copy of the database can post to it, and still shows it to admins", async () => {
+    const real = new Vault("k".repeat(40));
+    const { service, inserted, sets, returns } = setup([[{ role: "owner" }], [{ role: "owner" }], [hook], [hook]], {}, real);
+    const address = "https://8.8.8.8/services/T0/B0/persimmon";
+    const kept = () => real.sealText("webhook-url", "org", address);
+    returns.push([{ ...hook, url: kept() }], [{ ...hook, url: kept() }]);
+    expect((await service.create("org", "owner", { url: address, events: ["*"], description: "", active: true })).webhook.url).toBe(address);
+    expect((await service.update("org", "owner", hook.id, { url: address })).url).toBe(address);
+    for (const saved of [inserted[0], sets[0]] as Array<{ url: string }>) {
+      expect(JSON.stringify(saved)).not.toContain("persimmon");
+      expect(real.openText("webhook-url", "org", saved.url as unknown as SealedText<"webhook-url">)).toBe(address);
+    }
+    // Sealed for another organisation, or under a key that's gone: listed, so it can be saved again.
+    const listed = setup([[{ role: "owner" }], [{ ...hook, url: real.sealText("webhook-url", "other", address) }]], {}, real);
+    expect((await listed.service.list("org", "owner")).items[0]!.url).toContain("can't be read");
   });
 
   it("rejects private URLs on save and still requires HTTPS in production", async () => {
