@@ -79,6 +79,7 @@ const SUITES = [
     ["agents-rules", "agents"],
     ["public-api", "public-api"],
     ["retention", "retention"],
+    ["room-use", "room-use"],
     ["demo", "demo"],
     ["ai-budget", "ai-budget"],
     ["api-sandbox-hours", "sandbox-hours"],

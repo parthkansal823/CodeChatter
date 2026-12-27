@@ -21,6 +21,13 @@ describe("mentionedIn", () => {
   });
 });
 
+describe("notificationText", () => {
+  it("says when an unused room goes, and what to do about it", () => {
+    const room = { id: "ABC123", name: "Team playground" };
+    expect(notificationText({ type: "room.unused", actor: null, room, payload: { date: "2027-01-10" } })).toBe("Nobody has used Team playground for a long time, so it will be deleted after 10 January 2027. Open it to keep it.");
+  });
+});
+
 describe("notificationPath", () => {
   const room = { id: "ABC123", name: "Team playground" };
   it("goes to the room, the usage page, or nowhere when you're out", () => {
@@ -29,6 +36,8 @@ describe("notificationPath", () => {
     expect(notificationPath({ type: "mention", room: null })).toBeNull();
     expect(notificationPath({ type: "org.ai-budget", room: null })).toBe("/settings/usage");
     expect(notificationPath({ type: "org.sandbox-hours", room: null })).toBe("/settings/usage");
+    // Opening it is what keeps it.
+    expect(notificationPath({ type: "room.unused", room })).toBe("/rooms/ABC123");
   });
   it("says how far an organisation's AI budget has gone", () => {
     const say = (percent: number) => notificationText({ type: "org.ai-budget", actor: null, room: null, payload: { organisation: "Acme", percent } });

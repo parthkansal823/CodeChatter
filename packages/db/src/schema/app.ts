@@ -61,7 +61,12 @@ export const rooms = pgTable(
     /** SHA-256 of the invite token; the token itself is never stored. */
     inviteTokenHash: text(),
     createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    /** The last chat message. */
     lastActiveAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** The last time anyone, or their agent, had it open, to within an hour. Unused rooms are deleted by it, where the organisation asks for that. */
+    lastOpenedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** When its owners were told it will be deleted as unused. Opening it since makes this void. */
+    deleteWarnedAt: timestamp({ withTimezone: true }),
     archivedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_ORG_POLICY, OrgPolicy, policyNeedsPerson, policyRefusal, readOrgPolicy, RETENTION_CHOICES } from "./org-policy.js";
+import { DEFAULT_ORG_POLICY, OrgPolicy, policyNeedsPerson, policyRefusal, readOrgPolicy, RETENTION_CHOICES, UNUSED_ROOM_CHOICES, UNUSED_ROOM_NOTICE_DAYS } from "./org-policy.js";
 
 const member = { orgMember: true, twoFactor: false };
 const outsider = { orgMember: false, twoFactor: true };
@@ -16,6 +16,16 @@ describe("an organisation's policy", () => {
     expect(readOrgPolicy({ chatDays: 90, auditDays: 1 })).toMatchObject({ chatDays: 90, auditDays: null });
     for (const change of [{ chatDays: 6 }, { auditDays: 29 }, { chatDays: 0 }, { chatDays: 3651 }, { chatDays: 30.5 }]) expect(OrgPolicy.safeParse({ ...DEFAULT_ORG_POLICY, ...change }).success).toBe(false);
     for (const days of RETENTION_CHOICES) expect(OrgPolicy.safeParse({ ...DEFAULT_ORG_POLICY, chatDays: days, auditDays: days }).success).toBe(true);
+  });
+
+  it("keeps every room until told otherwise, and always for longer than its owners are given to open it", () => {
+    expect(DEFAULT_ORG_POLICY.unusedRoomDays).toBeNull();
+    expect(readOrgPolicy({ unusedRoomDays: 1 }).unusedRoomDays).toBeNull();
+    for (const days of UNUSED_ROOM_CHOICES) {
+      expect(OrgPolicy.safeParse({ ...DEFAULT_ORG_POLICY, unusedRoomDays: days }).success).toBe(true);
+      expect(days).toBeGreaterThan(UNUSED_ROOM_NOTICE_DAYS);
+    }
+    for (const days of [0, 59, 60.5, 3651]) expect(OrgPolicy.safeParse({ ...DEFAULT_ORG_POLICY, unusedRoomDays: days }).success).toBe(false);
   });
 
   it("keeps people from outside out when guests are off", () => {

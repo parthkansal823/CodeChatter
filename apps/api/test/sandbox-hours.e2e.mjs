@@ -51,7 +51,7 @@ try {
   // Scheduling a real one isn't what's tested here: only that its kind of room is let through.
   await db.update(rooms).set({ kind: "interview" }).where(eq(rooms.id, interview));
 
-  const limit = (sandboxMonthlyHours) => api("PUT", `/orgs/${orgId}/policy`, { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours, chatDays: null, auditDays: null });
+  const limit = (sandboxMonthlyHours) => api("PUT", `/orgs/${orgId}/policy`, { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours, chatDays: null, auditDays: null, unusedRoomDays: null });
   const internal = (path, sub = "runner", body) =>
     fetch(`${API}/internal/usage/${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${signServiceToken(SECRET, { aud: "api", sub }, 60)}`, "content-type": "application/json" }, body: body && JSON.stringify(body) });
   /** What the runner sends: the sandbox was up this many hours. */

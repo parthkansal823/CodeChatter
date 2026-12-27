@@ -221,7 +221,7 @@ try {
   check("no sandbox was started, nor anything else for a room", containers.every((name) => name === ""), containers.join(" "));
 
   // The rules of the organisation keep an owner out of rooms as they do anyone.
-  const policy = (requireTwoFactor) => ({ requireTwoFactor, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null });
+  const policy = (requireTwoFactor) => ({ requireTwoFactor, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null });
   await db.insert(orgPolicies).values({ orgId, policy: policy(true) }).onConflictDoUpdate({ target: orgPolicies.orgId, set: { policy: policy(true) } });
   const ruled = await exported();
   check("without the two-factor sign-in the policies ask for, every room is by name only, and why is said", (await owner.api("GET", exportsOf(orgId))).body.open === 0 && ruled.progress.closed === 5 && ![...ruled.files.keys()].some((name) => name.includes("/files/") || name.endsWith("chat.json")) && ruled.text("README.txt").includes("needs two-factor sign-in"), [...ruled.files.keys()].join("\n"));

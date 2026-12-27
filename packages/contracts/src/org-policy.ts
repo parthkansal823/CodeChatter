@@ -24,14 +24,21 @@ export const OrgPolicy = z.strictObject({
   chatDays: z.number().int().min(7, "Keep chat for at least 7 days.").max(3_650).nullable(),
   /** Days its audit log is kept, or null to keep it. */
   auditDays: z.number().int().min(30, "Keep the audit log for at least 30 days.").max(3_650).nullable(),
+  /** Days a room may go unused before it's deleted, or null to keep them all. Its owners are told UNUSED_ROOM_NOTICE_DAYS before. */
+  unusedRoomDays: z.number().int().min(60, "Keep unused rooms for at least 60 days.").max(3_650).nullable(),
 });
 export type OrgPolicy = z.infer<typeof OrgPolicy>;
 
 /** What an organisation that hasn't set anything has. */
-export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null };
+export const DEFAULT_ORG_POLICY: OrgPolicy = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null };
 
 /** What the page offers for how long things are kept; the API takes any number of days in the rules' range. */
 export const RETENTION_CHOICES = [30, 90, 180, 365, 730, 2_555] as const;
+
+/** The same for unused rooms. */
+export const UNUSED_ROOM_CHOICES = [90, 180, 365, 730] as const;
+/** How long before a room is deleted as unused its owners are told. */
+export const UNUSED_ROOM_NOTICE_DAYS = 14;
 
 /** GET orgs/:orgId/policy. */
 export type OrgPolicyView = { policy: OrgPolicy; updatedBy: string | null; updatedAt: string | null; effect: OrgPolicyEffect };
@@ -43,6 +50,8 @@ export type OrgPolicyEffect = {
   publicRooms: number;
   /** People in its rooms (interviews aside) who aren't in the organisation. */
   guests: number;
+  /** Rooms nobody has used for each of UNUSED_ROOM_CHOICES. */
+  unusedRooms: Record<string, number>;
 };
 
 /** A stored policy as it applies: rules added since it was saved take their defaults, and ones that no longer exist are ignored. */

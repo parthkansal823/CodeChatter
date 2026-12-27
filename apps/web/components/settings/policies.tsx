@@ -1,7 +1,7 @@
 /** The organisation's rules for its rooms (contracts/org-policy.ts): who may open them, what they may use, and how long things are kept. Changes apply when saved, to what's already open too. */
 "use client";
 
-import { OrgPolicy, RETENTION_CHOICES, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
+import { OrgPolicy, RETENTION_CHOICES, UNUSED_ROOM_CHOICES, UNUSED_ROOM_NOTICE_DAYS, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Lock } from "lucide-react";
 import Link from "next/link";
@@ -22,7 +22,7 @@ const ONLY_ADMINS = "Only the organisation's owners and admins can see and chang
 const detail = (error: unknown) => (error instanceof ApiError ? error.detail : "Couldn't reach the server. Try again.");
 const people = (count: number, what: string, many = `${what}s`) => `${count} ${count === 1 ? what : many}`;
 
-type Kept = "chatDays" | "auditDays";
+type Kept = "chatDays" | "auditDays" | "unusedRoomDays";
 type Limit = "aiMonthlyTokens" | "sandboxMonthlyHours";
 /** The rules that are on or off; the month's limits and how long things are kept are below them. */
 type Switchable = Exclude<keyof OrgPolicy, Limit | Kept>;
@@ -37,9 +37,27 @@ const LIMITS: Array<{ key: Limit; title: string; description: string; example: s
   },
 ];
 
-const KEPT: Array<{ key: Kept; title: string; description: string; what: string }> = [
-  { key: "chatDays", title: "Chat", description: "Messages in every room, interviews too. An interview's replay shows only what's still kept.", what: "messages" },
-  { key: "auditDays", title: "Audit log", description: "Who did what, and when. To keep a copy elsewhere, download it or send it on with a webhook.", what: "entries" },
+const KEPT: Array<{
+  key: Kept;
+  title: string;
+  description: string;
+  choices: readonly number[];
+  /** Said when less is about to be kept. */
+  effect: (days: number, effect: OrgPolicyEffect) => string;
+}> = [
+  { key: "chatDays", title: "Chat", description: "Messages in every room, interviews too. An interview's replay shows only what's still kept.", choices: RETENTION_CHOICES, effect: () => "Older messages are deleted for good, starting a day after you save." },
+  { key: "auditDays", title: "Audit log", description: "Who did what, and when. To keep a copy elsewhere, download it or send it on with a webhook.", choices: RETENTION_CHOICES, effect: () => "Older entries are deleted for good, starting a day after you save." },
+  {
+    key: "unusedRoomDays",
+    title: "Unused rooms",
+    description: "Rooms nobody has opened, with their files and chat. Interviews and rooms with automations are always kept.",
+    choices: UNUSED_ROOM_CHOICES,
+    effect: (days, now) => {
+      const count = now.unusedRooms[days];
+      const told = `Owners are told ${UNUSED_ROOM_NOTICE_DAYS} days before a room is deleted for good, and opening it keeps it.`;
+      return count ? `${count === 1 ? "1 room has" : `${count} rooms have`} been unused that long. ${told}` : told;
+    },
+  },
 ];
 const FOREVER = "forever";
 const daysAs = (days: number) => (days % 365 === 0 ? people(days / 365, "year") : `${days} days`);
@@ -226,16 +244,16 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
             <section aria-labelledby={`${id}-kept`} className="pt-6">
               <h2 id={`${id}-kept`} className="mb-2.5 text-sm font-medium text-muted-foreground">How long things are kept</h2>
               <div className="surface divide-y px-5">
-                {KEPT.map(({ key: kept, title, description, what }) => {
+                {KEPT.map(({ key: kept, title, description, choices: offered, effect }) => {
                   const days = policy[kept];
                   const shorter = days !== null && (saved[kept] === null || days < saved[kept]);
-                  const choices = days !== null && !(RETENTION_CHOICES as readonly number[]).includes(days) ? [...RETENTION_CHOICES, days].sort((a, b) => a - b) : RETENTION_CHOICES;
+                  const choices = days !== null && !offered.includes(days) ? [...offered, days].sort((a, b) => a - b) : offered;
                   return (
                     <div key={kept} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4">
                       <div className="grid min-w-0 flex-1 basis-72 gap-1">
                         <label htmlFor={`${id}-${kept}`} className="font-medium">{title}</label>
                         <p id={`${id}-${kept}-about`} className="text-sm text-muted-foreground">{description}</p>
-                        {shorter && <p role="status" className="font-medium">Older {what} are deleted for good, starting a day after you save.</p>}
+                        {shorter && <p role="status" className="font-medium">{effect(days, query.data.effect)}</p>}
                       </div>
                       <Select
                         value={days === null ? FOREVER : String(days)}

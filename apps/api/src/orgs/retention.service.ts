@@ -1,5 +1,5 @@
 /**
- * Deletes what an organisation has chosen not to keep (Settings, Policies): its rooms' chat and its audit log, past the days it set. Once a day for each
+ * Deletes what an organisation has chosen not to keep (Settings, Policies): its rooms' chat and its audit log, past the days it set, and rooms nobody uses (unused-rooms.service.ts). Once a day for each
  * organisation, whichever API instance gets there first, and never within a day of the policies being saved, so a mistake can be taken back.
  */
 import { readOrgPolicy, type OrgPolicy } from "@codechatter/contracts";
@@ -10,6 +10,7 @@ import type { Redis } from "ioredis";
 
 import { AuditService } from "../audit/audit.service.js";
 import { DB, VALKEY } from "../infra/tokens.js";
+import { UnusedRoomsService } from "./unused-rooms.service.js";
 
 const DAY_MS = 86_400_000;
 const FIRST_RUN_MS = 2 * 60_000;
@@ -17,7 +18,7 @@ const EVERY_MS = 60 * 60_000;
 /** Rows deleted in one statement: small enough not to hold anyone up. */
 const BATCH = 5_000;
 
-export type Removed = { messages: number; events: number };
+export type Removed = { messages: number; events: number; rooms: number };
 
 @Injectable()
 export class RetentionService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -29,6 +30,7 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(VALKEY) private readonly redis: Redis,
     private readonly audit: AuditService,
+    private readonly unused: UnusedRoomsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -49,12 +51,12 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
   async run(now = new Date(), orgId?: string): Promise<Map<string, Removed>> {
     const { orgPolicies } = schema;
     const due = await this.handle.db
-      .select({ orgId: orgPolicies.orgId, policy: orgPolicies.policy })
+      .select({ orgId: orgPolicies.orgId, policy: orgPolicies.policy, setAt: orgPolicies.updatedAt })
       .from(orgPolicies)
       .where(
         and(
           lt(orgPolicies.updatedAt, new Date(now.getTime() - DAY_MS)),
-          sql`(${orgPolicies.policy} ->> 'chatDays' is not null or ${orgPolicies.policy} ->> 'auditDays' is not null)`,
+          sql`(${orgPolicies.policy} ->> 'chatDays' is not null or ${orgPolicies.policy} ->> 'auditDays' is not null or ${orgPolicies.policy} ->> 'unusedRoomDays' is not null)`,
           orgId ? eq(orgPolicies.orgId, orgId) : undefined,
         ),
       );
@@ -64,7 +66,7 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
       const key = `retention:${row.orgId}:${now.toISOString().slice(0, 10)}`;
       if ((await this.redis.set(key, "1", "EX", (2 * DAY_MS) / 1000, "NX")) === null) continue;
       try {
-        done.set(row.orgId, await this.clean(row.orgId, readOrgPolicy(row.policy), now));
+        done.set(row.orgId, await this.clean(row.orgId, readOrgPolicy(row.policy), row.setAt, now));
       } catch (error) {
         // The next hour tries again.
         await this.redis.del(key).catch(() => {});
@@ -74,7 +76,7 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
     return done;
   }
 
-  private async clean(orgId: string, { chatDays, auditDays }: OrgPolicy, now: Date): Promise<Removed> {
+  private async clean(orgId: string, { chatDays, auditDays, unusedRoomDays }: OrgPolicy, setAt: Date, now: Date): Promise<Removed> {
     const before = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
     const messages = chatDays === null ? 0 : await this.inBatches(sql`
       delete from messages where id in (
@@ -85,7 +87,9 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
     if (messages + events > 0) {
       await this.audit.record({ orgId, actorId: null, action: "org.retention", targetType: "organization", targetId: orgId, data: { messages, events, ...(chatDays !== null && { chatDays }), ...(auditDays !== null && { auditDays }) } });
     }
-    return { messages, events };
+    // Each room deleted has an entry of its own.
+    const rooms = unusedRoomDays === null ? 0 : (await this.unused.clean(orgId, unusedRoomDays, setAt, now)).deleted;
+    return { messages, events, rooms };
   }
 
   private async inBatches(statement: SQL): Promise<number> {

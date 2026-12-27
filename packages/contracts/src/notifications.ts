@@ -3,9 +3,9 @@ import { z } from "zod";
 /**
  * Notifications (the inbox) and a room's activity feed. Someone mentioned you in a room's
  * chat, replied on a code comment of yours or started one where you're mentioned, joined a
- * room you own or asked to, or your organisation is running out of AI tokens or sandbox hours; unread ones arrive live and, an hour on, in an email digest.
+ * room you own or asked to, a room of yours is unused and will be deleted, or your organisation is running out of AI tokens or sandbox hours; unread ones arrive live and, an hour on, in an email digest.
  */
-export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role", "org.ai-budget", "org.sandbox-hours"] as const;
+export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role", "room.unused", "org.ai-budget", "org.sandbox-hours"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export type NotificationPayload = {
@@ -20,6 +20,8 @@ export type NotificationPayload = {
   /** An organisation's month of AI tokens or sandbox hours: whose, and how much of the limit is used (80, or 100 when it's all gone). */
   organisation?: string;
   percent?: number;
+  /** The first day an unused room may be deleted, as 2026-12-31. */
+  date?: string;
 };
 
 export type NotificationItem = {
@@ -92,6 +94,10 @@ export function notificationText(item: Pick<NotificationItem, "type" | "actor" |
       return `${who} removed you from ${room}`;
     case "room.role":
       return `${who} made you ${item.payload.role ?? "something else"} in ${room}`;
+    case "room.unused": {
+      const day = item.payload.date ? new Date(`${item.payload.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "two weeks from now";
+      return `Nobody has used ${room} for a long time, so it will be deleted after ${day}. Open it to keep it.`;
+    }
     case "org.ai-budget": {
       const org = item.payload.organisation ?? "Your organisation";
       return (item.payload.percent ?? 0) >= 100

@@ -1,11 +1,12 @@
 /** An organisation's rules for its rooms: read by whatever decides rights, and changed by its owners and admins. */
-import { AI_BUDGET_SPENT, AI_OFF_BY_POLICY, DEFAULT_ORG_POLICY, policyNeedsPerson, policyRefusal, readOrgPolicy, SANDBOX_HOURS_SPENT, type OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
+import { AI_BUDGET_SPENT, AI_OFF_BY_POLICY, DEFAULT_ORG_POLICY, policyNeedsPerson, policyRefusal, readOrgPolicy, SANDBOX_HOURS_SPENT, UNUSED_ROOM_CHOICES, type OrgPolicy, type OrgPolicyEffect, type OrgPolicyView } from "@codechatter/contracts";
 import { orgPersonFacts, schema, storedOrgPolicy, type DbHandle } from "@codechatter/db";
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { DB } from "../infra/tokens.js";
 import { OrgUsageService } from "./org-usage.service.js";
+import { unusedSince } from "./unused-rooms.js";
 
 @Injectable()
 export class OrgPoliciesService {
@@ -81,6 +82,7 @@ export class OrgPoliciesService {
         (select count(distinct rm.user_id)::int from room_members rm join rooms r on r.id = rm.room_id
           where r.org_id = ${orgId} and r.kind = 'workspace' and r.archived_at is null and rm.status = 'active'
             and not exists (select 1 from member m where m.organization_id = ${orgId} and m.user_id = rm.user_id)) as guests`);
-    return { membersWithoutTwoFactor: row?.without ?? 0, publicRooms: row?.public ?? 0, guests: row?.guests ?? 0 };
+    const unused = await Promise.all(UNUSED_ROOM_CHOICES.map(async (days) => [days, await this.handle.db.$count(schema.rooms, unusedSince(orgId, new Date(Date.now() - days * 86_400_000)))] as const));
+    return { membersWithoutTwoFactor: row?.without ?? 0, publicRooms: row?.public ?? 0, guests: row?.guests ?? 0, unusedRooms: Object.fromEntries(unused) };
   }
 }

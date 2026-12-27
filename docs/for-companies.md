@@ -101,7 +101,7 @@ People can also download their data or delete their account themselves. An accou
 
 | What | Kept |
 |---|---|
-| Rooms and their files | Until they're deleted |
+| Rooms and their files | Until they're deleted, or until they've gone unused for as long as you set |
 | Rooms' chat, the audit log | Until they're deleted, or as long as you set |
 | Interview recordings | 30 days, set with `INTERVIEW_RECORDING_RETENTION_DAYS` |
 | AI calls in a room's Traces | 14 days, set with `AI_TRACES_DAYS` |
@@ -109,6 +109,16 @@ People can also download their data or delete their account themselves. An accou
 | Nightly backups | 7 daily, 4 weekly and 6 monthly |
 
 **Settings → Policies → How long things are kept** deletes chat, and the audit log, once they're older than you choose: 30 days to 7 years.
+
+**Unused rooms** can go too, once nobody has opened them for 90 days to 2 years. It's off unless you choose it.
+
+- A room's owners are told 14 days before, in their inbox, and by email if they leave it unread. If the room has no owner left, the organisation's owners and admins are told. Opening the room keeps it.
+- What counts as use is opening it, writing in its chat, editing its files, or an agent or `cc` working in it. Seeing it in a list doesn't.
+- Interviews are never deleted this way, nor rooms with automations.
+- The page says how many rooms have been unused that long before you save. At most 200 are deleted in a day, and each one is in the audit log by name.
+- To keep a copy first, use **Settings → Export**.
+
+For all three:
 
 - It starts a day after you save, then runs once a day. What's deleted can't be brought back, except from your server's own backups while those last.
 - Interviews' chat is included. An interview's report and scorecards stay.

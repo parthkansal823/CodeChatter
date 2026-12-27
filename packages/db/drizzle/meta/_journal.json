@@ -162,6 +162,13 @@
       "when": 1798307863914,
       "tag": "0022_org_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798340710292,
+      "tag": "0023_unused_rooms",
+      "breakpoints": true
     }
   ]
 }

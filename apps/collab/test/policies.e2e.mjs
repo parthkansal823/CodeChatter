@@ -57,7 +57,7 @@ function editor(room, cookie) {
 }
 
 const { db, close } = createDb(process.env.DATABASE_URL, { max: 2 });
-const OPEN = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null };
+const OPEN = { requireTwoFactor: false, publicRooms: true, guests: true, ai: true, internet: true, aiMonthlyTokens: null, sandboxMonthlyHours: null, chatDays: null, auditDays: null, unusedRoomDays: null };
 let orgId = null;
 let people = [];
 try {

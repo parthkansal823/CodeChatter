@@ -63,6 +63,7 @@ export class AgentDoor {
     if (found.room.kind === "interview") throw new HttpException("Agents can't work in interview rooms.", 403);
     if (!found.policy.ai) throw new HttpException(AI_OFF_BY_POLICY, 403);
     for (const action of NEEDS[tool]) await this.roomsService.require(roomId, agent.user.id, action);
+    this.roomsService.opened([roomId]);
     return found;
   }
 

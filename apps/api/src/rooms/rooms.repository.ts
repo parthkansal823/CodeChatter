@@ -1,7 +1,7 @@
 import type { RoomRole } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 import { DB } from "../infra/tokens.js";
 
@@ -152,11 +152,21 @@ export class RoomsRepository {
     });
   }
 
-  async deleteRoom(id: string): Promise<void> {
+  /** Someone, or their agent, has these open. Written once an hour at most, and not as a change to the room. */
+  async markOpened(ids: string[]): Promise<void> {
+    const { rooms } = schema;
+    if (ids.length === 0) return;
+    await this.db.update(rooms).set({ lastOpenedAt: new Date(), updatedAt: rooms.updatedAt }).where(and(inArray(rooms.id, ids), sql`${rooms.lastOpenedAt} < now() - interval '1 hour'`));
+  }
+
+  /** Whether it was deleted: with a condition, only if that holds as it goes. */
+  async deleteRoom(id: string, onlyIf?: SQL): Promise<boolean> {
     // FK cascades remove members, messages, checkpoints and notifications.
-    await this.db.delete(schema.rooms).where(eq(schema.rooms.id, id));
+    const gone = await this.db.delete(schema.rooms).where(and(eq(schema.rooms.id, id), onlyIf)).returning({ id: schema.rooms.id });
+    if (gone.length === 0 && onlyIf) return false;
     await this.db.delete(schema.docUpdates).where(sql`${schema.docUpdates.docName} like ${`room:${id}:%`}`);
     await this.db.delete(schema.docSnapshots).where(sql`${schema.docSnapshots.docName} like ${`room:${id}:%`}`);
+    return gone.length > 0;
   }
 
   /** Rooms the user belongs to (active), most recently active first. */

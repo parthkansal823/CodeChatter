@@ -70,6 +70,13 @@ try {
   await a.getByText("Older messages are deleted for good, starting a day after you save.").waitFor();
   check("how long chat is kept can be set, saying what goes", (await chat.innerText()) === "90 days" && (await a.getByRole("combobox", { name: "Audit log" }).innerText()) === "Keep");
 
+  const idle = a.getByRole("combobox", { name: "Unused rooms" });
+  await idle.click();
+  await a.getByRole("option", { name: "180 days" }).click();
+  await a.getByText("Owners are told 14 days before a room is deleted for good, and opening it keeps it.").waitFor();
+  await a.screenshot({ path: join(tmpdir(), "policies-unused.png"), fullPage: true });
+  check("so can how long a room may go unused, saying its owners are told first", (await idle.innerText()) === "180 days");
+
   await rule("People from outside").click();
   await a.getByText("1 person from outside will lose access to rooms they're in.").waitFor();
   await rule("AI").click();
@@ -80,7 +87,7 @@ try {
   await a.getByText("Last changed by", { exact: false }).waitFor();
   await a.reload();
   await rule("AI").waitFor();
-  check("the rules are kept", !(await rule("AI").isChecked()) && !(await rule("People from outside").isChecked()) && !(await rule("Public rooms").isChecked()) && (await chat.innerText()) === "90 days");
+  check("the rules are kept", !(await rule("AI").isChecked()) && !(await rule("People from outside").isChecked()) && !(await rule("Public rooms").isChecked()) && (await chat.innerText()) === "90 days" && (await idle.innerText()) === "180 days");
 
   await b.goto(`${BASE}/rooms/${room.id}`);
   await b.getByRole("heading", { name: "You can’t open this room" }).waitFor();

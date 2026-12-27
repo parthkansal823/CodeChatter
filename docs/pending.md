@@ -17,7 +17,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Claude:** deleting rooms nobody opens any more after a time the organisation sets, off unless it's chosen (step 8).
+1. **Claude:** "Why is this code here?", a line's own story from the edits, the chat and the commits around it (step 13).
 2. **Claude:** gVisor, a final security review and the cutover from v1 (step 10), before launch. The owner's other ideas are under steps 9 and 13, with a verdict on each.
 3. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
 4. **Claude, at the very end:** a video explaining every feature (step 12).
@@ -216,7 +216,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
   - generated tests and docs;
   - AI code review.
 - ⬜ **Learning:** classroom mode, contest and hackathon mode
-- ⬜ **Enterprise:** SSO and SCIM, plans and billing, deleting rooms nobody opens after a time an organisation sets (its chat and audit log are done), a plugin SDK
+- ⬜ **Enterprise:** SSO and SCIM, plans and billing, a plugin SDK
 - ⬜ **Reach:** a Hindi and English interface, editing offline in the installed app, a mobile layout, embeddable read-only rooms
 
 ## Ideas you picked, still open (§12)

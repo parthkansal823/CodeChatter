@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Nothing is half-built: what's next is below.
 
 **Next, in this order**
-1. Deleting rooms nobody opens any more, after a time the organisation sets. Off unless it's chosen (step 8).
+1. "Why is this code here?": a line's own story, from the edits, the chat and the commits around it (step 13).
 2. Before launch: gVisor for the sandbox, a final security review, and the cutover from v1 (step 10).
 3. At the very end, a video explaining every feature (step 12).
 
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 27 Dec | An organisation can have rooms nobody uses deleted, after telling their owners |
 | 27 Dec | "When did it break?": the edit after which a command stopped working, whose it was and what it changed |
 | 27 Dec | Exporting an organisation as one zip, for its owners |
 | 27 Dec | An organisation's own AI account: its provider, model and key for its rooms |
@@ -48,7 +49,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
-| 8 · Teams and admin | 🟡 | Deleting unused rooms, single sign-on |
+| 8 · Teams and admin | 🟡 | Single sign-on |
 | 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; Pipelines |
 | 10 · Hardening and launch | 🟡 | gVisor, the final security review, the cutover from v1 |
 | 11 · Interviews and assessments | ✅ | |
@@ -161,7 +162,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
 - ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the files and chat of the rooms they can open. The others are listed by name only
-- ⬜ Deleting rooms nobody opens any more; SSO and SCIM
+- ✅ Rooms nobody uses deleted after a time the organisation sets, off unless it's chosen: owners are told 14 days before, and opening a room keeps it
+- ⬜ SSO and SCIM
 - ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
 - ✅ Usage: runs, time running, sandbox hours and AI tokens by day, room and person, as CSV too, with a monthly AI budget and a monthly limit on sandbox hours: both warn the admins at 80%, then the AI pauses, and stopped sandboxes don't start
 

@@ -74,6 +74,11 @@ export class RoomsService {
     await this.valkey.publish(ROOM_ACCESS_CHANNEL, roomAccessMessage({ roomId, userId })).catch((error: unknown) => this.logger.warn(`room access: ${String(error)}`));
   }
 
+  /** Someone has these rooms open: what says whether a room is still used. Nothing waits for it, or fails with it. */
+  opened(roomIds: string[]): void {
+    void this.rooms.markOpened(roomIds).catch((error: unknown) => this.logger.warn(`rooms opened: ${String(error)}`));
+  }
+
   /**
    * A room's invite token. It's made from the server's secret rather than kept, so people who
    * may invite can copy the link again, and the database only ever holds its hash.

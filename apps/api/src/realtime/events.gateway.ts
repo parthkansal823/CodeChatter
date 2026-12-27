@@ -42,6 +42,7 @@ import { LiveSockets } from "./live-sockets.js";
 type SocketData = { session: AuthSession };
 type RoomSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 const channel = (roomId: string) => `room:${roomId}`;
+const OPEN_ROOMS_EVERY_MS = 60 * 60_000;
 const userChannel = (userId: string) => `user:${userId}`;
 
 /**
@@ -56,6 +57,7 @@ const userChannel = (userId: string) => `user:${userId}`;
 export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
   private readonly logger = new Logger(EventsGateway.name);
   private accessChanges: Redis | null = null;
+  private openRooms: NodeJS.Timeout | null = null;
   @WebSocketServer() server!: Server<ClientToServerEvents, ServerToClientEvents>;
 
   constructor(
@@ -78,6 +80,12 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
    */
   afterInit(server: Server) {
     bindSocketMetrics(server);
+    // A room left open in a tab for months is in use, though nobody opens it again.
+    this.openRooms = setInterval(() => {
+      const names = [...server.of("/").adapter.rooms.keys()].filter((name) => name.startsWith("room:"));
+      this.rooms.opened(names.map((name) => name.slice("room:".length)));
+    }, OPEN_ROOMS_EVERY_MS);
+    this.openRooms.unref();
     // A separate connection: a subscribed one can't do anything else.
     this.accessChanges = this.valkey.duplicate();
     this.accessChanges.on("message", (channelName, message: string) => {
@@ -110,6 +118,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
   }
 
   onModuleDestroy() {
+    if (this.openRooms) clearInterval(this.openRooms);
     this.accessChanges?.disconnect();
   }
 
@@ -143,6 +152,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
     try {
       await this.rooms.require(parsed.data, socket.data.session.user.id, "room.view");
       await socket.join(channel(parsed.data));
+      this.rooms.opened([parsed.data]);
       return { ok: true, data: null };
     } catch {
       return { ok: false, error: "You don't have access to this room." };
