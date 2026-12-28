@@ -1,7 +1,7 @@
 /** Manage organisation webhooks and delivery history, keeping once-only signing secrets out of query caches. */
 "use client";
 
-import { WEBHOOK_EVENTS, WebhookInput, type WebhookDelivery, type WebhookDeliveryPage, type WebhookItem } from "@codechatter/contracts";
+import { WEBHOOK_EVENTS, WebhookInput, type WebhookDelivery, type WebhookDeliveryPage, type WebhookFormat, type WebhookItem, type WebhookPatch } from "@codechatter/contracts";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, Clock3, Copy, Lock, Plus, RefreshCw, Webhook, XCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -15,6 +15,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -25,7 +27,8 @@ import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const ONLY_ADMINS = "Only the organisation's owners and admins can manage webhooks.";
-const eventLabel = (event: string) => event === "*" ? "Everything" : event;
+const eventLabel = (event: string) => event === "*" ? "Everything" : event === "security" ? "Security events" : event;
+const FORMATS: Record<WebhookFormat, string> = { ocsf: "OCSF, which security tools know", codechatter: "CodeChatter's own JSON" };
 const detail = (error: unknown) => error instanceof ApiError
   ? error.status === 403 ? ONLY_ADMINS : error.errors?.[0]?.message ?? error.detail
   : "Couldn't complete that request. Try again.";
@@ -43,7 +46,7 @@ function WebhookForm({ webhook, busy, error, onSave, onClose }: {
   webhook: WebhookItem | null;
   busy: boolean;
   error: string | null;
-  onSave: (input: WebhookInput) => void;
+  onSave: (input: WebhookPatch) => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -51,6 +54,13 @@ function WebhookForm({ webhook, busy, error, onSave, onClose }: {
   const [description, setDescription] = useState(webhook?.description ?? "");
   const [events, setEvents] = useState<string[]>(webhook?.events ?? ["*"]);
   const [active, setActive] = useState(webhook?.active ?? true);
+  // Security events alone, for a tool that watches them; or whatever is ticked.
+  const [forSecurity, setForSecurity] = useState(webhook?.events.length === 1 && webhook.events[0] === "security");
+  const [format, setFormat] = useState<WebhookFormat>(webhook?.format ?? "ocsf");
+  const [headerName, setHeaderName] = useState(webhook?.headerName ?? "");
+  const [headerValue, setHeaderValue] = useState("");
+  // The value that's saved never comes back here: left empty, it stays as it is.
+  const kept = Boolean(webhook?.headerName) && headerName.trim() === webhook?.headerName && !headerValue;
   const [validation, setValidation] = useState<string | null>(null);
   const message = validation ?? error;
   return (
@@ -59,19 +69,36 @@ function WebhookForm({ webhook, busy, error, onSave, onClose }: {
         <DialogHeader><DialogTitle>{webhook ? "Edit webhook" : "Add webhook"}</DialogTitle><DialogDescription>Send selected organisation events to your receiver.</DialogDescription></DialogHeader>
         <form noValidate className="grid gap-4" onSubmit={(event) => {
           event.preventDefault();
-          const parsed = WebhookInput.safeParse({ url, events, description, active });
+          const header = kept || (!headerName.trim() && !headerValue) ? null : { name: headerName, value: headerValue };
+          const parsed = WebhookInput.safeParse({ url, events: forSecurity ? ["security"] : events, description, active, format: forSecurity ? format : "codechatter", header });
           if (!parsed.success) { setValidation(parsed.error.issues[0]?.message ?? "Check the webhook settings."); return; }
           setValidation(null);
-          onSave(parsed.data);
+          const { header: given, ...rest } = parsed.data;
+          onSave(kept ? rest : { ...rest, header: given });
         }}>
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
             <div className="grid gap-1.5"><label htmlFor={`${id}-url`} className="text-xs font-medium">Receiver URL</label><Input id={`${id}-url`} type="url" value={url} onChange={(event) => { setUrl(event.target.value); setValidation(null); }} placeholder="https://example.com/codechatter" maxLength={2048} spellCheck={false} autoComplete="off" aria-describedby={message ? `${id}-error` : undefined} /><p className="text-xs text-muted-foreground">Use HTTPS for production. Private network addresses are blocked.</p></div>
             <div className="grid gap-1.5"><label htmlFor={`${id}-description`} className="text-xs font-medium">Description</label><Textarea id={`${id}-description`} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} rows={2} placeholder="What this receiver does" /></div>
-            <fieldset className="grid gap-2"><legend className="mb-2 text-xs font-medium">Events</legend>
+            <RadioGroup aria-label="What to send" value={forSecurity ? "security" : "chosen"} onValueChange={(value) => { setForSecurity(value === "security"); setValidation(null); }} className="gap-1">
+              <label className="flex min-h-7 items-center gap-2 text-xs"><RadioGroupItem value="chosen" />The events I choose</label>
+              <label className="flex min-h-7 items-center gap-2 text-xs"><RadioGroupItem value="security" />Security events, for a tool that watches them</label>
+            </RadioGroup>
+            {forSecurity ? <div className="grid gap-1.5">
+              <label htmlFor={`${id}-format`} className="text-xs font-medium">Format</label>
+              <Select value={format} onValueChange={(value) => setFormat(value as WebhookFormat)}><SelectTrigger id={`${id}-format`} size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger><SelectContent>{(["ocsf", "codechatter"] as const).map((one) => <SelectItem key={one} value={one}>{FORMATS[one]}</SelectItem>)}</SelectContent></Select>
+              <p className="text-xs text-muted-foreground">Everything on the Security page as it happens, with its level and where it was done from, and again when someone has looked at it.</p>
+            </div> : <fieldset className="grid gap-2"><legend className="mb-2 text-xs font-medium">Events</legend>
               <label className="flex min-h-7 items-center gap-2 text-xs"><Checkbox checked={events.includes("*")} onCheckedChange={(checked) => { setEvents(checked === true ? ["*"] : []); setValidation(null); }} />Everything</label>
               <div className="grid gap-1 sm:grid-cols-2">{WEBHOOK_EVENTS.filter((event) => event !== "*").map((event) => (
                 <label key={event} className="flex min-h-7 items-center gap-2 text-xs"><Checkbox disabled={events.includes("*")} checked={events.includes(event)} onCheckedChange={(checked) => { setEvents((current) => checked === true ? [...current.filter((item) => item !== "*"), event] : current.filter((item) => item !== event)); setValidation(null); }} /><span className="break-all font-mono">{event}</span></label>
               ))}</div>
+            </fieldset>}
+            <fieldset className="grid gap-2"><legend className="mb-2 text-xs font-medium">Header to sign in with, if the receiver wants one</legend>
+              <div className="grid gap-2 sm:grid-cols-[2fr_3fr]">
+                <Input aria-label="Header name" value={headerName} onChange={(event) => { setHeaderName(event.target.value); setValidation(null); }} placeholder="Authorization" maxLength={64} autoComplete="off" spellCheck={false} className="font-mono text-xs" />
+                <Input aria-label="Header value" type="password" value={headerValue} onChange={(event) => { setHeaderValue(event.target.value); setValidation(null); }} placeholder={kept ? "Saved. Leave it empty to keep it" : "Splunk 0000-0000"} maxLength={2048} autoComplete="new-password" spellCheck={false} className="font-mono text-xs" />
+              </div>
+              <p className="text-xs text-muted-foreground">Splunk: <code>Authorization</code>, with <code>Splunk</code> and your token. Datadog: <code>DD-API-KEY</code>. Elastic: <code>Authorization</code>, with <code>ApiKey</code> and your key. It&apos;s kept encrypted, and never shown again.</p>
             </fieldset>
             <label className="flex min-h-7 items-center gap-2 text-xs"><Switch size="sm" checked={active} onCheckedChange={setActive} />Active</label>
           </fieldset>
@@ -198,7 +225,7 @@ function OrganisationWebhooks({ org }: { org: { id: string; name: string } }) {
     } catch (failure) { if (mounted.current) setError(detail(failure)); }
     finally { pending.current = false; if (mounted.current) setBusy(null); }
   }
-  function save(input: WebhookInput) {
+  function save(input: WebhookPatch) {
     if (!editor) return;
     if (editor.webhook) {
       const id = editor.webhook.id;
@@ -218,7 +245,7 @@ function OrganisationWebhooks({ org }: { org: { id: string; name: string } }) {
         {hooks.isError && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs"><span>{detail(hooks.error)}</span><Button size="xs" variant="outline" onClick={() => void hooks.refetch()}>Try again</Button></div>}
         {hooks.isPending ? <div className="grid gap-3">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-28 w-full" />)}</div> : items.length ? items.map((webhook) => <section key={webhook.id} aria-labelledby={`webhook-${webhook.id}`} className="surface grid min-w-0 gap-3 p-5">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="grid min-w-0 flex-1 gap-1"><h2 id={`webhook-${webhook.id}`} className="break-all font-mono text-xs font-medium">{webhook.url}</h2>{webhook.description && <p className="break-words text-xs text-muted-foreground">{webhook.description}</p>}</div><label className="flex min-h-7 items-center gap-2 text-xs"><Switch size="sm" checked={webhook.active} disabled={busy !== null} aria-label={`Enable webhook ${webhook.url}`} onCheckedChange={(active) => void act(`active-${webhook.id}`, () => api<WebhookItem>(`${base}/${webhook.id}`, { method: "PATCH", json: { active } }), () => toast.success(active ? "Webhook enabled" : "Webhook paused"))} />{webhook.active ? "Active" : "Paused"}</label></div>
-          <div className="flex flex-wrap gap-1.5">{webhook.events.map((event) => <Badge key={event} variant="secondary" className="max-w-full break-all whitespace-normal">{eventLabel(event)}</Badge>)}</div>
+          <div className="flex flex-wrap gap-1.5">{webhook.events.map((event) => <Badge key={event} variant="secondary" className="max-w-full break-all whitespace-normal">{eventLabel(event)}</Badge>)}{webhook.format === "ocsf" && <Badge variant="outline">OCSF</Badge>}{webhook.headerName && <Badge variant="outline" className="max-w-full font-mono break-all whitespace-normal">{webhook.headerName}</Badge>}</div>
           <div className="flex flex-wrap items-center gap-2 text-xs"><span className="text-muted-foreground">Last delivery</span>{webhook.lastDelivery ? <><Status status={webhook.lastDelivery.status} />{webhook.lastDelivery.lastStatusCode !== null && <span>HTTP {webhook.lastDelivery.lastStatusCode}</span>}<span className="text-muted-foreground"><Time value={webhook.lastDelivery.createdAt} /></span></> : <span className="text-muted-foreground">None yet</span>}</div>
           <div className="flex flex-wrap gap-2"><Button size="xs" variant="outline" disabled={busy !== null} onClick={() => { setError(null); setEditor({ webhook }); }}>Edit</Button><Button size="xs" variant="outline" disabled={busy !== null || !webhook.active} onClick={() => void act(`test-${webhook.id}`, () => api<WebhookDelivery>(`${base}/${webhook.id}/test`, { method: "POST" }), () => toast.success("Test event queued"))}>{busy === `test-${webhook.id}` ? "Queuing..." : "Send a test"}</Button><Button size="xs" variant="outline" onClick={() => setLog(webhook)}>Delivery log</Button><Button size="xs" variant="outline" disabled={busy !== null} onClick={() => { setError(null); setConfirmation({ kind: "rotate", webhook }); }}><RefreshCw />Rotate secret</Button><Button size="xs" variant="ghost" disabled={busy !== null} onClick={() => { setError(null); setConfirmation({ kind: "delete", webhook }); }}>Delete</Button></div>
         </section>) : !hooks.isError && <div className="surface"><EmptyState icon={Webhook} tone="rose" title="No webhooks yet" actions={add}>Tell another service when something happens here: a room is made, someone commits to GitHub, a policy changes. Every request is signed, so it can check it came from you.</EmptyState></div>}

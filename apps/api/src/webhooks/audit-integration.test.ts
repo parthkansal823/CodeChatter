@@ -26,7 +26,7 @@ describe("audit to outgoing-webhook integration", () => {
     const { audit, returning, values, queue, error } = setup();
     await expect(audit.record(entry)).resolves.toBeUndefined();
     expect(values).toHaveBeenCalledWith({ ...entry, ip: null, userAgent: null });
-    expect(queue).toHaveBeenCalledExactlyOnceWith({ ...entry, ...written });
+    expect(queue).toHaveBeenCalledExactlyOnceWith({ ...entry, ...written, ip: null, userAgent: null });
     expect(returning.mock.invocationCallOrder[0]).toBeLessThan(queue.mock.invocationCallOrder[0]!);
     expect(error).not.toHaveBeenCalled();
   });
@@ -44,7 +44,7 @@ describe("audit to outgoing-webhook integration", () => {
     queue.mockRejectedValueOnce(new Error("queue unavailable"));
     await expect(audit.record(entry)).resolves.toBeUndefined();
     expect(returning).toHaveBeenCalledOnce();
-    expect(queue).toHaveBeenCalledExactlyOnceWith({ ...entry, ...written });
+    expect(queue).toHaveBeenCalledExactlyOnceWith({ ...entry, ...written, ip: null, userAgent: null });
     expect(error).toHaveBeenCalledExactlyOnceWith("webhook queue failed for room.create: Error: queue unavailable");
   });
 });

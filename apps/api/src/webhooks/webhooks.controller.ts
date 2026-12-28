@@ -34,7 +34,7 @@ export class WebhooksController {
   @Header("Cache-Control", "private, no-store")
   async create(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string, @Body(new ZodPipe(WebhookInput)) input: WebhookInput, @Req() request: Request) {
     const made = await this.webhooks.create(orgId, session.user.id, input);
-    await this.record(session, orgId, { did: "added", to: hostOf(input.url), events: input.events }, request);
+    await this.record(session, orgId, { did: "added", to: hostOf(input.url), events: input.events, format: input.format }, request);
     return made;
   }
 
@@ -43,7 +43,7 @@ export class WebhooksController {
   async update(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string,
     @Param("id", new ZodPipe(Id)) id: string, @Body(new ZodPipe(WebhookPatch)) input: WebhookPatch, @Req() request: Request) {
     const webhook = await this.webhooks.update(orgId, session.user.id, id, input);
-    await this.record(session, orgId, { did: "changed", to: hostOf(webhook.url), events: webhook.events, active: webhook.active }, request);
+    await this.record(session, orgId, { did: "changed", to: hostOf(webhook.url), events: webhook.events, format: webhook.format, active: webhook.active }, request);
     return webhook;
   }
 

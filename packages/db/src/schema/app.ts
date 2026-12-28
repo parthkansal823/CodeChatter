@@ -379,6 +379,11 @@ export const webhooks = pgTable(
     orgId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
     url: sealedText<"webhook-url">().notNull(),
     secretSealed: sealedText<"webhook">().notNull(),
+    /** `codechatter`, or `ocsf` for security tools. */
+    format: text().$type<"codechatter" | "ocsf">().notNull().default("codechatter"),
+    /** A header the receiver wants (Splunk's Authorization, Datadog's DD-API-KEY), and its value. */
+    headerName: text(),
+    headerSealed: sealedText<"webhook-header">(),
     /** Local E2E fixtures belong to one opted-in dev worker; ordinary workers must not claim them. */
     privateTestOwner: text(),
     events: text().array().notNull(),

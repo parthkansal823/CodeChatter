@@ -118,7 +118,7 @@ try {
   await db.insert(aiTraces).values({ roomId: ROOM, userId: PERSON, source: "chat", model: "m", status: "ok", totalMs: 1, error: SECRETS.asked, input: [{ role: "user", content: SECRETS.asked }], output: SECRETS.code });
   await db.insert(orgAi).values({ orgId: ORG, provider: "openai", model: "m", vision: false, keySealed: sealToken(AUTH, SECRETS.key, "org-ai-key v1"), keyHint: "5512" });
   await db.insert(githubTokens).values({ userId: PERSON, login: "asha", sealed: sealToken(AUTH, SECRETS.github) });
-  await db.insert(webhooks).values({ orgId: ORG, url: SECRETS.address, secretSealed: sealToken(AUTH, SECRETS.hook), events: ["room.created"] });
+  await db.insert(webhooks).values({ orgId: ORG, url: SECRETS.address, secretSealed: sealToken(AUTH, SECRETS.hook), headerName: "Authorization", headerSealed: sealToken(AUTH, SECRETS.hook), events: ["room.created"] });
   const plain = new InterviewVault(before.vault);
   const asked = {
     prompt: SECRETS.task, modelAnswer: SECRETS.answer, choices: [{ id: "a", text: SECRETS.answer, correct: true }], starterFiles: [{ path: "main.py", content: SECRETS.code }],
@@ -193,7 +193,7 @@ try {
       scorecards: card.notes === SECRETS.judged && card.scores[0].note === SECRETS.judged,
       github: box.open("github-token", PERSON, github.sealed) === SECRETS.github,
       webhookAddress: vault.openText("webhook-url", ORG, hook.url) === SECRETS.address,
-      webhooks: box.open("webhook", ORG, hook.secretSealed) === SECRETS.hook && box.open("github-webhook", ROOM, repo.webhookSecret) === SECRETS.hook,
+      webhooks: box.open("webhook", ORG, hook.secretSealed) === SECRETS.hook && box.open("webhook-header", ORG, hook.headerSealed) === SECRETS.hook && box.open("github-webhook", ROOM, repo.webhookSecret) === SECRETS.hook,
       settings: room.settings.sandboxImage === "full" && room.settings.automationVariables.FRUIT.by === "Asha" && box.open("variable", ROOM, room.settings.automationVariables.FRUIT.value) === SECRETS.variable && box.open("connection", ROOM, room.settings.automationConnections.db.sealed) === SECRETS.connection,
     };
   };

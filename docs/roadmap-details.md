@@ -2975,3 +2975,10 @@ A real cluster normally needs privileged containers. Those can't be given to cod
   - **Somewhere new** (`seen-places.ts`): a browser without this account's mark (`known_browser`, from the wrong-passwords limit), and of a kind or on a network not seen in half a year. An address alone changes too often to go by.
   - **Pages published** are written in the live document, which only collab sees: `apps/collab/src/extensions/page-publishing.ts` notices, whatever wrote it, and queues it for the API.
   - **Tests:** `security-events` in `apps/api/test` 36/36 and `security` in `apps/web/test` 20/20 (two people, a phone, light and dark, accessibility); unit tests for the list, the places and the watcher.
+- ✅ **Security events, on to a company's own tool** (2026-12-28). How to set it up: [webhooks.md](webhooks.md).
+  - **One choice in webhooks**, `security`: whatever has a level on the Security page, and what someone does about it there (`security.handled`, `security.reopened`, in the audit log too, as a dismissed alarm is worth knowing about).
+  - **OCSF 1.10.0** (`apps/api/src/webhooks/ocsf.ts`): a Detection Finding for every kind of event, as its classes for accounts were given up in 1.9. Looking at an event closes the same finding. Samples were checked with the schema's own validator: no errors, no warnings.
+  - **A header of the receiver's own**, sealed (`webhook-header`, migration 0032). It isn't shown again, it's taken out of the responses that are kept, and it has to be entered again when the address moves to another server: otherwise an admin who can't read it could have it sent to themselves.
+  - **What's sent is worked out when it's queued**, for each webhook, and only when one wants it: an organisation without webhooks costs one query. The address and browser go only to webhooks that chose security events.
+  - **The Security page** says when no webhook gets them, and when the last one didn't arrive.
+  - **Tests:** `security-events` in `apps/api/test` 46/46 (a stand-in tool that wants its header), `security` in `apps/web/test` 25/25, `webhooks-out` 48/48; unit tests for the findings, the header and who gets what.

@@ -80,7 +80,7 @@ Some AI figures are estimates, because not every model says how many tokens it u
 
 **Settings → Audit log** records what was done, by whom, when and from which address: rooms made and deleted, policies changed, package installs allowed, database backups downloaded, commits to GitHub and more. Filter it by person, action, room or date, and download up to 100,000 events as CSV.
 
-To keep the log somewhere else as it happens, send it with a webhook.
+To keep the log somewhere else as it happens, send it with a webhook. Security events can go straight to the tool your security team watches (Splunk, Datadog, Elastic and others), in OCSF: [Webhooks](webhooks.md#security-events-for-splunk-datadog-elastic-and-others).
 
 ## Security
 
@@ -104,7 +104,7 @@ To keep the log somewhere else as it happens, send it with a webhook.
 
 Also left out:
 
-- Keys and secrets: the AI key, single sign-on's client secret, the company directory's token, webhooks' secrets and full addresses (only the server is named), invite links, secret variables of saved API requests (their names are there), and what automations sign in with.
+- Keys and secrets: the AI key, single sign-on's client secret, the company directory's token, webhooks' secrets, headers and full addresses (only the server is named), invite links, secret variables of saved API requests (their names are there), and what automations sign in with.
 - Interviews' recordings, hidden tests, right answers, integrity records and AI reviews, and the question bank.
 - Private notes, which are only their writer's, rooms' history and AI traces, and what's in a bin.
 - What's only in a sandbox, such as databases and git history. The export doesn't start sandboxes.

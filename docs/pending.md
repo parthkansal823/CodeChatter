@@ -19,7 +19,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 2. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
    - Finished: the Security page, and its alerts in the inbox and by email ([security-events.md](security-events.md));
-   - ⬜ **To a company's own SIEM:** the same events as they happen, signed, over a webhook, in a shape such tools read (OCSF or ECS);
+   - Finished: sending them on to a company's own security tool as they happen, in OCSF ([webhooks.md](webhooks.md));
    - ⬜ **Alerts on the servers' health** that reach someone (Alertmanager), a dashboard for each service, and what to do for each alert;
    - ⬜ **A page for SOC 2:** which control is where in the product, and which are the company's own to run. It isn't a certificate: an auditor gives that.
 3. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).

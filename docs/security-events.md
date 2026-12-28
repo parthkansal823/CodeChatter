@@ -65,7 +65,13 @@ The first two are in their inbox as well.
 
 ## How it's set up
 
-Beside the events is what a careful company would change first: two-factor sign-in for everyone, a second owner, public rooms, people from outside in its rooms, single sign-on, and an audit log that goes back a year.
+Beside the events is what a careful company would change first: two-factor sign-in for everyone, a second owner, public rooms, people from outside in its rooms, single sign-on, an audit log that goes back a year, and sending these events on to a tool somebody watches.
+
+## On to your own tools
+
+A webhook can send every one of these events to Splunk, Datadog, Elastic or another tool as it happens, in OCSF, the shape such tools know: **Settings → Webhooks**, and choose security events. When someone looks at an event here, it's closed there too. [Webhooks](webhooks.md#security-events-for-splunk-datadog-elastic-and-others) has each tool's address and header.
+
+Who looked at which events, and their note, is in the audit log as `security.handled`; putting one back is `security.reopened`.
 
 ## What isn't written down
 

@@ -117,6 +117,34 @@ try {
   await done.waitFor();
   check("Everything still has it, with who looked and the note", /test1 looked at it.*Turned the key off, made a new one\./s.test(await done.innerText()) && (await done.getByRole("button", { name: "Looked at it", exact: true }).count()) === 0, await done.innerText());
 
+  // On to a tool of the company's own. It's paused, so nothing is ever sent.
+  await page.getByRole("region", { name: "How it's set up" }).getByRole("link", { name: "Send them on" }).click();
+  await page.getByRole("button", { name: "Add webhook" }).first().click();
+  const form = page.getByRole("dialog", { name: "Add webhook" });
+  await form.getByRole("textbox", { name: "Receiver URL" }).fill("https://example.com/services/collector/raw");
+  await form.getByRole("radio", { name: "Security events, for a tool that watches them" }).click();
+  check("a security tool gets OCSF unless you say otherwise", /OCSF/.test(await form.getByRole("combobox", { name: "Format" }).innerText()) && (await form.getByRole("checkbox", { name: "room.create" }).count()) === 0);
+  await form.getByRole("textbox", { name: "Header name" }).fill("Authorization");
+  await form.getByLabel("Header value").fill(`Splunk ${stamp}-token`);
+  await form.getByRole("switch", { name: "Active" }).click();
+  await shot(page, "webhook-form");
+  await form.getByRole("button", { name: "Add webhook" }).click();
+  await page.getByRole("dialog", { name: "Save your signing secret" }).getByRole("button", { name: /^(?:Done|Close)/ }).first().click();
+  const hook = page.getByRole("region", { name: "https://example.com/services/collector/raw" });
+  check("the list says what it gets, how, and which header it has", /Security events\s*OCSF\s*Authorization/.test(await hook.innerText()), await hook.innerText());
+  await hook.getByRole("button", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit webhook" });
+  check("the header's value isn't shown again", (await edit.getByLabel("Header value").inputValue()) === "" && /Saved/.test(await edit.getByLabel("Header value").getAttribute("placeholder")) && !(await page.content()).includes(`${stamp}-token`));
+  await edit.getByRole("textbox", { name: "Description" }).fill("The security team's Splunk");
+  const [patched] = await Promise.all([page.waitForRequest((request) => request.method() === "PATCH"), edit.getByRole("button", { name: "Save changes" }).click()]);
+  await edit.waitFor({ state: "detached" });
+  check("and stays when something else is changed", !("header" in patched.postDataJSON()) && /Authorization/.test(await hook.innerText()));
+  await hook.getByRole("button", { name: "Edit" }).click();
+  await edit.getByRole("textbox", { name: "Receiver URL" }).fill("https://example.org/collect");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  check("another server needs it entered again", await edit.getByRole("alert").getByText("Enter the header's value again", { exact: false }).waitFor().then(() => true));
+  await edit.getByRole("button", { name: "Cancel" }).click();
+
   // The other one who runs it.
   await other.page.goto(`${BASE}/dashboard`);
   await other.page.getByRole("button", { name: /^Notifications/ }).click();

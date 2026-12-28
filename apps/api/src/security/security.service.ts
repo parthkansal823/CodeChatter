@@ -5,7 +5,7 @@
 import { securityChecks, securityLevel, securityWords, type HandleSecurityEvents, type OrgPolicyView, type SecurityEventItem, type SecurityEventsPage, type SecurityEventsQuery, type SecurityLevel, type SecurityOverview } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm";
+import { and, arrayOverlaps, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { auditItems } from "../audit/audit-items.js";
@@ -13,6 +13,7 @@ import { isGuest } from "../demo/guest-domain.js";
 import { DB, VALKEY } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { EXPIRED } from "../webhooks/webhooks.service.js";
 
 export type Recorded = { id: string; createdAt: Date; orgId: string | null; actorId: string | null; action: string; targetType?: string; targetId?: string; data?: Record<string, unknown> };
 
@@ -20,7 +21,7 @@ export type Recorded = { id: string; createdAt: Date; orgId: string | null; acto
 const TELL_AGAIN_SECONDS: Record<Exclude<SecurityLevel, "low">, number> = { high: 3600, medium: 24 * 3600 };
 const LATELY_DAYS = 30;
 
-const { auditEvents, member, organization, orgSso, rooms, securityEvents, user } = schema;
+const { auditEvents, member, organization, orgSso, rooms, securityEvents, user, webhookDeliveries: d, webhooks: w } = schema;
 
 @Injectable()
 export class SecurityService {
@@ -80,11 +81,15 @@ export class SecurityService {
   async overview(orgId: string, { policy, effect }: OrgPolicyView): Promise<SecurityOverview> {
     const { db } = this.handle;
     const since = new Date(Date.now() - LATELY_DAYS * 24 * 3600 * 1000);
-    const [open, lately, roles, [sso]] = await Promise.all([
+    const [open, lately, roles, [sso], sentOn, sent] = await Promise.all([
       db.select({ level: securityEvents.level, n: count() }).from(securityEvents).where(and(eq(securityEvents.orgId, orgId), isNull(securityEvents.handledAt), ne(securityEvents.level, "low"))).groupBy(securityEvents.level),
       db.select({ level: securityEvents.level, n: count() }).from(securityEvents).innerJoin(auditEvents, eq(auditEvents.id, securityEvents.id)).where(and(eq(securityEvents.orgId, orgId), gte(auditEvents.createdAt, since))).groupBy(securityEvents.level),
       db.select({ role: member.role }).from(member).where(eq(member.organizationId, orgId)),
       db.select({ id: orgSso.orgId }).from(orgSso).where(eq(orgSso.orgId, orgId)).limit(1),
+      db.select({ id: w.id }).from(w).where(and(eq(w.orgId, orgId), eq(w.active, true), arrayOverlaps(w.events, ["security", "*"]))),
+      // How the last of each ended. What was put aside while a webhook was paused says nothing about its address.
+      db.selectDistinctOn([d.webhookId], { id: d.webhookId, status: d.status }).from(d).innerJoin(w, eq(w.id, d.webhookId))
+        .where(and(eq(w.orgId, orgId), ne(d.status, "pending"), or(isNull(d.lastError), ne(d.lastError, EXPIRED)))).orderBy(d.webhookId, desc(d.createdAt), desc(d.id)),
     ]);
     const number = (rows: { level: SecurityLevel; n: number }[], level: SecurityLevel) => rows.find((row) => row.level === level)?.n ?? 0;
     return {
@@ -97,6 +102,7 @@ export class SecurityService {
         publicRooms: effect.publicRooms,
         guests: effect.guests,
         sso: Boolean(sso),
+        sentOn: { hooks: sentOn.length, failing: sentOn.some(({ id }) => sent.find((last) => last.id === id)?.status === "failed") },
       }),
     };
   }

@@ -39,12 +39,9 @@ export class AuditService {
 
   async record(entry: AuditEntry, from?: AuditFrom): Promise<void> {
     let written: { id: string; createdAt: Date } | undefined;
+    const where = { ip: from?.ip ?? null, userAgent: (from && "get" in from ? from.get("user-agent") : from?.userAgent)?.slice(0, 300) ?? null };
     try {
-      [written] = await this.handle.db.insert(schema.auditEvents).values({
-        ...entry,
-        ip: from?.ip ?? null,
-        userAgent: (from && "get" in from ? from.get("user-agent") : from?.userAgent)?.slice(0, 300) ?? null,
-      }).returning({ id: schema.auditEvents.id, createdAt: schema.auditEvents.createdAt });
+      [written] = await this.handle.db.insert(schema.auditEvents).values({ ...entry, ...where }).returning({ id: schema.auditEvents.id, createdAt: schema.auditEvents.createdAt });
     } catch (error) {
       this.logger.error(`audit write failed for ${entry.action}: ${String(error)}`);
       return;
@@ -57,7 +54,7 @@ export class AuditService {
       this.logger.error(`security event failed for ${entry.action}: ${String(error)}`);
     }
     try {
-      await this.webhooks.queue({ ...entry, ...written });
+      await this.webhooks.queue({ ...entry, ...written, ...where });
     } catch (error) {
       this.logger.error(`webhook queue failed for ${entry.action}: ${String(error)}`);
     }

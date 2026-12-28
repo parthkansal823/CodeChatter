@@ -44,11 +44,13 @@ describe("what a security team watches", () => {
   });
 
   it("checks an organisation as it is, not only what its rules say", () => {
-    const facts = { policy: DEFAULT_ORG_POLICY, withoutTwoFactor: 3, owners: 1, publicRooms: 2, guests: 1, sso: false };
+    const facts = { policy: DEFAULT_ORG_POLICY, withoutTwoFactor: 3, owners: 1, publicRooms: 2, guests: 1, sso: false, sentOn: { hooks: 0, failing: false } };
     expect(securityChecks(facts).filter(({ ok }) => ok).map(({ id }) => id)).toEqual(["kept"]);
-    const strict = { ...facts, owners: 2, sso: true, policy: { ...DEFAULT_ORG_POLICY, requireTwoFactor: true, publicRooms: false, guests: false, auditDays: 90 } };
+    const strict = { ...facts, owners: 2, sso: true, sentOn: { hooks: 1, failing: false }, policy: { ...DEFAULT_ORG_POLICY, requireTwoFactor: true, publicRooms: false, guests: false, auditDays: 90 } };
     expect(securityChecks(strict).filter(({ ok }) => !ok)).toEqual([{ id: "kept", ok: false, count: 90 }]);
-    expect(securityChecks({ ...facts, withoutTwoFactor: 0, publicRooms: 0, guests: 0, owners: 2, sso: true }).every(({ ok }) => ok)).toBe(true);
+    expect(securityChecks({ ...facts, withoutTwoFactor: 0, publicRooms: 0, guests: 0, owners: 2, sso: true, sentOn: { hooks: 2, failing: false } }).every(({ ok }) => ok)).toBe(true);
+    // Sent on, but not arriving.
+    expect(securityChecks({ ...strict, sentOn: { hooks: 1, failing: true } }).find(({ id }) => id === "sent-on")).toEqual({ id: "sent-on", ok: false, count: 1 });
   });
 
   it("has a title and something to do for each", () => {

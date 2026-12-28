@@ -12,6 +12,7 @@ const EARLIER = {
   "github-webhook": undefined,
   "github-token": undefined,
   webhook: undefined,
+  "webhook-header": undefined,
 } as const;
 export type SecretKind = keyof typeof EARLIER;
 

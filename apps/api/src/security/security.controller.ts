@@ -1,11 +1,13 @@
 /** An organisation's security events, for its owners and admins: what nobody has looked at yet, and how it's set up. */
 import type { AuthSession } from "@codechatter/auth";
-import { HandleSecurityEvents, SecurityEventsQuery, type SecurityEventsPage, type SecurityOverview } from "@codechatter/contracts";
+import { HandleSecurityEvents, SECURITY_HANDLED, SECURITY_REOPENED, SecurityEventsQuery, type SecurityEventsPage, type SecurityOverview } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
-import { Body, Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Query, Req } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
+import type { Request } from "express";
 import { z } from "zod";
 
+import { AuditService } from "../audit/audit.service.js";
 import { CurrentSession } from "../auth/current-session.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { DB } from "../infra/tokens.js";
@@ -20,6 +22,7 @@ export class SecurityController {
     @Inject(DB) private readonly handle: DbHandle,
     private readonly security: SecurityService,
     private readonly policies: OrgPoliciesService,
+    private readonly audit: AuditService,
   ) {}
 
   @Get()
@@ -40,9 +43,14 @@ export class SecurityController {
   @Post("handled")
   @HttpCode(200)
   @Header("Cache-Control", "private, no-store")
-  async handled(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string, @Body(new ZodPipe(HandleSecurityEvents)) input: HandleSecurityEvents): Promise<{ changed: string[] }> {
+  async handled(@CurrentSession() session: AuthSession, @Param("orgId", new ZodPipe(OrgId)) orgId: string, @Body(new ZodPipe(HandleSecurityEvents)) input: HandleSecurityEvents, @Req() request: Request): Promise<{ changed: string[] }> {
     await this.requireAdmin(orgId, session.user.id);
-    return { changed: await this.security.setHandled(orgId, session.user.id, input) };
+    const changed = await this.security.setHandled(orgId, session.user.id, input);
+    if (changed.length) {
+      const data = { count: changed.length, ...(input.note && !input.open && { note: input.note }), events: changed };
+      await this.audit.record({ orgId, actorId: session.user.id, action: input.open ? SECURITY_REOPENED : SECURITY_HANDLED, targetType: "organization", targetId: orgId, data }, request);
+    }
+    return { changed };
   }
 
   private async requireAdmin(orgId: string, userId: string): Promise<void> {

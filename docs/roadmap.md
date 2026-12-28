@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Security events and monitoring (the first item below).
 
 **Next, in this order**
-1. **Security events and monitoring:** the page and its alerts are finished. Next: sending the events on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
+1. **Security events and monitoring:** the page, its alerts and sending the events on to a company's own security tool are finished. Next: alerts on the servers' health; and a page for SOC 2 on which control is where.
 2. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
 3. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
 4. The other improvements in [pending.md](pending.md), one at a time.
@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Security events go on to a company's own security tool (Splunk, Datadog, Elastic) as they happen, in OCSF, the shape those tools know ([webhooks.md](webhooks.md)) |
 | 28 Dec | Settings, Security: an organisation's owners and admins see what's worth a look (wrong passwords, new devices, keys that got out, loosened rules), are told about it, and get an email at once for what can't wait. Everyone hears about sign-ins and changes to their own account ([security-events.md](security-events.md)) |
 | 28 Dec | A file that tells the AI what to do is pointed out, and the agent then asks before each step. What's in a file can't pass for the person's words, and an answer's links can't carry the room's code out ([ai-security.md](ai-security.md)) |
 | 28 Dec | Eleven more tools check the project: made-up inputs, scans of the code, its packages and every commit, attacks on the running app, many people at once, and checks of the tests themselves. They found 16 mistakes, all fixed ([testing.md](testing.md)) |

@@ -91,7 +91,7 @@ What API Studio sends (requests, what their scripts send, forms with files, even
 | Rooms' files (`.env` too), pages and boards, every edit, checkpoints, imported files, chat, notifications, and what the AI was asked | Encrypted in the database with AES-256-GCM. Each room has keys of its own, worked out from `DATA_KEY`, which is never in the database |
 | Interviews: the question bank with its right answers and hidden tests, candidates' answers, what their code printed, interviewers' notes, and the AI's review | Encrypted the same way. Titles, names, marks and recommendations stay readable |
 | Images, PDFs and other binary files, and interview recordings | Encrypted the same way before they reach the object store. Only the API has the store's keys: the runner asks it for a room's files |
-| GitHub tokens, organisations' own AI keys, automations' connections and variables, webhooks' signing secrets and addresses | Encrypted the same way |
+| GitHub tokens, organisations' own AI keys, automations' connections and variables, webhooks' signing secrets, addresses and the headers they sign in with | Encrypted the same way |
 | Room database passwords | Never stored: worked out from `SERVICE_SECRET` and the room |
 | Tokens between services | Signed with `SERVICE_SECRET`, for one receiver, valid for about a minute |
 | Your settings | `.env` files, which Git ignores and images never contain |

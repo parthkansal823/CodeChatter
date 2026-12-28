@@ -46,6 +46,13 @@ function checkWords({ id, ok, count }: SecurityCheck): { text: string; href: Rou
       return { text: ok ? "People can sign in with your company's own accounts." : "Single sign-on isn't set up, so leaving the company doesn't end someone's account here.", href: "/settings/sso", action: "Set it up" };
     case "kept":
       return { text: ok ? (count ? `The audit log is kept for ${count} days.` : "The audit log is kept for good.") : `The audit log is kept for ${count} days. Someone who got in is often found later than that.`, href: "/settings/policies", action: "Keep it longer" };
+    case "sent-on":
+      return {
+        text: ok ? "Security events are sent on to a tool of your own."
+          : count ? "The last event couldn't be delivered to one of your webhooks."
+          : "Security events stay here. If someone watches a tool for these (Splunk, Datadog, Elastic), send them there too.",
+        href: "/settings/webhooks", action: count ? "See what went wrong" : "Send them on",
+      };
   }
 }
 

@@ -1,5 +1,8 @@
 /** Queue organisation audit events and deliver them later with pinned networking and durable retries. */
-import type { WebhookDelivery, WebhookDeliveryPage, WebhookInput, WebhookItem, WebhookPatch, WebhookPayload } from "@codechatter/contracts";
+import {
+  browserName, FORMAT_MISFIT, fitsFormat, SECURITY_HANDLED, SECURITY_REOPENED, securityLevel, securityWords,
+  type WebhookDelivery, type WebhookDeliveryPage, type WebhookHeader, type WebhookInput, type WebhookItem, type WebhookPatch, type WebhookPayload,
+} from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
@@ -14,12 +17,18 @@ import { SecretBox } from "../vault/secret-box.js";
 import { BlockedTargetError, InvalidTargetError, parseInternetUrl, UnresolvedHostError, vetTarget, type Resolver, type VettedTarget } from "../http-studio/ssrf-guard.js";
 import { transport } from "../http-studio/transport.js";
 import { DB, ENV } from "../infra/tokens.js";
+import { ocsfFinding, ocsfPing, type SecurityFact } from "./ocsf.js";
 import { sign } from "./signature.js";
 
 type Hook = typeof schema.webhooks.$inferSelect;
 type Delivery = typeof schema.webhookDeliveries.$inferSelect;
 type LastDelivery = WebhookItem["lastDelivery"];
+/** An audit event with where it came from, as the audit log has it. */
+type Recorded = AuditEntry & { id?: string; createdAt?: Date; ip?: string | null; userAgent?: string | null };
+type Outgoing = { event: string; payload: Record<string, unknown> };
 export const RETRY_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000, 6 * 60 * 60_000] as const;
+/** What a delivery that waited too long for a paused webhook says. */
+export const EXPIRED = "Expired while the webhook was paused";
 const MAX_ATTEMPTS = RETRY_MS.length + 1;
 const PAGE = 50;
 
@@ -72,10 +81,11 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
 
   async create(orgId: string, userId: string, input: WebhookInput): Promise<{ webhook: WebhookItem; secret: string }> {
     await this.requireAdmin(orgId, userId);
+    const { header, ...rest } = input;
     const target = await this.savedTarget(input.url);
     const secret = randomBytes(32).toString("base64url");
     const [row] = await this.handle.db.insert(schema.webhooks).values({
-      orgId, createdBy: userId, ...input, url: this.handle.vault.sealText("webhook-url", orgId, target.url.href), privateTestOwner: target.privateTestOwner,
+      orgId, createdBy: userId, ...rest, ...this.sealedHeader(orgId, header), url: this.handle.vault.sealText("webhook-url", orgId, target.url.href), privateTestOwner: target.privateTestOwner,
       secretSealed: this.secrets.seal("webhook", orgId, secret),
     }).returning();
     return { webhook: this.item(row!), secret };
@@ -84,7 +94,12 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   async update(orgId: string, userId: string, id: string, input: WebhookPatch): Promise<WebhookItem> {
     await this.requireAdmin(orgId, userId);
     const old = await this.find(orgId, id);
+    if (!fitsFormat(input.format ?? old.format, input.events ?? old.events)) throw new BadRequestException(FORMAT_MISFIT);
     const target = input.url !== undefined ? await this.savedTarget(input.url) : undefined;
+    // Its value can't be read here, so it mustn't be had by sending it somewhere else either.
+    if (target && old.headerSealed && input.header === undefined && target.url.origin !== this.originOf(old)) {
+      throw new BadRequestException(`This webhook signs in with a ${old.headerName} header, and the address is on another server now. Enter the header's value again, or take it away.`);
+    }
     // Re-enabling a normal hook rechecks its current DNS answers as well.
     if (input.active === true && !target) {
       try { await this.deliveryTarget(old); }
@@ -98,12 +113,12 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
         const d = schema.webhookDeliveries;
         await tx.update(d).set({
           // Keep an in-flight lease until its owner finishes: manual redelivery must not overlap that request.
-          status: "failed", lastError: "Expired while the webhook was paused", nextAttemptAt: null,
+          status: "failed", lastError: EXPIRED, nextAttemptAt: null,
         }).where(and(eq(d.webhookId, id), eq(d.status, "pending"), lt(d.createdAt, sql`now() - interval '24 hours'`)));
       }
-      const { url: _, ...rest } = input;
+      const { url: _, header, ...rest } = input;
       const [updated] = await tx.update(schema.webhooks).set({
-        ...rest, ...(target && { url: this.handle.vault.sealText("webhook-url", orgId, target.url.href), privateTestOwner: target.privateTestOwner }), updatedAt: new Date(),
+        ...rest, ...(header !== undefined && this.sealedHeader(orgId, header)), ...(target && { url: this.handle.vault.sealText("webhook-url", orgId, target.url.href), privateTestOwner: target.privateTestOwner }), updatedAt: new Date(),
       }).where(and(eq(schema.webhooks.id, id), eq(schema.webhooks.orgId, orgId))).returning();
       return updated!;
     });
@@ -130,7 +145,9 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     await this.requireAdmin(orgId, userId);
     const hook = await this.find(orgId, id);
     if (!hook.active) throw new BadRequestException("Enable this webhook before sending a test.");
-    const payload = await this.payload({ orgId, actorId: userId, action: "ping", data: {} });
+    const payload = hook.format === "ocsf"
+      ? ocsfPing(randomUUID(), new Date(), await this.organisation(orgId), this.securityPage(orgId))
+      : await this.payload({ orgId, actorId: userId, action: "ping", data: {} });
     const [row] = await this.handle.db.insert(schema.webhookDeliveries).values({ webhookId: id, event: "ping", payload }).returning();
     return this.delivery(row!);
   }
@@ -167,21 +184,89 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     return this.delivery(row);
   }
 
-  async queue(entry: AuditEntry & { id?: string; createdAt?: Date }): Promise<void> {
+  async queue(entry: Recorded): Promise<void> {
     if (!entry.orgId) return;
     const orgId = entry.orgId;
-    // Resolve the actor before opening a transaction: the payload lookup must
+    const w = schema.webhooks;
+    const level = securityLevel(entry.action, entry.data);
+    const forSecurity = level !== null || entry.action === SECURITY_HANDLED || entry.action === SECURITY_REOPENED;
+    const hooks = (await this.handle.db.select({ id: w.id, events: w.events, format: w.format }).from(w).where(and(eq(w.orgId, orgId), eq(w.active, true))))
+      .filter(({ events }) => events.includes("*") || events.includes(entry.action) || (forSecurity && events.includes("security")));
+    if (!hooks.length) return;
+    // Resolve names before opening a transaction: these lookups must
     // not wait for a second pool connection while the queue holds the first.
     const payload = await this.payload(entry);
+    const findings = hooks.some(({ format }) => format === "ocsf") ? await this.findings({ ...entry, orgId, id: payload.id }) : [];
+    const outgoing = ({ events, format }: (typeof hooks)[number]): Outgoing[] => {
+      if (format === "ocsf") return findings.map((one) => ({ event: entry.action, payload: one }));
+      const watching = level !== null && events.includes("security");
+      const security = watching && { security: { level, ...securityWords(entry.action, entry.data), ip: entry.ip ?? null, browser: entry.userAgent ? browserName(entry.userAgent) : null } };
+      return [{ event: entry.action, payload: { ...payload, ...security } }];
+    };
     await this.handle.db.transaction(async (tx) => {
-      const hooks = await tx.select({ id: schema.webhooks.id, events: schema.webhooks.events }).from(schema.webhooks)
-        .where(and(eq(schema.webhooks.orgId, orgId), eq(schema.webhooks.active, true))).for("share");
-      const subscribed = hooks.filter((hook) => hook.events.includes("*") || hook.events.includes(entry.action));
-      if (!subscribed.length) return;
       // Keep subscriptions stable until the insert commits. Deleting one hook
       // concurrently must not abort deliveries to every other matching hook.
-      await tx.insert(schema.webhookDeliveries).values(subscribed.map((hook) => ({ webhookId: hook.id, event: entry.action, payload })));
+      const kept = await tx.select({ id: w.id }).from(w).where(and(inArray(w.id, hooks.map(({ id }) => id)), eq(w.active, true))).for("share");
+      const rows = hooks.filter(({ id }) => kept.some((one) => one.id === id)).flatMap((hook) => outgoing(hook).map((one) => ({ webhookId: hook.id, ...one })));
+      if (rows.length) await tx.insert(schema.webhookDeliveries).values(rows);
     });
+  }
+
+  /** The event in OCSF; or, when somebody looked at some, each of those again as closed (or open). */
+  private async findings(entry: Recorded & { orgId: string; id: string }): Promise<Record<string, unknown>[]> {
+    const link = this.securityPage(entry.orgId);
+    const at = entry.createdAt ?? new Date();
+    if (entry.action !== SECURITY_HANDLED && entry.action !== SECURITY_REOPENED) return (await this.facts(entry.orgId, [{ ...entry, createdAt: at }])).map((fact) => ocsfFinding(fact, link));
+    const ids = Array.isArray(entry.data?.events) ? entry.data.events.filter((id): id is string => typeof id === "string") : [];
+    if (!ids.length) return [];
+    const e = schema.auditEvents;
+    const events = await this.handle.db.select().from(e).where(and(eq(e.orgId, entry.orgId), inArray(e.id, ids)));
+    const [by] = entry.actorId ? await this.people([entry.actorId]) : [];
+    const note = typeof entry.data?.note === "string" ? entry.data.note : null;
+    return (await this.facts(entry.orgId, events)).map((fact) => ocsfFinding(fact, link, { id: entry.id, at, by: by ?? null, note, open: entry.action === SECURITY_REOPENED }));
+  }
+
+  /** Those that matter to a security team, with the names of whom and what they're about. */
+  private async facts(orgId: string, events: (Omit<Recorded, "id" | "createdAt" | "targetType" | "targetId" | "data"> & { id: string; createdAt: Date; targetType?: string | null; targetId?: string | null; data?: unknown })[]): Promise<SecurityFact[]> {
+    const { rooms } = schema;
+    const about = (event: (typeof events)[number], type: string) => (event.targetType === type && event.targetId ? [event.targetId] : []);
+    const [org, people, places] = await Promise.all([
+      this.organisation(orgId),
+      this.people(events.flatMap((event) => [...(event.actorId ? [event.actorId] : []), ...about(event, "user")])),
+      this.handle.db.select({ id: rooms.id, name: rooms.name }).from(rooms).where(inArray(rooms.id, events.flatMap((event) => about(event, "room")))),
+    ]);
+    return events.flatMap((event): SecurityFact[] => {
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      const level = securityLevel(event.action, data);
+      if (!level) return [];
+      const [person] = about(event, "user");
+      return [{
+        id: event.id, action: event.action, at: event.createdAt, level, org, data, ip: event.ip ?? null, userAgent: event.userAgent ?? null,
+        actor: people.find(({ id }) => id === event.actorId) ?? null,
+        about: person && person !== event.actorId ? (people.find(({ id }) => id === person) ?? { id: person, name: "Somebody who left" }) : null,
+        target: event.targetType && event.targetId ? { type: event.targetType, id: event.targetId, name: places.find(({ id }) => id === event.targetId)?.name } : null,
+      }];
+    });
+  }
+
+  private async people(ids: string[]): Promise<{ id: string; name: string }[]> {
+    return ids.length ? this.handle.db.select({ id: schema.user.id, name: schema.user.name }).from(schema.user).where(inArray(schema.user.id, [...new Set(ids)])) : [];
+  }
+
+  private async organisation(id: string): Promise<{ id: string; name: string }> {
+    const [org] = await this.handle.db.select({ id: schema.organization.id, name: schema.organization.name }).from(schema.organization).where(eq(schema.organization.id, id)).limit(1);
+    return org ?? { id, name: id };
+  }
+
+  private securityPage(orgId: string): string { return new URL(`/settings/security?org=${encodeURIComponent(orgId)}`, this.env.APP_URL).href; }
+
+  private sealedHeader(orgId: string, header: WebhookHeader | null) {
+    return { headerName: header?.name ?? null, headerSealed: header ? this.secrets.seal("webhook-header", orgId, header.value) : null };
+  }
+
+  private originOf(hook: Hook): string | null {
+    const url = this.handle.vault.readText("webhook-url", hook.orgId, hook.url, null);
+    return url && URL.canParse(url) ? new URL(url).origin : null;
   }
 
   /** Only one tick per process; short PostgreSQL claims coordinate leases across instances. */
@@ -253,7 +338,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
           // history, releasing only our own lease; a reclaimed worker's lease stays intact.
           await this.handle.db.update(d).set({ lockedBy: null, lockedUntil: null }).where(and(
             eq(d.id, delivery.id), eq(d.lockedBy, this.workerId), eq(d.status, "failed"),
-            eq(d.lastError, "Expired while the webhook was paused"),
+            eq(d.lastError, EXPIRED),
           ));
         }
       } catch {
@@ -272,16 +357,20 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
       const target = await this.deliveryTarget(hook, 10_000);
       const secret = this.secrets.open("webhook", hook.orgId, hook.secretSealed);
       if (!secret) throw new Error("The signing secret could not be opened. Rotate this webhook's secret.");
+      const own = hook.headerName && hook.headerSealed ? this.secrets.open("webhook-header", hook.orgId, hook.headerSealed) : null;
+      if (hook.headerName && !own) throw new Error("The header this webhook signs in with could not be opened. Enter it again.");
       const body = Buffer.from(JSON.stringify(delivery.payload), "utf8");
       const timestamp = Math.floor(Date.now() / 1000);
       const res = await transport({
         url: target.url, address: { address: target.address, family: target.family }, method: "POST", body,
-        headers: { "content-type": "application/json", "user-agent": "CodeChatter-Webhooks/1", "X-CodeChatter-Event": delivery.event,
+        headers: { ...(own && { [hook.headerName!]: own }), "content-type": "application/json", "user-agent": "CodeChatter-Webhooks/1", "X-CodeChatter-Event": delivery.event,
           "X-CodeChatter-Delivery": delivery.id, "X-CodeChatter-Timestamp": String(timestamp), "X-CodeChatter-Signature": sign(secret, timestamp, body) },
         timeoutMs: Math.max(1, 10_000 - (performance.now() - began)), maxBytes: 64 * 1024,
       });
       statusCode = res.status;
-      response = res.body.subarray(0, 2048).toString("utf8");
+      const said = res.body.subarray(0, 8192).toString("utf8");
+      // A receiver that repeats what it was sent mustn't put the key in the log.
+      response = (own ? said.replaceAll(own, "[hidden]") : said).slice(0, 2048);
       if (res.status < 200 || res.status >= 300) error = `Receiver returned HTTP ${res.status}.`;
     } catch (failure) { error = (failure instanceof Error ? failure.message : "Delivery failed.").slice(0, 500); }
     return { statusCode, response, error, durationMs: Math.round(performance.now() - began) };
@@ -328,7 +417,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     return { url, address: first.address, family: first.family === 6 ? 6 : 4 };
   }
 
-  private async payload(entry: AuditEntry & { id?: string; createdAt?: Date }): Promise<WebhookPayload> {
+  private async payload(entry: Recorded): Promise<WebhookPayload> {
     let actor: WebhookPayload["actor"] = null;
     if (entry.actorId) {
       const [user] = await this.handle.db.select({ id: schema.user.id, name: schema.user.name }).from(schema.user).where(eq(schema.user.id, entry.actorId)).limit(1);
@@ -353,12 +442,12 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   private item(row: Hook, lastDelivery: LastDelivery = null): WebhookItem {
     // One that can't be opened is still listed, so it can be given again or deleted.
     const url = this.handle.vault.readText("webhook-url", row.orgId, row.url, "This address can't be read. Save it again.");
-    return { id: row.id, orgId: row.orgId, url, events: row.events, active: row.active, description: row.description,
+    return { id: row.id, orgId: row.orgId, url, events: row.events, active: row.active, description: row.description, format: row.format, headerName: row.headerName,
       createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), lastDelivery };
   }
 
   private delivery(row: Delivery): WebhookDelivery {
-    return { id: row.id, webhookId: row.webhookId, event: row.event, payload: row.payload as unknown as WebhookPayload, status: row.status,
+    return { id: row.id, webhookId: row.webhookId, event: row.event, payload: row.payload, status: row.status,
       attempts: row.attempts, nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null, lastStatusCode: row.lastStatusCode,
       lastError: row.lastError, lastResponse: row.lastResponse, createdAt: row.createdAt.toISOString(), deliveredAt: row.deliveredAt?.toISOString() ?? null,
       attemptLog: row.attemptLog, inFlight: Boolean(row.lockedBy && row.lockedUntil && row.lockedUntil.getTime() > Date.now()) };

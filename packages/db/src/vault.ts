@@ -37,6 +37,7 @@ export type SealedKind =
   | "scorecard" // an interviewer's scores and notes, by interview
   | "file" // a room's binary file or a recording, in the object store, by its name there
   | "webhook" // an organisation's webhook secret, by organisation
+  | "webhook-header" // what it signs in to its receiver with, by organisation
   | "webhook-url"; // where it goes: with Slack and Discord, whoever has the address may post. By organisation
 
 declare const sealedAs: unique symbol;

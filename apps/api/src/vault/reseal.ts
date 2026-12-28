@@ -17,6 +17,7 @@ export const SEALED_PLACES: SealedPlace[] = [
   { table: "org_ai", key: ["org_id"], column: "key_sealed", owner: "org_id", kind: "org-ai", as: "text", secret: true },
   { table: "org_sso", key: ["org_id"], column: "client_secret_sealed", owner: "org_id", kind: "org-sso", as: "text", secret: true },
   { table: "webhooks", key: ["id"], column: "secret_sealed", owner: "org_id", kind: "webhook", as: "text", secret: true },
+  { table: "webhooks", key: ["id"], column: "header_sealed", owner: "org_id", kind: "webhook-header", as: "text", secret: true },
   { table: "webhooks", key: ["id"], column: "url", owner: "org_id", kind: "webhook-url", as: "text" },
   { table: "github_tokens", key: ["user_id"], column: "sealed", owner: "user_id", kind: "github-token", as: "text", secret: true },
   { table: "room_repos", key: ["room_id"], column: "webhook_secret", owner: "room_id", kind: "github-webhook", as: "text", secret: true },

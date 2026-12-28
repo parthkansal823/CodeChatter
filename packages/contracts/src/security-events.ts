@@ -134,6 +134,10 @@ export function securityLevel(action: string, data: Data | null | undefined): Se
   return !rule ? null : typeof rule.level === "function" ? rule.level(data ?? {}) : rule.level;
 }
 
+/** Someone looked at events, or put them back on the list: on record too, as a dismissed alarm is worth knowing about. `data.events` has their ids. */
+export const SECURITY_HANDLED = "security.handled";
+export const SECURITY_REOPENED = "security.reopened";
+
 /** What it's called, and what to do about it. */
 export function securityWords(action: string, data: Data | null | undefined): { title: string; next: string } {
   const rule = Object.hasOwn(RULES, action) ? RULES[action]! : null;
@@ -142,13 +146,13 @@ export function securityWords(action: string, data: Data | null | undefined): { 
 }
 
 /** The organisation's settings that a careful company would look at, and whether each is as it should be. */
-export const SECURITY_CHECKS = ["two-factor", "owners", "public-rooms", "guests", "sso", "kept"] as const;
+export const SECURITY_CHECKS = ["two-factor", "owners", "public-rooms", "guests", "sso", "kept", "sent-on"] as const;
 export type SecurityCheck = { id: (typeof SECURITY_CHECKS)[number]; ok: boolean; /** How many people, rooms or days it's about. */ count: number };
 
 /** The audit log should go back at least this far: someone who got in is often found months later. */
 export const KEEP_AUDIT_DAYS = 365;
 
-export function securityChecks(facts: { policy: OrgPolicy; withoutTwoFactor: number; owners: number; publicRooms: number; guests: number; sso: boolean }): SecurityCheck[] {
+export function securityChecks(facts: { policy: OrgPolicy; withoutTwoFactor: number; owners: number; publicRooms: number; guests: number; sso: boolean; /** Webhooks that get security events, and whether the last one didn't arrive. */ sentOn: { hooks: number; failing: boolean } }): SecurityCheck[] {
   const { policy } = facts;
   return [
     { id: "two-factor", ok: policy.requireTwoFactor || facts.withoutTwoFactor === 0, count: facts.withoutTwoFactor },
@@ -157,6 +161,7 @@ export function securityChecks(facts: { policy: OrgPolicy; withoutTwoFactor: num
     { id: "guests", ok: !policy.guests || facts.guests === 0, count: facts.guests },
     { id: "sso", ok: facts.sso, count: facts.sso ? 1 : 0 },
     { id: "kept", ok: policy.auditDays === null || policy.auditDays >= KEEP_AUDIT_DAYS, count: policy.auditDays ?? 0 },
+    { id: "sent-on", ok: facts.sentOn.hooks > 0 && !facts.sentOn.failing, count: facts.sentOn.hooks },
   ];
 }
 

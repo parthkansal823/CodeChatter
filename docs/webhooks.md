@@ -6,11 +6,68 @@ your receiver's secret settings. Lists and delivery logs never return that secre
 Rotate it if it is lost or exposed, then update the receiver with the new value.
 
 Choose **Everything** to receive every organisation audit action, including new
-actions added later. Individual choices currently include `room.create`,
+actions added later. `security` is everything on the Security page
+([below](#security-events-for-splunk-datadog-elastic-and-others)). Other choices
+currently include `room.create`,
 `room.delete`, `room.update`, `repo.commit`, `repo.publish`, `repo.pull-request`,
 `sandbox.image`, `checkpoint.delete`, `org.policy`, `org.ai`,
 `org.ai-budget`, `org.sandbox-hours`, `org.export` and `account.delete`. Events without an organisation are not sent. **Send a test** queues `ping` for that endpoint alone, regardless of its
 chosen events.
+
+If the receiver wants a header of its own (`Authorization`, `DD-API-KEY`), give its
+name and value under **Header to sign in with**. The value is kept encrypted, is never
+shown again, and is taken out of the responses kept in the delivery log. Moving the
+webhook to another server needs it entered again. The headers below are always
+CodeChatter's.
+
+## Security events, for Splunk, Datadog, Elastic and others
+
+Choose **Security events, for a tool that watches them** to send everything on
+**Settings → Security** as it happens: all three levels, each with who did it, the
+address and browser it was done from, and what to do. [Security events](security-events.md)
+lists them. When someone marks an event as looked at, or puts it back on the list, that's
+sent too, with their note.
+
+There are two formats:
+
+- **OCSF** ([the Open Cybersecurity Schema Framework](https://schema.ocsf.io), version
+  1.10.0), which security tools read without being taught it. Every event is a Detection
+  Finding (`class_uid` 2004). `severity_id` is 4 for "Look now", 3 for "Worth a look" and
+  2 for "Kept"; the action, such as `account.locked`, is in `metadata.event_code`, the
+  organisation in `metadata.tenant_uid`, and who and from where in `evidences`. An event
+  that's been looked at comes again with the same `finding_info.uid`, closed
+  (`activity_id` 3); one that's put back is open again (`activity_id` 2). **Send a test**
+  sends an informational finding that says nothing happened.
+- **CodeChatter's own JSON**, as below, with this added:
+
+```json
+{
+  "security": {
+    "level": "high",
+    "title": "Too many wrong passwords for an account",
+    "next": "Ask them if it was them. If not, …",
+    "ip": "203.0.113.7",
+    "browser": "Edge on Windows"
+  }
+}
+```
+
+  Only webhooks that chose security events get the address and browser. Looking at events
+  is `security.handled` and `security.reopened`, with the events' IDs in `data.events`.
+
+| Tool | Receiver URL | Header |
+| --- | --- | --- |
+| Splunk (HTTP Event Collector) | `https://YOUR-HOST:8088/services/collector/raw?sourcetype=_json` (Splunk Cloud: `https://http-inputs-YOURS.splunkcloud.com/services/collector/raw?sourcetype=_json`). Add `&channel=` and a GUID if your token asks for a channel | `Authorization`: `Splunk YOUR-TOKEN` |
+| Datadog | `https://http-intake.logs.datadoghq.com/api/v2/logs`, or `http-intake.logs.datadoghq.eu` for the EU | `DD-API-KEY`: your API key |
+| Elasticsearch | `https://YOUR-HOST/YOUR-INDEX/_doc`. For a data stream, an ingest pipeline that copies `time` to `@timestamp` | `Authorization`: `ApiKey YOUR-KEY` |
+
+The addresses are from each tool's own documentation; use **Send a test** to see that
+yours takes it. A receiver has to be on the internet: private addresses are refused. Microsoft
+Sentinel wants a sign-in token that expires, so it needs something of yours in between
+that has one, such as a Logic App or a small function.
+
+Settings → Security says when no webhook gets these events, and when the last one
+couldn't be delivered.
 
 ## Requests
 

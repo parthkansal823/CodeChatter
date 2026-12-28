@@ -33,10 +33,24 @@ const model = createServer((req, res) => {
   });
 });
 await new Promise((resolve) => model.listen(0, "127.0.0.1", resolve));
+/** A company's own security tool. */
+const received = [];
+const tool = createServer((req, res) => {
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    received.push({ path: req.url, headers: req.headers, body: JSON.parse(body) });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ text: "Success", code: 0, youSent: req.headers.authorization }));
+  });
+});
+await new Promise((resolve) => tool.listen(0, "127.0.0.1", resolve));
+const toolAt = `http://127.0.0.1:${tool.address().port}`;
 const child = spawn(process.execPath, ["--enable-source-maps", "--env-file-if-exists=../../.env", "dist/main.js"], {
   env: {
     ...process.env, API_PORT: String(PORT), LOG_LEVEL: "warn", NODE_ENV: "test", APP_URL: ORIGIN, SMTP_HOST: "localhost", SMTP_PORT: "1025", SMTP_USER: "", SMTP_PASS: "",
     AI_PROVIDER: "openai", OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`, OPENAI_API_KEY: "unused", AI_MODEL: "stand-in", AI_TASK_MODEL: "",
+    WEBHOOKS_ALLOW_PRIVATE: "1",
   },
   stdio: ["ignore", "ignore", "inherit"],
 });
@@ -267,6 +281,43 @@ try {
   const bad = await Promise.all([olga("GET", `${at}/events?level=worst`), olga("GET", `${at}/events?limit=1000`), handle(olga, { ids: [] }), handle(olga, { ids: ["x"] }), handle(olga, { ids: [lock.id], note: "x".repeat(501) })]);
   check("what makes no sense is refused", bad.every(({ status }) => status === 400), bad.map(({ status }) => status));
 
+  // On to a company's own security tool.
+  {
+    const token = `Splunk ${randomUUID()}`;
+    const webhooks = `/orgs/${org}/webhooks`;
+    const ocsf = await olga("POST", webhooks, { url: `${toolAt}/services/collector/raw`, events: ["security"], format: "ocsf", header: { name: "Authorization", value: token } });
+    await olga("POST", webhooks, { url: `${toolAt}/own`, events: ["security"] });
+    const listed = await olga("GET", webhooks);
+    const [saved] = await db.select().from(schema.webhooks).where(eq(schema.webhooks.id, ocsf.body.webhook?.id));
+    check("a webhook keeps the header it signs in with sealed, and gives back only its name", ocsf.status === 201 && ocsf.body.webhook.headerName === "Authorization" && !`${ocsf.text}${listed.text}${JSON.stringify(saved)}`.includes(token.slice(7)), ocsf.text);
+    const mixed = await Promise.all([olga("POST", webhooks, { url: toolAt, events: ["*"], format: "ocsf" }), olga("PATCH", `${webhooks}/${saved.id}`, { events: ["room.create"] }), olga("PATCH", `${webhooks}/${saved.id}`, { url: `http://localhost:${tool.address().port}/` }), olga("POST", webhooks, { url: toolAt, events: ["*"], header: { name: "Host", value: "a" } })]);
+    check("OCSF is for security events alone, and the header doesn't go along to another server", mixed.every(({ status }) => status === 400), mixed.map(({ status, text }) => [status, text]));
+    await olga("POST", "/rooms", { name: "Nothing to see", description: "", templateId: "blank", visibility: "private", joinPolicy: "invite", orgId: org });
+    await handle(adil, { ids: [lock.id], note: "Asked Olga: it was her." });
+    await handle(adil, { ids: [lock.id], open: true });
+    await olga("POST", `${webhooks}/${saved.id}/test`);
+    const to = (path) => received.filter((one) => one.path === path);
+    // They're sent every five seconds.
+    for (let tries = 0; (to("/services/collector/raw").length < 5 || to("/own").length < 3) && tries < 80; tries += 1) await sleep(250);
+    const found = to("/services/collector/raw");
+    const about = (activity) => found.map(({ body }) => body).find((body) => body.finding_info.uid === lock.id && body.activity_id === activity);
+    check("the tool is signed in to, and gets findings it knows how to read", found.length === 5 && found.every(({ headers, body }) => headers.authorization === token && body.class_uid === 2004 && body.metadata.version === "1.10.0" && body.metadata.tenant_uid === org), found.map(({ body }) => [body.type_name, body.message]));
+    const changed = found.map(({ body }) => body).find((body) => body.metadata.event_code === "org.webhook");
+    check("with who, from where and how serious", changed?.severity === "Medium" && changed.evidences[0].actor.user.name === "Olga" && /^203\.0\.113\./.test(changed.evidences[0].src_endpoint.ip) && changed.finding_info.src_url.endsWith(`/settings/security?org=${org}`), changed);
+    check("looking at one closes it there, with who and the note, and putting it back opens it", about(3)?.status === "Resolved" && about(3).notes[0].comment === "Asked Olga: it was her." && about(3).notes[0].owner.name === "Adil" && about(3).message.includes("Olga") && about(2)?.status === "New", [about(3), about(2)]);
+    check("a test says it's one", found.some(({ body }) => body.severity === "Informational" && /Nothing happened/.test(body.message)));
+    const plain = to("/own").map(({ body }) => body);
+    check("CodeChatter's own format has the level and what to do too", plain.some((body) => body.event === "security.handled" && body.data.events[0] === lock.id) && plain.every((body) => body.event.startsWith("security.") || (body.security.level && body.security.next && body.security.browser?.includes("Edge"))) && !plain.some(({ event }) => event === "room.create"), plain);
+    const log = (await olga("GET", `${webhooks}/${saved.id}/deliveries`)).body.items;
+    check("a tool that repeats the key doesn't get it into the log", log.some(({ lastResponse }) => lastResponse?.includes("[hidden]")) && !JSON.stringify(log).includes(token.slice(7)), log[0]);
+    const lookedAt = (await db.select().from(auditEvents).where(and(eq(auditEvents.orgId, org), eq(auditEvents.action, "security.handled"), eq(auditEvents.actorId, adil.id))))[0];
+    check("who looked at what is in the audit log", lookedAt?.data.events[0] === lock.id && lookedAt.data.note === "Asked Olga: it was her.", lookedAt);
+    const sentOn = async () => (await olga("GET", at)).body.checks.find(({ id }) => id === "sent-on");
+    const arriving = await sentOn();
+    await db.update(schema.webhookDeliveries).set({ status: "failed" }).where(eq(schema.webhookDeliveries.webhookId, saved.id));
+    check("the page says when they stop arriving", arriving?.ok === true && arriving.count === 2 && (await sentOn())?.ok === false, arriving);
+  }
+
   // Gone from the log is gone from the page.
   await db.delete(auditEvents).where(eq(auditEvents.id, lock.id));
   check("an event the log no longer keeps is off the page too", (await db.select().from(securityEvents).where(eq(securityEvents.id, lock.id))).length === 0);
@@ -283,6 +334,7 @@ try {
   }
   child.kill();
   model.close();
+  tool.close();
   redis.disconnect();
   await close();
 }

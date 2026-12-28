@@ -61,6 +61,8 @@ const LABELS: Record<string, string> = {
   "org.webhook": "Changed the organisation's webhooks",
   "page.publish": "Published a page to the web",
   "page.unpublish": "Took a page back from the web",
+  "security.handled": "Looked at security events",
+  "security.reopened": "Put security events back on the list",
   "repo.commit": "Committed to GitHub",
   "repo.gist": "Published a gist",
   "pipeline.off": "Turned off a pipeline's own starts",

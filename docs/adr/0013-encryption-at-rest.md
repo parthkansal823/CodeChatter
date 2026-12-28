@@ -27,7 +27,7 @@ A room's files are in Postgres: every edit, a snapshot of each document, the che
 
 **Interviews are opened in one place,** `interview-vault.ts`: the question bank under its organisation's key, a sitting's questions and the AI's reading of it under its room's, and answers, test runs and scorecards under the interview's. A paper is one sealed text, so the database can't add a question to it. The API reads and writes it with the row held instead, and two interviewers asking at the same moment both count.
 
-**A webhook's address is a key too.** With Slack and Discord, whoever has it may post, so it's sealed like the signing secret.
+**A webhook's address is a key too.** With Slack and Discord, whoever has it may post, so it's sealed like the signing secret. So is the header it signs in to its receiver with, which isn't shown again, and doesn't go along when the webhook is pointed at another server.
 
 **Files in the object store are sealed the same way,** each with a key of its own, worked out from its name there. One copied over another doesn't open. They aren't compressed: pictures and video are already.
 
