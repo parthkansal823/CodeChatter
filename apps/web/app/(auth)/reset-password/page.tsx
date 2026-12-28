@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { PasswordInput } from "@/components/auth/password-input";
 import { Banner } from "@/components/ui/banner";
+import { SubmitButton } from "@/components/auth/submit-button";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { authClient } from "@/lib/auth-client";
@@ -25,7 +26,7 @@ function ResetPassword() {
   const router = useRouter();
   const params = useSearchParams();
   const token = params.get("token");
-  const form = useForm<z.infer<typeof Schema>>({ resolver: zodResolver(Schema), defaultValues: { password: "", confirm: "" } });
+  const form = useForm<z.infer<typeof Schema>>({ resolver: zodResolver(Schema) });
   const { errors, isSubmitting } = form.formState;
 
   if (!token || params.get("error")) {
@@ -54,7 +55,7 @@ function ResetPassword() {
     <>
       <h1 className="font-wide text-2xl font-semibold tracking-[-0.02em]">Choose a new password</h1>
       <p className="mt-2 text-muted-foreground">You’ll be signed out everywhere else once it’s changed.</p>
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-8">
+      <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-8">
         <FieldGroup className="gap-5">
           <Field data-invalid={Boolean(errors.password)}>
             <FieldLabel htmlFor="password">New password</FieldLabel>
@@ -69,9 +70,9 @@ function ResetPassword() {
           {errors.root && (
             <Banner kind="destructive" role="alert">{errors.root.message}</Banner>
           )}
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
+          <SubmitButton className="w-full" disabled={isSubmitting}>
             {isSubmitting ? "Saving…" : "Change password"}
-          </Button>
+          </SubmitButton>
         </FieldGroup>
       </form>
     </>

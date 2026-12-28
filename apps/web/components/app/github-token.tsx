@@ -75,6 +75,7 @@ export function GithubToken() {
         </div>
       ) : (
         <form
+          method="post"
           className="grid gap-3"
           noValidate
           onSubmit={(event) => {

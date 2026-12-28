@@ -114,7 +114,7 @@ function ScheduleDialog({ questions, onClose, onScheduled }: { questions: Questi
             <Link className="underline" href={"/interviews/new" as never}>Schedule many at once</Link>
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={(event) => void submit(event)} className="grid gap-3">
+        <form method="post" onSubmit={(event) => void submit(event)} className="grid gap-3">
           <div className="grid gap-1.5">
             <Label>Question</Label>
             <Select value={questionId} onValueChange={setQuestionId}>

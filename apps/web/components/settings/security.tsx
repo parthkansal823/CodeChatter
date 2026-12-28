@@ -122,7 +122,7 @@ function EventCard({ event, busy, onHandle }: { event: SecurityEventItem; busy: 
         </Button>
       </div>
       {note !== null && !event.handled && (
-        <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); onHandle([event.id], note); }}>
+        <form method="post" className="grid gap-2" onSubmit={(e) => { e.preventDefault(); onHandle([event.id], note); }}>
           <label htmlFor={`${id}-note`} className="text-sm font-medium">What came of it?</label>
           <Textarea id={`${id}-note`} autoFocus rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex gap-2">

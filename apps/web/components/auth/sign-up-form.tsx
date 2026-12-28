@@ -9,8 +9,8 @@ import { z } from "zod";
 import { PasswordInput } from "@/components/auth/password-input";
 import { PasswordStrength } from "@/components/auth/password-strength";
 import { SocialButtons } from "@/components/auth/social-buttons";
+import { SubmitButton } from "@/components/auth/submit-button";
 import { Banner } from "@/components/ui/banner";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
@@ -35,7 +35,8 @@ export function SignUpForm({
   showUnconfigured: boolean;
 }) {
   const router = useRouter();
-  const form = useForm<Values>({ resolver: zodResolver(Schema), defaultValues: { name: "", email: "", password: "" } });
+  // No default values: they'd be put over what someone typed before the page's script came.
+  const form = useForm<Values>({ resolver: zodResolver(Schema) });
   const { errors, isSubmitting } = form.formState;
   const password = useWatch({ control: form.control, name: "password" });
 
@@ -69,7 +70,7 @@ export function SignUpForm({
         <SocialButtons google={google} github={github} returnTo={returnTo} showUnconfigured={showUnconfigured} />
       </div>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-5">
+      <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-5">
         <FieldGroup className="gap-4">
           <Field data-invalid={Boolean(errors.name)}>
             <FieldLabel htmlFor="name">Name</FieldLabel>
@@ -110,9 +111,9 @@ export function SignUpForm({
           {errors.root && (
             <Banner kind="destructive" role="alert">{errors.root.message}</Banner>
           )}
-          <Button type="submit" variant="brand" className="mt-1 h-10 w-full max-sm:h-11" disabled={isSubmitting}>
+          <SubmitButton variant="brand" className="mt-1 h-10 w-full max-sm:h-11" disabled={isSubmitting}>
             {isSubmitting ? "Creating account…" : "Create account"}
-          </Button>
+          </SubmitButton>
           <p className="text-center text-xs text-muted-foreground">
             By creating an account you agree to the Terms and Privacy Policy. We’ll email you a link to confirm your
             address.

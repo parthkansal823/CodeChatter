@@ -140,7 +140,7 @@ export function BatchForm({ mode }: { mode: "interview" | "assessment" }) {
         description={assessment ? "A test people take by themselves, inside a time window. Everyone gets their own paper, and it marks what it can." : "A room and a link for each candidate. You start each one, on video, and can ask questions as you go."}
       />
       <div className="px-5 py-6 sm:px-8">
-      <form onSubmit={(event) => void submit(event)} className="surface grid max-w-3xl gap-5 p-5 sm:p-6">
+      <form method="post" onSubmit={(event) => void submit(event)} className="surface grid max-w-3xl gap-5 p-5 sm:p-6">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-title`}>{assessment ? "Name of the assessment" : "Name of this round"}</Label>
           <Input id={`${id}-title`} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder={assessment ? "Backend screening, June" : "First round"} />

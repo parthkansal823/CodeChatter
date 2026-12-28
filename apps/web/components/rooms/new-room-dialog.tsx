@@ -129,7 +129,7 @@ function FormStep({
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form method="post" onSubmit={submit} noValidate>
       <DialogHeader>
         <DialogTitle>New room</DialogTitle>
         <DialogDescription>

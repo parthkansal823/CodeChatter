@@ -82,7 +82,7 @@ export function CreateOrganisation() {
     <>
       <PageHeader title="New organisation" description="Create a shared workspace for your team." />
       <div className="px-5 py-6 sm:px-8">
-      <form onSubmit={submit} className="surface grid max-w-xl gap-5 p-5 sm:p-6">
+      <form method="post" onSubmit={submit} className="surface grid max-w-xl gap-5 p-5 sm:p-6">
         <Field>
           <FieldLabel htmlFor="organisation-name">Organisation name</FieldLabel>
           <Input id="organisation-name" value={name} maxLength={80} autoComplete="organization" disabled={busy || Boolean(createdId)} onChange={(event) => {

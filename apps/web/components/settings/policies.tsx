@@ -167,6 +167,7 @@ function OrganisationPolicies({ org }: { org: { id: string; name: string } }) {
           </div>
         ) : (
           <form
+            method="post"
             onSubmit={(event) => {
               event.preventDefault();
               const checked = OrgPolicy.safeParse(policy);

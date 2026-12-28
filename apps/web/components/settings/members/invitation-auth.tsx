@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { PasswordInput } from "@/components/auth/password-input";
 import { SocialButtons } from "@/components/auth/social-buttons";
+import { SubmitButton } from "@/components/auth/submit-button";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -104,10 +105,10 @@ export function InvitationAuth({ mode, returnTo, google, github, showUnconfigure
     <section className="grid gap-5">
       <h1 className="font-wide text-2xl font-semibold">Verify it&apos;s you</h1>
       <p className="text-muted-foreground">{backup ? "Use one of your saved backup codes." : "Open your authenticator app and enter the six-digit code."} You&apos;ll return to your invitation.</p>
-      <form onSubmit={verifyChallenge} className="grid gap-4" noValidate>
+      <form method="post" onSubmit={verifyChallenge} className="grid gap-4" noValidate>
         <Field><FieldLabel htmlFor="invitation-code">{backup ? "Backup code" : "Authenticator code"}</FieldLabel><Input id="invitation-code" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" inputMode={backup ? "text" : "numeric"} maxLength={backup ? 64 : 6} autoFocus /></Field>
         {error && <p role="alert" className="text-destructive">{error}</p>}
-        <Button size="sm" type="submit" disabled={busy}>{busy ? "Checking…" : "Verify"}</Button>
+        <SubmitButton size="sm" disabled={busy}>{busy ? "Checking…" : "Verify"}</SubmitButton>
       </form>
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setBackup(!backup); setCode(""); setError(""); }}>{backup ? "Use an authenticator code" : "Use a backup code"}</Button>
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setChallenge(false); setCode(""); setError(""); }}>Use another email</Button>
@@ -140,13 +141,13 @@ export function InvitationAuth({ mode, returnTo, google, github, showUnconfigure
       <h1 className="font-wide text-2xl font-semibold">{signUp ? "Create your account" : "Sign in to your invitation"}</h1>
       <p className="mt-2 text-muted-foreground">Use the email address that received the invitation.</p>
       <div className="mt-6"><SocialButtons google={google} github={github} returnTo={returnTo} showUnconfigured={showUnconfigured} /></div>
-      <form onSubmit={submit} className="mt-5" noValidate>
+      <form method="post" onSubmit={submit} className="mt-5" noValidate>
         <FieldGroup className="gap-4">
           {signUp && <Field><FieldLabel htmlFor="name">Name</FieldLabel><Input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoComplete="name" required /></Field>}
           <Field><FieldLabel htmlFor="email">Email</FieldLabel><Input id="email" value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" required /></Field>
           <Field><FieldLabel htmlFor="password">Password</FieldLabel><PasswordInput id="password" value={password} onChange={(event) => setPassword(event.target.value)} maxLength={128} autoComplete={signUp ? "new-password" : "current-password"} required />{signUp && <p className="text-xs text-muted-foreground">Use at least 10 characters.</p>}</Field>
           {error && <p role="alert" className="text-destructive">{error}</p>}
-          <Button type="submit" size="sm" disabled={busy}>{busy ? "Please wait…" : signUp ? "Create account" : "Sign in"}</Button>
+          <SubmitButton size="sm" disabled={busy}>{busy ? "Please wait…" : signUp ? "Create account" : "Sign in"}</SubmitButton>
         </FieldGroup>
       </form>
       <p className="mt-6 text-xs text-muted-foreground">{signUp ? "Already have an account? " : "New to CodeChatter? "}<Link href={(signUp ? signInHref : signUpHref) as never} className="text-foreground underline underline-offset-4">{signUp ? "Sign in" : "Create an account"}</Link></p>

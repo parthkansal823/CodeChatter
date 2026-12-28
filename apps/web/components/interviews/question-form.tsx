@@ -150,7 +150,7 @@ export function QuestionForm({ question }: { question?: QuestionItem }) {
 
   return (
     <div className="px-5 py-6 sm:px-8">
-      <form onSubmit={(event) => void save(event)} className="surface grid max-w-3xl gap-4 p-5 sm:p-6">
+      <form method="post" onSubmit={(event) => void save(event)} className="surface grid max-w-3xl gap-4 p-5 sm:p-6">
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-title`}>Title</Label>
         <Input id={`${id}-title`} value={draft.title} maxLength={200} onChange={(event) => patch({ title: event.target.value })} placeholder={draft.kind === "design" ? "Design a URL shortener" : "Add two numbers"} />

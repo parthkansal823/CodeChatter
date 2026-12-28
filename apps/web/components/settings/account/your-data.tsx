@@ -68,6 +68,7 @@ function DeleteDialog({ email, close }: { email: string; close: () => void }) {
     <AlertDialog open onOpenChange={(open) => !open && !busy && close()}>
       <AlertDialogContent>
         <form
+          method="post"
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();

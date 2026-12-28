@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { SubmitButton } from "@/components/auth/submit-button";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,7 @@ const Schema = z.object({ email: z.email("Enter a valid email address.") });
 
 export default function ForgotPasswordPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const form = useForm<z.infer<typeof Schema>>({ resolver: zodResolver(Schema), defaultValues: { email: "" } });
+  const form = useForm<z.infer<typeof Schema>>({ resolver: zodResolver(Schema) });
   const { errors, isSubmitting } = form.formState;
 
   async function onSubmit({ email }: z.infer<typeof Schema>) {
@@ -44,16 +45,16 @@ export default function ForgotPasswordPage() {
     <>
       <h1 className="font-wide text-2xl font-semibold tracking-[-0.02em]">Reset your password</h1>
       <p className="mt-2 text-muted-foreground">Enter your email and we’ll send you a link to choose a new one.</p>
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-8">
+      <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-8">
         <FieldGroup className="gap-5">
           <Field data-invalid={Boolean(errors.email)}>
             <FieldLabel htmlFor="email">Email</FieldLabel>
             <Input id="email" type="email" autoComplete="email" autoFocus aria-invalid={Boolean(errors.email)} {...form.register("email")} />
             <FieldError errors={[errors.email]} />
           </Field>
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
+          <SubmitButton className="w-full" disabled={isSubmitting}>
             {isSubmitting ? "Sending…" : "Send reset link"}
-          </Button>
+          </SubmitButton>
         </FieldGroup>
       </form>
       <p className="mt-8 text-muted-foreground">

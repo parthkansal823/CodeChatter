@@ -33,7 +33,7 @@ function RequestError({ error, retry }: { error: unknown; retry: () => void }) {
 function Search({ kind, onSearch, busy }: { kind: "users" | "rooms"; onSearch: (value: string) => void; busy: boolean }) {
   const [value, setValue] = useState("");
   const id = useId();
-  return <form role="search" aria-label={`Search ${kind}`} onSubmit={(event) => { event.preventDefault(); onSearch(value.trim()); }} className="flex min-w-0 flex-wrap items-end gap-2">
+  return <form method="post" role="search" aria-label={`Search ${kind}`} onSubmit={(event) => { event.preventDefault(); onSearch(value.trim()); }} className="flex min-w-0 flex-wrap items-end gap-2">
     <div className="grid min-w-0 flex-1 gap-1.5 sm:max-w-sm"><Label htmlFor={id}>{kind === "users" ? "Name or email" : "Room code or name"}</Label><Input id={id} type="search" value={value} onChange={(event) => setValue(event.target.value)} maxLength={200} autoComplete="off" /></div>
     <Button type="submit" size="sm" disabled={busy}>Search</Button>
     {value && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setValue(""); onSearch(""); }}>Clear</Button>}
@@ -93,7 +93,7 @@ function UserAction({ action, ownId, close, changed }: { action: Action; ownId: 
     finally { setBusy(false); }
   }
   return <AlertDialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
-    <AlertDialogContent><form onSubmit={(event) => void confirm(event)} className="grid min-w-0 gap-4">
+    <AlertDialogContent><form method="post" onSubmit={(event) => void confirm(event)} className="grid min-w-0 gap-4">
       <AlertDialogHeader><AlertDialogTitle>{text.title}</AlertDialogTitle><AlertDialogDescription>{text.description}</AlertDialogDescription></AlertDialogHeader>
       <p className="break-all text-xs text-muted-foreground">{action.user.email}</p>
       {action.kind === "ban" && <fieldset disabled={busy} className="grid gap-3"><legend className="sr-only">Ban details</legend><div className="grid gap-1.5"><Label htmlFor={`${id}-reason`}>Reason</Label><Textarea id={`${id}-reason`} required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} rows={3} /></div><div className="grid gap-1.5"><Label htmlFor={`${id}-until`}>End time (optional)</Label><Input id={`${id}-until`} type="datetime-local" value={expires} onChange={(event) => setExpires(event.target.value)} /><p className="text-xs text-muted-foreground">Your local time. Leave empty for an indefinite ban.</p></div></fieldset>}

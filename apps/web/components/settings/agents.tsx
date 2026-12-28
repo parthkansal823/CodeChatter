@@ -67,7 +67,7 @@ function ConnectDialog({ onClose, onMade }: { onClose: () => void; onMade: (made
           <DialogTitle>Connect an agent</DialogTitle>
           <DialogDescription>It can never do more than you can in a room.</DialogDescription>
         </DialogHeader>
-        <form noValidate className="grid gap-5" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
+        <form method="post" noValidate className="grid gap-5" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
           <div className="grid gap-1.5">
             <label htmlFor={`${id}-name`} className="text-xs font-medium">Name</label>
             <Input id={`${id}-name`} value={name} maxLength={AGENT_LIMITS.nameChars} autoComplete="off" onChange={(event) => setName(event.target.value)} aria-describedby={`${id}-name-help`} />

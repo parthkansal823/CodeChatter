@@ -59,7 +59,7 @@ export function ScorecardForm({ rubric, scorecard, submittedAt, onSave }: { rubr
   }
 
   return (
-    <form data-own-run-key onSubmit={(event) => { event.preventDefault(); void save(false); }} className="grid min-w-0 max-w-2xl gap-4">
+    <form method="post" data-own-run-key onSubmit={(event) => { event.preventDefault(); void save(false); }} className="grid min-w-0 max-w-2xl gap-4">
       <div className="grid gap-1"><h3 className="font-medium">Your scorecard</h3><p role="status">{submittedAt ? `Submitted ${new Date(submittedAt).toLocaleString()}` : "Draft — only you can see it."}{changed ? " Unsaved changes." : ""}</p><p className="text-muted-foreground">The candidate never sees scorecards. {submittedAt ? "Saving changes as a draft withdraws this submission until you submit again." : "Submit when you're ready to see the other submitted reviews."}</p></div>
       <fieldset disabled={busy} className="contents">
         <legend className="sr-only">Your scorecard</legend>

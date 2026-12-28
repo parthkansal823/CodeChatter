@@ -55,7 +55,8 @@ function yamlMonaco(): typeof monaco {
 
 const PIPELINE_FILES = ["workspace/pipelines/*.yaml", "workspace/pipelines/*.yml"];
 
-let ready: Promise<void> | null = null;
+/** Kept on the page, not in this module: in development a change to anything it imports runs the module again, and the services start only once. */
+const kept = globalThis as typeof globalThis & { monacoReady?: Promise<void> };
 let workspaceFiles: RegisteredFileSystemProvider | null = null;
 
 /**
@@ -78,7 +79,7 @@ export function registerWorkspaceFile(uri: monaco.Uri, content: string): { dispo
  * Turbopack bundles (spike S1b).
  */
 export function ensureMonaco(): Promise<void> {
-  ready ??= (async () => {
+  kept.monacoReady ??= (async () => {
     (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
       getWorker(_moduleId: string, label: string) {
         if (label === "typescript" || label === "javascript") {
@@ -144,7 +145,7 @@ export function ensureMonaco(): Promise<void> {
       }
     });
   })();
-  return ready;
+  return kept.monacoReady;
 }
 
 /** Our own themes: `editor/cc-themes.ts` has the colours. */

@@ -27,6 +27,7 @@ export function JoinWithCode() {
     // One focus ring for the whole control: the box outlines itself while the
     // field is focused; the bare input draws none of its own.
     <form
+      method="post"
       onSubmit={join}
       className="flex h-11 items-center rounded-md border bg-background has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring"
     >

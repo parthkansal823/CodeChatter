@@ -137,6 +137,7 @@ function AccountForm({ org, path, view }: { org: { id: string; name: string }; p
 
   return (
     <form
+      method="post"
       noValidate
       className="grid gap-6"
       onSubmit={(event) => {

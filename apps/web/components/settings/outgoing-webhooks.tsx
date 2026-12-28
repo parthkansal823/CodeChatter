@@ -67,7 +67,7 @@ function WebhookForm({ webhook, busy, error, onSave, onClose }: {
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto shadow-none" showCloseButton={!busy}>
         <DialogHeader><DialogTitle>{webhook ? "Edit webhook" : "Add webhook"}</DialogTitle><DialogDescription>Send selected organisation events to your receiver.</DialogDescription></DialogHeader>
-        <form noValidate className="grid gap-4" onSubmit={(event) => {
+        <form method="post" noValidate className="grid gap-4" onSubmit={(event) => {
           event.preventDefault();
           const header = kept || (!headerName.trim() && !headerValue) ? null : { name: headerName, value: headerValue };
           const parsed = WebhookInput.safeParse({ url, events: forSecurity ? ["security"] : events, description, active, format: forSecurity ? format : "codechatter", header });

@@ -68,7 +68,7 @@ function StatusForm({ meId, onDone }: { meId: string; onDone: () => void }) {
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form method="post" onSubmit={submit} className="grid gap-4">
       <RadioGroup aria-label="Status" value={kind} onValueChange={(value) => setKind(value as StatusKind)} className="grid grid-cols-2 gap-2">
         {STATUS_KINDS.map((each) => (
           <Label

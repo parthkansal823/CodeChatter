@@ -55,7 +55,7 @@ export function JoinRoomDialog({ trigger }: { trigger: ReactNode }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-md">
-        <form onSubmit={submit} noValidate>
+        <form method="post" onSubmit={submit} noValidate>
           <DialogHeader>
             <DialogTitle>Join a room</DialogTitle>
             <DialogDescription>Paste the invite link someone sent you, or type the room code.</DialogDescription>

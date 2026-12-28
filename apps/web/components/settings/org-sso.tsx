@@ -119,7 +119,7 @@ function Domains({ path, view, said }: { path: Path; view: OrgSsoView; said: Sai
           {view.domains.map((one) => <Domain key={one.domain} path={path} one={one} required={view.required} said={said} />)}
         </ul>
       )}
-      <form noValidate onSubmit={submit} className="grid gap-1.5">
+      <form method="post" noValidate onSubmit={submit} className="grid gap-1.5">
         <label htmlFor={`${id}-domain`} className="text-xs font-medium">{view.domains.length ? "Another domain" : "Domain"}</label>
         <div className="flex max-w-md gap-2">
           <Input id={`${id}-domain`} value={domain} placeholder="example.com" autoComplete="off" autoCapitalize="none" spellCheck={false} className="min-w-0" aria-invalid={mistake ? true : undefined} aria-describedby={mistake ? `${id}-mistake` : undefined} onChange={(event) => { setDomain(event.target.value); setMistake(null); }} />
@@ -217,7 +217,7 @@ function Provider({ path, view, org, said }: { path: Path; view: OrgSsoView; org
   return (
     <Section title="2. Your provider" about="In your provider, make a web application that uses OpenID Connect and the authorization code. Give it the address below, then copy what it gives you here.">
       <CopyField label="Redirect address (also called callback or sign-in redirect URI)" value={view.redirectUri} what="Redirect address" />
-      <form noValidate onSubmit={submit} className="grid gap-3">
+      <form method="post" noValidate onSubmit={submit} className="grid gap-3">
         <div className="surface divide-y px-5">
           {FIELDS.map(({ name, title, about, placeholder }) => (
             <div key={name} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4">
