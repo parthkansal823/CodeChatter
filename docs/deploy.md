@@ -450,6 +450,10 @@ The same works as a container: build `infra/docker/app.Dockerfile` with `--targe
 
 The Helm chart [`infra/helm/codechatter`](../infra/helm/codechatter/README.md) runs the same app on a cluster, with one difference: each room's sandbox, databases and package proxy run on that cluster too, a namespace per room (`RUNNER_DRIVER=kubernetes`). Its defaults are a demo on Docker Desktop's built-in Kubernetes: `pnpm k8s:images`, `pnpm sandbox:build`, `helm install`, then http://localhost:8090. Its README lists what to change for production.
 
+Each part of the app reaches only what it uses, where the cluster enforces NetworkPolicies. The databases open no connection to anywhere, and only the API is meant to go out to the internet, besides calls' media and backups to your bucket. That's on by default and usually needs nothing from you. For production, tell the chart where your ingress controller, database and Prometheus are, and [check that your cluster enforces it](../infra/helm/codechatter/README.md#check-that-the-cluster-enforces-them). The chart also makes a `METRICS_TOKEN` for [your Prometheus](../infra/helm/codechatter/README.md#monitoring).
+
+Upgrade with `helm upgrade --reset-then-reuse-values`. Plain `--reuse-values` doesn't know the settings added since, and stops.
+
 ## The AI
 
 Off until you choose a provider. Set these in `infra/.env.production`, then run `dc up -d`:

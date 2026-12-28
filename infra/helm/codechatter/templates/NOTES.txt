@@ -32,3 +32,14 @@ Only the local backup PVC is configured; these backups are not off the server.
 
 Nightly database backups are disabled; no bundled-Postgres backup CronJob is installed.
 {{- end }}
+{{- if .Values.networkPolicies.enabled }}
+
+Each pod reaches only what it uses, where the cluster enforces NetworkPolicies. How to check, and how
+to narrow them to your own addresses: README.md, "The app's network".
+{{- end }}
+
+Your Prometheus can read the API's, collab's and the runner's /metrics with this token
+{{- if and .Values.networkPolicies.enabled (not .Values.networkPolicies.from.metrics) }}, once
+networkPolicies.from.metrics lets it in{{ end }}:
+
+  kubectl get secret {{ .Values.metrics.existingSecret | default (include "cc.secretName" .) }} -n {{ .Release.Namespace }} -o jsonpath='{.data.METRICS_TOKEN}' | base64 -d

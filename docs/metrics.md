@@ -39,7 +39,7 @@ To see an alert arrive, stop something nobody needs for three minutes: `dc stop 
 
 Have something outside look at your site too: any uptime checker, on `https://<your domain>/api/healthz`. Monitoring on the same server can't tell you that the server is gone, except by its heartbeat stopping.
 
-**On Kubernetes** the chart has no monitoring of its own, and doesn't pass `METRICS_TOKEN` yet. The alerts in `infra/prometheus/alerts.yml` and both dashboards work with your cluster's Prometheus and Grafana once the services have a token.
+**On Kubernetes** the chart has no monitoring of its own. It gives the three services a `METRICS_TOKEN` for your cluster's Prometheus, and [its README](../infra/helm/codechatter/README.md#monitoring) shows how to let that in and read them. The alerts in `infra/prometheus/alerts.yml` and both dashboards then work there.
 
 ## On your machine
 

@@ -5,6 +5,7 @@
 | Job | What it checks |
 | --- | --- |
 | `checks` | The docs (every setting documented, every link working, every tool in the user guide, the roadmap's table agreeing with its sections), lint, TypeScript, package unit tests, and the web and collab `node:test` files tracked by Git. Turbo builds workspace dependencies first. |
+| `helm` | The Helm chart: it renders with ten sets of values, its NetworkPolicies allow what each part uses and nothing else, and the same connections are tried on a throwaway Kubernetes ([its README](../infra/helm/codechatter/README.md#the-apps-network)). |
 | `migrations` | Applies all SQL migrations to an empty Postgres 18 database, then runs the migrator again to check that it succeeds without reapplying them. |
 | `monitoring` | The alerts' own tests, and the production monitoring running in throwaway containers: an alert all the way to a mailbox, a webhook and the heartbeat ([metrics.md](metrics.md)). |
 | `images` | After `checks` passes, builds `migrate`, `api`, `collab`, `runner`, `web`, and sandbox `base`. Each image has its own GitHub Actions cache. |

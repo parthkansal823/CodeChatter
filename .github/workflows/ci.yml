@@ -49,6 +49,27 @@ jobs:
       - name: Run the web app's and collab's unit tests
         run: node scripts/test-tsx.mjs
 
+  # The Helm chart, then every connection between its parts tried on a throwaway Kubernetes.
+  helm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up pnpm from package.json
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - name: Set up Node.js 24 and the pnpm cache
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Check the Helm chart, and its network on a real cluster
+        run: node scripts/test-helm.mjs --cluster
+
   migrations:
     runs-on: ubuntu-latest
     timeout-minutes: 30

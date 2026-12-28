@@ -52,7 +52,8 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - several replicas;
   - an Ingress with cert-manager and the wildcard preview host;
   - CloudNativePG;
-  - NetworkPolicies for the app's namespace.
+  - the browser suites on Docker Desktop's Kubernetes with the chart's network rules on: they were proved with stand-ins, not yet with the real app;
+  - an address of its own for LiveKit's API: the localhost demo can't take people out of calls, and the API needs 443 and 8443 open to any address for it.
 - ⬜ The look, later: the "New to rooms?" card put away on every device, not just this browser; the tools' own header icons in their group's colour
 - ⬜ The room's browser, later: click to code for Angular and Solid (they leave nothing on an element saying where its code is), slowing the network to a phone's, and breakpoints in the page's own JavaScript (the shared debugger does the server's)
 - ⬜ Scale and run: autoscaling (HPA, KEDA), images built to GHCR, Argo CD
@@ -171,7 +172,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too
 - ⬜ Instance admin, a page for the server's own log: what admins did, accounts locked and from which addresses. It's kept already, and only the database shows it (the queries are in [alerts.md](alerts.md))
 - ⬜ Metrics, later:
-  - `METRICS_TOKEN` and scraping in the Helm chart;
   - move from `prom-client` to `@prometheus-io/client`.
 - ⬜ gVisor, later:
   - turning it on for a real server: the owner's choice when there's one (`docs/deploy.md`, "gVisor");

@@ -40,6 +40,9 @@ spec:
             {{- end }}
             - name: API_INTERNAL_URL
               value: http://{{ $.Release.Name }}-api:4000
+            # So the security policy lets the room's browser show a dev server, which is in a frame on this address.
+            - name: PREVIEW_ORIGIN
+              value: {{ include "cc.previewOrigin" $ | quote }}
             {{- else }}
             {{- include "cc.serverEnv" $ | nindent 12 }}
             {{- end }}

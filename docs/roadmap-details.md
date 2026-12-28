@@ -798,7 +798,6 @@ What's left is in `docs/pending.md` under step 11.
     - **Installing `prom-client`** made pnpm keep two copies of drizzle (it brings in `@opentelemetry/api`, drizzle's optional peer), giving 315 + 65 type errors. `@opentelemetry/api` at the workspace root fixed it.
     - ⬜ **Next:**
       - `prom-client` was deprecated in August 2026 for `@prometheus-io/client`;
-      - `METRICS_TOKEN` and scraping in the Helm chart;
       - collab's store p95 reached 2.3 s during the end-to-end suites on this laptop, so it's worth watching on a real server.
   - ✅ **Nightly backups** with a restore drill.
   - ⬜ **OpenTelemetry traces.**
@@ -2896,7 +2895,6 @@ A real cluster normally needs privileged containers. Those can't be given to cod
     - several replicas (collab joined through Valkey)
     - an Ingress with cert-manager and the wildcard preview host
     - CloudNativePG
-    - NetworkPolicies for the app's own namespace
 - ✅ **Kubernetes runner driver** (the owner's priority, 2026-10-09; done 2026-10-10): rooms run on Kubernetes when `RUNNER_DRIVER=kubernetes`; Docker stays the light default for development, and every test runs on both. Built and tested on Docker Desktop's Kubernetes, with the official client (`@kubernetes/client-node`, added).
   - each room is a namespace (`cc-<namespace>-<room>`): deleting the room deletes the namespace, and with it everything the room had
   - K1 ✅ the sandbox as a pod (`kube-sandbox.ts`): non-root, read-only root, no capabilities, seccomp; PersistentVolumeClaims for the workspace and home; the same agent, runs, terminals and preview tunnel over the Kubernetes exec and attach API, behind one exec interface for both drivers (`RoomSandbox`, `ExecHandle`)
@@ -3095,3 +3093,8 @@ A real cluster normally needs privileged containers. Those can't be given to cod
   - **Now** the button waits for the script (`apps/web/components/auth/submit-button.tsx`), what was typed is kept, and all 31 forms outside a room go by POST. The linter refuses one that doesn't.
   - **Tests:** `before-scripts` in `apps/web/test` 15/15, and `sso` 52/52, `org-members` 51/51, `two-factor-replay` 16/16 and `account-data` 10/10 after it.
   - **For development:** changing a file that the editor imports left it blank in rooms that were open, as VS Code's services can start only once. They're kept on the page now (`monaco-setup.ts`).
+- ✅ **The Helm chart closes the app's network, and has a metrics token** (2026-12-28):
+  - **What:** every part has a NetworkPolicy: what it uses is open, and everything else is refused, in and out. Postgres, Valkey and Mailpit open no connection at all. On by default, with room for an ingress controller, a Prometheus, a database or an AI server of your own. The API, collab and the runner get `METRICS_TOKEN`, made by the chart, given in the values or read from a Secret of yours.
+  - **Where:** `infra/helm/codechatter/templates/network.yaml` (one list of who connects to whom, which makes both sides of each policy), `networkPolicies` and `metrics` in `values.yaml`, and the README's "The app's network" and "Monitoring".
+  - **Found on the way:** every resource had one label twice, so strict YAML readers refused the chart. The web part never got `PREVIEW_ORIGIN`, so its security policy refused to show a dev server in the room's browser. `helm upgrade --reuse-values` can't take new settings; `--reset-then-reuse-values` can.
+  - **Tests:** `scripts/test-helm.mjs --cluster` 47/47 (38 without a cluster): on k3s, stand-ins with the chart's labels try 1,087 connections under each of three charts, and each is allowed or refused as the policies say. The same passed once on Cilium 1.19.1. 22 ways of breaking the chart were all noticed. Not tried yet: the real app with the policies on, and Calico.

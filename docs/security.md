@@ -40,7 +40,9 @@ A room's owner can open package registries for an hour. That goes through a prox
 
 A room's owner can also turn on services its automations call. They go through the same kind of proxy.
 
-*Tests:* `network` and `egress`. *Decision:* [ADR 0007](adr/0007-room-network.md).
+On Kubernetes the app's own parts are kept apart too. Each reaches only what it uses, and only whoever uses it reaches it: Postgres and Valkey answer the parts that keep data there and open no connection themselves, and the runner answers only the API. Rooms and the app never connect. It takes a cluster that enforces NetworkPolicies, and the chart's README has a command that shows whether yours does. Until you give the chart the addresses, the runner reaches ports 443 and 6443 anywhere, for the Kubernetes API, and the API 443 and 8443, for calls ([the list, and how to narrow it](../infra/helm/codechatter/README.md#the-apps-network)).
+
+*Tests:* `network` and `egress`, and `scripts/test-helm.mjs` for the app's own parts. *Decision:* [ADR 0007](adr/0007-room-network.md).
 
 ## Signing in
 

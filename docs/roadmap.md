@@ -16,7 +16,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 **Happening now**
 - Android apps in a room, the first item below, one piece at a time. A room builds one now, and puts it on a phone. A quicker first build is next.
-- With it, side by side: turning a frame of a design into code, and the Kubernetes chart's own network rules.
+- With it, side by side: turning a frame of a design into code.
 
 **Next, in this order**
 1. **Android apps in a room:** a quicker first build, then React Native and Flutter.
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | On Kubernetes, each part of the app reaches only what it uses: the databases connect to nothing, and rooms and the app never meet. The chart also has a token for your own Prometheus ([how](../infra/helm/codechatter/README.md#the-apps-network)) |
 | 28 Dec | On a slow connection, what someone types on the sign-in pages before the page is ready is kept, and can no longer end up in the page's address, a password among it |
 | 28 Dec | An Android app built in a room is listed there, to download or to get onto a phone by scanning a code. The link lasts 15 minutes |
 | 28 Dec | A program that prints nothing for five minutes keeps running. It used to be stopped, a web server nobody visited too, and the page went on showing it as running |

@@ -12,10 +12,10 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 app.kubernetes.io/component: {{ .component }}
 {{- end }}
 
-{{/* A part's full labels. */}}
+{{/* A part's full labels: the selector's are among them, each once, or strict YAML readers refuse the chart. */}}
 {{- define "cc.componentLabels" -}}
 {{ include "cc.labels" .root }}
-{{ include "cc.selector" . }}
+app.kubernetes.io/component: {{ .component }}
 {{- end }}
 
 {{/* An app image: (dict "root" $ "name" "api"). */}}
@@ -55,7 +55,14 @@ capabilities: { drop: [ALL] }
 {{- define "cc.serverEnv" -}}
 - name: NODE_ENV
   value: production
+{{ include "cc.metricsToken" . }}
 {{ include "cc.serverSettings" . }}
+{{- end }}
+
+{{/* What a reader of /metrics has to show. The API, collab and the runner answer nobody else (docs/metrics.md). */}}
+{{- define "cc.metricsToken" -}}
+- name: METRICS_TOKEN
+  valueFrom: { secretKeyRef: { name: {{ .Values.metrics.existingSecret | default (include "cc.secretName" .) }}, key: METRICS_TOKEN } }
 {{- end }}
 
 {{/* The same without NODE_ENV, for the seed, which runs the API's code as development. */}}

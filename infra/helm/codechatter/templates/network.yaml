@@ -1,0 +1,277 @@
+{{- /*
+Which pods may connect to which: everything not listed here is refused, in and out (README.md, "The app's
+network"). Each part gets one policy, made from the lists below. Rooms aren't here: the runner gives each
+room's namespace its own (apps/runner/src/kube-sandbox.ts), and no room and no part of the app reach each
+other over the network. The runner works in rooms through the Kubernetes API.
+scripts/test-helm.mjs has the same connections written down a second time, and checks these against them.
+*/ -}}
+
+{{- /* Between the chart's own parts. Each line opens the way out of one and the way into the other. */ -}}
+{{- define "cc.network.inside" -}}
+{{- $bundledPostgres := and .Values.postgres.enabled (not .Values.postgres.externalUrl) }}
+{{- $bundledValkey := and .Values.valkey.enabled (not .Values.valkey.externalUrl) }}
+# Caddy's routes (edge.yaml): pages, the API with its sockets and previews, live documents, calls' signalling, the demo's mail.
+- { from: edge, to: web, port: 3000 }
+- { from: edge, to: api, port: 4000 }
+- { from: edge, to: collab, port: 4100 }
+{{- if .Values.livekit.enabled }}
+- { from: edge, to: livekit, port: 7880 }
+# Back through the site's own address, when the edge's LoadBalancer answers it: taking someone out of a call.
+- { from: api, to: edge, port: 8080 }
+{{- end }}
+{{- if .Values.mail.mailpit }}
+- { from: edge, to: mailpit, port: 8025 }
+- { from: api, to: mailpit, port: 1025 }
+{{- end }}
+# Pages made on the server ask the API who's there.
+- { from: web, to: api, port: 4000 }
+# Runs, terminals, previews and databases, and only the API may ask for them.
+- { from: api, to: runner, port: 4200 }
+# What an organisation's export and its published pages are made from, and its numbers for Instance admin.
+- { from: api, to: collab, port: 4100 }
+# Rooms' stored files, sandbox hours and their code's calls to the AI; and the live document, which the runner is a peer of.
+- { from: runner, to: api, port: 4000 }
+- { from: runner, to: collab, port: 4100 }
+{{- if $bundledPostgres }}
+# Their first step is the migrations.
+- { from: api, to: postgres, port: 5432 }
+- { from: collab, to: postgres, port: 5432 }
+{{- if .Values.backup.enabled }}
+- { from: backup, to: postgres, port: 5432 }
+{{- end }}
+{{- end }}
+{{- if $bundledValkey }}
+- { from: api, to: valkey, port: 6379 }
+- { from: collab, to: valkey, port: 6379 }
+{{- end }}
+{{- if .Values.seed }}
+# It waits for the API, then writes the test accounts and rooms.
+- { from: seed, to: api, port: 4000 }
+{{- if $bundledPostgres }}
+- { from: seed, to: postgres, port: 5432 }
+{{- end }}
+{{- if $bundledValkey }}
+- { from: seed, to: valkey, port: 6379 }
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Between a part and what's outside the chart. A rule with no "from" or "to" means any address. */ -}}
+{{- define "cc.network.outside" -}}
+{{- $net := .Values.networkPolicies }}
+{{- $calls := .Values.livekit }}
+{{- $callsUrl := $calls.url | default .Values.url }}
+edge:
+  ingress:
+    - ports: [{ port: 8080 }]
+      {{- with $net.from.edge }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- if $calls.enabled }}
+livekit:
+  ingress:
+    # Browsers' voice, video and relays come straight here (livekit.yaml), from anywhere.
+    - ports:
+        - { port: {{ $calls.rtc.tcpPort }} }
+        - { port: {{ $calls.rtc.udpPort }}, protocol: UDP }
+        {{- if $calls.turn.enabled }}
+        - { port: {{ $calls.turn.udpPort }}, protocol: UDP }
+        {{- if $calls.turn.tls.enabled }}
+        - { port: {{ $calls.turn.tls.port }} }
+        {{- end }}
+        {{- end }}
+    {{- if $calls.url }}
+    # Signalling has an address of its own, so it doesn't only come through the edge.
+    - ports: [{ port: 7880 }]
+      {{- with $net.from.edge }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+  egress:
+    # To browsers, wherever they are, and to STUN servers for its own public address. Media is UDP; the app's data isn't.
+    - ports: [{ protocol: UDP }]
+{{- end }}
+api:
+  egress:
+    # The internet, on any port because people's webhooks and requests in API Studio choose theirs: AI providers, GitHub,
+    # sign-in with Google or an organisation's own provider, mail. Not private addresses: not the nodes, nor a cloud's metadata.
+    # The rules after this one open single ports to them, for what the settings name.
+    - to:
+        - ipBlock: { cidr: 0.0.0.0/0, except: {{ include "cc.network.private" (dict "root" . "v6" false) }} }
+        - ipBlock: { cidr: "::/0", except: {{ include "cc.network.private" (dict "root" . "v6" true) }} }
+      ports: [{ protocol: TCP }]
+    {{- include "cc.network.data" . | nindent 4 }}
+    {{- with .Values.objectStore.endpoint }}
+    {{- include "cc.network.to" (dict "ports" (include "cc.ports" .) "to" $net.to.objectStore) | nindent 4 }}
+    {{- end }}
+    {{- if not .Values.mail.mailpit }}
+    {{- include "cc.network.to" (dict "ports" (list .Values.mail.smtp.port | toJson) "to" $net.to.smtp) | nindent 4 }}
+    {{- end }}
+    {{- range $name, $value := .Values.ai.env }}
+    {{- if and $value (or (regexMatch "^https?://" (toString $value)) (hasSuffix "_PRIVATE_HOSTS" $name)) }}
+    # {{ $name }}
+    {{- include "cc.network.to" (dict "ports" (include "cc.ports" $value) "to" $net.to.ai) | nindent 4 }}
+    {{- end }}
+    {{- end }}
+    {{- if $calls.enabled }}
+    # LiveKit's own API, through the address browsers use.
+    {{- include "cc.network.to" (dict "ports" (concat (include "cc.ports" $callsUrl | fromJsonArray) $net.ports.site | uniq | toJson) "to" $net.to.site) | nindent 4 }}
+    {{- end }}
+collab:
+  egress:
+    {{- include "cc.network.data" . | nindent 4 }}
+seed:
+  egress:
+    {{- include "cc.network.data" . | nindent 4 }}
+runner:
+  egress:
+    # Everything it does to rooms. The address is the cluster's own business, so only the port is known here.
+    {{- include "cc.network.to" (dict "ports" ($net.ports.kubernetesApi | toJson) "to" $net.to.kubernetesApi) | nindent 4 }}
+backup:
+  egress:
+    {{- if .Values.backup.s3.existingSecret }}
+    # Its address is in your Secret, which the chart can't read, so any port.
+    - ports: [{ protocol: TCP }]
+      {{- with $net.to.backupStore }}
+      to: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- else if .Values.backup.s3.url }}
+    {{- include "cc.network.to" (dict "ports" (include "cc.ports" (.Values.backup.s3.endpoint | default "https://s3")) "to" $net.to.backupStore) | nindent 4 }}
+    {{- end }}
+{{- end }}
+
+{{- /* A database and Valkey you run yourself, for the parts that use them. */ -}}
+{{- define "cc.network.data" -}}
+{{- $to := .Values.networkPolicies.to }}
+{{- with .Values.postgres.externalUrl }}
+{{ include "cc.network.to" (dict "ports" (include "cc.ports" .) "to" $to.postgres) }}
+{{- end }}
+{{- with .Values.valkey.externalUrl }}
+{{ include "cc.network.to" (dict "ports" (include "cc.ports" .) "to" $to.valkey) }}
+{{- end }}
+{{- end }}
+
+{{- /* One way out: (dict "ports" "[443]" "to" peers). Without peers, to any address. */ -}}
+{{- define "cc.network.to" -}}
+- ports:
+    {{- range .ports | fromJsonArray }}
+    - { port: {{ int . }} }
+    {{- end }}
+  {{- with .to }}
+  to: {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+{{- /* The ports in an address, or in several with commas between ("postgres://user:pass@a:5432,b:6432/db"), as JSON. */ -}}
+{{- define "cc.ports" -}}
+{{- $usual := dict "postgres" 5432 "postgresql" 5432 "redis" 6379 "rediss" 6379 "http" 80 "ws" 80 -}}
+{{- $scheme := regexFind "^[a-z+]+://" . | trimSuffix "://" -}}
+{{- $ports := list -}}
+{{- range regexReplaceAll "^[a-z+]+://([^/?#]*@)?" . "" | regexFind "^[^/?#]*" | splitList "," -}}
+{{- $ports = append $ports (regexFind ":[0-9]+$" (trim .) | trimPrefix ":" | default (get $usual $scheme | default 443) | int) -}}
+{{- end -}}
+{{- $ports | uniq | toJson -}}
+{{- end }}
+
+{{- /* The ranges that aren't the internet, as JSON: (dict "root" $ "v6" false). 169.254.0.0/16 has a cloud's metadata. */ -}}
+{{- define "cc.network.private" -}}
+{{- $ranges := ternary (list "fc00::/7" "fe80::/10") (list "10.0.0.0/8" "100.64.0.0/10" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16") .v6 -}}
+{{- range .root.Values.networkPolicies.privateRanges -}}
+{{- if eq $.v6 (contains ":" .) }}{{ $ranges = append $ranges . }}{{ end -}}
+{{- end -}}
+{{- $ranges | uniq | toJson -}}
+{{- end }}
+
+{{- if .Values.networkPolicies.enabled }}
+{{- $net := .Values.networkPolicies }}
+{{- $inside := include "cc.network.inside" . | fromYamlArray }}
+{{- $outside := include "cc.network.outside" . | fromYaml }}
+{{- with $outside.Error }}{{ fail (printf "networkPolicies: %s" .) }}{{ end }}
+{{- $parts := list "edge" "web" "api" "collab" "runner" }}
+{{- if .Values.livekit.enabled }}{{ $parts = append $parts "livekit" }}{{ end }}
+{{- if .Values.postgres.enabled }}{{ $parts = append $parts "postgres" }}{{ end }}
+{{- if .Values.valkey.enabled }}{{ $parts = append $parts "valkey" }}{{ end }}
+{{- if .Values.mail.mailpit }}{{ $parts = append $parts "mailpit" }}{{ end }}
+{{- if .Values.seed }}{{ $parts = append $parts "seed" }}{{ end }}
+{{- if and .Values.backup.enabled .Values.postgres.enabled (not .Values.postgres.externalUrl) }}{{ $parts = append $parts "backup" }}{{ end }}
+{{- $all := list "edge" "web" "api" "collab" "runner" "livekit" "postgres" "valkey" "mailpit" "seed" "backup" }}
+{{- range $part, $rules := $net.extra }}
+{{- if not (has $part $all) }}
+{{- fail (printf "networkPolicies.extra has %q, which isn't a part of this chart: use %s" $part (join ", " $all)) }}
+{{- end }}
+{{- range $way, $_ := $rules }}
+{{- if not (has $way (list "ingress" "egress")) }}
+{{- fail (printf "networkPolicies.extra.%s has %q: use ingress or egress" $part $way) }}
+{{- end }}
+{{- end }}
+{{- end }}
+# Nothing in or out, for whichever of these pods has no policy below.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-default-deny
+  labels: {{- include "cc.labels" . | nindent 4 }}
+spec:
+  {{- if $net.wholeNamespace }}
+  podSelector: {}
+  {{- else }}
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: codechatter
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  {{- end }}
+  policyTypes: [Ingress, Egress]
+{{- range $part := $parts }}
+{{- $rules := get $outside $part | default dict }}
+{{- $ingress := $rules.ingress | default list }}
+{{- $egress := $rules.egress | default list }}
+{{- range $inside }}
+{{- $ports := list (dict "port" (int .port) "protocol" "TCP") }}
+{{- if eq .to $part }}
+{{- $ingress = append $ingress (dict "from" (list (include "cc.network.part" (dict "root" $ "component" .from) | fromYaml)) "ports" $ports) }}
+{{- else if eq .from $part }}
+{{- $egress = append $egress (dict "to" (list (include "cc.network.part" (dict "root" $ "component" .to) | fromYaml)) "ports" $ports) }}
+{{- end }}
+{{- end }}
+{{- if and $net.from.metrics (has $part (list "api" "collab" "runner")) }}
+{{- $port := get (dict "api" 4000 "collab" 4100 "runner" 4200) $part }}
+{{- $ingress = append $ingress (dict "from" $net.from.metrics "ports" (list (dict "port" $port "protocol" "TCP"))) }}
+{{- end }}
+{{- /* These three look nobody up, and talk to nobody. */}}
+{{- if not (has $part (list "postgres" "valkey" "mailpit")) }}
+{{- $egress = append $egress (include "cc.network.dns" $ | fromYaml) }}
+{{- end }}
+{{- $extra := get $net.extra $part | default dict }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $part }}
+  labels: {{- include "cc.componentLabels" (dict "root" $ "component" $part) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "cc.selector" (dict "root" $ "component" $part) | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress: {{- concat $ingress ($extra.ingress | default list) | default list | toYaml | nindent 4 }}
+  egress: {{- concat $egress ($extra.egress | default list) | default list | toYaml | nindent 4 }}
+{{- end }}
+{{- end }}
+
+{{- define "cc.network.part" -}}
+podSelector:
+  matchLabels: {{- include "cc.selector" . | nindent 4 }}
+{{- end }}
+
+{{- define "cc.network.dns" -}}
+ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+to:
+{{- with .Values.networkPolicies.to.dns }}
+  {{- toYaml . | nindent 2 }}
+{{- else }}
+  - namespaceSelector: {}
+    podSelector: { matchLabels: { k8s-app: kube-dns } }
+  {{- range concat (include "cc.network.private" (dict "root" . "v6" false) | fromJsonArray) (include "cc.network.private" (dict "root" . "v6" true) | fromJsonArray) }}
+  - ipBlock: { cidr: {{ . | quote }} }
+  {{- end }}
+{{- end }}
+{{- end }}

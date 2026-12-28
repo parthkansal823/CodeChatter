@@ -64,6 +64,7 @@ The API and collab apply the database migrations before they start, and the demo
   - A `room` network policy lets a room's pods reach each other and nothing else.
   - The sandbox has no DNS server; its room's services are in `/etc/hosts`.
   - The package proxy alone may go out, to DNS and public HTTPS.
+- **The app's own pods** reach only what they use: [the app's network](#the-apps-network).
 
 ## Production
 
@@ -71,14 +72,122 @@ Set these in your values:
 
 - `url`: your `https://` address. Put TLS in front of the edge (an Ingress, or `edge.service.type: ClusterIP` behind one).
 - `previewOrigin`: a separate domain for previews, so a dev server can't share the app's cookies.
+- `networkPolicies`: [where your ingress controller, database and Prometheus are](#narrow-it-in-production).
 - `images.registry` and a pinned `images.tag`; `runner.sandbox.image` pinned too, with `runner.sandbox.pull: IfNotPresent`.
 - `seed: false`, and `mail.mailpit: false` with your `mail.smtp`.
 - `postgres.externalUrl` (a managed database, or CloudNativePG) and `valkey.externalUrl`, or keep bundled Postgres with the nightly backups below.
 - `objectStore` (endpoint, region, bucket, accessKey, secretKey): an S3-compatible bucket for rooms' binary files (images, PDFs, fonts) and interview recordings. Only the API reaches it, and encrypts what it puts there. Without it, binary files are off and uploads say so (`docs/deploy.md`, Binary files).
 - Secrets: give `secrets.*`, or let the chart generate them on install. It keeps them on upgrades. `DATA_KEY` (`secrets.data`) encrypts the code, chat and keys in the database, so the Secret also stays after an uninstall, as the database's volume does. Save a copy of it outside the cluster: `kubectl get secret <release>-secrets -n codechatter -o jsonpath='{.data.DATA_KEY}' | base64 -d`. How to change it: [docs/deploy.md](../../../docs/deploy.md#the-data-key).
-- The cluster must enforce NetworkPolicies (Calico, Cilium, or kindnet with kube-network-policies, as on Docker Desktop).
+- The cluster must enforce NetworkPolicies (Calico, Cilium, or kindnet with kube-network-policies, as on Docker Desktop). [Check that it does](#check-that-the-cluster-enforces-them).
 - `runner.sandbox.runtimeClass`: gVisor's RuntimeClass, if people you don't know can run code. Rooms' sandboxes and databases then run behind a kernel of their own instead of the node's. A class the cluster doesn't have stops rooms from starting; they never fall back. Keep swap off on those nodes, as Kubernetes does by default: a gVisor pod's memory limit doesn't count swap.
 - The kubelet should set a pod process limit (`podPidsLimit`). The sandbox limits its own processes, but databases rely on the node's limit.
+
+## The app's network
+
+Every pod of the app has a NetworkPolicy: it reaches what it uses, and only whoever uses it reaches it. Whatever isn't here is refused, in and out.
+
+| From | To | For |
+|---|---|---|
+| anyone, or only `networkPolicies.from.edge` | edge | the site |
+| anyone | livekit's media and TURN ports | calls: browsers go there straight |
+| edge | web, api, collab, livekit, mailpit | its routes |
+| web | api | pages made on the server |
+| api | runner, collab, postgres, valkey, mailpit | runs and terminals, exports and published pages, its data, mail |
+| api | the internet, and not private addresses | AI providers, GitHub, sign-in providers, webhooks, mail |
+| api | edge, and the site's own address | taking someone out of a call: LiveKit is asked where browsers find it |
+| collab | postgres, valkey | live documents |
+| runner | api, collab | rooms' stored files and live documents |
+| runner | the Kubernetes API | everything it does to rooms |
+| livekit | any address, UDP only | calls' media, and finding its own public address |
+| seed | api, postgres, valkey | the demo's accounts |
+| backup | postgres, and your bucket if you gave one | the nightly dump |
+| all but postgres, valkey and mailpit | the cluster's DNS | names |
+| `networkPolicies.from.metrics` | api, collab, runner | [monitoring](#monitoring) |
+
+Postgres, Valkey and Mailpit open no connection to anywhere. Rooms aren't in the table because they and the app never connect: the runner works in them through the Kubernetes API, and each room's namespace has policies of its own.
+
+They're on by default. A cluster that ignores NetworkPolicies runs the same with them. One that enforces them usually needs nothing changed: for what you run yourself (`postgres.externalUrl`, `valkey.externalUrl`, `objectStore`, `mail.smtp`, `backup.s3` and the addresses in `ai.env`), the parts that use it may reach any address on the port you gave. `networkPolicies.enabled: false` leaves them out.
+
+### Narrow it in production
+
+A NetworkPolicy knows addresses, not names, so the chart can't work out where your things are. Until you say, a few ports are open to any address: 443 and 6443 for the runner, 443 and 8443 for the API, and the ports of what you run yourself for the parts that use it. Like this, only what's named is:
+
+```yaml
+networkPolicies:
+  from:
+    edge: &ingress                      # Your ingress controller, and nobody around it.
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+    metrics:                            # Your Prometheus.
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+  to:
+    site: *ingress
+    postgres: [{ ipBlock: { cidr: 10.20.0.5/32 } }]
+    ai:                                 # Your own Ollama, in another namespace.
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ollama } }
+    kubernetesApi:
+      - ipBlock: { cidr: 10.96.0.1/32 } # kubectl get service kubernetes -n default
+      - ipBlock: { cidr: 10.0.0.2/32 }  # kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes
+```
+
+A managed cluster may change its API's address. Give its whole range there, or leave `kubernetesApi` empty.
+
+Rules of your own go in `networkPolicies.extra`, by part. This lets a pgAdmin in the app's namespace reach the bundled Postgres:
+
+```yaml
+networkPolicies:
+  extra:
+    postgres:
+      ingress:
+        - from: [{ podSelector: { matchLabels: { app: pgadmin } } }]
+          ports: [{ port: 5432 }]
+```
+
+You need a rule of your own, too, for:
+
+- something in the cluster whose Service changes the port (80 to 8080): most network plugins see the pod's port;
+- a host without a port in `AI_ORG_PRIVATE_HOSTS` or `SSO_PRIVATE_HOSTS` that isn't on 443;
+- an ingress controller whose pod listens on something other than 443 or 8443 (`networkPolicies.ports.site`). Without it calls work, but someone taken out of a room, or signed out, stays in its call until they leave.
+
+If your pods, Services or machines have addresses outside the usual private ranges, as Services on some GKE clusters do, add them to `networkPolicies.privateRanges`, or the API takes them for the internet. On Cilium an `ipBlock` never means one of the cluster's own nodes or pods: if your Kubernetes API runs on a node, leave `kubernetesApi` empty, and use a CiliumNetworkPolicy to narrow it.
+
+The policies are for the chart's pods. `networkPolicies.wholeNamespace: true` also closes the namespace's other pods, such as cert-manager's while it answers a challenge.
+
+### Check that the cluster enforces them
+
+```sh
+kubectl run probe --rm -i --restart=Never -n codechatter --image=busybox:1.37 --command -- \
+  nc -zv -w 3 codechatter-postgres 5432
+```
+
+This pod isn't the app's, so it must fail. `open` means the cluster ignores NetworkPolicies, and nothing keeps rooms apart either: don't let people you don't know in before that's fixed.
+
+`node scripts/test-helm.mjs` checks what the chart allows, and with `--cluster` tries every connection on a throwaway cluster.
+
+## Monitoring
+
+The API, collab and the runner count what they do, for a Prometheus of yours ([what they count](../../../docs/metrics.md#the-numbers)). They answer only whoever shows `METRICS_TOKEN`. The chart makes one, keeps it on upgrades, and gives it to those three. To choose it, set `secrets.metrics`, or name a Secret of yours that has the key `METRICS_TOKEN` in `metrics.existingSecret`.
+
+Prometheus comes from another namespace, so let it in with `networkPolicies.from.metrics`, as above. The usual `prometheus.io/scrape` annotations can't carry a token, so the chart sets none. With the Prometheus Operator, this reads all three:
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: { name: codechatter, namespace: codechatter }
+spec:
+  # Makes the jobs "api", "collab" and "runner", as the alerts and dashboards call them.
+  jobLabel: app.kubernetes.io/component
+  selector:
+    matchExpressions:
+      - { key: app.kubernetes.io/instance, operator: In, values: [codechatter] }
+      - { key: app.kubernetes.io/component, operator: In, values: [api, collab, runner] }
+  endpoints:
+    - port: http
+      interval: 15s
+      authorization:
+        credentials: { name: codechatter-secrets, key: METRICS_TOKEN }
+```
+
+The alerts in `infra/prometheus/alerts.yml` and the dashboards in `infra/grafana/dashboards` then work in your own Prometheus and Grafana. A new token reaches the pods when they restart: `kubectl rollout restart deployment/codechatter-api deployment/codechatter-collab deployment/codechatter-runner -n codechatter`.
 
 ## Database backups
 
@@ -312,4 +421,4 @@ disappears. Test from a network that blocks direct media and UDP. A selected
 `host`/`srflx` pair, a signalling `OK`, or a certificate handshake alone is not a
 successful forced-relay test.
 
-Validate the chart before installation with `helm lint infra/helm/codechatter` and `helm template codechatter infra/helm/codechatter`. Rendered Secrets contain credentials, so do not publish the output. Network choices follow the [LiveKit port reference](https://docs.livekit.io/home/self-hosting/ports-and-firewall/), [Kubernetes guidance](https://docs.livekit.io/home/self-hosting/kubernetes/) and the pinned [server configuration](https://github.com/livekit/livekit/blob/v1.13.11/config-sample.yaml).
+Validate the chart before installation with `node scripts/test-helm.mjs`, or `helm lint infra/helm/codechatter` and `helm template codechatter infra/helm/codechatter` with your own values. Rendered Secrets contain credentials, so do not publish the output. Network choices follow the [LiveKit port reference](https://docs.livekit.io/home/self-hosting/ports-and-firewall/), [Kubernetes guidance](https://docs.livekit.io/home/self-hosting/kubernetes/) and the pinned [server configuration](https://github.com/livekit/livekit/blob/v1.13.11/config-sample.yaml).

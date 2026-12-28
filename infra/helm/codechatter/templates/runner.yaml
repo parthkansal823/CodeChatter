@@ -112,6 +112,7 @@ spec:
           ports: [{ name: http, containerPort: 4200 }]
           env:
             - { name: NODE_ENV, value: production }
+            {{- include "cc.metricsToken" . | nindent 12 }}
             - name: SERVICE_SECRET
               valueFrom: { secretKeyRef: { name: {{ include "cc.secretName" . }}, key: SERVICE_SECRET } }
             - { name: COLLAB_INTERNAL_URL, value: "ws://{{ .Release.Name }}-collab:4100" }

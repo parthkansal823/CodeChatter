@@ -196,6 +196,54 @@ ai:
   # Its secrets (API keys), kept in the app's Secret, e.g. { ANTHROPIC_API_KEY: "…" }.
   secretEnv: {}
 
+# The API, collab and the runner count what they do, for a Prometheus of yours (README.md, "Monitoring").
+# They answer only whoever shows METRICS_TOKEN: secrets.metrics below, or your own Secret's.
+metrics:
+  # A Secret of yours with the key METRICS_TOKEN. The chart then makes none.
+  existingSecret: ""
+
+# Which pods may connect to which: templates/network.yaml has the list, and everything else is refused, in and
+# out. A cluster whose network plugin ignores NetworkPolicies runs the same with them, and isn't protected.
+networkPolicies:
+  enabled: true
+  # True also closes this namespace's other pods, the ones this chart didn't make.
+  wholeNamespace: false
+  # Who may come in from outside, as a NetworkPolicy's peers (namespaceSelector, podSelector, ipBlock), e.g.
+  # [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+  from:
+    # The site. Empty: anyone, as a LoadBalancer needs. Production: your ingress controller.
+    edge: []
+    # The API's, collab's and the runner's ports, where /metrics is. Empty: nobody. Set it to your Prometheus.
+    metrics: []
+  # Where things outside the chart are, as peers. A NetworkPolicy knows addresses, not names, so an empty one
+  # means any address, on the port your settings above give. Only the parts that use a thing may reach it.
+  to:
+    # Empty: pods labelled k8s-app: kube-dns, and private addresses (NodeLocal DNSCache, a cloud's own).
+    dns: []
+    # The runner's. Production: its addresses (README.md), so that the runner reaches nothing else outside.
+    kubernetesApi: []
+    # postgres.externalUrl, valkey.externalUrl, objectStore.endpoint, mail.smtp.host and backup.s3.
+    postgres: []
+    valkey: []
+    objectStore: []
+    smtp: []
+    backupStore: []
+    # The addresses in ai.env, such as your own Ollama. AI on the internet needs nothing here.
+    ai: []
+    # This site. The API takes people out of calls through its public address, which inside a
+    # cluster is often answered by your ingress controller's pod.
+    site: []
+  # Ports no setting gives: the Kubernetes API's, and the ones an ingress controller's pod listens on.
+  ports:
+    kubernetesApi: [443, 6443]
+    site: [443, 8443]
+  # Your own network's ranges, if they aren't the usual private ones (10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12,
+  # 192.168.0.0/16, fc00::/7). The API may go out to the internet, and not to these.
+  privateRanges: []
+  # Rules of your own for one part: edge, web, api, collab, runner, livekit, postgres, valkey, mailpit, seed or backup, e.g.
+  # { postgres: { ingress: [{ from: [{ podSelector: { matchLabels: { app: pgadmin } } }], ports: [{ port: 5432 }] }] } }
+  extra: {}
+
 # Generated on install and kept on upgrades when empty.
 secrets:
   betterAuth: ""
@@ -205,6 +253,8 @@ secrets:
   postgresPassword: ""
   livekitApiKey: ""
   livekitApiSecret: ""
+  # What your Prometheus shows to read the services' numbers. Not used with metrics.existingSecret.
+  metrics: ""
 
 # For the Postgres and Valkey claims. Empty: the cluster's default.
 storageClass: ""
