@@ -34,7 +34,7 @@ test("Go, Rust, Maven and Gradle", () => {
   assert.deepEqual(names({ "go.mod": "" }), ["Check", "Test", "Build"]);
   assert.deepEqual(names({ "Cargo.toml": "" }), ["Check", "Test"]);
   assert.deepEqual(names({ "pom.xml": "" }), ["Test", "Build"]);
-  assert.equal(stagesFor(files({ "build.gradle.kts": "", gradlew: "" }))[0]!.run, "sh ./gradlew --no-daemon test");
+  assert.equal(stagesFor(files({ "build.gradle.kts": "", gradlew: "" }))[0]!.run, "gradle test");
 });
 
 test("goes by the project nearest the top, in its folder, and passes over what was installed", () => {

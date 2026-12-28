@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { connect, type Socket } from "node:net";
 
 import { isPublicAddress, parseTarget, refusal } from "./egress-policy.js";
+import { gradleFile, sendGradle } from "./gradle.js";
 
 /**
  * A room's egress proxy (ADR 0007), in a container of its own on the room's
@@ -11,7 +12,8 @@ import { isPublicAddress, parseTarget, refusal } from "./egress-policy.js";
  * it only opens HTTPS tunnels (CONNECT) to the registry hosts in EGRESS_ALLOW
  * (until EGRESS_UNTIL) and the services' hosts in EGRESS_ALWAYS (for as long
  * as it runs). A name that resolves into a private range is refused, so DNS
- * can't point it back inside. At EGRESS_UNTIL it stops letting registries
+ * can't point it back inside. The one thing it fetches itself is a release of
+ * Gradle (gradle.ts), so that a room needs no way to GitHub. At EGRESS_UNTIL it stops letting registries
  * through by itself, so installs stop on time even if the runner is down: it
  * exits then, unless the automations' hosts keep it.
  */
@@ -73,6 +75,8 @@ async function tunnel(authority: string, client: Socket, head: Buffer): Promise<
 }
 
 const server = createServer((req, res) => {
+  const gradle = req.method === "GET" ? gradleFile(req.url ?? "") : null;
+  if (gradle && installsOpen) return void sendGradle(gradle, res).then((sent) => log({ to: gradle, ...sent }));
   // Plain HTTP (GET http://…) is never proxied: every registry speaks HTTPS.
   log({ to: String(req.headers.host ?? "").slice(0, 300), ok: false, why: "plain http" });
   const reason = `Only HTTPS to ${what()}`;

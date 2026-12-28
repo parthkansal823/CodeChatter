@@ -18,6 +18,10 @@ describe("refusal", () => {
     expect(refusal("registry.npmjs.org.evil.com:443", allow)).toMatch(/isn't a package registry/);
   });
 
+  it("says how to get Gradle, which gradlew looks for at a host that isn't open", () => {
+    expect(refusal("services.gradle.org:443", allow)).toMatch(/^Run gradle once in this project/);
+  });
+
   it("names what it holds when the automations' hosts are on it too", () => {
     const hosts = new Set(["api.github.com"]);
     expect(refusal("api.github.com:443", hosts, "the hosts this room may reach")).toBeNull();

@@ -26,6 +26,13 @@ describe("detectApps", () => {
     expect(one({ "manage.py": "", "requirements.txt": "django" })).toMatchObject({ name: "Django", config: { port: 8000 } });
   });
 
+  it("starts a Gradle project with the room's own gradle, in the folder its program is in", () => {
+    expect(one({ "build.gradle.kts": "application" })?.config).toEqual({ install: "gradle classes", installed: "build", dev: "gradle run" });
+    // What `gradle init` makes: settings at the top, the program in app.
+    const made = one({ "settings.gradle.kts": "", gradlew: "", "gradle/wrapper/gradle-wrapper.properties": "", "app/build.gradle.kts": "application" });
+    expect(made).toMatchObject({ name: "Gradle", folder: "app", config: { install: "(cd 'app' && gradle classes)", installed: "app/build", dev: "cd 'app' && gradle run" } });
+  });
+
   it("knows other languages, and names the tools the image doesn't have", () => {
     const cases: Array<[Record<string, string>, string, string[] | undefined]> = [
       [{ Gemfile: "gem 'rails'" }, "Ruby on Rails", undefined],
@@ -33,7 +40,7 @@ describe("detectApps", () => {
       [{ "Api.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">' }, "ASP.NET Core", ["dotnet-sdk"]],
       [{ "go.mod": "", "cmd/api/main.go": "" }, "Go", undefined],
       [{ "Cargo.toml": "", "src/main.rs": "" }, "Rust", undefined],
-      [{ "build.gradle.kts": "id(\"org.springframework.boot\")" }, "Spring Boot", ["gradle"]],
+      [{ "build.gradle.kts": "id(\"org.springframework.boot\")" }, "Spring Boot", undefined],
       [{ "gleam.toml": "" }, "Gleam", ["gleam", "erlang"]],
       [{ "build.zig": "" }, "Zig", ["zig"]],
       [{ "Project.toml": "", "server.jl": "" }, "Julia", ["julia"]],

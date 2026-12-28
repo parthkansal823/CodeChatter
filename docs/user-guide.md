@@ -90,6 +90,8 @@ In **Dev server**, press **Start**. If the room doesn't say how its app starts y
 
 A room has no internet. When you need to install something, the room's owner opens **Ports** and allows package installs for an hour. That lets the room reach package registries (npm, PyPI, crates.io and so on) and nothing else.
 
+**Gradle projects** (Java, Kotlin): type `gradle build` or `gradle test` in a terminal. The room gets the version the project asks for, once, and runs it with settings that fit the room's memory. After that, `./gradlew` works too.
+
 ### Databases
 
 **Databases** starts PostgreSQL, MySQL, MariaDB, MongoDB or Redis in one click. Your code finds the address in its environment, for example `DATABASE_URL`, and **Example code** has a small program that connects, for Node.js, Python and (for PostgreSQL and Redis) Go. The room's SQLite and DuckDB files are listed under them, and so are its CSV, Parquet and JSON files.

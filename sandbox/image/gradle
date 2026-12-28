@@ -1,0 +1,271 @@
+#!/usr/bin/python3 -I
+"""gradle: the room's own. It runs the Gradle a project asks for, with settings that fit the room.
+
+  gradle build        what you'd type anywhere: the version in gradle/wrapper/gradle-wrapper.properties, or a recent one when there's none
+
+- Gradle is fetched once per version into ~/.gradle/wrapper/dists, just where the project's ./gradlew looks for it. It comes through the room's
+  package proxy (sandbox/agent/src/gradle.ts), which has a door for Gradle's releases alone, and is checked against Gradle's own SHA-256.
+- Java doesn't read HTTPS_PROXY, so ~/.gradle/gradle.properties sends downloads through that proxy.
+- Gradle's usual settings start up to three Java programs, which don't fit in a small room: a build that takes 20 seconds never ended there. The
+  same file has it all in one, sized to the room.
+"""
+import fcntl
+import hashlib
+import os
+import re
+import shutil
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+
+DOOR = "http://127.0.0.1:3128/gradle/"
+RECENT = "9.9.4"  # for a project with no wrapper
+RELEASE = re.compile(r"https://(?:services|downloads)\.gradle\.org/distributions/(gradle-(\d+(?:\.\d+){1,2}(?:-(?:rc|milestone)-\d+)?)-(?:bin|all)\.zip)")
+OURS = "# Written by the room's gradle command, and again each time it runs. Take this line out to keep changes of your own."
+# The first Gradle that runs on each Java.
+RUNS_ON = {11: (5, 0), 17: (7, 3), 21: (8, 5), 25: (9, 1)}
+USER_HOME = os.environ.get("GRADLE_USER_HOME") or os.path.join(os.path.expanduser("~"), ".gradle")
+
+
+class Trouble(Exception):
+    pass
+
+
+def say(text):
+    print(f"\033[2m{text}\033[0m" if sys.stderr.isatty() else text, file=sys.stderr, flush=True)
+
+
+def properties(text):
+    """A .properties file's settings, as far as Gradle's wrapper uses them."""
+    found = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line and line[0] not in "#!":
+            name, _, value = line.partition("=")
+            found[name.strip()] = re.sub(r"\\(.)", r"\1", value.strip())
+    return found
+
+
+def project_folder(arguments, here):
+    """Where Gradle was asked to look: its -p, or here."""
+    for at, word in enumerate(arguments):
+        if word in ("-p", "--project-dir") and at + 1 < len(arguments):
+            return os.path.join(here, arguments[at + 1])
+        if word.startswith("--project-dir="):
+            return os.path.join(here, word.split("=", 1)[1])
+    return here
+
+
+def wrapper_of(folder):
+    """The nearest gradle-wrapper.properties, from the folder up."""
+    folder = os.path.abspath(folder)
+    while True:
+        file = os.path.join(folder, "gradle", "wrapper", "gradle-wrapper.properties")
+        if os.path.isfile(file):
+            with open(file, encoding="utf-8", errors="replace") as opened:
+                return properties(opened.read(65536))
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+
+
+def wanted(wrapper):
+    """The release to run: its address (gradlew names its folder after that), its file, its version, and the checksum the project asks for."""
+    link = (wrapper or {}).get("distributionUrl") or f"https://services.gradle.org/distributions/gradle-{RECENT}-bin.zip"
+    release = RELEASE.fullmatch(link)
+    if not release:
+        raise Trouble(f"This project's Gradle comes from {link[:200]}, which a room can't reach.\nA room can get Gradle's own releases: change distributionUrl in gradle/wrapper/gradle-wrapper.properties to one of https://services.gradle.org/distributions/")
+    return link, release[1], release[2], (wrapper or {}).get("distributionSha256Sum")
+
+
+def base36(number):
+    digits = ""
+    while number:
+        number, digit = divmod(number, 36)
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"[digit] + digits
+    return digits or "0"
+
+
+def place_of(link, file):
+    """The folder gradlew keeps a release in: named by MD5, as Gradle does it."""
+    return os.path.join(USER_HOME, "wrapper", "dists", file.removesuffix(".zip"), base36(int.from_bytes(hashlib.md5(link.encode(), usedforsecurity=False).digest(), "big")))
+
+
+def fetch(file, to=None):
+    """One of Gradle's files, through the proxy's door: into an open file, or as text."""
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(DOOR + file, timeout=60) as answer:
+            if to is None:
+                return answer.read(4096).decode("ascii", "replace").strip()
+            digest = hashlib.sha256()
+            while chunk := answer.read(1 << 20):
+                digest.update(chunk)
+                to.write(chunk)
+            return digest.hexdigest()
+    except urllib.error.HTTPError as error:
+        raise Trouble(error.read(2000).decode("utf-8", "replace").strip() or f"The room's package proxy answered {error.code}")
+    except OSError as error:
+        raise Trouble(f"The download broke off ({error}). Try again.")
+
+
+def get(link, file, checksum):
+    """The release's folder, fetched the first time."""
+    place = place_of(link, file)
+    inside = os.path.join(place, re.sub(r"-(?:bin|all)\.zip$", "", file))
+    ready = os.path.join(place, f"{file}.ok")
+    os.makedirs(place, exist_ok=True)
+    # One at a time: a Run and the dev server may ask together.
+    with open(os.path.join(place, ".room-lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.path.exists(ready) and os.path.isfile(os.path.join(inside, "bin", "gradle")):
+            return inside
+        say(f"Getting {file.removesuffix('.zip')}. This is once per room for each version.")
+        published = fetch(f"{file}.sha256")
+        with tempfile.TemporaryDirectory(dir=place) as folder:
+            archive = os.path.join(folder, file)
+            with open(archive, "wb") as opened:
+                got = fetch(file, opened)
+            if got != published or (checksum and got != checksum.lower()):
+                raise Trouble(f"{file} isn't what {'Gradle published' if got != published else 'gradle-wrapper.properties says it should be'} (its SHA-256 is {got}), so it wasn't used.")
+            with zipfile.ZipFile(archive) as unpacking:
+                unpacking.extractall(os.path.join(folder, "out"))
+            shutil.rmtree(inside, ignore_errors=True)
+            os.rename(os.path.join(folder, "out", os.path.basename(inside)), inside)
+        os.chmod(os.path.join(inside, "bin", "gradle"), 0o700)
+        open(ready, "w").close()
+        return inside
+
+
+def number(path):
+    try:
+        with open(path, encoding="ascii") as opened:
+            return opened.read().split()
+    except OSError:
+        return []
+
+
+def room_size():
+    """The room's memory in MB, and its processors: what its container may use, not what the server has."""
+    with open("/proc/meminfo", encoding="ascii") as opened:
+        memory = int(opened.readline().split()[1]) // 1024
+    limit = number("/sys/fs/cgroup/memory.max")
+    if limit and limit[0].isdigit():
+        memory = min(memory, int(limit[0]) >> 20)
+    share = number("/sys/fs/cgroup/cpu.max")
+    cpus = os.cpu_count() or 1
+    if len(share) == 2 and share[0].isdigit():
+        cpus = min(cpus, max(1, round(int(share[0]) / int(share[1]))))
+    return memory, cpus
+
+
+def java_options(memory):
+    """
+    One Java for all of it: half the room for the build's own data, and the rest for its classes, its tests' Java and the room. A room with the
+    usual 768 MB needs more care: only Java's quick compiler (the thorough one takes 100 MB or so, and pays off in builds longer than a room's),
+    and memory given back when it's free. Without the first, a Kotlin project's first build there was ended for taking too much.
+    """
+    small = memory < 1536
+    heap = max(256, min(4096, memory * 2 // 5 if small else memory // 2))
+    return [
+        "-Xms64m",
+        f"-Xmx{heap}m",
+        f"-XX:MaxMetaspaceSize={max(384, min(1024, memory // 2))}m",
+        *(["-XX:+UseSerialGC"] if memory < 2048 else []),
+        *(["-XX:TieredStopAtLevel=1", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25"] if small else []),
+        "-Dfile.encoding=UTF-8",
+    ]
+
+
+def settings(memory, cpus, javas):
+    lines = [
+        OURS,
+        "# Downloads go through the room's package proxy, open while its owner allows package installs.",
+        *(f"systemProp.{kind}.{name}={value}" for kind in ("https", "http") for name, value in (("proxyHost", "127.0.0.1"), ("proxyPort", "3128"))),
+        "systemProp.http.nonProxyHosts=localhost|127.*|[::1]",
+        f"# Sized to this room: {memory} MB and {cpus} processor{'' if cpus == 1 else 's'}.",
+        f"org.gradle.jvmargs={' '.join(java_options(memory))}",
+        f"org.gradle.workers.max={max(1, min(cpus, memory // 1024))}",
+        "org.gradle.daemon=false",
+        "org.gradle.vfs.watch=false",
+        "kotlin.compiler.execution.strategy=in-process",
+    ]
+    if javas:
+        lines.append(f"org.gradle.java.installations.paths={','.join(javas)}")
+    return "\n".join(lines) + "\n"
+
+
+def write_settings(text):
+    """The person's own gradle.properties, one without our first line, is left alone."""
+    file = os.path.join(USER_HOME, "gradle.properties")
+    try:
+        with open(file, encoding="utf-8", errors="replace") as opened:
+            there = opened.read()
+    except FileNotFoundError:
+        there = None
+    if there == text or (there is not None and OURS not in there.splitlines()):
+        return
+    os.makedirs(USER_HOME, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=USER_HOME, delete=False, encoding="utf-8") as opened:
+        opened.write(text)
+    os.replace(opened.name, file)
+
+
+def java_version(folder):
+    """A Java's version, from the note each one keeps about itself."""
+    try:
+        with open(os.path.join(folder, "release"), encoding="utf-8", errors="replace") as opened:
+            found = re.search(r'JAVA_VERSION="(?:1\.)?(\d+)', opened.read())
+    except OSError:
+        return None
+    return int(found[1]) if found else None
+
+
+def javas():
+    """The Javas there are, the one to use first: the person's JAVA_HOME, the room's own, and one from room.json's tools."""
+    found = [os.environ.get("JAVA_HOME")]
+    program = shutil.which("javac") or shutil.which("java")
+    if program:
+        found.append(os.path.dirname(os.path.dirname(os.path.realpath(program))))
+    found.append(os.path.expanduser("~/.cc-tools/envs/openjdk/lib/jvm"))
+    return [folder for at, folder in enumerate(found) if folder and folder not in found[:at] and java_version(folder)]
+
+
+def java_for(gradle, folders):
+    """The first Java this Gradle runs on."""
+    if not folders:
+        raise Trouble("There's no Java in this room.")
+    version = tuple(int(part) for part in re.match(r"(\d+)\.(\d+)", gradle).groups())
+    for folder in folders:
+        since = [first for java, first in RUNS_ON.items() if java <= java_version(folder)]
+        if not since or version >= max(since):
+            return folder
+    java = java_version(folders[0])
+    raise Trouble(
+        f"Gradle {gradle} doesn't run on Java {java}. Either set a newer version in gradle/wrapper/gradle-wrapper.properties "
+        f"({'.'.join(map(str, max(first for each, first in RUNS_ON.items() if each <= java)))} or later), or add an older Java to the room's tools: openjdk=17, in the Dev server tab."
+    )
+
+
+def main(arguments):
+    link, file, version, checksum = wanted(wrapper_of(project_folder(arguments, os.getcwd())))
+    folders = javas()
+    java = java_for(version, folders)
+    inside = get(link, file, checksum)
+    memory, cpus = room_size()
+    write_settings(settings(memory, cpus, folders))
+    proxy = "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128"
+    options = " ".join([proxy, *java_options(memory), os.environ.get("GRADLE_OPTS", "")]).strip()
+    os.execve(os.path.join(inside, "bin", "gradle"), ["gradle", *arguments], {"MALLOC_ARENA_MAX": "2", **os.environ, "JAVA_HOME": java, "GRADLE_OPTS": options})
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except Trouble as trouble:
+        print(trouble, file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)

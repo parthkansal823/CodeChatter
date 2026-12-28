@@ -68,6 +68,8 @@ export const CODE = [
   { rule: "formatted-sql-query", path: /^sandbox\/image\/(?:flow|lakehouse_info|summarize_data)\.py$/, why: "names in the room's own data, quoted" },
   { rule: "sqlalchemy-execute-raw-query", path: /^sandbox\/image\/(?:flow|lakehouse_info|summarize_data)\.py$/, why: "names in the room's own data, quoted; there's no SQLAlchemy in it" },
   { rule: "dynamic-urllib-use-detected", path: "sandbox/image/codebase_search.py", line: "urlopen(request", why: "the AI gateway's address, from the sandbox's own settings" },
+  { rule: "insecure-file-permissions", path: "sandbox/image/gradle", line: 'os.path.join(inside, "bin", "gradle"), 0o700', why: "Gradle's own program, for the room's user alone, who has to be able to run it" },
+  { rule: "dangerous-os-exec-tainted-env-args", path: "sandbox/image/gradle", line: 'os.execve(os.path.join(inside, "bin", "gradle")', why: "a command in the person's own terminal, run as them with their own words: nothing it can do that they can't" },
   { rule: "missing-user-entrypoint", path: "sandbox/image/Dockerfile", why: "the container's own program sets up each room's user; what people run never runs as root (ADR 0002)" },
 ];
 

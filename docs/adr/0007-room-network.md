@@ -28,6 +28,7 @@ Off by default. The room's owner (`sandbox.network`) allows them from the Ports 
 
 - **A proxy per room, only while allowed.** The runner starts `cc-<namespace>-egress-<room>` from the sandbox image with the proxy as its entrypoint, on the room's network (alias `egress`) and on one shared way out, `cc-<namespace>-egress`, where proxies can't reach each other. It has a read-only root, no capabilities and small limits.
 - **Registries, and nothing else.** It opens HTTPS tunnels (CONNECT, port 443) to the hosts in `PACKAGE_REGISTRIES` only, matched exactly. Plain HTTP, other ports, other hosts and IP addresses are refused with a reason. A name that resolves into a private, loopback, link-local or reserved range is refused too, so DNS can't point it back inside.
+- **One thing it fetches itself: Gradle** (2026-12-28). Gradle keeps its releases on GitHub, and a tunnel to `github.com` would let a room push its code to anyone's repository. So `GET /gradle/gradle-9.6.0-bin.zip` asks the proxy to fetch that release (`sandbox/agent/src/gradle.ts`): only names a release can have, only reading, only while installs are allowed, and following links to nowhere but Gradle's own servers and its releases on GitHub. The room's `gradle` checks what comes against the SHA-256 Gradle publishes.
 - **Off on time.** The proxy exits by itself at the end of the hour, even if the runner is down; the sweep removes it. Turning installs off removes it at once.
 - **A relay with a reason.** Every terminal and Run has `HTTPS_PROXY=http://127.0.0.1:3128`, so package managers need no setup. The agent's relay on that port passes connections to `egress`, or, when installs are off, answers `403 This room has no internet…`, which pip and npm show, instead of a DNS error about a host called egress.
 - **A home that lasts.** `/home/ccuser` is now a per-room volume rather than a 64 MB tmpfs, so npm's, pip's and Cargo's caches fit and make repeat installs fast. `pip install` installs for the user (the root filesystem is read-only), and `npm install -g` goes to `~/.local`.
@@ -57,7 +58,7 @@ Probes from containers on Docker 29.7 (Docker Desktop):
 
 - Failed DNS lookups in a sandbox now answer `EAI_AGAIN` from Docker's DNS instead of failing to reach a resolver. They still fail at once.
 - Allowing installs also lets any program that honours `HTTPS_PROXY` (for example `requests` in Python) reach the registries, and only them. Other sites get a clear 403.
-- Maven and Gradle don't read `HTTPS_PROXY`; neither is in the images yet. When they are, their proxy settings go in the image.
+- Java's build tools don't read `HTTPS_PROXY`. Maven's proxy is in the image (`sandbox/image/maven-settings.xml`), Gradle's is written by the room's own `gradle` (`sandbox/image/gradle`), and sbt's is in `SBT_OPTS`.
 - The home volume, like the workspace volume, has no size limit yet; disk quotas come with production hardening.
 
 ## On Kubernetes (2026-10-09)

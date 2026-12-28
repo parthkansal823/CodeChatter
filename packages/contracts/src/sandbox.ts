@@ -95,6 +95,10 @@ export const PACKAGE_REGISTRIES = [
   { name: "crates.io", hosts: ["index.crates.io", "static.crates.io", "crates.io"] },
   { name: "RubyGems", hosts: ["rubygems.org", "index.rubygems.org"] },
   { name: "Maven Central", hosts: ["repo.maven.apache.org", "repo1.maven.org", "repo.clojars.org"] },
+  // Gradle's own releases aren't here: the proxy fetches those itself, as they're on GitHub (sandbox/agent/src/gradle.ts).
+  { name: "Gradle plugins", hosts: ["plugins.gradle.org", "plugins-artifacts.gradle.org"] },
+  // Android's libraries and build tools (Gradle's google() repository), and the Android SDK's own parts.
+  { name: "Google's Maven", hosts: ["dl.google.com", "maven.google.com"] },
   // Packagist points Composer at GitHub for the code (zipballs from its API, sent on to codeload).
   { name: "Packagist", hosts: ["repo.packagist.org", "api.github.com", "codeload.github.com"] },
   { name: "NuGet", hosts: ["api.nuget.org"] },

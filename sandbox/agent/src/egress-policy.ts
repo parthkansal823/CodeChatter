@@ -48,6 +48,7 @@ export function refusal(authority: string, allow: ReadonlySet<string>, what = "p
   const target = parseTarget(authority);
   if (!target) return `Only ${what}, by name`;
   if (target.port !== 443) return `Only HTTPS (port 443) to ${what}`;
+  if (target.host === "services.gradle.org" && !allow.has(target.host)) return "Run gradle once in this project instead of gradlew: it gets the right Gradle for the room, and then gradlew works";
   if (!allow.has(target.host)) return what === "package registries" ? `${target.host} isn't a package registry this room may reach` : `${target.host} isn't one of the hosts this room may reach: its owner chooses them under Automations, Internet`;
   return null;
 }

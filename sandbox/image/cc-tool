@@ -21,12 +21,16 @@ usage() { sed -n '4,7p' "$0" | sed 's/^# *//' >&2; exit 2; }
 # The file that says a package is all here: its name, as a file's.
 mark_of() { printf '%s/%s' "$READY" "$(printf %s "$1" | tr '<>*' '___')"; }
 
+# The room has a gradle of its own (image/gradle), which knows the room's proxy, its size and the version a project asks for.
+own() { [ "$1" = gradle ] && [ -x /usr/local/bin/gradle ]; }
+
 # get SPEC [PROGRAM]: install a package, with PROGRAM on the PATH even when it comes from what the package needs.
 get() {
   spec=$1
   case "$spec" in -* | *[!A-Za-z0-9._=\<\>!*+-]* | "") printf 'cc-tool: "%s" is not a package name\n' "$spec" >&2; return 2 ;; esac
   package=${spec%%[=<>!]*}
   program=${2:-}
+  own "$spec" && return 0
   mark=$(mark_of "$spec")
   # ASP.NET Core is a package of its own there, and web projects are most of what .NET is used for here.
   case "$package" in dotnet-sdk) with="--with dotnet-aspnetcore" ;; *) with= ;; esac
@@ -101,7 +105,7 @@ case "${1:-}" in
     ;;
   has)
     shift
-    for one in "$@"; do [ -e "$(mark_of "$one")" ] || exit 1; done
+    for one in "$@"; do own "$one" || [ -e "$(mark_of "$one")" ] || exit 1; done
     ;;
   list) pixi global list ;;
   *) usage ;;

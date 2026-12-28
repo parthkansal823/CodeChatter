@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Gradle projects (Java, Kotlin) build in a room, in the version they ask for and in the usual 768 MB, where a build used to never end. Scala's sbt downloads its packages too |
 | 28 Dec | The Flow keeps the models it trains, and uses them on new rows, saying how sure it is of each |
 | 28 Dec | An AI agent as a step in Automations: it does a task by itself with the tools you give it (other flows, data tables, files, sums), remembers a conversation, and answers in a set shape. Agents imported from n8n become it |
 | 28 Dec | Search by meaning in the room's PostgreSQL: rows are found by what their text says, in any words, and the room's own code can use the same column |

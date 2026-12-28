@@ -79,7 +79,7 @@ export function stagesFor(files: Files): Stage[] {
       : name === "go.mod" ? [{ name: "Check", run: "go vet ./..." }, { name: "Test", run: "go test ./..." }, { name: "Build", run: "go build ./..." }]
       : name === "Cargo.toml" ? [{ name: "Check", run: "cargo check" }, { name: "Test", run: "cargo test" }]
       : name === "pom.xml" ? [{ name: "Test", run: "mvn -B test" }, { name: "Build", run: "mvn -B package -DskipTests", keep: "target/*.jar" }]
-      : name.startsWith("build.gradle") ? [{ name: "Test", run: `${has("gradlew") ? "sh ./gradlew" : "gradle"} --no-daemon test` }]
+      : name.startsWith("build.gradle") ? [{ name: "Test", run: "gradle test" }] // the room's gradle runs the version its gradlew would
       : python(files, folder, text.toLowerCase(), name);
     const where = folder.replace(/\/$/, "");
     if (stages.length) return where ? stages.map((stage) => (stage.steps ? { ...stage, steps: stage.steps.map((step) => ({ ...step, in: where })) } : { ...stage, in: where })) : stages;

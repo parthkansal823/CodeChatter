@@ -309,7 +309,7 @@ COPY --from=automation /out/ /usr/local/
 COPY --from=lighthouse /out/ /usr/local/
 COPY image/gitconfig /etc/gitconfig
 COPY --from=pixi /out/ /usr/local/bin/
-COPY --chmod=755 image/cc-tool /usr/local/bin/cc-tool
+COPY --chmod=755 image/cc-tool image/gradle /usr/local/bin/
 # In terminals, what the room got for itself comes before the image's. Here, not in image/bashrc, so the toolchains' layers stay cached.
 RUN echo 'PATH="$HOME/.cc-tools/bin:$PATH"' >> /etc/bash.bashrc
 COPY --from=jail /cc-jail /usr/local/bin/cc-jail
@@ -424,7 +424,7 @@ RUN echo /usr/local/lib/codechatter/lakehouse > /usr/lib/python3/dist-packages/c
     python3 -c "import mlflow, pyspark"
 COPY image/gitconfig /etc/gitconfig
 COPY --from=pixi /out/ /usr/local/bin/
-COPY --chmod=755 image/cc-tool /usr/local/bin/cc-tool
+COPY --chmod=755 image/cc-tool image/gradle /usr/local/bin/
 # In terminals, what the room got for itself comes before the image's. Here, not in image/bashrc, so the toolchains' layers stay cached.
 RUN echo 'PATH="$HOME/.cc-tools/bin:$PATH"' >> /etc/bash.bashrc
 COPY --from=jail /cc-jail /usr/local/bin/cc-jail

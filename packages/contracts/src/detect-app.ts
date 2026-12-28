@@ -157,7 +157,7 @@ const BY_FILE: Array<(folder: Folder) => Found | null> = [
     const build = f.read(file);
     const spring = /springframework\.boot/.test(build);
     const ktor = /ktor/.test(build);
-    return { name: spring ? "Spring Boot" : ktor ? "Ktor" : "Gradle", because: file, config: { tools: ["gradle"], install: "gradle --no-daemon classes", installed: "build", dev: `gradle --no-daemon ${spring ? "bootRun" : "run"}`, ...((spring || ktor) && { port: 8080 }) } };
+    return { name: spring ? "Spring Boot" : ktor ? "Ktor" : "Gradle", because: file, config: { install: "gradle classes", installed: "build", dev: `gradle ${spring ? "bootRun" : "run"}`, ...((spring || ktor) && { port: 8080 }) } };
   },
   (f) => {
     const project = f.names.find((name) => /^[^/]+\.(?:cs|fs|vb)proj$/.test(name));

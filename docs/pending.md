@@ -17,7 +17,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
+2. **Android apps in a room** (the owner's request, 2026-12-28). Gradle works in a room now, in the usual 768 MB, and Google's libraries can be downloaded. There's no Android SDK yet, so an Android project can be written and not built:
    - ⬜ **Building one:** the Android SDK, downloaded for a room that asks for it (Google's licence has to be accepted by a person, so it can't come in the image), kept between rooms, and Android projects known when a repository is opened;
    - ⬜ **A template** that starts as a working app (Kotlin and Jetpack Compose), with its tests;
    - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
