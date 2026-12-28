@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Removing pictures and files nothing uses any more from the store, then the first item below.
+- Node debugging that starts with npm scripts and follows child processes ([pending.md](pending.md), item 2), then the first item below.
 
 **Next, in this order**
 1. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Pictures and files that nothing in their room has used for 30 days are deleted from the store. What History could bring back stays |
 | 28 Dec | A page for a SOC 2 audit: for each criterion what the product does, what's the company's to do, and where an auditor finds it ([soc2.md](soc2.md)) |
 | 28 Dec | The server watches itself: mail, Slack or Discord when a service is down, the disk is full, a backup is missing or somebody is guessing passwords, with what to do about each ([alerts.md](alerts.md)), and dashboards ([metrics.md](metrics.md)) |
 | 28 Dec | What's typed while the database is away is saved once it's back. Before, it was lost if the document closed first |

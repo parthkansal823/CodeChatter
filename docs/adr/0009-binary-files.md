@@ -43,6 +43,9 @@ A room's files are one Yjs document (ADR 0005), which is right for text that peo
 ## Consequences
 
 - **Without an object store** (`S3_*` unset), binary files are simply off. Uploads skip them with a message, and the sandbox keeps what programs make.
-- **Objects go with their room.** One that no file refers to any more stays until then, which is also why History can restore an old image.
+- **Objects go with their room,** and before it once nothing has named them for 30 days (`UNUSED_FILES_DAYS`, since 28 December 2026). Once a day the API looks for each object's hash in everything the room has saved: its documents, their versions, its checkpoints and what it was imported from. It looks for the hash itself, wherever it's written, so a new kind of document that names files is covered without knowing about it.
+  - **When in doubt, it stays:** if anything the room saved can't be opened, nothing of that room goes. It's looked for again just before it's deleted.
+  - **The same bytes uploaded again** at that moment: whoever stores a file takes its mark away first and waits for a deletion under way, so either the file stays or it's stored anew (`unused-marks.ts`).
+  - **A file deleted in the Files view stays,** because the file tree only hides it. Interviews' rooms are left alone.
 - **The API buffers** a download (up to 20 MB) in memory to serve ranges. A streaming `get` would remove that if it matters.
 - **GitHub sync ignores binary files** in both directions for now.

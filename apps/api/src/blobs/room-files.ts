@@ -1,8 +1,12 @@
 import type { ObjectStore } from "@codechatter/auth/s3";
-import { roomBlobPrefix } from "@codechatter/contracts";
+import { blobKey, roomBlobPrefix } from "@codechatter/contracts";
 import { SEALED_START, sealedWith, type SealedBytes, type Vault } from "@codechatter/db";
 
+import type { UnusedMarks } from "./unused-marks.js";
+
 const ROOMS = "rooms/";
+/** A binary file, by its room and its hash. Recordings are deeper. */
+const BLOB = /^rooms\/([A-Z0-9]{6})\/([0-9a-f]{64})$/;
 /** Files held in memory at once when they're copied: each can be 20 MB. */
 const AT_ONCE = 3;
 
@@ -16,6 +20,7 @@ export class RoomFiles {
   constructor(
     private readonly store: ObjectStore,
     private readonly vault: Vault,
+    private readonly marks: Pick<UnusedMarks, "using"> | null = null,
   ) {}
 
   async has(key: string): Promise<boolean> {
@@ -24,6 +29,27 @@ export class RoomFiles {
 
   async put(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
     await this.store.put(key, this.vault.sealBytes("file", key, bytes) as unknown as Uint8Array, contentType);
+  }
+
+  /** The same bytes are stored once per room, whatever they're called. Someone's about to use them, so they aren't unused any more. */
+  async putOnce(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+    if (!(await this.isKept(key))) await this.put(key, bytes, contentType);
+  }
+
+  private async isKept(key: string): Promise<boolean> {
+    const [, roomId, hash] = BLOB.exec(key) ?? [];
+    if (roomId && hash) await this.marks?.using(roomId, hash);
+    return this.has(key);
+  }
+
+  /** The hashes of a room's binary files. */
+  async hashesOf(roomId: string): Promise<string[]> {
+    const { keys } = await this.store.list(roomBlobPrefix(roomId), "/");
+    return keys.flatMap((key) => BLOB.exec(key)?.[2] ?? []);
+  }
+
+  deleteFile(roomId: string, hash: string): Promise<void> {
+    return this.store.delete(blobKey(roomId, hash));
   }
 
   /** Throws a VaultError for one that was changed, or sealed with a key this server doesn't have. */
@@ -40,7 +66,7 @@ export class RoomFiles {
     for (let i = 0; i < pairs.length; i += AT_ONCE) {
       await Promise.all(
         pairs.slice(i, i + AT_ONCE).map(async (pair) => {
-          if (await this.has(pair.to)) return;
+          if (await this.isKept(pair.to)) return;
           const object = await this.get(pair.from);
           if (object) await this.put(pair.to, object.body, object.contentType);
           else missing.push(pair);

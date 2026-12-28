@@ -62,9 +62,7 @@ export class BlobsController {
     const { bytes, sha256 } = await readBody(request, BLOB_MAX_BYTES);
     const asked = query.type?.toLowerCase().split(";")[0]!.trim();
     const type = asked && MediaType.test(asked) && asked !== "application/octet-stream" ? asked : typeForName(query.name ?? "");
-    const key = blobKey(roomId, sha256);
-    // The same bytes are stored once per room, whatever they're called.
-    if (!(await files.has(key))) await files.put(key, bytes, type);
+    await files.putOnce(blobKey(roomId, sha256), bytes, type);
     return { sha256, size: bytes.byteLength, type };
   }
 

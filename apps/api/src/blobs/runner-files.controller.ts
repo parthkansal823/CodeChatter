@@ -36,8 +36,7 @@ export class RunnerFilesController {
     const { bytes, sha256: actual } = await readBody(request, SANDBOX_BLOB_MAX_BYTES);
     if (actual !== sha256) throw new BadRequestException("Those bytes aren't that file's.");
     const type = String(request.headers["x-file-type"] ?? "");
-    const key = blobKey(roomId, sha256);
-    if (!(await files.has(key))) await files.put(key, bytes, MediaType.test(type) ? type : "application/octet-stream");
+    await files.putOnce(blobKey(roomId, sha256), bytes, MediaType.test(type) ? type : "application/octet-stream");
   }
 
   private for(request: Request, roomId: string): RoomFiles {

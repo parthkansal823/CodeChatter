@@ -77,6 +77,8 @@ const Env = z.object({
   S3_BUCKET: z.string().trim().optional().default(""),
   S3_ACCESS_KEY: z.string().trim().optional().default(""),
   S3_SECRET_KEY: z.string().trim().optional().default(""),
+  /** Stored files that nothing in their room uses are deleted after this many days (blobs/unused-files.service.ts). 0 keeps them. */
+  UNUSED_FILES_DAYS: z.coerce.number().int().min(0).max(3650).default(30),
   /** "Try the demo": one-click guest accounts (off unless set in production). */
   DEMO_ENABLED: z
     .enum(["true", "false", ""])

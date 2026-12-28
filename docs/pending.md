@@ -10,7 +10,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-28)
 
-- Removing pictures and files nothing uses any more from the store (step 6).
+- Node debugging with npm scripts and child processes (item 2 below).
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -119,7 +119,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 - ⬜ **TURN over TLS on a real server:** it's been rehearsed locally, but not with a public certificate from a network that only allows HTTPS. Try that when deploying, with the check in `docs/deploy.md`.
 - ⬜ Binary files:
-  - collect stored objects that no file or checkpoint uses any more;
   - binary files in GitHub import and commits;
   - a streaming download.
 

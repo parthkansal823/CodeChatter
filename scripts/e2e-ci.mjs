@@ -83,6 +83,7 @@ const SUITES = [
   ]),
   ...service("apps/api", [
     ["api-binary-files", "blobs"],
+    ["unused-files", "unused-files"],
     ["account-data-rules", "account-data"],
     ["api-audit", "audit"],
     ["agents-rules", "agents"],

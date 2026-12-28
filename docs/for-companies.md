@@ -135,6 +135,7 @@ People can also download their data or delete their account themselves. An accou
 | Rooms' chat, the audit log | Until they're deleted, or as long as you set |
 | Interview recordings | 30 days, set with `INTERVIEW_RECORDING_RETENTION_DAYS` |
 | AI calls in a room's Traces | 14 days, set with `AI_TRACES_DAYS` |
+| Pictures and other binary files that nothing in their room uses any more, History included | 30 days, set with `UNUSED_FILES_DAYS` |
 | Webhook delivery logs | 30 days, set with `WEBHOOK_DELIVERY_RETENTION_DAYS` |
 | Nightly backups | 7 daily, 4 weekly and 6 monthly |
 

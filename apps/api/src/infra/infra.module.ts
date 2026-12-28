@@ -6,6 +6,7 @@ import { Global, Inject, Module, type OnApplicationShutdown } from "@nestjs/comm
 import { Redis } from "ioredis";
 
 import { RoomFiles } from "../blobs/room-files.js";
+import { UnusedMarks } from "../blobs/unused-marks.js";
 import { ResealService } from "../vault/reseal.service.js";
 import { SecretBox } from "../vault/secret-box.js";
 
@@ -39,10 +40,10 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
     { provide: PREVIEW_HOSTS, inject: [ENV], useFactory: (env: Env) => new PreviewHosts(env.PREVIEW_ORIGIN) },
     {
       provide: ROOM_FILES,
-      inject: [ENV, DB],
-      useFactory: (env: Env, db: DbHandle): RoomFiles | null => {
+      inject: [ENV, DB, VALKEY],
+      useFactory: (env: Env, db: DbHandle, redis: Redis): RoomFiles | null => {
         const store = objectStoreFromEnv(env);
-        return store && new RoomFiles(store, db.vault);
+        return store && new RoomFiles(store, db.vault, new UnusedMarks(redis));
       },
     },
     {

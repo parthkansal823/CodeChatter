@@ -139,6 +139,7 @@ With `RUNNER_DRIVER=kubernetes`:
 | `NOTIFICATION_DIGEST_AFTER_MS` | 1 hour | How long one waits before it's emailed. Not passed. |
 | `NOTIFICATION_DIGEST_EVERY_MS` | 20 hours | At most one email per person in this long. Not passed. |
 | `WEBHOOK_DELIVERY_RETENTION_DAYS` | 30 | How long delivery logs are kept. |
+| `UNUSED_FILES_DAYS` | 30 | Pictures and other binary files that nothing in their room has used for this many days are deleted from the object store, once a day. 0 keeps them until their room goes. |
 | `WEBHOOKS_ALLOW_PRIVATE` | 0 | Development only: allow receivers on private addresses. Not passed. |
 | `AUTOMATION_SCHEDULE_TICK_MS` | 20 seconds | How often schedules are checked. Not passed. |
 | `ASSESSMENT_REMINDER_SWEEP_MS` | set by the code | Development only: tests look for assessment reminders more often with it. |

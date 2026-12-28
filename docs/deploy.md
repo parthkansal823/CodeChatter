@@ -483,7 +483,7 @@ Text files live in the room's document. Binary files (up to 20 MB from an upload
    ```
 3. Check it: upload an image in a room (Files view, More file actions, Upload files); it opens as an image for everyone, and `ls` in the room's terminal shows it.
 
-Objects are kept under `rooms/<room code>/<sha256>`, encrypted with `DATA_KEY` ([the data key](#the-data-key)). Only the API reaches the bucket: browsers get files from it once it has checked the room, and so does the runner. The bucket needs no public access and no CORS. Files are deleted with their room. One deleted from a room stays until then, so History can restore it.
+Objects are kept under `rooms/<room code>/<sha256>`, encrypted with `DATA_KEY` ([the data key](#the-data-key)). Only the API reaches the bucket: browsers get files from it once it has checked the room, and so does the runner. The bucket needs no public access and no CORS. Files are deleted with their room. Before that, one goes once nothing in the room has used it for 30 days (`UNUSED_FILES_DAYS`; 0 keeps them): a picture that was replaced, a chart a program has drawn again since. What History or a deleted file could bring back counts as used.
 
 Give each installation a bucket of its own: files of rooms that an installation doesn't know are deleted.
 

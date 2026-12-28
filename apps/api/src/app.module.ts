@@ -86,6 +86,7 @@ import { OrgExportController } from "./orgs/org-export.controller.js";
 import { OrgExportService } from "./orgs/org-export.service.js";
 import { LeavingService } from "./orgs/leaving.service.js";
 import { RetentionService } from "./orgs/retention.service.js";
+import { UnusedFilesService } from "./blobs/unused-files.service.js";
 import { UnusedRoomsService } from "./orgs/unused-rooms.service.js";
 import { UsageReportsController } from "./orgs/usage-reports.controller.js";
 import { RoomsService } from "./rooms/rooms.service.js";
@@ -182,6 +183,7 @@ const dev = process.env.NODE_ENV !== "production";
     OrgUsageService,
     LeavingService,
     RetentionService,
+    UnusedFilesService,
     UnusedRoomsService,
     RoomsService,
     MessagesService,
