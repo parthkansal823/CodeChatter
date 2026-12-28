@@ -144,6 +144,8 @@ async function web() {
   const { cookie } = await signIn(ORIGIN);
   const out = ["/", "/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=none", "/two-factor", "/join-organisation", "/interview/none", "/p/TEAM22/none/none", "/not-a-page", "/manifest.webmanifest", "/sw.js", "/cc.mjs", "/api/healthz", "/api/meta", "/api/auth/get-session", "/api/me", "/api/v1/openapi.json"];
   const inside = ["/dashboard", "/explore", "/new", "/orgs/new", "/interviews", "/admin", "/settings", "/settings/account", "/settings/agents", "/settings/ai", "/settings/audit", "/settings/export", "/settings/members", "/settings/policies", "/settings/preferences", "/settings/sso", "/settings/usage", "/settings/webhooks", "/rooms/E2ETST", "/api/me", "/api/rooms", "/api/rooms/E2ETST", "/api/rooms/E2ETST/messages", "/api/me/notifications", "/api/me/agents", "/api/auth/get-session"];
+  // The dev server compiles a page the first time it's asked for, which can take longer than ZAP waits.
+  for (const path of [...out, ...inside]) await fetch(`${ORIGIN}${path}`, { headers: { cookie }, redirect: "manual", signal: AbortSignal.timeout(280_000) }).then((page) => page.arrayBuffer(), () => {});
   return zap(ORIGIN, [...out.map((path) => ({ path, name: `out ${path}`, method: "GET" })), ...inside.map((path) => ({ path, name: `in ${path}`, method: "GET", headers: [`Cookie: ${cookie}`] }))], []);
 }
 
@@ -223,6 +225,8 @@ for (const name of names) {
   if (!(name in CHECKS)) throw new Error(`There's no check called ${name}. There are: ${Object.keys(CHECKS).join(", ")}.`);
   const { ok, report } = await CHECKS[name]().catch((error) => ({ ok: false, report: String(error.stack ?? error) }));
   if (!ok) failed += 1;
+  // On GitHub, what failed goes on the run's page too: its log is only for people who are signed in.
+  if (!ok && process.env.GITHUB_ACTIONS) console.log(`::error title=Security check: ${name}::${report.trim().slice(-6000).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}\n${report.trim().split("\n").map((line) => `  ${line}`).join("\n")}`);
 }
 process.exit(failed ? 1 : 0);

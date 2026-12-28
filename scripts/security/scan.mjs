@@ -122,9 +122,12 @@ async function code() {
   // The files go in through a pipe: a folder shared from Windows is many times slower to read, and this way Semgrep sees nothing but them.
   const tar = spawn("tar", ["--null", "-T", "-", "-cf", "-"], { cwd: root, stdio: ["pipe", "pipe", "inherit"] });
   Readable.from([files.join("\0") + "\0"]).pipe(tar.stdin);
-  const scan = `mkdir /code && cd /code && tar xf - && semgrep scan --metrics=off --quiet --no-git-ignore ${RULES.map((each) => `--config ${each}`).join(" ")} ${CODE_RULES_OFF.map(({ rule }) => `--exclude-rule '${rule}'`).join(" ")} --severity ERROR --severity WARNING --json --timeout 20 .`;
+  const scan = `mkdir /code && cd /code && tar xf - && semgrep scan --metrics=off --quiet --no-git-ignore ${RULES.map((each) => `--config ${each}`).join(" ")} ${CODE_RULES_OFF.map(({ rule }) => `--exclude-rule '${rule}'`).join(" ")} --severity ERROR --severity WARNING --json --timeout 90 --timeout-threshold 0 .`;
   const raw = await docker(["-i", IMAGE.semgrep, "sh", "-c", scan], { input: tar.stdout.pipe(new PassThrough()) });
-  const { results } = JSON.parse(raw.toString("utf8"));
+  const { results, errors = [] } = JSON.parse(raw.toString("utf8"));
+  // On a busy computer a rule can run out of time on a long file. What it didn't read isn't fine.
+  const late = [...new Set(errors.filter(({ type }) => /timeout/i.test(JSON.stringify(type))).map(({ path }) => path))];
+  if (late.length) throw new Error(`Semgrep ran out of time on ${late.join(", ")}. Run it again with less going on.`);
   const used = new Set();
   const found = [];
   let fine = 0;
@@ -137,7 +140,8 @@ async function code() {
       fine += 1;
     } else found.push(`${rule} in ${path}:${start.line}\n    ${line.slice(0, 160)}\n    ${extra.message.split("\n")[0].slice(0, 240)}`);
   }
-  const stale = CODE.filter((each) => !used.has(each)).map((each) => `scripts/security/accepted.mjs accepts ${each.rule} in ${each.path}, which isn't there any more: take it out`);
+  // `sometimes`: following data through a very long function, Semgrep gives up after a moment without saying so, and then doesn't find it.
+  const stale = CODE.filter((each) => !used.has(each) && !each.sometimes).map((each) => `scripts/security/accepted.mjs accepts ${each.rule} in ${each.path}, which isn't there any more: take it out`);
   return { found: [...found, ...stale], listed: [`${files.length} files read; ${fine} findings are known and fine`], advice: "Fix it, or say in scripts/security/accepted.mjs why it's fine here." };
 }
 

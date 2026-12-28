@@ -62,7 +62,7 @@ export const CODE = [
   { rule: "prototype-pollution-loop", path: "sandbox/image/automation/builtins.mjs", why: "one only reads, and the one that writes refuses the names that matter" },
   { rule: "insecure-object-assign", path: "apps/web/components/room/tools/automations/model.ts", line: "Object.assign(step", why: "a step the editor made itself" },
   { rule: "insecure-object-assign", path: "apps/web/public/cc.mjs", line: "new Problem(", why: "an error, on the machine of whoever runs cc" },
-  { rule: "insecure-object-assign", path: "sandbox/image/automation/host.mjs", why: "a run's own record" },
+  { rule: "insecure-object-assign", path: "sandbox/image/automation/host.mjs", sometimes: true, why: "a run's own record" },
 
   // SQL in the sandbox: DuckDB over the room's files, for people who can run any code there. Names are quoted all the same.
   { rule: "formatted-sql-query", path: /^sandbox\/image\/(?:flow|lakehouse_info|summarize_data)\.py$/, why: "names in the room's own data, quoted" },
