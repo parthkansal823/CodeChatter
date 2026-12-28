@@ -154,7 +154,7 @@ Code in a room can use the room's AI, with no key: most libraries find it by the
 | **AI agent** | A model that looks in files, works things out, and asks before it writes one. TypeScript, with nothing to install |
 | **MCP server** | New things for Claude and other AI apps to do, ready to try in the **MCP** tool. TypeScript |
 
-To make one better, try prompts in the **Prompt Playground**, check answers in **Evals**, and see each call in **Traces**.
+To make one better, try prompts in the **Prompt Playground**, check answers in **Evals**, and see each call in **AI calls**, in the Prompts tool. When a call there went wrong, press **Make it a test** and say what a good answer has in it. It joins the prompt it fits in Evals, or gets one of its own, and is checked from then on.
 
 ### Your keys stay yours
 

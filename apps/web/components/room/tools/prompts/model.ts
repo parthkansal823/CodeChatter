@@ -35,7 +35,7 @@ type Node = Y.Map<unknown>;
 
 export const promptsOf = (doc: Y.Doc) => doc.getMap<Node>("prompts");
 
-const textFrom = (value: string) => {
+export const textFrom = (value: string) => {
   const text = new Y.Text();
   text.insert(0, value);
   return text;

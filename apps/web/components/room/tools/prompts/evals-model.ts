@@ -6,7 +6,7 @@ import { checkNeedsValue, EVAL_LIMITS, promptVariables, type EvalCell, type Eval
 import { randomId } from "@codechatter/workspace-model";
 import * as Y from "yjs";
 
-import { readColumns, readPromptText, samePrompt, type PromptColumn, type PromptText } from "./model";
+import { readColumns, readPromptText, samePrompt, textFrom, type PromptColumn, type PromptText } from "./model";
 
 export const MOST_EVAL_RUNS = 6;
 
@@ -41,23 +41,26 @@ function list<T>(node: Node, key: string): Y.Array<T> {
 const checksOf = (test: Node) => test.get("checks") as Y.Array<Node>;
 const valuesOf = (test: Node) => test.get("values") as Y.Map<Y.Text>;
 
-function checkNode(type: EvalCheckType): Node {
+function checkNode(type: EvalCheckType, value = ""): Node {
   const check = new Y.Map<unknown>();
   check.set("id", randomId());
   check.set("type", type);
-  check.set("value", new Y.Text());
+  check.set("value", textFrom(value));
   return check;
 }
 
-export function addCase(node: Node, name: string): void {
+/** Adds a test case, unless there are as many as there can be. */
+export function addCase(node: Node, name: string, start: { values?: Record<string, string>; check?: { type: EvalCheckType; value: string } } = {}): void {
   const cases = list<Node>(node, "cases");
   if (cases.length >= EVAL_LIMITS.cases) return;
   const test = new Y.Map<unknown>();
   test.set("id", randomId());
-  test.set("name", name);
-  test.set("values", new Y.Map<Y.Text>());
+  test.set("name", name.slice(0, EVAL_LIMITS.nameChars));
+  const values = new Y.Map<Y.Text>();
+  for (const [variable, value] of Object.entries(start.values ?? {})) values.set(variable, textFrom(value));
+  test.set("values", values);
   const checks = new Y.Array<Node>();
-  checks.push([checkNode("contains")]);
+  checks.push([checkNode(start.check?.type ?? "contains", start.check?.value)]);
   test.set("checks", checks);
   cases.push([test]);
 }

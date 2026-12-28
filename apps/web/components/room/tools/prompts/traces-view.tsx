@@ -1,10 +1,11 @@
 /** Every call to the AI from this room: who or what made it, its model, tokens and time, and for your own and the room's code, what was sent and what came back. */
 "use client";
 
-import { AI_TRACE_SOURCES, type AiTrace, type AiTraceSource } from "@codechatter/contracts";
+import { AI_TRACE_SOURCES, type AiPromptModels, type AiTrace, type AiTraceSource } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, RotateCw } from "lucide-react";
 import { useState } from "react";
+import type * as Y from "yjs";
 
 import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
@@ -12,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+import { MakeTest } from "./make-test";
 
 const FROM: Record<AiTraceSource, string> = { chat: "AI panel", prompt: "Playground", gateway: "Code in the room", embedding: "Embeddings" };
 const STATUS: Record<AiTrace["status"], string> = { ok: "Done", cut: "Cut short", refused: "Refused", stopped: "Stopped", error: "Failed" };
@@ -29,7 +32,10 @@ function Tile({ label, value, note, alarm }: { label: string; value: string; not
   );
 }
 
-function Detail({ trace }: { trace: AiTrace }) {
+type TestProps = { doc: Y.Doc | null; models: AiPromptModels | undefined; onOpenPrompt: (id: string) => void };
+
+function Detail({ trace, doc, models, onOpenPrompt }: { trace: AiTrace } & TestProps) {
+  const { can } = useRoom();
   return (
     <section aria-label="This call" className="grid gap-2 rounded-md border p-2 text-xs">
       <p className="font-medium">
@@ -56,11 +62,12 @@ function Detail({ trace }: { trace: AiTrace }) {
         </div>
       )}
       {trace.estimated && <p className="text-muted-foreground">The server didn&apos;t report tokens, so these are counted from the characters.</p>}
+      {doc && can("files.edit") && <MakeTest key={trace.id} trace={trace} doc={doc} models={models} onOpen={onOpenPrompt} />}
     </section>
   );
 }
 
-export function TracesView() {
+export function TracesView(test: TestProps) {
   const { room } = useRoom();
   const [source, setSource] = useState<AiTraceSource | "all">("all");
   const [open, setOpen] = useState<string | null>(null);
@@ -145,7 +152,7 @@ export function TracesView() {
               </tbody>
             </table>
           </div>
-          {selected && <Detail trace={selected} />}
+          {selected && <Detail trace={selected} {...test} />}
           <p className="text-xs text-muted-foreground">Someone&apos;s conversation with the AI is theirs: you can see that it happened and what it cost, but only they can read it. Secrets are taken out of what&apos;s kept, and calls are kept for two weeks.</p>
         </>
       )}

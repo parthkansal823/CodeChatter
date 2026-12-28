@@ -24,6 +24,10 @@ describe("what's kept", () => {
 
   it("keeps the newest messages when there are too many", () => {
     const many = Array.from({ length: 30 }, (_, index) => ({ role: "user", content: String(index) }));
+    const told = cleanTrace([{ role: "system", content: "Be brief." }, ...many], "").input;
+    expect(told[0]).toEqual({ role: "system", content: "Be brief." });
+    expect(told.at(-1)).toEqual(many.at(-1));
+    expect(told).toHaveLength(20);
     const { input } = cleanTrace(many, "");
     expect(input).toHaveLength(20);
     expect(input.at(-1)!.content).toBe("29");

@@ -19,7 +19,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 2. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
    - ⬜ **Vector search:** pgvector in the room's PostgreSQL, and finding the nearest rows to some text in the Databases tool;
-   - ⬜ **From a trace to a test:** a call in Traces becomes a test case in Evals, so what went wrong once is checked from then on;
    - ⬜ **An agent step in Automations** (step 9): a model with tools, memory and an answer in a set shape;
    - ⬜ **Using a trained model on new rows** (step 13).
 3. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
@@ -28,13 +27,14 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
    - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
    - ⬜ **React Native (Expo) and Flutter:** the web version in the room's preview, and the APK as above;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
-5. At the very end, a video explaining every feature (step 12).
+4. At the very end, a video explaining every feature (step 12).
 
 ## Your actions
 
 - **Push** the new commits. How CI went can be read from here, now that the repository is public (which checks failed and why, not the whole logs).
 - **Keep a copy of `DATA_KEY`** from `.env` in a password manager. It was made on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat, interviews, files and saved keys there can't be read.
 - **Put the new Google secret in `.env`** (`GOOGLE_CLIENT_SECRET`): it still has the one v1 used, so signing in with Google stops working here once Google drops the old one. Restart the API afterwards.
+- **The AI's model:** `.env` says `AI_MODEL=gemma4:e4b`, which this computer's Ollama doesn't have, so the AI panel would answer "model not found". Either `ollama pull gemma4:e4b`, or put one it has in `.env` (`gemma4:12b`, say).
 - **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
   - make a `DATA_KEY` for the server, and keep a copy somewhere else (`docs/deploy.md`, "The data key");

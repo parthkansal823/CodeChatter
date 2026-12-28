@@ -346,7 +346,7 @@ function FromCode({ prompt, column, gateway }: { prompt: PromptText; column: Pro
   );
 }
 
-function PromptView({ doc, id, models, onDeleted }: { doc: Y.Doc; id: string; models: AiPromptModels | undefined; onDeleted: () => void }) {
+function PromptView({ doc, id, models, start, onDeleted }: { doc: Y.Doc; id: string; models: AiPromptModels | undefined; start: "answers" | "evals"; onDeleted: () => void }) {
   const { room, me, can } = useRoom();
   const editable = can("files.edit");
   const runner = usePromptRun(room.id);
@@ -355,7 +355,7 @@ function PromptView({ doc, id, models, onDeleted }: { doc: Y.Doc; id: string; mo
   const [openRun, setOpenRun] = useState<string | null>(null);
   const [localRun, setLocalRun] = useState<PromptRun | null>(null);
   const [formatted, setFormatted] = useState(false);
-  const [view, setView] = useState<"answers" | "evals">("answers");
+  const [view, setView] = useState(start);
   const [deleting, setDeleting] = useState(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` moves when anything in the prompt does
   const columns = useMemo(() => readColumns(node), [node, version]);
@@ -507,13 +507,14 @@ function PromptView({ doc, id, models, onDeleted }: { doc: Y.Doc; id: string; mo
   );
 }
 
-function Workspace({ doc, models, problem, close }: { doc: Y.Doc; models: AiPromptModels | undefined; problem: string | null; close: () => void }) {
+/** `opened` is a prompt to show in Evals first, from a call that became a test. */
+function Workspace({ doc, models, problem, opened, close }: { doc: Y.Doc; models: AiPromptModels | undefined; problem: string | null; opened: string | null; close: () => void }) {
   const { can } = useRoom();
   const editable = can("files.edit");
   const version = useYVersion(promptsOf(doc));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` moves when the list does
   const prompts = useMemo(() => readPrompts(doc), [doc, version]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState(opened);
   const current = prompts.find((prompt) => prompt.id === selected)?.id ?? prompts[0]?.id ?? null;
 
   const newPrompt = () => {
@@ -553,7 +554,7 @@ function Workspace({ doc, models, problem, close }: { doc: Y.Doc; models: AiProm
         </nav>
       )}
       {current ? (
-        <PromptView key={current} doc={doc} id={current} models={models} onDeleted={() => setSelected(null)} />
+        <PromptView key={current} doc={doc} id={current} models={models} start={current === opened ? "evals" : "answers"} onDeleted={() => setSelected(null)} />
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
           <EmptyState
@@ -591,6 +592,11 @@ export default function PromptsTool({ close }: RoomToolProps) {
   const status = useAiStatus();
   const off = status.data && !status.data.configured ? status.data.problem : null;
   const [view, setView] = useState<"prompts" | "calls">("prompts");
+  const [opened, setOpened] = useState<string | null>(null);
+  const show = (next: typeof view, prompt: string | null = null) => {
+    setOpened(prompt);
+    setView(next);
+  };
   return (
     // Ctrl+Enter runs the prompt here, not the room's open file.
     <section aria-label="Prompts" data-own-run-key className="flex h-full min-h-0 flex-col bg-background">
@@ -599,19 +605,19 @@ export default function PromptsTool({ close }: RoomToolProps) {
         <h2 className="font-medium">Prompts</h2>
         {models.data?.default && <span className="truncate font-mono text-xs text-muted-foreground">{models.data.models.length === 1 ? models.data.default : `${models.data.models.length} models`}</span>}
         <div role="group" aria-label="What to look at" className="ml-auto flex items-center gap-1">
-          <Button size="xs" variant={view === "prompts" ? "secondary" : "ghost"} aria-pressed={view === "prompts"} onClick={() => setView("prompts")}>
+          <Button size="xs" variant={view === "prompts" ? "secondary" : "ghost"} aria-pressed={view === "prompts"} onClick={() => show("prompts")}>
             Prompts
           </Button>
-          <Button size="xs" variant={view === "calls" ? "secondary" : "ghost"} aria-pressed={view === "calls"} onClick={() => setView("calls")}>
+          <Button size="xs" variant={view === "calls" ? "secondary" : "ghost"} aria-pressed={view === "calls"} onClick={() => show("calls")}>
             AI calls
           </Button>
         </div>
       </header>
       {off && <p className="border-b px-3 py-1.5 text-xs text-brand-text">{off}</p>}
       {view === "calls" ? (
-        <TracesView />
+        <TracesView doc={connection?.synced ? connection.doc : null} models={models.data} onOpenPrompt={(id) => show("prompts", id)} />
       ) : connection?.synced ? (
-        <Workspace doc={connection.doc} models={models.data} problem={off} close={close} />
+        <Workspace doc={connection.doc} models={models.data} problem={off} opened={opened} close={close} />
       ) : (
         <div role="status" className="grid gap-2 p-4" aria-label="Opening Prompts" aria-busy>
           <Skeleton className="h-5 w-40" />

@@ -4,11 +4,10 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { redactSecrets, type AiTraceSource, type AiTraceStatus } from "@codechatter/contracts";
+import { redactSecrets, TRACE_LIMITS, traceGap, type AiTraceSource, type AiTraceStatus } from "@codechatter/contracts";
 import { VaultError, type SealedJson, type Vault } from "@codechatter/db";
 
-export const MOST_TRACE_CHARS = 16_000;
-const MOST_TRACE_MESSAGES = 20;
+export const MOST_TRACE_CHARS = TRACE_LIMITS.chars;
 
 export type TraceMessage = { role: string; content: string };
 
@@ -45,13 +44,14 @@ export function clipText(text: string, most = MOST_TRACE_CHARS): string {
   if (text.length <= most) return text;
   const head = Math.floor(most * 0.7);
   const tail = most - head;
-  return `${text.slice(0, head)}\n… ${(text.length - most).toLocaleString("en")} characters left out …\n${text.slice(-tail)}`;
+  return `${text.slice(0, head)}${traceGap(text.length - most)}${text.slice(-tail)}`;
 }
 
-/** Ready to store: no secret, and not too much. The newest messages are the ones that matter when there are too many. */
+/** Ready to store: no secret, and not too much. When there are too many messages, the newest matter most, and what the model was told first. */
 export function cleanTrace(input: readonly TraceMessage[], output: string): { input: TraceMessage[]; output: string } {
+  const kept = input.length <= TRACE_LIMITS.messages ? input : input[0]!.role === "system" ? [input[0]!, ...input.slice(1 - TRACE_LIMITS.messages)] : input.slice(-TRACE_LIMITS.messages);
   return {
-    input: input.slice(-MOST_TRACE_MESSAGES).map((message) => ({ role: message.role, content: clipText(redactSecrets(message.content)) })),
+    input: kept.map((message) => ({ role: message.role, content: clipText(redactSecrets(message.content)) })),
     output: clipText(redactSecrets(output)),
   };
 }

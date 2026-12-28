@@ -4,6 +4,12 @@ export const AI_TRACE_SOURCES = ["chat", "prompt", "gateway", "embedding"] as co
 export type AiTraceSource = (typeof AI_TRACE_SOURCES)[number];
 export type AiTraceStatus = "ok" | "cut" | "refused" | "stopped" | "error";
 
+/** What's kept of a call: the start and end of a long text, and a long conversation's last messages. */
+export const TRACE_LIMITS = { chars: 16_000, messages: 20 } as const;
+/** Stands where the middle of a long text was. */
+export const traceGap = (characters: number) => `\n… ${characters.toLocaleString("en")} characters left out …\n`;
+export const hasTraceGap = (text: string) => /\n… [\d,]+ characters left out …\n/.test(text);
+
 /** GET /api/rooms/:roomId/ai/traces, newest first. */
 export type AiTrace = {
   id: string;
