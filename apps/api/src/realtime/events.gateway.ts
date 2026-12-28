@@ -37,6 +37,7 @@ import { OrgUsageService } from "../orgs/org-usage.service.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { queueRoomEvent, runEventOf } from "../automations/room-activity.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
+import { RoomWatchService } from "../security/room-watch.service.js";
 import { LiveSockets } from "./live-sockets.js";
 
 type SocketData = { session: AuthSession };
@@ -72,6 +73,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly live: LiveSockets,
     private readonly calls: CallsService,
     private readonly usage: OrgUsageService,
+    private readonly watch: RoomWatchService,
   ) {}
 
   /**
@@ -201,6 +203,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
     // Everyone else gets it from the broadcast; the sender from the ack.
     socket.to(channel(input.data.roomId)).emit("chat:message", message);
     void this.chatEvent(input.data.roomId, session.user.id, message).catch((error) => this.logger.warn(`chat event: ${String(error)}`));
+    this.watch.chatLater(input.data.roomId, session.user.id, input.data.body);
     this.logger.debug(`chat ${input.data.roomId} ${message.id}`);
     return { ok: true, data: message };
   }

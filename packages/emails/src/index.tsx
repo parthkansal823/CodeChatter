@@ -84,6 +84,75 @@ export function addedByDirectoryEmail(input: { name: string; orgName: string; ur
   );
 }
 
+/** The day and time, in UTC: a server doesn't know where someone lives. */
+const when = (at: Date) => `${at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
+
+const ACCOUNT_NOTICES = {
+  "new-device": {
+    subject: "New sign-in to your CodeChatter account",
+    heading: "Signed in from somewhere new",
+    said: "someone signed in to your CodeChatter account with a browser or from a network it hasn’t been used from before.",
+    next: "If it was you, there’s nothing to do. If it wasn’t, sign that device out in your account security, and change your password straight away.",
+  },
+  locked: {
+    subject: "Someone keeps trying to get in to your CodeChatter account",
+    heading: "Too many wrong passwords",
+    said: "someone tried too many wrong passwords for your CodeChatter account. They didn’t get in this way, and new browsers have to wait before trying again.",
+    next: "If it wasn’t you, check that your password is one you use nowhere else, and turn on two-factor sign-in: then a password alone is no use to them.",
+  },
+  "two-factor-off": {
+    subject: "Two-factor sign-in was turned off",
+    heading: "Two-factor sign-in is off",
+    said: "two-factor sign-in was turned off for your CodeChatter account. From now on, your password alone gets someone in.",
+    next: "If it wasn’t you, change your password straight away, sign out your other devices, and turn it on again.",
+  },
+  password: {
+    subject: "Your CodeChatter password was changed",
+    heading: "Your password was changed",
+    said: "the password of your CodeChatter account was changed.",
+    next: "If it wasn’t you, set a new one with “Forgot password” on the sign-in page: that signs everyone else out.",
+  },
+} as const;
+export type AccountNotice = keyof typeof ACCOUNT_NOTICES;
+
+/** Something happened to someone's account that they should hear about even if it wasn't them. */
+export function accountNoticeEmail(input: { name: string; notice: AccountNotice; browser: string; ip: string | null; at: Date; url: string }) {
+  const { subject, heading, said, next } = ACCOUNT_NOTICES[input.notice];
+  return build(
+    subject,
+    <EmailLayout preview={heading}>
+      <Heading>{heading}</Heading>
+      <Paragraph>Hi {input.name || "there"}, {said}</Paragraph>
+      <Paragraph>
+        {when(input.at)}, {input.browser}
+        {input.ip ? `, from ${input.ip}` : ""}
+      </Paragraph>
+      <Paragraph>{next}</Paragraph>
+      <Action href={input.url}>Open account security</Action>
+      <FallbackLink href={input.url} />
+    </EmailLayout>,
+  );
+}
+
+/** For an organisation's owners and admins, at once: the few things that can't wait for the digest. */
+export function securityAlertEmail(input: { name: string; orgName: string; title: string; who: string | null; room: string | null; at: Date; next: string; url: string }) {
+  return build(
+    `${input.orgName}: ${input.title}`,
+    <EmailLayout preview={input.title}>
+      <Heading>{input.title}</Heading>
+      <Paragraph>Hi {input.name || "there"}, this happened in <strong>{input.orgName}</strong> on CodeChatter, and it’s worth a look now.</Paragraph>
+      <Paragraph>
+        {when(input.at)}
+        {input.who ? `, ${input.who}` : ""}
+        {input.room ? `, in the room ${input.room}` : ""}
+      </Paragraph>
+      <Paragraph>{input.next}</Paragraph>
+      <Action href={input.url}>See it in Security</Action>
+      <FallbackLink href={input.url} />
+    </EmailLayout>,
+  );
+}
+
 export function joinOrganisationEmail(input: { name: string; orgName: string; url: string }) {
   return build(
     `Join ${input.orgName} on CodeChatter`,

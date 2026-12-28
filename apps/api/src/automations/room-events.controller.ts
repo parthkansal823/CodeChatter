@@ -19,6 +19,7 @@ import { ENV, VALKEY } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
+import { RoomWatchService } from "../security/room-watch.service.js";
 import { queueRoomEvent } from "./room-activity.js";
 
 const Sha = z.string().regex(/^[0-9a-f]{40,64}$/);
@@ -66,6 +67,7 @@ export class RoomEventsController {
     private readonly rooms: RoomsRepository,
     private readonly messages: MessagesService,
     private readonly gateway: EventsGateway,
+    private readonly watch: RoomWatchService,
   ) {
     this.chatLimiter = new RateLimiter(redis, { limit: 20, windowSeconds: 60, prefix: "automations:chat-post" });
   }
@@ -90,6 +92,7 @@ export class RoomEventsController {
     const decision = await this.chatLimiter.hit(roomId);
     if (!decision.allowed) throw new HttpException(`This room's automations have posted 20 messages in a minute. Try again in ${decision.retryAfterSeconds} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
     const message = await this.messages.post(roomId, "automation", input.data.text);
+    this.watch.chatLater(roomId, null, input.data.text);
     this.gateway.postToChat(roomId, message);
     return { id: message.id, createdAt: message.createdAt };
   }

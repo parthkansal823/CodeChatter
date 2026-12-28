@@ -243,6 +243,24 @@ export const auditEvents = pgTable(
   (t) => [index().on(t.orgId, t.createdAt.desc()), index().on(t.targetId, t.createdAt.desc())],
 );
 
+/** The audit events a security team watches (contracts/security-events.ts), and whether someone has looked at each. */
+export const securityEvents = pgTable(
+  "security_events",
+  {
+    /** The audit event's own id: it goes when that goes. */
+    id: uuid().primaryKey().references(() => auditEvents.id, { onDelete: "cascade" }),
+    orgId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+    level: text({ enum: ["high", "medium", "low"] }).notNull(),
+    handledBy: text().references(() => user.id, { onDelete: "set null" }),
+    handledAt: timestamp({ withTimezone: true }),
+    note: text(),
+  },
+  (t) => [
+    index().on(t.orgId, t.id.desc()),
+    index("security_events_open_idx").on(t.orgId, t.id.desc()).where(sql`${t.handledAt} is null and ${t.level} <> 'low'`),
+  ],
+);
+
 /** An organisation's rules for its rooms (contracts/org-policy.ts). No row: it has set none. */
 export const orgPolicies = pgTable("org_policies", {
   orgId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),

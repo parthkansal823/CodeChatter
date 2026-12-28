@@ -2967,3 +2967,11 @@ A real cluster normally needs privileged containers. Those can't be given to cod
 
 - Add `http://localhost:8080/api/auth/callback/google` to the Google OAuth client. Create a GitHub OAuth App to enable GitHub sign-in.
 - Choose hosting: Azure for Students with a college email, or your own PC with Tailscale Funnel. See `docs/deploy.md`.
+- ✅ **Security events: the page and its alerts** (2026-12-28). What each event is, and who hears about it: [security-events.md](security-events.md).
+  - **One list** (`packages/contracts/src/security-events.ts`): which audit events matter, how much (`securityLevel`), and what to say and do about each (`securityWords`). The page, the notices and the mails all go by it.
+  - **Kept** in `security_events` (migration 0031), one row for an audit event, with who looked at it and their note. When the audit log lets go of an event, so does the page. `AuditService.record` hands each event to `SecurityService` (`apps/api/src/security/`), so nothing that's audited can be missed by forgetting to say so.
+  - **New in the audit log:** invitations and joining by one, roles changed, webhooks changed, the log's own download, wrong-password locks, sign-ins from somewhere new, two-factor sign-in turned off, new passwords, bans, keys in a chat, text that steers an AI, and pages published. Agents connected were in nobody's log; they're in their person's organisations' now.
+  - **From the sign-in library:** `packages/auth/src/account-watch.ts` says what happened, and `account-events.service.ts` writes it in the log of each organisation the person is in and mails them. Signing in doesn't wait for it.
+  - **Somewhere new** (`seen-places.ts`): a browser without this account's mark (`known_browser`, from the wrong-passwords limit), and of a kind or on a network not seen in half a year. An address alone changes too often to go by.
+  - **Pages published** are written in the live document, which only collab sees: `apps/collab/src/extensions/page-publishing.ts` notices, whatever wrote it, and queues it for the API.
+  - **Tests:** `security-events` in `apps/api/test` 36/36 and `security` in `apps/web/test` 20/20 (two people, a phone, light and dark, accessibility); unit tests for the list, the places and the watcher.

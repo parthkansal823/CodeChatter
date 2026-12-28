@@ -13,6 +13,7 @@ import { lineStoryExtension } from "./extensions/line-story.js";
 import { metricsExtension } from "./extensions/metrics.js";
 import { persistenceExtension } from "./extensions/persistence.js";
 import { revocationExtension } from "./extensions/revocation.js";
+import { pagePublishingExtension } from "./extensions/page-publishing.js";
 import { publishedExtension } from "./extensions/published.js";
 import { takeOutExtension } from "./extensions/take-out.js";
 
@@ -64,6 +65,7 @@ const server = new Server({
     checkpointsExtension(handle),
     lineStoryExtension(handle),
     automationEventsExtension(redis),
+    pagePublishingExtension(redis),
     takeOutExtension(handle, env.SERVICE_SECRET),
     publishedExtension(handle, env.SERVICE_SECRET),
   ],

@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Security events and monitoring (the first item below).
 
 **Next, in this order**
-1. **Security events and monitoring:** one page of what a security team watches, with alerts, sent on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
+1. **Security events and monitoring:** the page and its alerts are finished. Next: sending the events on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
 2. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
 3. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
 4. The other improvements in [pending.md](pending.md), one at a time.
@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Settings, Security: an organisation's owners and admins see what's worth a look (wrong passwords, new devices, keys that got out, loosened rules), are told about it, and get an email at once for what can't wait. Everyone hears about sign-ins and changes to their own account ([security-events.md](security-events.md)) |
 | 28 Dec | A file that tells the AI what to do is pointed out, and the agent then asks before each step. What's in a file can't pass for the person's words, and an answer's links can't carry the room's code out ([ai-security.md](ai-security.md)) |
 | 28 Dec | Eleven more tools check the project: made-up inputs, scans of the code, its packages and every commit, attacks on the running app, many people at once, and checks of the tests themselves. They found 16 mistakes, all fixed ([testing.md](testing.md)) |
 | 28 Dec | Docs has diagrams (Mermaid), formulas, pictures and code that runs in the sandbox, and pages come in and go out as Markdown |
@@ -191,6 +192,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Managing a room's people: approve, decline, remove, change roles, leave, and an invite link from Share; more than one owner, and handing a room over. Rights changing closes what the person has open
 - ✅ Settings: profile, password, two-factor (each code works once), active sessions; and preferences: the theme, the editor's settings, the email digest, and the ways to sign in
 - ✅ Audit log with filters and CSV export
+- ✅ Security events: what's worth a look, with what to do about it, told to the owners and admins, and by email at once for what can't wait
 - ✅ Policies: an organisation requires two-factor sign-in, or turns off guests, public rooms, the AI, or the internet, for all its rooms
 - ✅ Room roles for interviews (interviewer, candidate)
 - ✅ An organisation's export, for its owners: one zip with its members, rules, usage and audit log, and the rooms they can open: files, chat, pages, drawings, tasks and the rest. The others are listed by name only

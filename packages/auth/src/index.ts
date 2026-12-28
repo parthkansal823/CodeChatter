@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { accountWatch, type AccountEvent } from "./account-watch.js";
 import { uuidv7 } from "./ids.js";
 import { afterLeaving, returnToRooms, type Left, type Tx } from "./membership.js";
 import type { OriginPolicy } from "./origins.js";
@@ -133,6 +134,7 @@ function organisationSafeAdapter(db: Db, socialProviders: readonly string[], sso
   };
 }
 
+export type { AccountEvent } from "./account-watch.js";
 export { hashPassword, verifyPassword } from "./password.js";
 export { uuidv7 } from "./ids.js";
 export { ensurePersonalOrg } from "./personal-org.js";
@@ -159,6 +161,8 @@ export interface CreateAuthOptions {
   origins?: OriginPolicy;
   /** A session ended, however it ended: whatever is still connected on it should stop. */
   onSessionEnded?: (sessionId: string) => void | Promise<void>;
+  /** Something happened that whoever looks after an account or an organisation should be able to see: account-watch.ts. */
+  onAccount?: (event: AccountEvent) => void | Promise<void>;
   oauth?: {
     google?: { clientId: string; clientSecret: string };
     github?: { clientId: string; clientSecret: string };
@@ -184,7 +188,8 @@ export function isLoopback(url: string): boolean {
 export function createAuth(options: CreateAuthOptions) {
   const { db, redis, mail, appUrl, secret, production, oauth, origins } = options;
   const totpReplay = totpReplayHooks(redis, secret);
-  const passwordGuard = passwordGuardHooks(redis, secret);
+  const watch = accountWatch(db, options.onAccount);
+  const passwordGuard = passwordGuardHooks(redis, secret, watch);
   const sso = ssoHooks(db, options.sso, appUrl, async (ctx) => getSessionFromCtx(ctx));
   // Production cookies are Secure; over plain http the browser drops them and
   // every sign-in "succeeds" without a session. Refuse to boot instead, unless
@@ -345,6 +350,7 @@ export function createAuth(options: CreateAuthOptions) {
       after: createAuthMiddleware(async (ctx) => {
         await totpReplay.after(ctx, ctx.context.returned);
         await passwordGuard.after(ctx, ctx.context.returned);
+        await watch.after(ctx, ctx.context.returned);
         await sso.after(ctx);
         if (ctx.path !== "/organization/remove-member" && ctx.path !== "/organization/leave") return;
         // One answers with the membership, the other with it inside.

@@ -6,6 +6,7 @@ import type { Redis } from "ioredis";
 
 import { queueRoomEvent } from "../automations/room-activity.js";
 import { DB, VALKEY } from "../infra/tokens.js";
+import { SecurityService } from "../security/security.service.js";
 import { WebhooksService } from "../webhooks/webhooks.service.js";
 
 export interface AuditEntry {
@@ -16,6 +17,9 @@ export interface AuditEntry {
   targetId?: string;
   data?: Record<string, unknown>;
 }
+
+/** Where it came from: a request, or what was kept of one. */
+export type AuditFrom = Request | { ip: string | null; userAgent: string | null };
 
 /**
  * Append-only audit trail. Written from day one so the Phase 6 audit viewer
@@ -30,15 +34,16 @@ export class AuditService {
     @Inject(DB) private readonly handle: DbHandle,
     private readonly webhooks: WebhooksService,
     @Optional() @Inject(VALKEY) private readonly redis?: Redis,
+    @Optional() private readonly security?: SecurityService,
   ) {}
 
-  async record(entry: AuditEntry, request?: Request): Promise<void> {
+  async record(entry: AuditEntry, from?: AuditFrom): Promise<void> {
     let written: { id: string; createdAt: Date } | undefined;
     try {
       [written] = await this.handle.db.insert(schema.auditEvents).values({
         ...entry,
-        ip: request?.ip ?? null,
-        userAgent: request?.get("user-agent")?.slice(0, 300) ?? null,
+        ip: from?.ip ?? null,
+        userAgent: (from && "get" in from ? from.get("user-agent") : from?.userAgent)?.slice(0, 300) ?? null,
       }).returning({ id: schema.auditEvents.id, createdAt: schema.auditEvents.createdAt });
     } catch (error) {
       this.logger.error(`audit write failed for ${entry.action}: ${String(error)}`);
@@ -46,6 +51,11 @@ export class AuditService {
     }
     // The event is recorded either way; a webhook that can't be queued is logged on its own.
     if (!written) return;
+    try {
+      await this.security?.recorded({ ...entry, ...written });
+    } catch (error) {
+      this.logger.error(`security event failed for ${entry.action}: ${String(error)}`);
+    }
     try {
       await this.webhooks.queue({ ...entry, ...written });
     } catch (error) {

@@ -82,6 +82,10 @@ Some AI figures are estimates, because not every model says how many tokens it u
 
 To keep the log somewhere else as it happens, send it with a webhook.
 
+## Security
+
+**Settings → Security** picks out what's worth a look: wrong passwords, sign-ins from somewhere new, new owners and admins, loosened policies, keys written in a chat or sent to GitHub, text that tells the AI what to do, and big downloads. Each says what to do about it. Owners and admins hear about them in their inbox, and get an email at once for what can't wait. [Security events](security-events.md) has the whole list.
+
 ## Webhooks
 
 **Settings → Webhooks** sends events to your own systems, signed so you can check they're real. Choose some events, or everything. Failed deliveries are tried again, and the log shows each attempt. [Webhooks](webhooks.md) has the format and how to check a signature.

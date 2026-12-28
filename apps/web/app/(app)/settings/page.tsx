@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Building2, ChevronRight, Gauge, KeyRound, PackageOpen, Scale, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, UsersRound, Webhook, type LucideIcon } from "lucide-react";
+import { Bot, Building2, ChevronRight, Gauge, KeyRound, PackageOpen, Scale, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, UsersRound, Webhook, type LucideIcon } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -62,6 +62,7 @@ export default function SettingsPage() {
                 <SettingsLink icon={Scale} tone="amber" title="Policies" description="Who may open its rooms, and what those rooms may use." href="/settings/policies" action="Open policies" />
                 <SettingsLink icon={Sparkles} tone="violet" title="AI account" description="Which AI its rooms use: this server's, or your own provider and key." href="/settings/ai" action="Open the AI account" />
                 <SettingsLink icon={Gauge} tone="teal" title="Usage" description="Runs, AI tokens and sandbox hours its rooms have used, and the month's limits." href="/settings/usage" action="Open usage" />
+                {inTeam && <SettingsLink icon={ShieldAlert} tone="rose" title="Security" description="What's worth a look: sign-ins, members, keys and the AI, and how it's set up." href="/settings/security" action="Open security" />}
                 <SettingsLink icon={ScrollText} tone="slate" title="Audit log" description="Who changed rooms, code and sandbox settings, and when." href="/settings/audit" action="Open audit log" />
                 <SettingsLink icon={Webhook} tone="rose" title="Webhooks" description="Send signed events to your own services, and see each delivery." href="/settings/webhooks" action="Open webhooks" />
               </>

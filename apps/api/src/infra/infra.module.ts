@@ -66,6 +66,7 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
           onSessionEnded: (sessionId) => sessionEnded(redis, sessionId),
           onLeft: (left) => events.left(left),
           onMemberRemoved: (input) => events.removed(input),
+          onAccount: (event) => events.account(event),
           oauth: {
             ...(env.GOOGLE_CLIENT_ID && {
               google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },

@@ -45,6 +45,7 @@ export function settingsPages(me: Me): Array<{ href: Route; label: string }> {
           { href: "/settings/ai", label: "AI account" },
           { href: "/settings/usage", label: "Usage" },
           { href: "/settings/audit", label: "Audit log" },
+          ...(org.id !== me.personalOrgId ? [{ href: "/settings/security", label: "Security" } as const] : []),
           { href: "/settings/webhooks", label: "Webhooks" },
         ] as const)
       : []),

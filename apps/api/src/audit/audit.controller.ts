@@ -2,9 +2,9 @@
 import type { AuthSession } from "@codechatter/auth";
 import { AuditExportQuery, AuditQuery, type AuditActions, type AuditActors, type AuditEventItem, type AuditPage } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
-import { BadRequestException, Controller, ForbiddenException, Get, Header, Inject, Logger, NotFoundException, Param, Query, Res } from "@nestjs/common";
+import { BadRequestException, Controller, ForbiddenException, Get, Header, Inject, Logger, NotFoundException, Param, Query, Req, Res } from "@nestjs/common";
 import { and, asc, desc, eq, gte, inArray, lt, lte, type SQL } from "drizzle-orm";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { CurrentSession } from "../auth/current-session.decorator.js";
@@ -12,6 +12,7 @@ import { ZodPipe } from "../common/zod.pipe.js";
 import { DB } from "../infra/tokens.js";
 import { AUDIT_CSV_LIMIT, streamAuditCsv } from "./audit-csv.js";
 import { auditItems } from "./audit-items.js";
+import { AuditService } from "./audit.service.js";
 
 const OrgId = z.string().trim().min(1).max(64);
 const NoQuery = z.strictObject({});
@@ -19,7 +20,10 @@ const NoQuery = z.strictObject({});
 @Controller("orgs/:orgId/audit")
 export class AuditController {
   private readonly logger = new Logger(AuditController.name);
-  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @Header("Cache-Control", "private, no-store")
@@ -73,6 +77,7 @@ export class AuditController {
     @CurrentSession() session: AuthSession,
     @Param("orgId", new ZodPipe(OrgId)) orgId: string,
     @Query(new ZodPipe(AuditExportQuery)) query: AuditExportQuery,
+    @Req() request: Request,
     @Res() response: Response,
   ) {
     const org = await this.requireAdmin(orgId, session.user.id);
@@ -85,6 +90,8 @@ export class AuditController {
       .where(and(...this.filters(orgId, query))).orderBy(desc(auditEvents.id)).limit(AUDIT_CSV_LIMIT + 1);
     const truncated = selected.length > AUDIT_CSV_LIMIT;
     const ids = selected.slice(0, AUDIT_CSV_LIMIT).map((row) => row.id);
+    // After what goes in it was chosen, so it isn't in its own file.
+    await this.audit.record({ orgId, actorId: session.user.id, action: "org.audit.export", targetType: "organization", targetId: orgId, data: { events: ids.length } }, request);
     let offset = 0;
     // Slugs are stored as text. Keep untrusted punctuation out of the response header.
     const slug = org.slug.replace(/[^a-z0-9_-]/gi, "-").slice(0, 80) || "organisation";

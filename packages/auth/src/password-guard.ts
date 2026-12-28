@@ -8,6 +8,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { APIError, getSessionFromCtx, isAPIError } from "better-auth/api";
 import type { Redis } from "ioredis";
 
+import type { AccountWatch } from "./account-watch.js";
+
 export const WRONG_PASSWORDS = 10;
 export const WINDOW_SECONDS = 15 * 60;
 const STORE_TIMEOUT_MS = 2_000;
@@ -79,11 +81,11 @@ export function knownBrowsers(secret: string) {
   };
 }
 
-export function passwordGuardHooks(redis: GuardStore, secret: string) {
+export function passwordGuardHooks(redis: GuardStore, secret: string, watch?: Pick<AccountWatch, "locked" | "signedIn" | "passwordByLink">) {
   const known = knownBrowsers(secret);
   // As in totp-replay.ts: Better Auth keeps this nested context from the before hook to the after one.
   const counted = new WeakMap<object, string>();
-  const resetting = new WeakMap<object, string>();
+  const resetting = new WeakMap<object, { id: string; email: string }>();
   const cookieOf = (ctx: HookContext) => ctx.context.createAuthCookie("known_browser", { maxAge: REMEMBER_SECONDS });
   const keyFor = (...parts: string[]) => `cc:wrong-passwords:v1:${createHmac("sha256", secret).update(JSON.stringify(parts)).digest("base64url")}`;
   const accountKey = (ctx: HookContext, email: string) => {
@@ -91,10 +93,12 @@ export function passwordGuardHooks(redis: GuardStore, secret: string) {
     return browser ? keyFor("account", email, browser) : keyFor("account", email);
   };
 
-  async function reserve(ctx: HookContext, key: string, message: (minutes: string) => string): Promise<void> {
+  async function reserve(ctx: HookContext, key: string, email: string, message: (minutes: string) => string): Promise<void> {
     if (redis.status !== "ready") throw unavailable();
     const [count, seconds] = (await bounded(() => redis.eval(RESERVE, 1, key, WINDOW_SECONDS))) as [number, number];
     if (count > WRONG_PASSWORDS) {
+      // Told once for each quarter of an hour, however many more tries come.
+      if (count === WRONG_PASSWORDS + 1) await watch?.locked(ctx, email).catch(() => {});
       const wait = Math.max(1, seconds);
       const minutes = Math.ceil(wait / 60);
       throw new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_WRONG_PASSWORDS", message: message(`${minutes} minute${minutes === 1 ? "" : "s"}`) }, { "Retry-After": String(wait) });
@@ -108,7 +112,7 @@ export function passwordGuardHooks(redis: GuardStore, secret: string) {
       if (ctx.path === "/sign-in/email") {
         if (typeof body.email !== "string" || typeof body.password !== "string") return;
         // The same for an address without an account, so the limit doesn't say which ones have one.
-        await reserve(ctx, accountKey(ctx, body.email.toLowerCase()), (minutes) => `Too many wrong passwords for this account. Try again in ${minutes}, or reset your password.`);
+        await reserve(ctx, accountKey(ctx, body.email.toLowerCase()), body.email.toLowerCase(), (minutes) => `Too many wrong passwords for this account. Try again in ${minutes}, or reset your password.`);
         return;
       }
       if (ctx.path === "/reset-password") {
@@ -116,14 +120,14 @@ export function passwordGuardHooks(redis: GuardStore, secret: string) {
         if (typeof token !== "string") return;
         const found = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`);
         const user = found && (await ctx.context.internalAdapter.findUserById(found.value));
-        if (user) resetting.set(ctx.context, user.email.toLowerCase());
+        if (user) resetting.set(ctx.context, { id: user.id, email: user.email.toLowerCase() });
         return;
       }
       const field = ASKS_AGAIN[ctx.path ?? ""];
       if (!field || typeof body[field] !== "string") return;
       // Better Auth refuses it by itself when nobody's signed in.
       const session = await getSessionFromCtx(ctx);
-      if (session) await reserve(ctx, keyFor("session", session.session.id), (minutes) => `Too many wrong passwords. Try again in ${minutes}.`);
+      if (session) await reserve(ctx, keyFor("session", session.session.id), session.user.email.toLowerCase(), (minutes) => `Too many wrong passwords. Try again in ${minutes}.`);
     },
 
     async after(ctx: HookContext, result: unknown): Promise<void> {
@@ -138,13 +142,16 @@ export function passwordGuardHooks(redis: GuardStore, secret: string) {
       // Signed in, by whatever way, or a new password set from the link in their mail: this browser is theirs.
       const reset = resetting.get(ctx.context);
       resetting.delete(ctx.context);
-      const signedIn = (ctx.context as { newSession?: { user: { email: string; twoFactorEnabled?: boolean } } | null }).newSession?.user;
+      const signedIn = (ctx.context as { newSession?: { user: { id: string; email: string; twoFactorEnabled?: boolean } } | null }).newSession?.user;
       // These hooks run before the two-factor plugin's own, which takes this session back until the code is in too.
       const codeToCome = ctx.path === "/sign-in/email" && signedIn?.twoFactorEnabled;
-      const email = failed || codeToCome ? undefined : (reset ?? signedIn?.email.toLowerCase());
+      const email = failed || codeToCome ? undefined : (reset?.email ?? signedIn?.email.toLowerCase());
       if (!email) return;
       const cookie = cookieOf(ctx);
       const current = ctx.getCookie(cookie.name);
+      if (reset) await watch?.passwordByLink(ctx, reset.id);
+      // Changing the password can give a browser that's signed in already a new session: that's nobody signing in.
+      else if (signedIn && !(ctx.path && ctx.path in ASKS_AGAIN)) await watch?.signedIn(ctx, signedIn.id, known.knows(current, email) !== null);
       const next = known.remember(current, email);
       if (next) ctx.setCookie(cookie.name, next, cookie.attributes);
       const browser = reset && known.knows(next ?? current, email);

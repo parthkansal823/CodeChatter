@@ -1,5 +1,5 @@
 import type { AuthMail } from "@codechatter/auth";
-import { accountDeletedEmail, addedByDirectoryEmail, assessmentReminderEmail, interviewInvitationEmail, joinOrganisationEmail, orgInvitationEmail, resetPasswordEmail, ssoConnectedEmail, verifyEmail, type RenderedEmail } from "@codechatter/emails";
+import { accountDeletedEmail, accountNoticeEmail, addedByDirectoryEmail, assessmentReminderEmail, interviewInvitationEmail, joinOrganisationEmail, orgInvitationEmail, resetPasswordEmail, securityAlertEmail, ssoConnectedEmail, verifyEmail, type RenderedEmail } from "@codechatter/emails";
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 import nodemailer, { type Transporter } from "nodemailer";
 
@@ -51,6 +51,14 @@ export class MailService implements AuthMail, OnApplicationBootstrap {
 
   async sendAccountDeleted(to: { email: string; name: string }) {
     await this.send(to.email, await accountDeletedEmail({ name: to.name }));
+  }
+
+  async sendAccountNotice(to: { email: string; name: string }, input: Omit<Parameters<typeof accountNoticeEmail>[0], "name" | "url">) {
+    await this.send(to.email, await accountNoticeEmail({ ...input, name: to.name, url: new URL("/settings/account", this.env.APP_URL).href }));
+  }
+
+  async sendSecurityAlert(to: { email: string; name: string }, { orgId, ...input }: Omit<Parameters<typeof securityAlertEmail>[0], "name" | "url"> & { orgId: string }) {
+    await this.send(to.email, await securityAlertEmail({ ...input, name: to.name, url: new URL(`/settings/security?org=${encodeURIComponent(orgId)}`, this.env.APP_URL).href }));
   }
 
   async sendSsoConnected(to: { email: string; name: string; orgName: string }) {

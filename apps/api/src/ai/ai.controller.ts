@@ -46,6 +46,7 @@ import { ZodPipe } from "../common/zod.pipe.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
+import { RoomWatchService } from "../security/room-watch.service.js";
 import { AiService, type RoomAi } from "./ai.service.js";
 import { buildCompletionRequest, cleanCompletion, completionLimitMessage, completionTimeoutMs, completionUsage } from "./complete.js";
 import type { RunContext, SummaryContext } from "./context.js";
@@ -77,6 +78,7 @@ export class AiController {
     private readonly interviews: InterviewsService,
     private readonly traces: AiTraces,
     private readonly shields: SecretShields,
+    private readonly watch: RoomWatchService,
   ) {}
 
   /** Whether AI is set up, for the panel to show the chat or the setup help: a room's, as its organisation can have its own, or the server's. Never includes keys. */
@@ -247,7 +249,10 @@ export class AiController {
     const send = (event: AiStreamEvent) => res.write(`data: ${JSON.stringify(event)}\n\n`);
     const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
     if (shield.count > 0) send({ type: "hidden", count: shield.count, names: shield.names.slice(0, 20) });
-    if (steered.length > 0) send({ type: "steered", places: steered });
+    if (steered.length > 0) {
+      send({ type: "steered", places: steered });
+      void this.watch.steered(roomId, session.user.id, steered).catch((error: unknown) => this.logger.warn(`steering not written down: ${String(error)}`));
+    }
 
     const started = Date.now();
     let firstAt: number | null = null;

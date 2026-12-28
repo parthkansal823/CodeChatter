@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { SECURITY_ACTIONS } from "@codechatter/contracts";
+
 import { actionLabel } from "./audit-actions";
 
 const API = fileURLToPath(new URL("../../../api/src", import.meta.url));
@@ -28,6 +30,12 @@ test("every audited action has a name", () => {
   assert.deepEqual([...new Set(all.flatMap((found) => found.families))].sort(), ["database", "kube"]);
   for (const name of ["start", "stop", "reset", "delete"].map((change) => `database.${change}`)) assert.notEqual(actionLabel(name), name);
   for (const name of ["up", "down", "apply", "delete"].map((op) => `kube.${op}`)) assert.notEqual(actionLabel(name), name);
+});
+
+test("every security event has a name too, and is on the page about them", () => {
+  const page = readFileSync(fileURLToPath(new URL("../../../../docs/security-events.md", import.meta.url)), "utf8");
+  assert.deepEqual(SECURITY_ACTIONS.filter((name) => actionLabel(name) === name), []);
+  assert.deepEqual(SECURITY_ACTIONS.filter((name) => !page.includes(`\`${name}\``)), []);
 });
 
 test("one we don't know shows as it is", () => {

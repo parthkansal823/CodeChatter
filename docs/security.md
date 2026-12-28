@@ -149,7 +149,7 @@ For code that can't leave your server, use Ollama on your own machine, or turn t
 
 ## Records
 
-An organisation's audit log says who did what, when and from which address. Instance admins' actions have a log of their own. [CodeChatter for companies](for-companies.md) says how long things are kept, and how people download or delete their data.
+An organisation's audit log says who did what, when and from which address, and [security events](security-events.md) picks out what someone should look at, and tells its owners and admins. Instance admins' actions have a log of their own. [CodeChatter for companies](for-companies.md) says how long things are kept, and how people download or delete their data.
 
 ## Known gaps
 

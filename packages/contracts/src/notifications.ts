@@ -5,7 +5,7 @@ import { z } from "zod";
  * chat, replied on a code comment of yours or started one where you're mentioned, joined a
  * room you own or asked to, left rooms nobody else runs, a room of yours is unused and will be deleted, a pipeline you turned on failed, or your organisation is running out of AI tokens or sandbox hours; unread ones arrive live and, an hour on, in an email digest.
  */
-export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role", "room.handed", "room.unused", "pipeline.failed", "org.ai-budget", "org.sandbox-hours"] as const;
+export const NOTIFICATION_TYPES = ["mention", "comment.reply", "comment.new", "room.joined", "room.requested", "room.approved", "room.declined", "room.removed", "room.role", "room.handed", "room.unused", "pipeline.failed", "org.security", "account.new-device", "account.locked", "org.ai-budget", "org.sandbox-hours"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export type NotificationPayload = {
@@ -22,6 +22,11 @@ export type NotificationPayload = {
   /** The organisation it's about. For its month of AI tokens or sandbox hours, with how much of the limit is used (80, or 100 when it's all gone). */
   organisation?: string;
   percent?: number;
+  /** A security event, in words (security-events.ts): what happened, and which organisation's page has it. */
+  event?: string;
+  orgId?: string;
+  /** The browser someone signed in with. */
+  browser?: string;
   /** A pipeline that failed by itself: its name. Why is the excerpt. */
   pipeline?: string;
   /** The first day an unused room may be deleted, as 2026-12-31. */
@@ -69,6 +74,8 @@ export type RoomActivityItem = {
 /** The page a notification is about, or null: these two say you're out of the room, so there's nowhere to go. */
 export function notificationPath(item: Pick<NotificationItem, "type" | "room"> & { payload?: NotificationPayload }): `/${string}` | null {
   if (item.type === "org.ai-budget" || item.type === "org.sandbox-hours") return "/settings/usage";
+  if (item.type === "org.security") return item.payload?.orgId ? `/settings/security?org=${encodeURIComponent(item.payload.orgId)}` : "/settings/security";
+  if (item.type === "account.new-device" || item.type === "account.locked") return "/settings/account";
   if (item.type === "room.handed" && (item.payload?.rooms ?? 1) > 1) return "/dashboard";
   if (!item.room || item.type === "room.declined" || item.type === "room.removed") return null;
   return item.type === "pipeline.failed" ? `/rooms/${item.room.id}?tool=pipelines` : `/rooms/${item.room.id}`;
@@ -110,6 +117,12 @@ export function notificationText(item: Pick<NotificationItem, "type" | "actor" |
     }
     case "pipeline.failed":
       return `${item.payload.pipeline ?? "A pipeline"} failed in ${room}${quote}`;
+    case "org.security":
+      return `${item.payload.organisation ?? "Your organisation"}: ${item.payload.event ?? "Something to look at"}${item.actor ? ` (${item.actor.name})` : ""}${item.room ? `, in ${item.room.name}` : ""}`;
+    case "account.new-device":
+      return `Your account was signed in to from somewhere new: ${item.payload.browser ?? "a browser we don't know"}. If it wasn't you, sign that device out and change your password.`;
+    case "account.locked":
+      return "Someone tried too many wrong passwords for your account, so signing in from new browsers was stopped for a while. If it wasn't you, check that your password is one you use nowhere else.";
     case "org.ai-budget": {
       const org = item.payload.organisation ?? "Your organisation";
       return (item.payload.percent ?? 0) >= 100

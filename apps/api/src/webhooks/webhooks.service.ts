@@ -110,10 +110,11 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     return this.item(row);
   }
 
-  async remove(orgId: string, userId: string, id: string): Promise<void> {
+  async remove(orgId: string, userId: string, id: string): Promise<WebhookItem> {
     await this.requireAdmin(orgId, userId);
-    const rows = await this.handle.db.delete(schema.webhooks).where(and(eq(schema.webhooks.id, id), eq(schema.webhooks.orgId, orgId))).returning({ id: schema.webhooks.id });
-    if (!rows.length) throw new NotFoundException("That webhook doesn't exist in this organisation.");
+    const [row] = await this.handle.db.delete(schema.webhooks).where(and(eq(schema.webhooks.id, id), eq(schema.webhooks.orgId, orgId))).returning();
+    if (!row) throw new NotFoundException("That webhook doesn't exist in this organisation.");
+    return this.item(row);
   }
 
   async rotateSecret(orgId: string, userId: string, id: string): Promise<{ secret: string }> {

@@ -2,12 +2,13 @@
 import type { AuditEventItem } from "@codechatter/contracts";
 import type { AuthSession } from "@codechatter/auth";
 import type { DbHandle } from "@codechatter/db";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { Writable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AUDIT_CSV_FAILED, AUDIT_CSV_HEADER, AUDIT_CSV_LIMIT, AUDIT_CSV_TRUNCATED, auditCsv, auditCsvCell, streamAuditCsv } from "./audit-csv.js";
 import { AuditController } from "./audit.controller.js";
+import type { AuditService } from "./audit.service.js";
 
 const item: AuditEventItem = {
   id: "0199a000-0000-7000-8000-000000000001",
@@ -152,13 +153,15 @@ describe("audit export preflight", () => {
         };
         return chain;
       } };
-      const controller = new AuditController({ db } as unknown as DbHandle);
+      const record = vi.fn(async () => {});
+      const controller = new AuditController({ db } as unknown as DbHandle, { record } as unknown as AuditService);
       const headers = new Map<string, unknown>();
       const atFirstByte: unknown[] = [];
       const response = Object.assign(new Writable({ write(_chunk, _encoding, done) { atFirstByte.push(headers.get("X-Audit-Truncated")); this.destroy(); done(); } }), {
         setHeader(name: string, value: unknown) { headers.set(name, value); },
       });
-      await controller.export({ user: { id: "owner" } } as AuthSession, "org", {}, response as unknown as Response);
+      await controller.export({ user: { id: "owner" } } as AuthSession, "org", {}, {} as Request, response as unknown as Response);
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ action: "org.audit.export", actorId: "owner", data: { events: 100_000 } }), expect.anything());
       expect(atFirstByte[0]).toBe(total > AUDIT_CSV_LIMIT ? "true" : undefined);
       expect(limits).toContain(100_001);
       expect(headers.get("Content-Type")).toBe("text/csv; charset=utf-8");

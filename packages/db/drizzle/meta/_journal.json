@@ -218,6 +218,13 @@
       "when": 1798383300759,
       "tag": "0030_joining_by_address",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798441008113,
+      "tag": "0031_security_events",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ import type { Env } from "../config/env.js";
 import { ENV } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
+import { RoomWatchService } from "../security/room-watch.service.js";
 import { AGENT_TOOLS, filesRequest, isAgentTool, toolsFor, type AgentToolName, type FilesRequest } from "./agent-tools.js";
 import { AgentDoor } from "./agent-door.js";
 import type { Agent } from "./agents.service.js";
@@ -42,6 +43,7 @@ export class McpController {
     private readonly runner: RunnerClient,
     private readonly messages: MessagesService,
     private readonly shields: SecretShields,
+    private readonly watch: RoomWatchService,
     @Inject(ENV) env: Env,
   ) {
     this.origin = new URL(env.APP_URL).origin;
@@ -114,6 +116,7 @@ export class McpController {
     if (name === "send_chat") {
       const { text } = AGENT_TOOLS.send_chat.input.parse(raw);
       await this.messages.post(room.id, "automation", `${agent.name}, for ${agent.user.name}: ${text}`);
+      this.watch.chatLater(room.id, agent.user.id, text);
       return { ok: true, text: "Posted." };
     }
     const asked = filesRequest(name, raw);

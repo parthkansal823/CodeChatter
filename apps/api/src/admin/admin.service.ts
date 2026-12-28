@@ -12,6 +12,7 @@ import type { Env } from "../config/env.js";
 import { AUTH, DB, ENV } from "../infra/tokens.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { RunnerClient } from "../runner/runner.client.js";
+import { AccountEventsService } from "../security/account-events.service.js";
 import { isBanned, isInstanceAdmin, mutateInstanceUser, type InstanceMutation } from "./admin-policy.js";
 
 const literal = (value: string) => value.replace(/[\\%_]/g, "\\$&");
@@ -79,6 +80,8 @@ export class AdminService {
       const memberships = await this.handle.db.select({ roomId: schema.roomMembers.roomId }).from(schema.roomMembers).where(eq(schema.roomMembers.userId, targetId));
       const rooms = this.modules.get(RoomsService, { strict: false });
       await Promise.all(memberships.map((m) => rooms.accessChanged(m.roomId, targetId)));
+      // Whoever runs the server isn't named to the person's organisations.
+      if (change.kind === "ban") await this.modules.get(AccountEventsService, { strict: false }).everywhere(targetId, { actorId: null, action: "account.ban", targetType: "user", targetId, data: { until: change.expiresAt?.toISOString() ?? null } }, undefined, false);
     }
     return { ok: true };
   }

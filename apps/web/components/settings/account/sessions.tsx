@@ -1,6 +1,7 @@
 /** Show owned active sessions and revoke other devices without rendering their authentication tokens. */
 "use client";
 
+import { browserName } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { authClient } from "@/lib/auth-client";
 
-import { describeSessionAgent } from "./session-agent";
 
 type Session = NonNullable<Awaited<ReturnType<typeof authClient.listSessions>>["data"]>[number];
 
@@ -75,7 +75,7 @@ export function AccountSessions({ userId }: { userId: string }) {
             <TableHeader><TableRow><TableHead>Device</TableHead><TableHead>IP address</TableHead><TableHead>Last active</TableHead><TableHead>Started</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
             <TableBody>{items.map((session) => (
               <TableRow key={session.id}>
-                <TableCell className="whitespace-normal"><div>{describeSessionAgent(session.userAgent)}</div>{session.id === currentId && <span className="font-medium text-muted-foreground">This device</span>}</TableCell>
+                <TableCell className="whitespace-normal"><div>{browserName(session.userAgent)}</div>{session.id === currentId && <span className="font-medium text-muted-foreground">This device</span>}</TableCell>
                 <TableCell>{session.ipAddress || "Not recorded"}</TableCell>
                 <TableCell><time dateTime={new Date(session.updatedAt).toISOString()}>{timeText(session.updatedAt)}</time></TableCell>
                 <TableCell><time dateTime={new Date(session.createdAt).toISOString()}>{timeText(session.createdAt)}</time></TableCell>

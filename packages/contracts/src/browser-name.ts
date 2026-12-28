@@ -1,5 +1,5 @@
-/** Describe session user agents with a small bounded vocabulary instead of exposing raw device strings or adding a parser package. */
-export function describeSessionAgent(value?: string | null): string {
+/** What a browser is called, from what it says about itself: a few names, never the raw string, and no parser package. */
+export function browserName(value?: string | null): string {
   const agent = value ?? "";
   const browser = /(?:Edg|EdgA|EdgiOS|Edge)\//.test(agent) ? "Edge"
     : /(?:OPR|Opera|OPiOS)\//.test(agent) ? "Opera"

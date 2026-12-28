@@ -18,8 +18,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 2. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
-   - ⬜ **A security page** for an organisation's owners: wrong passwords, sign-ins from a new device, bans, big exports, keys found in code, text that tells an AI what to do, policy changes, with what needs someone's attention on top;
-   - ⬜ **Alerts** on those, in the inbox and by email;
+   - Finished: the Security page, and its alerts in the inbox and by email ([security-events.md](security-events.md));
    - ⬜ **To a company's own SIEM:** the same events as they happen, signed, over a webhook, in a shape such tools read (OCSF or ECS);
    - ⬜ **Alerts on the servers' health** that reach someone (Alertmanager), a dashboard for each service, and what to do for each alert;
    - ⬜ **A page for SOC 2:** which control is where in the product, and which are the company's own to run. It isn't a certificate: an auditor gives that.

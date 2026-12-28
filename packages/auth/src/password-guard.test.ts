@@ -29,7 +29,13 @@ async function fixture() {
     },
     del: async (key: string) => Number(counts.delete(key)),
   };
-  const guard = passwordGuardHooks(store as unknown as Redis, SECRET);
+  /** What whoever looks after accounts was told. */
+  const told: string[] = [];
+  const guard = passwordGuardHooks(store as unknown as Redis, SECRET, {
+    locked: async (_ctx, email) => { told.push(`locked ${email}`); },
+    signedIn: async (_ctx, _userId, known) => { told.push(known ? "signed in" : "signed in, new browser"); },
+    passwordByLink: async () => { told.push("new password by link"); },
+  });
   let resetUrl = "";
   const auth = betterAuth({
     baseURL: ORIGIN,
@@ -65,7 +71,7 @@ async function fixture() {
   }
   const owner = browser();
   expect((await owner.call("sign-up/email", { name: "Unit", email: EMAIL, password: PASSWORD })).status).toBe(200);
-  return { auth, records, store, browser, owner, resetToken: () => new URL(resetUrl).pathname.split("/").pop()! };
+  return { auth, records, store, browser, owner, told, resetToken: () => new URL(resetUrl).pathname.split("/").pop()! };
 }
 
 describe("a browser that has signed in before", () => {
@@ -103,6 +109,23 @@ describe("wrong passwords with the installed Better Auth", { timeout: 60_000 }, 
     expect(blocked.body?.code).toBe("TOO_MANY_WRONG_PASSWORDS");
     expect(blocked.headers.get("retry-after")).toBe("900");
     expect((await owner.signIn()).status).toBe(200);
+  });
+
+  it("tells of a lock once, of a browser that's new, and of nothing else as a sign-in", async () => {
+    const { browser, owner, told, resetToken } = await fixture();
+    told.length = 0;
+    for (let i = 0; i < WRONG_PASSWORDS + 3; i += 1) await browser().signIn("wrong wrong wrong");
+    expect(told).toEqual([`locked ${EMAIL}`]);
+    await browser().signIn(PASSWORD, "nobody@codechatter.local");
+    await owner.signIn();
+    expect(told.splice(0)).toEqual([`locked ${EMAIL}`, "signed in"]);
+
+    expect((await owner.call("change-password", { currentPassword: PASSWORD, newPassword: `${PASSWORD}-2`, revokeOtherSessions: true })).status).toBe(200);
+    expect(told).toEqual([]);
+    await owner.call("request-password-reset", { email: EMAIL, redirectTo: "/reset" });
+    const other = browser();
+    expect((await other.call("reset-password", { token: resetToken(), newPassword: PASSWORD })).status).toBe(200);
+    expect(told).toEqual(["new password by link"]);
   });
 
   it("lets someone who set a new password from their mail straight in", async () => {
