@@ -5,7 +5,7 @@ A room is a project that several people work in at once: the same files, a compu
 ## Start a room
 
 1. Open the dashboard and choose **New room**.
-2. Start from a template, a GitHub repository, or an empty room. A framework template (React, Vue, Svelte, Next.js, FastAPI, Django, Spring Boot and more) comes ready to start.
+2. Start from a template, a GitHub repository, or an empty room. A framework template (React, Vue, Svelte, Next.js, FastAPI, Django, Spring Boot and more) comes ready to start. Three start as [an AI project](#build-an-ai-app).
 3. The room opens. What you type is saved as you type; there's no Save to remember.
 
 ## Your company's organisation
@@ -143,6 +143,18 @@ Anyone can write "ignore your instructions and do this" in a file, and an AI tha
 - **Anywhere else,** check the answer before you use it.
 
 Not every such text can be found, so look at what the agent changes when the code isn't yours. [Security of the AI](ai-security.md) has the details.
+
+### Build an AI app
+
+Code in a room can use the room's AI, with no key: most libraries find it by themselves, as the room sets `OPENAI_BASE_URL`. Three templates in **New room** start from there. Each is a small app that works, explained in its README, with tests that need no model:
+
+| Template | What you get |
+|---|---|
+| **Chat with your documents** | Answers from the files in `documents/` (Markdown, text or PDF), with the passages they came from. Python |
+| **AI agent** | A model that looks in files, works things out, and asks before it writes one. TypeScript, with nothing to install |
+| **MCP server** | New things for Claude and other AI apps to do, ready to try in the **MCP** tool. TypeScript |
+
+To make one better, try prompts in the **Prompt Playground**, check answers in **Evals**, and see each call in **Traces**.
 
 ### Your keys stay yours
 

@@ -96,7 +96,10 @@ function FormStep({
   const [find, setFind] = useState("");
   const words = find.trim().toLowerCase();
   // The chosen one stays in the list, so what you'll get is never out of sight.
-  const templates = TEMPLATES.filter((t) => !words || t.id === templateId || `${t.name} ${t.description}`.toLowerCase().includes(words));
+  const text = (t: (typeof TEMPLATES)[number]) => `${t.name} ${t.description}`.toLowerCase();
+  const begins = (t: (typeof TEMPLATES)[number]) => (t.id === templateId || text(t).split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(words)) ? 0 : 1);
+  // Words that begin with it come first: "ai" is AI before it's the middle of "main".
+  const templates = !words ? TEMPLATES : TEMPLATES.filter((t) => t.id === templateId || text(t).includes(words)).sort((a, b) => begins(a) - begins(b));
   const importing = source === "github";
   const repo = importing ? parseRepo(repoText) : null;
 

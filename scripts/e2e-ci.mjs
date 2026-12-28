@@ -160,6 +160,7 @@ const SUITES = [
     "werk",
     "secret-shield",
     "ai-tricks",
+    "ai-templates",
     "security",
     "agents",
     "page-errors",

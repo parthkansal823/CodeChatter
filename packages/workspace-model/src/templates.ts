@@ -1,8 +1,12 @@
 /**
  * Starter files for each room template. Written for v2 (informed by v1's
  * templates in server/database.py), kept small: enough to run and to show
- * what the template is for, nothing to delete first.
+ * what the template is for, nothing to delete first. The AI ones are in ai-templates.ts.
  */
+import { AI_TEMPLATES } from "./ai-templates.js";
+import { lines, type TemplateFile } from "./template-lines.js";
+
+export type { TemplateFile };
 export type TemplateId =
   | "blank"
   | "python"
@@ -32,11 +36,8 @@ export type TemplateId =
   | "gin"
   | "axum"
   | "spring-boot"
-  | "laravel";
-/** A starter file; `tests` pre-fills the Tests tab for it (input and expected output). */
-export type TemplateFile = { path: string; content: string; tests?: Array<{ input: string; expected: string }> };
-
-const lines = (...rows: string[]) => rows.join("\n") + "\n";
+  | "laravel"
+  | keyof typeof AI_TEMPLATES;
 
 const RESEARCH_NOTEBOOK = JSON.stringify(
   {
@@ -55,6 +56,7 @@ const RESEARCH_NOTEBOOK = JSON.stringify(
 );
 
 export const TEMPLATE_FILES: Record<TemplateId, TemplateFile[]> = {
+  ...AI_TEMPLATES,
   blank: [
     {
       path: "README.md",

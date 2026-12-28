@@ -110,7 +110,7 @@ Some suites aren't in that list, because they need more than the dev stack. Each
 | `egress`, `any-language` (`apps/runner/test`) | The internet |
 | `rag`, `evals`, `automation-ai-steps` (`apps/runner/test`) | A real model |
 | `github-import`, `source-control`, `pull-requests` (`apps/web/test`) | GitHub, which allows 60 requests an hour without a token |
-| `templates` (`apps/web/test`) | Time: it starts every framework template |
+| `templates` (`apps/web/test`) | Time: it starts every framework template. The AI ones are in `ai-templates`, which CI runs |
 
 Run one by itself like this:
 

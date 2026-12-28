@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { BASE, check, finish, launch } from "./browser.mjs";
 
 /**
- * Each template: its name in the New room dialog, its dev server's port, and what its preview shows. `cold`:
+ * Each template: its name in the New room dialog, its dev server's port, and what its preview shows. (The AI ones have more to
+ * check, in ai-templates.e2e.mjs.) `cold`:
  * never warm (Go's, Cargo's and Maven's downloads live in the home folder, not the workspace the cache keeps).
  */
 const CASES = [
