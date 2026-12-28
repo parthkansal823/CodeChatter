@@ -7,20 +7,21 @@ import { TextDiffView } from "@/components/room/editor/text-diff-view";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 
-import { gitRequest, useGitStatus } from "./sandbox-git";
+import { gitKey, gitRequest, roomPath, useGitStatus } from "./sandbox-git";
 
 /**
  * A file as it is in the sandbox repository's last commit (read-only) beside the room's
  * live file, which can be edited here. A file that's new since that commit has nothing on
  * the left; a binary one is named, not compared.
  */
-export function GitDiffView({ path, onClose }: { path: string; onClose: () => void }) {
+export function GitDiffView({ repository, path: inside, onClose }: { repository: string; path: string; onClose: () => void }) {
   const { room, doc } = useRoom();
-  const status = useGitStatus(false).data;
+  const path = roomPath(repository, inside);
+  const status = useGitStatus(repository, false).data;
   const head = status?.repo ? status.head : null;
   const shown = useQuery({
-    queryKey: ["sandbox-git", room.id, "show", path, head],
-    queryFn: () => gitRequest(room.id, doc, { op: "show", path, at: "head" }),
+    queryKey: [...gitKey(room.id, repository, "show"), inside, head],
+    queryFn: () => gitRequest(room.id, doc, repository, { op: "show", path: inside, at: "head" }),
     staleTime: 30_000,
     retry: false,
   });

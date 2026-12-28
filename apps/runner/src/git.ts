@@ -1,19 +1,21 @@
 import type { GitAuthor, GitBranch, GitChange, GitCommit, GitMark, GitRequest, GitResponse, GitStatus } from "@codechatter/contracts";
 
 import { Collector, ended } from "./databases.js";
+import { FIND_REPOSITORIES, parseRepositories } from "./git-repositories.js";
 import { JAIL } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
 import { exitCodeOnceEnded, type RoomSandbox } from "./sandbox.js";
 
 /**
  * Git in the room's sandbox (the Source Control view's "Git in the sandbox"): the
- * repository at /workspace, which the room's files are synced into. `.git` stays in the
+ * repository at /workspace, which the room's files are synced into, or one in a folder
+ * of it (git-repositories.ts finds them). `.git` stays in the
  * sandbox's volume (the sync never carries it), and whatever git changes in the files,
  * such as a branch switch or a discard, reaches the room through the sync like any
  * program's writes.
  *
  * Only these operations run, each a fixed argument list (no shell, paths after `--`),
- * inside the jail like a Run. Hooks and fsmonitor are off, and paths are literal, so
+ * inside the jail like a Run, and never outside its repository. Hooks and fsmonitor are off, and paths are literal, so
  * a room's files can't make the panel run anything; the API asks for Run rights anyway,
  * since a repository's own config (filters) can run commands.
  */
@@ -28,7 +30,6 @@ const MAX_SHOW = 1_000_000;
 const FLAGS = [
   "-c", "core.hooksPath=/dev/null",
   "-c", "core.fsmonitor=false",
-  "-c", "safe.directory=/workspace",
   "-c", "core.quotePath=false",
   "-c", "color.ui=never",
   "--no-pager",
@@ -46,20 +47,36 @@ const EXCLUDE = [
 
 type Output = { code: number | null; stdout: Buffer; stderr: string };
 
-async function exec(sandbox: RoomSandbox, script: string, args: string[], env: string[] = []): Promise<Output> {
-  const handle = await sandbox.exec([JAIL, "sh", "-c", `cd /workspace || exit 1; ${script}`, "cc-git", ...args], { tty: false, stdin: false, env: [...ENV, ...env] });
+/** Where git runs: the room's sandbox, and the repository's folder in it ("" is the top one). */
+type Place = { sandbox: RoomSandbox; folder: string };
+/** The folder isn't there, or is somewhere else through a link. */
+const NOT_THERE = 90;
+
+/**
+ * Runs `script` in the repository's folder, once that's sure to be the folder it says it is: a link could lead out of the room. git doesn't look for a
+ * repository above it either, so a folder that has none is never taken for part of the one around it.
+ */
+async function exec({ sandbox, folder }: Place, script: string, args: string[], env: string[] = []): Promise<Output> {
+  const path = folder ? `/workspace/${folder}` : "/workspace";
+  const start = `cd /workspace && top=$(pwd -P) || exit 1; cd "./$CC_GIT_FOLDER" 2>/dev/null && [ "$(pwd -P)" = "$top${folder ? "/$CC_GIT_FOLDER" : ""}" ] || exit ${NOT_THERE}`;
+  const handle = await sandbox.exec([JAIL, "sh", "-c", `${start}; ${script}`, "cc-git", ...args], {
+    tty: false,
+    stdin: false,
+    env: [...ENV, `CC_GIT_FOLDER=${folder}`, `GIT_CEILING_DIRECTORIES=${path.slice(0, path.lastIndexOf("/")) || "/"}`, ...env],
+  });
   const stdout = new Collector(MAX_OUTPUT);
   const stderr = new Collector(64 * 1024);
   handle.demux(stdout, stderr);
   await ended(handle.stream);
   const code = await exitCodeOnceEnded(handle);
   handle.stream.destroy();
+  if (code === NOT_THERE) throw new GitError(`There's no folder called ${folder} in the sandbox any more.`);
   return { code, stdout: stdout.bytes(), stderr: stderr.text() };
 }
 
 /** `git <args>`, with the panel's flags; throws its message unless it exits with one of `ok`. */
-async function git(sandbox: RoomSandbox, args: string[], options: { env?: string[]; ok?: number[] } = {}): Promise<Output> {
-  const out = await exec(sandbox, `exec timeout ${SECONDS} git "$@"`, [...FLAGS, ...args], options.env);
+async function git(place: Place, args: string[], options: { env?: string[]; ok?: number[] } = {}): Promise<Output> {
+  const out = await exec(place, `exec timeout ${SECONDS} git -c "safe.directory=$(pwd)" "$@"`, [...FLAGS, ...args], options.env);
   if (!(options.ok ?? [0]).includes(out.code ?? -1)) throw new GitError(gitMessage(out.stderr) || `git ${args[0]} failed.`);
   return out;
 }
@@ -76,12 +93,13 @@ export function gitMessage(stderr: string): string {
 
 const mark = (c: string): GitMark | null => (c === "." ? null : (["M", "A", "D", "R", "C", "T"] as const).find((m) => m === c) ?? "M");
 
-/** `git status --porcelain=v2 --branch -z --untracked-files=all`. */
-export function parseStatus(raw: string): { branch: string | null; head: string | null; changes: GitChange[] } {
+/** `git status --porcelain=v2 --branch -z --untracked-files=all`. `inside` are repositories in this one's folders, which have histories of their own. */
+export function parseStatus(raw: string): { branch: string | null; head: string | null; changes: GitChange[]; inside: string[] } {
   const parts = raw.split("\0");
   let branch: string | null = null;
   let head: string | null = null;
   const changes: GitChange[] = [];
+  const inside: string[] = [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]!;
     if (!part) continue;
@@ -99,11 +117,13 @@ export function parseStatus(raw: string): { branch: string | null; head: string 
       changes.push({ path: fields.slice(9).join(" "), from: parts[++i] ?? null, staged: mark(fields[1]![0]!), unstaged: mark(fields[1]![1]!), conflict: false });
     } else if (part.startsWith("u ")) {
       changes.push({ path: part.split(" ").slice(10).join(" "), from: null, staged: null, unstaged: "M", conflict: true });
+    } else if (part.startsWith("? ") && part.endsWith("/")) {
+      inside.push(part.slice(2, -1));
     } else if (part.startsWith("? ")) {
       changes.push({ path: part.slice(2), from: null, staged: null, unstaged: "?", conflict: false });
     }
   }
-  return { branch, head, changes };
+  return { branch, head, changes, inside };
 }
 
 const LOG_FORMAT = "%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%s%x1e";
@@ -120,24 +140,27 @@ export function parseLog(raw: string): GitCommit[] {
     });
 }
 
-async function status(sandbox: RoomSandbox): Promise<GitStatus> {
-  const out = await git(sandbox, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], { ok: [0, 128] });
-  if (out.code === 128) {
-    if (/not a git repository/i.test(out.stderr)) return { repo: false };
-    throw new GitError(gitMessage(out.stderr));
-  }
-  const parsed = parseStatus(out.stdout.toString("utf8"));
+async function readStatus(place: Place): Promise<ReturnType<typeof parseStatus> | null> {
+  const out = await git(place, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], { ok: [0, 128] });
+  if (out.code !== 128) return parseStatus(out.stdout.toString("utf8"));
+  if (/not a git repository/i.test(out.stderr)) return null;
+  throw new GitError(gitMessage(out.stderr));
+}
+
+async function status(place: Place): Promise<GitStatus> {
+  const parsed = await readStatus(place);
+  if (!parsed) return { repo: false };
   return { repo: true, branch: parsed.branch, head: parsed.head, changes: parsed.changes.slice(0, MAX_CHANGES), more: Math.max(0, parsed.changes.length - MAX_CHANGES) };
 }
 
-async function requireRepo(sandbox: RoomSandbox): Promise<Extract<GitStatus, { repo: true }>> {
-  const now = await status(sandbox);
-  if (!now.repo) throw new GitError("This room's sandbox has no git repository yet. Initialise one first.");
+async function requireRepo(place: Place): Promise<Extract<GitStatus, { repo: true }>> {
+  const now = await status(place);
+  if (!now.repo) throw new GitError(place.folder ? `${place.folder} isn't a git repository any more.` : "This room's sandbox has no git repository yet. Initialise one first.");
   return now;
 }
 
-async function hasHead(sandbox: RoomSandbox): Promise<boolean> {
-  return (await git(sandbox, ["rev-parse", "-q", "--verify", "HEAD"], { ok: [0, 1, 128] })).code === 0;
+async function hasHead(place: Place): Promise<boolean> {
+  return (await git(place, ["rev-parse", "-q", "--verify", "HEAD"], { ok: [0, 1, 128] })).code === 0;
 }
 
 function authorEnv(author: GitAuthor | undefined): string[] {
@@ -150,33 +173,38 @@ function authorEnv(author: GitAuthor | undefined): string[] {
  * (the caller flushes the sync), and file changes git makes come back through it.
  */
 export async function runGit(session: RoomSession, request: GitRequest, author?: GitAuthor): Promise<GitResponse> {
-  const { sandbox } = session;
+  const place: Place = { sandbox: session.sandbox, folder: "repository" in request ? (request.repository ?? "") : "" };
   switch (request.op) {
+    case "repositories": {
+      const out = await exec(place, `timeout ${SECONDS} sh -c "$1"`, [FIND_REPOSITORIES]);
+      return { op: "repositories", repositories: parseRepositories(out.stdout.toString("utf8")) };
+    }
+
     case "status":
-      return { op: "status", status: await status(sandbox) };
+      return { op: "status", status: await status(place) };
 
     case "init": {
-      if (!(await status(sandbox)).repo) {
-        await git(sandbox, ["init", "-q", "-b", request.branch]);
-        await exec(sandbox, 'printf "%s\\n" "# Left in the sandbox by the room\'s file sync (CodeChatter)" "$@" >> .git/info/exclude', EXCLUDE);
+      if (!(await status(place)).repo) {
+        await git(place, ["init", "-q", "-b", request.branch]);
+        await exec(place, 'printf "%s\\n" "# Left in the sandbox by the room\'s file sync (CodeChatter)" "$@" >> .git/info/exclude', EXCLUDE);
       }
-      return { op: "init", status: await status(sandbox) };
+      return { op: "init", status: await status(place) };
     }
 
     case "stage":
-      await requireRepo(sandbox);
-      await git(sandbox, ["add", "-A", "--", ...request.paths]);
-      return { op: "stage", status: await status(sandbox) };
+      await requireRepo(place);
+      await git(place, ["add", "-A", "--", ...request.paths]);
+      return { op: "stage", status: await status(place) };
 
     case "unstage":
-      await requireRepo(sandbox);
-      if (await hasHead(sandbox)) await git(sandbox, ["restore", "--staged", "--", ...request.paths]);
-      else await git(sandbox, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ...request.paths]);
-      return { op: "unstage", status: await status(sandbox) };
+      await requireRepo(place);
+      if (await hasHead(place)) await git(place, ["restore", "--staged", "--", ...request.paths]);
+      else await git(place, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ...request.paths]);
+      return { op: "unstage", status: await status(place) };
 
     case "discard": {
-      const now = await requireRepo(sandbox);
-      const head = await hasHead(sandbox);
+      const now = await requireRepo(place);
+      const head = await hasHead(place);
       const restore: string[] = [];
       const remove: string[] = [];
       for (const path of request.paths) {
@@ -190,27 +218,32 @@ export async function runGit(session: RoomSession, request: GitRequest, author?:
         } else restore.push(path);
       }
       if (remove.length) {
-        await git(sandbox, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ...remove]);
-        await git(sandbox, ["clean", "-f", "-q", "--", ...remove]);
+        await git(place, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ...remove]);
+        await git(place, ["clean", "-f", "-q", "--", ...remove]);
       }
-      if (restore.length) await git(sandbox, ["restore", "--source=HEAD", "--staged", "--worktree", "--", ...restore]);
-      return { op: "discard", status: await status(sandbox) };
+      if (restore.length) await git(place, ["restore", "--source=HEAD", "--staged", "--worktree", "--", ...restore]);
+      return { op: "discard", status: await status(place) };
     }
 
     case "commit": {
-      await requireRepo(sandbox);
+      await requireRepo(place);
       const env = authorEnv(author);
-      if (request.all) await git(sandbox, ["add", "-A"]);
-      const staged = await git(sandbox, ["diff", "--cached", "--quiet"], { ok: [0, 1] });
+      if (request.all) {
+        const inside = (await readStatus(place))?.inside ?? [];
+        await git(place, ["add", "-A"]);
+        // git takes a repository inside this one as a bare link to its commit, which nobody asked for: "every change" is this repository's own. Only the link goes (--cached), not its files.
+        if (inside.length) await git(place, ["rm", "-r", "-f", "-q", "--cached", "--ignore-unmatch", "--", ...inside]);
+      }
+      const staged = await git(place, ["diff", "--cached", "--quiet"], { ok: [0, 1] });
       if (staged.code === 0) throw new GitError(request.all ? "Nothing to commit: no file has changed." : "Nothing to commit: stage some changes first.");
-      await git(sandbox, ["commit", "-q", "-m", request.message], { env });
-      const id = (await git(sandbox, ["rev-parse", "--short", "HEAD"])).stdout.toString("utf8").trim();
-      return { op: "commit", status: await status(sandbox), commit: id };
+      await git(place, ["commit", "-q", "-m", request.message], { env });
+      const id = (await git(place, ["rev-parse", "--short", "HEAD"])).stdout.toString("utf8").trim();
+      return { op: "commit", status: await status(place), commit: id };
     }
 
     case "show": {
-      await requireRepo(sandbox);
-      const out = await git(sandbox, ["show", `${request.at === "head" ? "HEAD" : ""}:${request.path}`], { ok: [0, 128] });
+      await requireRepo(place);
+      const out = await git(place, ["show", `${request.at === "head" ? "HEAD" : ""}:${request.path}`], { ok: [0, 128] });
       if (out.code !== 0) return { op: "show", path: request.path, text: null, binary: false };
       const bytes = out.stdout;
       if (bytes.subarray(0, 8192).includes(0) || bytes.length > MAX_SHOW) return { op: "show", path: request.path, text: null, binary: true };
@@ -218,15 +251,15 @@ export async function runGit(session: RoomSession, request: GitRequest, author?:
     }
 
     case "log": {
-      await requireRepo(sandbox);
-      if (!(await hasHead(sandbox))) return { op: "log", commits: [] };
-      const out = await git(sandbox, ["log", `-n${request.limit}`, `--format=${LOG_FORMAT}`]);
+      await requireRepo(place);
+      if (!(await hasHead(place))) return { op: "log", commits: [] };
+      const out = await git(place, ["log", `-n${request.limit}`, `--format=${LOG_FORMAT}`]);
       return { op: "log", commits: parseLog(out.stdout.toString("utf8")) };
     }
 
     case "branches": {
-      const now = await requireRepo(sandbox);
-      const out = await git(sandbox, ["for-each-ref", "--format=%(refname:short)%1f%(objectname:short)%1f%(HEAD)", "refs/heads/"]);
+      const now = await requireRepo(place);
+      const out = await git(place, ["for-each-ref", "--format=%(refname:short)%1f%(objectname:short)%1f%(HEAD)", "refs/heads/"]);
       const branches: GitBranch[] = out.stdout
         .toString("utf8")
         .split("\n")
@@ -239,9 +272,9 @@ export async function runGit(session: RoomSession, request: GitRequest, author?:
     }
 
     case "checkout": {
-      await requireRepo(sandbox);
-      await git(sandbox, request.create ? ["switch", "-q", "-c", request.branch] : ["switch", "-q", request.branch]);
-      return { op: "checkout", status: await status(sandbox) };
+      await requireRepo(place);
+      await git(place, request.create ? ["switch", "-q", "-c", request.branch] : ["switch", "-q", request.branch]);
+      return { op: "checkout", status: await status(place) };
     }
   }
 }

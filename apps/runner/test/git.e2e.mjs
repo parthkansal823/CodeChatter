@@ -4,6 +4,7 @@
  *   - who may use it;
  *   - init, stage, commit (by the signed-in person), show, log, branches;
  *   - a branch switch and a discard changing the room's files for everyone;
+ *   - repositories in folders: found, each with its own changes and history, and no way out of them;
  *   - and the errors people meet.
  * The room is deleted at the end, its sandbox and repository with it.
  * From apps/runner: node --env-file=../../.env test/git.e2e.mjs
@@ -16,6 +17,7 @@ import * as Y from "yjs";
 
 const APP = process.env.APP_URL ?? "http://localhost:8080";
 const COLLAB = process.env.COLLAB_INTERNAL_URL ?? "ws://127.0.0.1:4100";
+const RUNNER = process.env.RUNNER_URL ?? "http://127.0.0.1:4200";
 const SECRET = process.env.SERVICE_SECRET;
 if (!SECRET) throw new Error("SERVICE_SECRET missing (run with --env-file=../../.env)");
 
@@ -135,6 +137,51 @@ try {
   const discard = await git({ op: "discard", paths: ["app.py"] });
   const restored = await waitFor(() => textOf(doc, findByPath(doc, "app.py")?.id ?? "")?.toString() === 'print("v1")\n');
   record("discardPutsTheRoomBack", discard.status === 200 && restored, JSON.stringify(discard.body).slice(0, 120));
+
+  // A frontend and a backend, each a repository of its own, inside the room's.
+  for (const name of ["web", "api"]) createFileAtPath(doc, `${name}/main.txt`, `${name} v1\n`, null);
+  const start = { stateVector: stateVector() };
+  await git({ op: "status", ...start });
+  const none = await git({ op: "status", repository: "web" });
+  record("aFolderIsNotTheRepositoryAroundIt", none.body?.status?.repo === false, JSON.stringify(none.body).slice(0, 120));
+  const inits = [await git({ op: "init", repository: "web" }), await git({ op: "init", repository: "api", branch: "trunk" })];
+  record("eachFolderGetsItsOwn", inits.every((made) => made.body?.status?.repo && made.body.status.changes.map((c) => c.path).join() === "main.txt"), JSON.stringify(inits.map((i) => i.body)).slice(0, 160));
+  const listed = await git({ op: "repositories" });
+  record("theyAreFound", JSON.stringify(listed.body?.repositories) === JSON.stringify([{ folder: "", branch: "main" }, { folder: "api", branch: "trunk" }, { folder: "web", branch: "main" }]), JSON.stringify(listed.body));
+  await git({ op: "stage", repository: "web", paths: ["main.txt"] });
+  const ownStatus = await git({ op: "status", repository: "api" });
+  record("stagingInOneLeavesTheOther", ownStatus.body?.status?.changes?.[0]?.staged === null, JSON.stringify(ownStatus.body).slice(0, 140));
+  await git({ op: "commit", repository: "web", message: "Web's first" });
+  await git({ op: "commit", repository: "api", message: "API's first", all: true });
+  const logs = await Promise.all(["web", "api"].map(async (repository) => (await git({ op: "log", repository })).body?.commits?.map((c) => c.subject)));
+  record("eachHasItsOwnHistory", JSON.stringify(logs) === JSON.stringify([["Web's first"], ["API's first"]]), JSON.stringify(logs));
+  setText(textOf(doc, findByPath(doc, "web/main.txt").id), "web v2\n");
+  createFileAtPath(doc, "top.txt", "the room's own\n", null);
+  const webChange = await git({ op: "status", repository: "web", stateVector: stateVector() });
+  record("anEditShowsInItsRepository", webChange.body?.status?.changes?.map((c) => `${c.path} ${c.unstaged}`).join() === "main.txt M", JSON.stringify(webChange.body).slice(0, 140));
+  const topChange = await git({ op: "commit", message: "The room's own file", all: true });
+  const topFiles = (await git({ op: "show", path: "top.txt" })).body?.text;
+  record("commitAllTakesNoOtherRepository", topChange.body?.status?.changes?.length === 0 && topFiles === "the room's own\n" && (await git({ op: "show", path: "web" })).body?.text === null, JSON.stringify(topChange.body).slice(0, 140));
+  await git({ op: "discard", repository: "web", paths: ["main.txt"] });
+  record("discardingInOnePutsItBack", await waitFor(() => textOf(doc, findByPath(doc, "web/main.txt")?.id ?? "")?.toString() === "web v1\n"));
+
+  // No way out of one: by its path, by a file's, or through a link.
+  const ways = [await git({ op: "status", repository: "../etc" }), await git({ op: "status", repository: "/etc" }), await git({ op: "stage", repository: "web", paths: ["../api/main.txt"] })];
+  record("pathsOutOfARepositoryRefused", ways.every((way) => way.status === 400), ways.map((way) => way.status).join());
+  createFileAtPath(doc, "links.sh", "ln -s /tmp out && mkdir -p /tmp/elsewhere && git init -q /tmp/elsewhere && ln -s ../api web/other && echo linked", null);
+  const ran = await fetch(`${RUNNER}/rooms/${roomId}/runs`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${signServiceToken(SECRET, { aud: "runner", sub: roomId, uid: me.user.id, name: "E2E" })}`, "content-type": "application/json" },
+    body: JSON.stringify({ path: "links.sh", stateVector: stateVector() }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!/linked/.test(await ran.text())) throw new Error("the links weren't made");
+  const linked = [await git({ op: "status", repository: "out/elsewhere" }), await git({ op: "init", repository: "out" })];
+  record("aLinkOutIsNotFollowed", linked.every((way) => way.status === 409 && /no folder called/.test(JSON.stringify(way.body))), JSON.stringify(linked.map((way) => way.body)).slice(0, 160));
+  const through = await git({ op: "stage", repository: "web", paths: ["other/main.txt"] });
+  record("norThroughAFilesPath", through.status === 409, JSON.stringify(through.body).slice(0, 140));
+  const missing = await git({ op: "status", repository: "nowhere" });
+  record("aFolderThatIsGoneSaysSo", missing.status === 409 && /nowhere/.test(JSON.stringify(missing.body)), JSON.stringify(missing.body).slice(0, 140));
 
   // The errors people meet.
   const nothing = await git({ op: "commit", message: "Nothing here" });

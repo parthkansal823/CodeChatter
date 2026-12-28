@@ -294,8 +294,12 @@ export function Explorer({ activeFileId, onOpen, draft, onDraft: setDraft }: { a
 
 function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: TreeCtx }) {
   const isFolder = node.kind === "folder";
-  const open = ctx.expanded.has(node.id);
+  // A closed folder opens while something new in it is being named.
+  const open = ctx.expanded.has(node.id) || ctx.draft?.parentId === node.id;
   const active = node.id === ctx.activeFileId;
+  // What a menu item does waits until the menu has closed: a closing menu gives the focus back to its row,
+  // which would take it from the name being typed and end it.
+  const afterMenu = useRef<(() => void) | null>(null);
 
   const row = (
     <div
@@ -354,19 +358,28 @@ function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Tre
       {ctx.editable ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
-          <ContextMenuContent className="w-48">
+          <ContextMenuContent
+            className="w-48"
+            onCloseAutoFocus={(event) => {
+              const next = afterMenu.current;
+              if (!next) return;
+              afterMenu.current = null;
+              event.preventDefault();
+              next();
+            }}
+          >
             {isFolder && (
               <>
-                <ContextMenuItem onSelect={() => ctx.setDraft({ kind: "file", parentId: node.id })}>
+                <ContextMenuItem onSelect={() => (afterMenu.current = () => ctx.setDraft({ kind: "file", parentId: node.id }))}>
                   <FilePlus2 className="size-4" /> New file
                 </ContextMenuItem>
-                <ContextMenuItem onSelect={() => ctx.setDraft({ kind: "folder", parentId: node.id })}>
+                <ContextMenuItem onSelect={() => (afterMenu.current = () => ctx.setDraft({ kind: "folder", parentId: node.id }))}>
                   <FolderPlus className="size-4" /> New folder
                 </ContextMenuItem>
                 <ContextMenuSeparator />
               </>
             )}
-            <ContextMenuItem onSelect={() => ctx.setRenaming(node.id)}>
+            <ContextMenuItem onSelect={() => (afterMenu.current = () => ctx.setRenaming(node.id))}>
               <Pencil className="size-4" /> Rename
             </ContextMenuItem>
             <ContextMenuItem className="text-destructive focus:text-destructive" onSelect={() => trash(ctx.doc, node.id)}>

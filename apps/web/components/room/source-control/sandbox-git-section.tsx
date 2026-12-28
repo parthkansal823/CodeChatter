@@ -1,9 +1,9 @@
 "use client";
 
-import type { GitChange, GitStatus } from "@codechatter/contracts";
-import { findByPath } from "@codechatter/workspace-model";
+import type { GitChange, GitRepository, GitStatus } from "@codechatter/contracts";
+import { findByPath, listTree, type TreeNode } from "@codechatter/workspace-model";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, GitBranch, GitBranchPlus, Minus, Plus, Undo2 } from "lucide-react";
+import { ChevronRight, FolderGit2, FolderPlus, GitBranch, GitBranchPlus, Minus, Plus, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -28,7 +28,7 @@ import { ApiError } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { gitKey, gitRequest, useGitApply, useGitStatus } from "./sandbox-git";
+import { gitKey, gitRequest, roomPath, useGitApply, useGitStatus, useRepositories } from "./sandbox-git";
 
 const OPEN_KEY = "cc:sandbox-git-open";
 const MARK_LABEL: Record<string, string> = { M: "changed", A: "added", D: "deleted", R: "renamed", C: "copied", T: "type changed", "?": "new" };
@@ -45,7 +45,7 @@ function readOpen(fallback: boolean): boolean {
 
 /**
  * The Source Control view's "Git in the sandbox": a real git repository at the room's top
- * folder, kept in its sandbox. Stage, commit (as you), branch and look back through its
+ * folder or in a folder of it, kept in its sandbox. With more than one, a chooser says which. Stage, commit (as you), branch and look back through its
  * history; a branch switch or a discard changes the room's files for everyone, through
  * the sandbox's file sync. Needs Run rights (git runs in the sandbox); changes need edit
  * rights too. Collapsed by default in a room that's on GitHub, whose own section is above.
@@ -82,11 +82,117 @@ export function SandboxGitSection({ onGitHub }: { onGitHub: boolean }) {
   );
 }
 
+/** Where a repository can be made: the room's folders, as deep as they're looked for (the runner's git-repositories.ts). */
+function foldersOf(tree: TreeNode[], depth = 3): string[] {
+  return tree.flatMap((node) => (node.kind === "folder" ? [node.path, ...(depth > 1 ? foldersOf(node.children, depth - 1) : [])] : []));
+}
+
+const TOP = "The room's top folder";
+/** The repository's and the branch's choosers: an icon, then the name beside it. */
+const PICKER = "min-w-0 flex-1 text-xs data-[size=sm]:h-7 *:data-[slot=select-value]:flex-1";
+
 function Body() {
-  const { room, doc, can } = useRoom();
-  const status = useGitStatus(true);
-  const apply = useGitApply();
+  const { can } = useRoom();
+  const { repositories, repository, loading, choose, reload } = useRepositories();
+  const [making, setMaking] = useState(false);
   const editable = can("files.edit");
+  const made = async (folder: string) => {
+    await reload();
+    choose(folder);
+    setMaking(false);
+  };
+  if (loading) return <p className="px-3 pb-2 text-xs text-muted-foreground">Checking the sandbox…</p>;
+  return (
+    <>
+      {repositories.length > 0 && (editable || repositories.length > 1) && (
+        <div className="flex min-w-0 items-center gap-1 px-3 pb-2">
+          {repositories.length > 1 ? (
+            <Select value={repository || "."} onValueChange={(folder) => choose(folder === "." ? "" : folder)}>
+              <SelectTrigger size="sm" aria-label="Repository" title="Which repository this shows" className={PICKER}>
+                <FolderGit2 className="size-3.5" />
+                <SelectValue>
+                  <span className="truncate">{repository || TOP}</span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {repositories.map(({ folder, branch }) => (
+                  <SelectItem key={folder} value={folder || "."}>
+                    {folder || TOP}
+                    <span className="ml-2 text-muted-foreground">{branch ?? "no branch"}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+              <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{repository || TOP}</span>
+            </span>
+          )}
+          {editable && (
+            <Button variant="outline" size="icon-sm" aria-label="New repository in a folder" title="New repository in a folder" aria-expanded={making} className="size-7 shrink-0" onClick={() => setMaking(!making)}>
+              <FolderPlus />
+            </Button>
+          )}
+        </div>
+      )}
+      {making && <NewRepository repositories={repositories} onMade={made} onClose={() => setMaking(false)} />}
+      {/* Another repository starts afresh: no message or branch name from the last one. */}
+      <Panel key={repository} repository={repository} editable={editable} onMake={() => setMaking(true)} onMade={made} />
+    </>
+  );
+}
+
+/** Makes a repository in one of the room's folders that has none. */
+function NewRepository({ repositories, onMade, onClose }: { repositories: GitRepository[]; onMade: (folder: string) => Promise<void>; onClose: () => void }) {
+  const { room, doc } = useRoom();
+  const [folder, setFolder] = useState("");
+  const [busy, setBusy] = useState(false);
+  const taken = new Set(repositories.map((each) => each.folder));
+  const folders = foldersOf(listTree(doc)).filter((each) => !taken.has(each));
+  if (folders.length === 0) return <p className="px-3 pb-2 text-xs text-muted-foreground">{taken.size > 1 ? "Every folder here has its repository." : "There's no folder here yet. Make one in Files first."}</p>;
+  const make = async () => {
+    setBusy(true);
+    try {
+      await gitRequest(room.id, doc, folder, { op: "init" });
+      toast.success(`Made a git repository in ${folder}, on main.`);
+      await onMade(folder);
+    } catch (error) {
+      toast.error(message(error, "Git couldn't do that."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="grid gap-1.5 px-3 pb-3">
+      <Select value={folder} onValueChange={setFolder}>
+        <SelectTrigger size="sm" aria-label="Folder for the new repository" className="w-full min-w-0 text-xs data-[size=sm]:h-7">
+          <SelectValue placeholder="Choose a folder" />
+        </SelectTrigger>
+        <SelectContent>
+          {folders.map((each) => (
+            <SelectItem key={each} value={each}>
+              {each}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <div className="flex justify-end gap-1.5">
+        <Button size="xs" variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button size="xs" disabled={!folder || busy} onClick={() => void make()}>
+          {busy ? "Making…" : "Make repository"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Panel({ repository, editable, onMake, onMade }: { repository: string; editable: boolean; onMake: () => void; onMade: (folder: string) => Promise<void> }) {
+  const { room, doc } = useRoom();
+  const status = useGitStatus(repository, true);
+  const apply = useGitApply(repository);
   const [busy, setBusy] = useState<string | null>(null);
 
   const run = async (what: string, action: () => Promise<{ status: GitStatus }>, options: { history?: boolean; done?: string } = {}) => {
@@ -122,26 +228,34 @@ function Body() {
           Keep a git history of this room in its sandbox: commit, branch and compare, here or with <span className="font-mono">git</span> in a terminal.
         </p>
         {editable && (
-          <Button
-            size="sm"
-            className="justify-self-start"
-            disabled={busy !== null}
-            onClick={() => void run("init", () => gitRequest(room.id, doc, { op: "init" }), { done: "Made a git repository on main." })}
-          >
-            {busy === "init" ? "Initialising…" : "Initialise a repository"}
-          </Button>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => void run("init", () => gitRequest(room.id, doc, repository, { op: "init" }), { done: "Made a git repository on main." }).then((ok) => (ok ? onMade(repository) : undefined))}
+            >
+              {busy === "init" ? "Initialising…" : "Initialise a repository"}
+            </Button>
+            {!repository && (
+              <Button size="sm" variant="ghost" disabled={busy !== null} onClick={onMake}>
+                In a folder…
+              </Button>
+            )}
+          </div>
         )}
       </div>
     );
-  return <Repo status={now} busy={busy} editable={editable} run={run} />;
+  return <Repo repository={repository} status={now} busy={busy} editable={editable} run={run} />;
 }
 
 function Repo({
+  repository,
   status,
   busy,
   editable,
   run,
 }: {
+  repository: string;
   status: Extract<GitStatus, { repo: true }>;
   busy: string | null;
   editable: boolean;
@@ -155,14 +269,14 @@ function Repo({
   const [historyOpen, setHistoryOpen] = useState(false);
   const messageId = useId();
   const branches = useQuery({
-    queryKey: gitKey(room.id, "branches"),
-    queryFn: () => gitRequest(room.id, doc, { op: "branches" }),
+    queryKey: gitKey(room.id, repository, "branches"),
+    queryFn: () => gitRequest(room.id, doc, repository, { op: "branches" }),
     enabled: branchesWanted,
     staleTime: 10_000,
   });
   const history = useQuery({
-    queryKey: gitKey(room.id, "log"),
-    queryFn: async () => (await gitRequest(room.id, doc, { op: "log", limit: 15 })).commits,
+    queryKey: gitKey(room.id, repository, "log"),
+    queryFn: async () => (await gitRequest(room.id, doc, repository, { op: "log", limit: 15 })).commits,
     enabled: historyOpen,
     staleTime: 10_000,
   });
@@ -178,7 +292,7 @@ function Repo({
     const ok = await run(
       "commit",
       async () => {
-        const result = await gitRequest(room.id, doc, { op: "commit", message: text, all });
+        const result = await gitRequest(room.id, doc, repository, { op: "commit", message: text, all });
         made = result.commit;
         return result;
       },
@@ -191,7 +305,7 @@ function Repo({
   };
 
   const switchTo = (branch: string, create: boolean) =>
-    run(create ? "branch" : "switch", () => gitRequest(room.id, doc, { op: "checkout", branch, create }), {
+    run(create ? "branch" : "switch", () => gitRequest(room.id, doc, repository, { op: "checkout", branch, create }), {
       history: true,
       done: create ? `Made ${branch} and switched to it.` : `Switched to ${branch}. The room's files now follow it.`,
     });
@@ -205,7 +319,7 @@ function Repo({
           onValueChange={(branch) => branch && branch !== status.branch && void switchTo(branch, false)}
           disabled={!editable || !idle}
         >
-          <SelectTrigger size="sm" aria-label="Sandbox branch" className="min-w-0 flex-1 text-xs data-[size=sm]:h-7" title="Switch branch">
+          <SelectTrigger size="sm" aria-label="Sandbox branch" className={PICKER} title="Switch branch">
             <GitBranch className="size-3.5" />
             <SelectValue placeholder={status.head ? `Detached at ${status.head}` : "No commits yet"}>
               {status.branch && <span className="truncate">{status.branch}</span>}
@@ -288,20 +402,22 @@ function Repo({
 
       {staged.length > 0 && (
         <ChangeList
+          repository={repository}
           title="Staged"
           changes={staged}
           side="staged"
           editable={editable && idle}
-          action={{ label: "Unstage", icon: <Minus />, run: (paths) => void run("unstage", () => gitRequest(room.id, doc, { op: "unstage", paths })) }}
+          action={{ label: "Unstage", icon: <Minus />, run: (paths) => void run("unstage", () => gitRequest(room.id, doc, repository, { op: "unstage", paths })) }}
         />
       )}
       <ChangeList
+        repository={repository}
         title="Changes"
         changes={unstaged}
         side="unstaged"
         editable={editable && idle}
         empty={status.changes.length === 0 ? `Nothing changed since ${status.head ?? "the start"}.` : "Everything is staged."}
-        action={{ label: "Stage", icon: <Plus />, run: (paths) => void run("stage", () => gitRequest(room.id, doc, { op: "stage", paths })) }}
+        action={{ label: "Stage", icon: <Plus />, run: (paths) => void run("stage", () => gitRequest(room.id, doc, repository, { op: "stage", paths })) }}
         onDiscard={(changes) => setDiscarding(changes)}
       />
       {status.more > 0 && <p className="text-muted-foreground">…and {status.more} more changes not shown.</p>}
@@ -353,7 +469,7 @@ function Repo({
               onClick={() => {
                 const paths = (discarding ?? []).map((change) => change.path);
                 setDiscarding(null);
-                if (paths.length) void run("discard", () => gitRequest(room.id, doc, { op: "discard", paths }), { done: paths.length === 1 ? `Discarded ${paths[0]}.` : `Discarded ${paths.length} changes.` });
+                if (paths.length) void run("discard", () => gitRequest(room.id, doc, repository, { op: "discard", paths }), { done: paths.length === 1 ? `Discarded ${paths[0]}.` : `Discarded ${paths.length} changes.` });
               }}
             >
               Discard
@@ -366,6 +482,7 @@ function Repo({
 }
 
 function ChangeList({
+  repository,
   title,
   changes,
   side,
@@ -374,6 +491,7 @@ function ChangeList({
   action,
   onDiscard,
 }: {
+  repository: string;
   title: string;
   changes: GitChange[];
   side: "staged" | "unstaged";
@@ -418,8 +536,8 @@ function ChangeList({
                   title={`${change.path}: compare with the last commit`}
                   className={cn("flex min-w-0 flex-1 items-center gap-1.5 text-left", deleted && "line-through")}
                   onClick={() => {
-                    if (!findByPath(doc, change.path) && !deleted) return;
-                    useEditorUi.getState().setGitDiff(change.path);
+                    if (!findByPath(doc, roomPath(repository, change.path)) && !deleted) return;
+                    useEditorUi.getState().setGitDiff({ repository, path: change.path });
                   }}
                 >
                   <FileIcon name={change.path.slice(slash + 1)} />

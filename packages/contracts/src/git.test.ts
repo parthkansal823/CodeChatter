@@ -23,4 +23,10 @@ describe("git requests", () => {
     expect(GitRequest.safeParse({ op: "push" }).success).toBe(false);
     expect(GitRequest.safeParse({ op: "stage", paths: [] }).success).toBe(false);
   });
+
+  it("names a repository by its folder in the room, and nowhere else", () => {
+    expect(GitRequest.parse({ op: "log", repository: "apps/web" })).toEqual({ op: "log", limit: 30, repository: "apps/web" });
+    expect(GitRequest.parse({ op: "repositories" })).toEqual({ op: "repositories" });
+    for (const op of ["status", "init", "branches", "log"]) for (const repository of ["", "/etc", "..", "web/../../etc", "./web", "web/", "a\nb"]) expect(GitRequest.safeParse({ op, repository }).success, `${op} ${repository}`).toBe(false);
+  });
 });

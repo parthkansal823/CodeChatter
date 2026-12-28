@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 /**
- * Git in the room's sandbox (the Source Control view's "Git in the sandbox"): a real
- * repository at the room's top folder (/workspace), kept in the sandbox (`.git` never
- * syncs into the room). The panel asks for these operations only; nothing else reaches
- * git. Paths are the room's, relative to its top folder.
+ * Git in the room's sandbox (the Source Control view's "Git in the sandbox"): real
+ * repositories, at the room's top folder (/workspace) or in folders of it, kept in the
+ * sandbox (`.git` never syncs into the room). The panel asks for these operations only;
+ * nothing else reaches git. Paths are relative to the repository's folder.
  */
 
 /** A room path for git: relative, no `..`, no control characters. */
@@ -29,21 +29,26 @@ const Paths = z.array(GitPath).min(1).max(500);
 /** The caller's Yjs state vector, so git sees every edit they had made (as Run does). */
 const StateVector = z.string().max(20_000).optional();
 
+/** Which repository: its folder in the room. Without it, the room's top folder. */
+const In = { repository: GitPath.optional() };
+
 export const GitRequest = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("status"), stateVector: StateVector }),
-  z.object({ op: z.literal("init"), branch: GitBranchName.default("main") }),
-  z.object({ op: z.literal("stage"), paths: Paths, stateVector: StateVector }),
-  z.object({ op: z.literal("unstage"), paths: Paths }),
+  /** The room's repositories, wherever they are. */
+  z.object({ op: z.literal("repositories") }),
+  z.object({ op: z.literal("status"), ...In, stateVector: StateVector }),
+  z.object({ op: z.literal("init"), ...In, branch: GitBranchName.default("main") }),
+  z.object({ op: z.literal("stage"), ...In, paths: Paths, stateVector: StateVector }),
+  z.object({ op: z.literal("unstage"), ...In, paths: Paths }),
   /** Back to the last commit: changed files as they were, new ones removed. */
-  z.object({ op: z.literal("discard"), paths: Paths }),
+  z.object({ op: z.literal("discard"), ...In, paths: Paths }),
   /** Commit what's staged; with `all`, every change first (`git add -A`). */
-  z.object({ op: z.literal("commit"), message: z.string().trim().min(1, "Write a commit message.").max(5000), all: z.boolean().default(false), stateVector: StateVector }),
+  z.object({ op: z.literal("commit"), ...In, message: z.string().trim().min(1, "Write a commit message.").max(5000), all: z.boolean().default(false), stateVector: StateVector }),
   /** A file as it is in the last commit or in the staging area, for the diff view. */
-  z.object({ op: z.literal("show"), path: GitPath, at: z.enum(["head", "index"]).default("head") }),
-  z.object({ op: z.literal("log"), limit: z.number().int().min(1).max(200).default(30) }),
-  z.object({ op: z.literal("branches") }),
+  z.object({ op: z.literal("show"), ...In, path: GitPath, at: z.enum(["head", "index"]).default("head") }),
+  z.object({ op: z.literal("log"), ...In, limit: z.number().int().min(1).max(200).default(30) }),
+  z.object({ op: z.literal("branches"), ...In }),
   /** Switch to a branch, or make it from here (`create`). */
-  z.object({ op: z.literal("checkout"), branch: GitBranchName, create: z.boolean().default(false) }),
+  z.object({ op: z.literal("checkout"), ...In, branch: GitBranchName, create: z.boolean().default(false) }),
 ]);
 export type GitRequest = z.infer<typeof GitRequest>;
 /** What the browser sends (defaults not filled in yet). */
@@ -86,10 +91,14 @@ export type GitStatus =
       more: number;
     };
 
+/** A repository in the room: its folder ("" is the room's top folder), and the branch it's on, or null when HEAD is detached. */
+export type GitRepository = { folder: string; branch: string | null };
+
 export type GitCommit = { id: string; short: string; author: string; email: string; at: string; subject: string };
 export type GitBranch = { name: string; short: string; current: boolean };
 
 export type GitResponse =
+  | { op: "repositories"; repositories: GitRepository[] }
   | { op: "status"; status: GitStatus }
   | { op: "log"; commits: GitCommit[] }
   | { op: "branches"; branches: GitBranch[]; current: string | null }

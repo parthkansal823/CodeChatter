@@ -995,7 +995,7 @@ function Workspace() {
                               onClose={() => editorUi.setRepoDiff(null)}
                             />
                           ) : editorUi.gitDiff ? (
-                            <GitDiffView path={editorUi.gitDiff} onClose={() => editorUi.setGitDiff(null)} />
+                            <GitDiffView {...editorUi.gitDiff} onClose={() => editorUi.setGitDiff(null)} />
                           ) : editorUi.historyDiff ? (
                             <HistoryDiffView
                               checkpointId={editorUi.historyDiff.checkpointId}

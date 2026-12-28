@@ -26,6 +26,9 @@ export type Overlay =
   | { kind: "palette"; page: PalettePage }
   | { kind: "pickFile"; title: string; exclude: string | null; onPick: (file: TreeNode) => void };
 
+/** A file in one of the sandbox's repositories: the repository's folder in the room ("" for the top one), and the path inside it. */
+export type GitDiff = { repository: string; path: string };
+
 /**
  * Editor chrome that isn't a document: dialogs, layout modes and follow mode.
  * Not persisted; the workspace resets it when you enter another room.
@@ -42,7 +45,7 @@ type State = {
   /** A path compared with the room's GitHub base (source-control/repo-diff-view.tsx), in place of the editor. */
   repoDiff: string | null;
   /** A path compared with the sandbox repository's last commit (source-control/git-diff-view.tsx), in place of the editor. */
-  gitDiff: string | null;
+  gitDiff: GitDiff | null;
   /** A file as it was at a checkpoint beside the live file (the History view). */
   historyDiff: { checkpointId: string; path: string } | null;
   /** The checkpoint History compares with now (null: now), kept while the view is closed. */
@@ -66,7 +69,7 @@ type State = {
   setSplitSlot: (slot: SplitSlot, fileId: string | null) => void;
   setDiff: (diff: State["diff"]) => void;
   setRepoDiff: (path: string | null) => void;
-  setGitDiff: (path: string | null) => void;
+  setGitDiff: (diff: GitDiff | null) => void;
   setHistoryDiff: (diff: { checkpointId: string; path: string } | null) => void;
   setHistoryCheckpoint: (id: string | null) => void;
   setPullRequest: (number: number | null) => void;

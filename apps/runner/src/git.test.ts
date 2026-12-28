@@ -16,9 +16,12 @@ describe("parseStatus", () => {
       "docs/before.md",
       "u UU N... 100644 100644 100644 100644 e1 e2 e3 both.txt",
       "? notes/todo.txt",
+      "? web/",
       "",
     ].join(Z);
     const status = parseStatus(raw);
+    // A repository in a folder has a history of its own.
+    expect(status.inside).toEqual(["web"]);
     expect(status.branch).toBe("main");
     expect(status.head).toBe("4f2c1d0");
     expect(status.changes).toEqual([
@@ -32,7 +35,7 @@ describe("parseStatus", () => {
   });
 
   it("knows a new repository and a detached head", () => {
-    expect(parseStatus(["# branch.oid (initial)", "# branch.head main", ""].join(Z))).toEqual({ branch: "main", head: null, changes: [] });
+    expect(parseStatus(["# branch.oid (initial)", "# branch.head main", ""].join(Z))).toEqual({ branch: "main", head: null, changes: [], inside: [] });
     expect(parseStatus(["# branch.oid 1234567890", "# branch.head (detached)", ""].join(Z)).branch).toBeNull();
   });
 });
