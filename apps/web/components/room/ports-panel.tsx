@@ -1,6 +1,6 @@
 "use client";
 
-import { PACKAGE_REGISTRIES, SANDBOX_IMAGES, type SandboxImage, type SandboxStatus } from "@codechatter/contracts";
+import { PACKAGE_REGISTRIES, SANDBOX_IMAGES, SANDBOX_SIZES, type SandboxImage, type SandboxSize, type SandboxStatus, type SizeLimits } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
@@ -28,7 +28,7 @@ const KNOWN: Record<number, string> = {
 
 /**
  * The room's sandbox at a glance: live CPU, memory, processes and disk, package
- * installs, the Android SDK for a room with an Android project, its image (base or full, where the server offers both), the ports
+ * installs, the Android SDK for a room with an Android project, its image and its size (where the server offers a choice), the ports
  * servers listen on (each opens as a live preview on its own origin), and
  * Restart for a sandbox that's stuck.
  */
@@ -100,6 +100,7 @@ export function PortsPanel({ visible }: { visible: boolean }) {
       <Installs roomId={room.id} installs={data?.installs ?? null} canSwitch={can("sandbox.network")} allowed={room.policy.internet} />
       <AndroidSdk visible={visible} />
       {data?.image.offered && <ImageChoice roomId={room.id} choice={data.image.choice} canPick={can("room.manage")} />}
+      {data?.size?.large && <SizeChoice roomId={room.id} choice={data.size.choice} sizes={{ usual: data.size.usual, large: data.size.large }} canPick={can("room.manage")} />}
 
       <h3 className="mt-5 mb-2 text-xs font-medium text-muted-foreground">Ports</h3>
       {!data?.running ? (
@@ -205,6 +206,63 @@ function Installs({
           !installs && (
             <span className="text-xs text-muted-foreground">The room&apos;s owner can turn them on.</span>
           )
+        )}
+      </div>
+    </section>
+  );
+}
+
+const SIZES: Record<SandboxSize, string> = { usual: "Usual", large: "Large" };
+
+function limitsOf({ memoryMb, cpus }: SizeLimits): string {
+  const memory = memoryMb < 1024 ? `${memoryMb} MB` : `${Math.round((memoryMb / 1024) * 10) / 10} GB`;
+  return `${memory} of memory and ${cpus} ${cpus === 1 ? "processor" : "processors"}`;
+}
+
+/** How large the room's sandbox is, when this server has a larger size: the owner picks, and the sandbox restarts into it, files kept. */
+function SizeChoice({ roomId, choice, sizes, canPick }: { roomId: string; choice: SandboxSize; sizes: Record<SandboxSize, SizeLimits>; canPick: boolean }) {
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: (size: SandboxSize) => api(`/api/rooms/${roomId}/sandbox/size`, { method: "PUT", json: { size } }),
+    onSuccess: (_, size) => {
+      toast.success(`The sandbox restarted with ${limitsOf(sizes[size])}`);
+      void queryClient.invalidateQueries({ queryKey: ["sandbox", roomId] });
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.detail : "Couldn't change the sandbox's size."),
+  });
+  return (
+    <section aria-label="Sandbox size">
+      <h3 className="mt-5 mb-2 text-xs font-medium text-muted-foreground">Sandbox size</h3>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <p>
+            {SIZES[choice]}: {limitsOf(sizes[choice])}.
+          </p>
+          {canPick && (
+            <p className="text-xs text-muted-foreground">
+              Large is for heavy work, like building Android apps{choice === "large" ? "" : `: ${limitsOf(sizes.large)}`}. Switching restarts the sandbox; files are kept.
+            </p>
+          )}
+        </div>
+        {canPick && (
+          <div role="group" aria-label="Pick the size" className="flex gap-1">
+            {SANDBOX_SIZES.map((size) => (
+              <Button
+                key={size}
+                size="xs"
+                variant={choice === size ? "secondary" : "outline"}
+                aria-pressed={choice === size}
+                title={limitsOf(sizes[size])}
+                disabled={change.isPending || choice === size}
+                onClick={() => {
+                  if (window.confirm(`Switch the sandbox to ${limitsOf(sizes[size])}? It restarts: running programs and terminals stop. Files are kept.`))
+                    change.mutate(size);
+                }}
+              >
+                {SIZES[size]}
+              </Button>
+            ))}
+          </div>
         )}
       </div>
     </section>

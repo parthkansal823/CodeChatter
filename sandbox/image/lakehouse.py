@@ -54,7 +54,7 @@ def too_little_memory(limit, used):
     if limit is None:
         return None
     if limit < LEAST_MEMORY_MB:
-        return f"Spark needs at least {LEAST_MEMORY_MB} MB, and this room's sandbox has {limit} MB. SANDBOX_MEMORY_MB on the server sets that."
+        return f"Spark needs at least {LEAST_MEMORY_MB} MB, and this room's sandbox has {limit} MB. Its owner can pick a larger size in the Ports tab, if this server has one (SANDBOX_LARGE_MEMORY_MB, or SANDBOX_MEMORY_MB for every room)."
     free = limit - used
     if free < LEAST_MEMORY_MB:
         return f"Spark needs about {LEAST_MEMORY_MB} MB free, and this room's sandbox has {free} MB free of its {limit} MB. Another notebook's Spark may be holding it: shut down that notebook's kernel, then try again."

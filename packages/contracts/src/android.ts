@@ -18,6 +18,9 @@ export function isAndroid(files: Files): boolean {
   return hasAndroid({ read: files.read, paths: files.paths.filter((path) => /^(?:gradle\/libs\.versions\.toml|[^/]+)$/.test(path) || (/^[^/]+\/[^/]+$/.test(path) && !others.has(path.split("/")[0]!))) });
 }
 
+/** The least memory a room needs to build an Android app, in MB, a little under 1.5 GB (the room's gradle says the same: sandbox/image/gradle). */
+export const ANDROID_MEMORY_MB = 1400;
+
 /** The licence in one room: null while its sandbox isn't running, which is where it's kept. `parts` is what builds have downloaded since. */
 export type AndroidStatus = { accepted: boolean | null; parts: string[] };
 /** The licence as Google words it today, and its hash: what's accepted is the text that was shown, and no other. */

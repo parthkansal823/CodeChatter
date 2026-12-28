@@ -27,6 +27,8 @@ export interface ServiceClaims {
   sid?: string;
   /** Runner: the sandbox image the room's owner picked ("default" is the server's). */
   img?: "base" | "full" | "default";
+  /** Runner: how large the room's owner wants its sandbox. */
+  size?: "usual" | "large";
 }
 
 const PREFIX = "svc.";

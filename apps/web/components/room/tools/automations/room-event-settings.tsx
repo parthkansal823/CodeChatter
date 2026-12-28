@@ -87,6 +87,7 @@ export function exampleOf(event: RoomEventName, me: { id: string; name: string }
   if (event === "repo.pull-request") return { ...base, data: { number: 42, url: "https://github.com/you/repo/pull/42" } };
   if (event === "repo.publish") return { ...base, data: { repo: "you/repo" } };
   if (event === "room.member.approve" || event === "room.member.leave") return { ...base, data: { person: "Someone" } };
+  if (event === "sandbox.size") return { ...base, data: { size: "large" } };
   if (event === "sandbox.image") return { ...base, data: { image: "full" } };
   return { ...base, data: { name: "This room" } };
 }

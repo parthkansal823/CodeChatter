@@ -1,6 +1,6 @@
 import type Docker from "dockerode";
 
-import { WHEN_BROKE_LIMITS, type JudgeCase, type JudgeEvent, type SandboxStatus, type WhenBrokeEvent, type WhenBrokeRunnerInput } from "@codechatter/contracts";
+import { WHEN_BROKE_LIMITS, type JudgeCase, type JudgeEvent, type SandboxSize, type SandboxStatus, type WhenBrokeEvent, type WhenBrokeRunnerInput } from "@codechatter/contracts";
 
 import { databaseEnv, databasePassword, Databases, ended } from "./databases.js";
 import { DockerDatabases } from "./docker-databases.js";
@@ -20,6 +20,7 @@ import { KubeSandbox, roomNamespace, type Kube } from "./kube-sandbox.js";
 import { DebugHub } from "./debug.js";
 import { NotebookKernels } from "./notebooks.js";
 import { sendCommits } from "./room-events.js";
+import { sizeInfo, sizeOf, usualSize, type RoomSize } from "./room-size.js";
 import { askToStart, SandboxHours, sendToApi } from "./sandbox-hours.js";
 import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandbox, SandboxUnavailableError, type RoomSandbox } from "./sandbox.js";
 import { StoredFiles } from "./stored-files.js";
@@ -70,6 +71,8 @@ export class RoomSession {
     private readonly kube: Kube | null,
     /** The image this room's sandbox runs now (the owner's pick, or the server's default). */
     private readonly image: () => string = () => env.SANDBOX_IMAGE,
+    /** How large it is, the owner's pick too. */
+    private readonly size: () => RoomSize = () => usualSize(env),
     /** Whether the server's disk is nearly full. */
     private readonly serverFull: () => boolean = () => false,
   ) {
@@ -79,7 +82,7 @@ export class RoomSession {
       await askToStart({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
     };
     // Kubernetes takes the room's settings from its Secret (kube-sandbox.ts); Docker gets them with each exec.
-    this.sandbox = kube ? new KubeSandbox(kube, roomId, env, image, mayStart) : new Sandbox(docker, roomId, env, databaseEnv(databasePassword(env.SERVICE_SECRET, roomId)), image, mayStart);
+    this.sandbox = kube ? new KubeSandbox(kube, roomId, env, image, size, mayStart) : new Sandbox(docker, roomId, env, databaseEnv(databasePassword(env.SERVICE_SECRET, roomId)), image, size, mayStart);
     this.disk = new RoomDisk(env.SANDBOX_STORAGE_GB * 2 * 1024, () => diskUse(this.sandbox));
     this.files = new StoredFiles({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId);
     this.sync = new DocSync(roomId, { collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, files: this.files, openFolders: () => this.openFolders() });
@@ -234,7 +237,7 @@ export class RoomSession {
   }
 
   /** Ports, CPU, memory and processes for the Ports and resources panel. */
-  async status(): Promise<Omit<SandboxStatus, "installs" | "image">> {
+  async status(): Promise<Omit<SandboxStatus, "installs" | "image" | "size">> {
     const stats = await this.sandbox.stats();
     const { used, limitMb } = this.disk;
     const disk = this.kube ? null : { usedMb: used, limitMb, full: this.sandbox.full };
@@ -258,7 +261,7 @@ export class RoomSession {
       ports: this.ports,
       cpuPercent: cpuPercent === null ? null : Math.round(cpuPercent * 10) / 10,
       memory: typeof usage === "number" && typeof limit === "number" ? { usedMb: Math.round((usage - cache) / 1048576), limitMb: Math.round(limit / 1048576) } : null,
-      processes: typeof stats.pids_stats?.current === "number" ? { current: stats.pids_stats.current, limit: stats.pids_stats.limit ?? this.env.SANDBOX_PIDS } : null,
+      processes: typeof stats.pids_stats?.current === "number" ? { current: stats.pids_stats.current, limit: stats.pids_stats.limit ?? this.size().pids } : null,
       disk,
     };
   }
@@ -307,6 +310,8 @@ export class RoomRegistry {
   /** Sessions made only to read a room's files, and when each goes. */
   private readonly glances = new Map<string, NodeJS.Timeout>();
   private readonly images = new Map<string, "base" | "full">();
+  /** The rooms whose owner picked the larger size. */
+  private readonly large = new Set<string>();
   private readonly sweeper: NodeJS.Timeout;
   /** Docker only, and the server's own when SANDBOX_DISK_PATH says where to look. */
   readonly disk: ServerDisk | null;
@@ -351,10 +356,12 @@ export class RoomRegistry {
   }
 
   /**
-   * The image a room's owner picked, as the API says with each call (its service token's
-   * `img`); remembered while the runner runs, and a room no call has named runs the default.
+   * The image and size a room's owner picked, as the API says with each call (its service token's
+   * `img` and `size`); remembered while the runner runs, and a room no call has named runs the defaults.
    */
-  noteImage(roomId: string, image: "base" | "full" | "default" | undefined): void {
+  noteSandbox(roomId: string, { img: image, size }: { img?: "base" | "full" | "default"; size?: SandboxSize }): void {
+    if (size === "large") this.large.add(roomId);
+    else if (size === "usual") this.large.delete(roomId);
     if (image === "base" || image === "full") this.images.set(roomId, image);
     else if (image === "default") this.images.delete(roomId);
   }
@@ -365,6 +372,15 @@ export class RoomRegistry {
     return (choice === "base" ? this.env.SANDBOX_IMAGE_BASE : choice === "full" ? this.env.SANDBOX_IMAGE_FULL : undefined) ?? this.env.SANDBOX_IMAGE;
   }
 
+  private pickOf(roomId: string): SandboxSize {
+    return this.large.has(roomId) ? "large" : "usual";
+  }
+
+  /** For the Ports panel: how large the room's sandbox is, and this server's sizes. */
+  sizeInfo(roomId: string): SandboxStatus["size"] {
+    return sizeInfo(this.env, this.pickOf(roomId));
+  }
+
   /** For the Ports panel: the room's pick, and whether this server offers one (it has both images). */
   imageInfo(roomId: string): { choice: "base" | "full" | null; offered: boolean } {
     return { choice: this.images.get(roomId) ?? null, offered: Boolean(this.env.SANDBOX_IMAGE_BASE && this.env.SANDBOX_IMAGE_FULL) };
@@ -373,7 +389,7 @@ export class RoomRegistry {
   get(roomId: string): RoomSession {
     let session = this.sessions.get(roomId);
     if (!session) {
-      session = new RoomSession(this.docker, roomId, this.env, this.databases, this.kube, () => this.imageFor(roomId), () => this.disk?.low ?? false);
+      session = new RoomSession(this.docker, roomId, this.env, this.databases, this.kube, () => this.imageFor(roomId), () => sizeOf(this.env, this.pickOf(roomId)), () => this.disk?.low ?? false);
       this.sessions.set(roomId, session);
     }
     return session;

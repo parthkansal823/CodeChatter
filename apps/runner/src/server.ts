@@ -185,8 +185,8 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     const header = req.headers.authorization ?? "";
     const claims = verifyServiceToken(env.SERVICE_SECRET, header.replace(/^Bearer /, ""), "runner");
     if (!claims || claims.sub !== roomId || !claims.uid) return null;
-    // The API names the room's image with every call; the sandbox runs it from its next start.
-    deps.rooms.noteImage(roomId, claims.img);
+    // The API names the room's image and size with every call; the sandbox has them from its next start.
+    deps.rooms.noteSandbox(roomId, claims);
     return claims;
   };
 
@@ -316,7 +316,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     if (route === "GET sandbox") {
       const session = rooms.peek(roomId);
       const status = session ? await session.status() : { running: false, ports: [], cpuPercent: null, memory: null, processes: null, disk: null };
-      return json(res, 200, { ...status, installs: await rooms.egress.status(roomId), image: rooms.imageInfo(roomId) } satisfies SandboxStatus);
+      return json(res, 200, { ...status, installs: await rooms.egress.status(roomId), image: rooms.imageInfo(roomId), size: rooms.sizeInfo(roomId) } satisfies SandboxStatus);
     }
     // The API has checked that the caller may switch the room's network (the owner).
     if (route === "PUT sandbox/installs") {

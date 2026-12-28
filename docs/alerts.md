@@ -58,7 +58,7 @@ Make room: [Disk space](deploy.md#disk-space) has the commands, and the ones nev
 1. `dc logs --since 30m runner` has Docker's own reason.
 2. "No such image": `dc up -d --build sandbox-image`.
 3. "Unknown or invalid runtime": `SANDBOX_RUNTIME` names one this Docker doesn't have ([gVisor](deploy.md#gvisor)).
-4. Out of memory: less for each (`SANDBOX_MEMORY_MB`), or asleep sooner (`SANDBOX_IDLE_MINUTES`).
+4. Out of memory: less for each (`SANDBOX_MEMORY_MB`, and `SANDBOX_LARGE_MEMORY_MB` for the larger ones), or asleep sooner (`SANDBOX_IDLE_MINUTES`).
 
 ### CodeChatterBackupLate
 
@@ -142,7 +142,7 @@ A disk of the server has under 10% left. It may be another disk than the rooms':
 
 ### CodeChatterServerMemory
 
-Under 10% of the memory is free. When it's gone, Linux ends whatever is largest, which can be the database. `docker stats --no-stream` shows who has it. Less for each sandbox (`SANDBOX_MEMORY_MB`), asleep sooner (`SANDBOX_IDLE_MINUTES`), or a larger server.
+Under 10% of the memory is free. When it's gone, Linux ends whatever is largest, which can be the database. `docker stats --no-stream` shows who has it. Less for each sandbox (`SANDBOX_MEMORY_MB`, and `SANDBOX_LARGE_MEMORY_MB` for the larger ones), asleep sooner (`SANDBOX_IDLE_MINUTES`), or a larger server.
 
 ### CodeChatterServerBusy
 

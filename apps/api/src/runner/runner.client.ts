@@ -1,7 +1,7 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AndroidAccept, AndroidLicence, AndroidStatus, AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
 import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, PipelineRunnerInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
-  RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunnerRunInput, RunSnapshot, SandboxStatus, WhenBrokeRunnerInput } from "@codechatter/contracts";
+  RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunnerRunInput, RunSnapshot, SandboxSize, SandboxStatus, WhenBrokeRunnerInput } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { Redis } from "ioredis";
 
@@ -21,6 +21,9 @@ export class RunnerUnavailableError extends Error {
   }
 }
 
+/** What a room's owner picked for its sandbox: the image ("default" is the server's) and the size. */
+export type RoomSandbox = { image: "base" | "full" | "default"; size: SandboxSize };
+
 /**
  * The API's client for apps/runner. The runner trusts nothing from browsers:
  * every call carries a 60-second service token for one room and one person,
@@ -28,8 +31,8 @@ export class RunnerUnavailableError extends Error {
  */
 @Injectable()
 export class RunnerClient {
-  /** Each room's sandbox image, as its settings say (RoomsService notes it on every check of a room). */
-  private readonly images = new Map<string, "base" | "full" | "default">();
+  /** Each room's sandbox, as its settings say (RoomsService notes it on every check of a room). */
+  private readonly sandboxes = new Map<string, Partial<RoomSandbox>>();
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -37,13 +40,14 @@ export class RunnerClient {
     @Optional() private readonly vault?: ConnectionsVault,
   ) {}
 
-  noteImage(roomId: string, image: "base" | "full" | "default"): void {
-    this.images.set(roomId, image);
+  noteSandbox(roomId: string, sandbox: Partial<RoomSandbox>): void {
+    this.sandboxes.set(roomId, { ...this.sandboxes.get(roomId), ...sandbox });
   }
 
   headers(roomId: string, user: RunnerUser): Record<string, string> {
-    // The room's image goes with every call: the runner starts its sandbox from it.
-    const token = signServiceToken(this.env.SERVICE_SECRET, { aud: "runner", sub: roomId, uid: user.id, name: user.name, img: this.images.get(roomId) });
+    // The room's image and size go with every call: the runner starts its sandbox from them.
+    const { image: img, size } = this.sandboxes.get(roomId) ?? {};
+    const token = signServiceToken(this.env.SERVICE_SECRET, { aud: "runner", sub: roomId, uid: user.id, name: user.name, img, size });
     return { authorization: `Bearer ${token}`, "content-type": "application/json" };
   }
 

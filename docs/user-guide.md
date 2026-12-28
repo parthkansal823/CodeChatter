@@ -98,7 +98,7 @@ A room has no internet. When you need to install something, the room's owner ope
 2. Press **Start**, or type `gradle assembleDebug` in a terminal. Android's build tools download what the project asks for.
 3. The app is in `app/build/outputs/apk/debug`.
 
-The first build of a room takes long: the template's took about 13 minutes with 2 GB of memory and one processor, most of it turning libraries into a phone's format. After a small change it took under two minutes. A room needs at least 1.5 GB of memory for this; one with less says so at once.
+The first build of a room takes long: the template's took about 13 minutes with 2 GB of memory and one processor, most of it turning libraries into a phone's format. After a small change it took under two minutes. A room needs at least 1.5 GB of memory for this; one with less says so at once. A room made from the template gets this server's larger size, if it has one. For any other room, its owner can pick **Large** under **Sandbox size** in the **Ports** tab. The sandbox restarts, and files are kept.
 
 ### Databases
 

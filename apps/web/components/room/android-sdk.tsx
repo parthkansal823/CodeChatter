@@ -1,7 +1,7 @@
-/** The Android SDK in a room with an Android project: its licence, which the room's owner reads and accepts here before Google's SDK is downloaded, and the parts builds have got since. */
+/** The Android SDK in a room with an Android project: its licence, which the room's owner reads and accepts here before Google's SDK is downloaded, the parts builds have got since, and whether the room is large enough to build in. */
 "use client";
 
-import { hasAndroid, type AndroidLicence, type AndroidStatus, type SandboxStatus } from "@codechatter/contracts";
+import { ANDROID_MEMORY_MB, hasAndroid, type AndroidLicence, type AndroidStatus, type SandboxStatus } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, FileText, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -26,9 +26,14 @@ export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolea
     refetchInterval: visible ? 5000 : false,
     enabled: visible && android,
   });
+  // The Ports panel's query, shared.
+  const sandbox = useQuery({ queryKey: ["sandbox", room.id], queryFn: () => api<SandboxStatus>(`/api/rooms/${room.id}/sandbox`), enabled: visible && android });
   if (!android || !status.data) return null;
   const { accepted, parts } = status.data;
-  if (accepted && untilAccepted) return null;
+  const size = sandbox.data?.size;
+  const memory = size ? (size.choice === "large" && size.large ? size.large : size.usual).memoryMb : null;
+  const small = memory !== null && memory < ANDROID_MEMORY_MB;
+  if (accepted && untilAccepted && !small) return null;
   const owner = can("sandbox.network");
   return (
     <section aria-label="Android SDK">
@@ -57,6 +62,16 @@ export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolea
           </Button>
         )}
       </div>
+      {small && (
+        <Banner kind="warning" title="This room is too small to build an Android app" className="mt-2">
+          It has {memory} MB of memory, and a build needs 1.5 GB.{" "}
+          {!size?.large || size.large.memoryMb < ANDROID_MEMORY_MB
+            ? "Whoever runs this server sets how much rooms get."
+            : can("room.manage")
+              ? "Pick Large under Sandbox size, in the Ports tab."
+              : "The room's owner can pick a larger size in the Ports tab."}
+        </Banner>
+      )}
       {reading && <LicenceDialog accepted={accepted === true} onClose={() => setReading(false)} />}
     </section>
   );

@@ -25,6 +25,7 @@ export const ROOM_EVENTS = {
   "room.member.approve": { label: "Someone is let in", about: "An owner lets someone who asked into the room." },
   "room.member.leave": { label: "Someone leaves", about: "Someone leaves the room." },
   "room.update": { label: "The room's settings change", about: "Its name, description or who can see it." },
+  "sandbox.size": { label: "The sandbox's size changes", about: "Someone makes the room's sandbox larger, or its usual size again." },
   "sandbox.image": { label: "The sandbox's image changes", about: "Someone switches the room to another sandbox image." },
   // Not turned on like the rest: a flow names this one as its error flow, and its failing runs it, in the sandbox (n8n's Error Trigger).
   // The same: another flow calls this one with "Call a flow" (n8n's Execute Workflow Trigger), so only flows that start on this can be called.

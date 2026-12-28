@@ -62,6 +62,7 @@ try {
   made.push((await api(other.cookie, "GET", "/me")).body.user.id);
   check("another guest can't open it", (await api(other.cookie, "GET", `/rooms/${guest.body.roomId}`)).status === 404);
   check("a guest's pages can't be published to the web", room.policy.publicPages === "demo", JSON.stringify(room.policy));
+  check("a guest's room can't be made larger", (await api(guest.cookie, "PUT", `/rooms/${guest.body.roomId}/sandbox/size`, { size: "large" })).status === 403);
   check("a guest can't connect an agent", (await api(guest.cookie, "POST", "/me/agents", { name: "Nod" })).status === 403);
 
   // How many from one network.

@@ -3,6 +3,7 @@ import type Docker from "dockerode";
 import type { DatabaseKind } from "@codechatter/contracts";
 
 import type { Env } from "./env.js";
+import type { RoomSize } from "./room-size.js";
 import type { ContainerStats } from "./sandbox.js";
 import { parseCidr, toIp } from "./subnets.js";
 
@@ -77,14 +78,14 @@ export function processesOf(loadavg: string): number | null {
 /** What a kernel of its own says about a pod's use, where there are no cgroup files to read (kube-sandbox.ts). */
 export const OWN_KERNEL_FILES = ["/proc/loadavg", "/proc/meminfo", "/proc/stat"];
 
-export function ownKernelStats(text: string, env: Pick<Env, "SANDBOX_PIDS" | "SANDBOX_MEMORY_MB">): ContainerStats {
+export function ownKernelStats(text: string, size: Pick<RoomSize, "memoryMb" | "pids">): ContainerStats {
   const kb = (name: string) => Number(new RegExp(`^${name}:\\s+(\\d+) kB`, "m").exec(text)?.[1] ?? 0);
   // Hundredths of a second: user, nice and system.
   const ticks = (/^cpu\s+(\d+) (\d+) (\d+)/m.exec(text) ?? []).slice(1).reduce((sum, n) => sum + Number(n), 0);
   return {
-    pids_stats: { current: processesOf(text) ?? undefined, limit: env.SANDBOX_PIDS },
+    pids_stats: { current: processesOf(text) ?? undefined, limit: size.pids },
     // CPU time against wall-clock time: one CPU busy is 100%.
     cpu_stats: { cpu_usage: { total_usage: ticks * 1e7 }, system_cpu_usage: Date.now() * 1e6, online_cpus: 1 },
-    memory_stats: { usage: Math.max(0, kb("MemTotal") - kb("MemAvailable")) * 1024, limit: env.SANDBOX_MEMORY_MB * 1024 * 1024, stats: {} },
+    memory_stats: { usage: Math.max(0, kb("MemTotal") - kb("MemAvailable")) * 1024, limit: size.memoryMb * 1024 * 1024, stats: {} },
   };
 }

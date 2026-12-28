@@ -6,7 +6,7 @@ import type { SecurityLevel } from "./security-events.js";
 /** `security` is everything on the Security page (security-events.ts), and what someone does about it there. */
 export const WEBHOOK_EVENTS = [
   "*", "security", "room.create", "room.delete", "room.update", "repo.commit",
-  "repo.publish", "repo.pull-request", "sandbox.image", "checkpoint.delete",
+  "repo.publish", "repo.pull-request", "sandbox.image", "sandbox.size", "checkpoint.delete",
   "org.policy", "org.ai", "org.ai-budget", "org.sandbox-hours", "org.export", "account.delete",
 ] as const;
 

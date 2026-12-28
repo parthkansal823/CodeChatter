@@ -10,6 +10,7 @@ import { readOnly } from "./disk-limit.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
 import { countStart } from "./metrics.js";
+import { sizeShape, usualSize, type RoomSize } from "./room-size.js";
 import { hasOwnKernel, isUnknownRuntime, missingRuntime, processesOf, runtimeLimits, runtimeShape, serviceHosts } from "./runtime.js";
 import { freeSubnets } from "./subnets.js";
 import { WARM_MOUNT, warmVolume } from "./warm-cache.js";
@@ -174,6 +175,8 @@ export class Sandbox implements RoomSandbox {
     private readonly roomEnv: string[] = [],
     /** The image to run: the room's owner can pick (room-session.ts). */
     private readonly image: () => string = () => env.SANDBOX_IMAGE,
+    /** How large it is: the owner's pick too, where the server has a larger size (room-size.ts). */
+    private readonly size: () => RoomSize = () => usualSize(env),
     private readonly mayStart: MayStart = async () => {},
   ) {
     const id = roomId.toLowerCase();
@@ -277,7 +280,7 @@ export class Sandbox implements RoomSandbox {
   async stats(): Promise<ContainerStats | null> {
     const stats = await this.dockerStats();
     if (!stats || !hasOwnKernel(this.env)) return stats;
-    return { ...stats, pids_stats: { current: (await this.countInside()) ?? undefined, limit: this.env.SANDBOX_PIDS } };
+    return { ...stats, pids_stats: { current: (await this.countInside()) ?? undefined, limit: this.size().pids } };
   }
 
   /** No exec needed. */
@@ -295,9 +298,9 @@ export class Sandbox implements RoomSandbox {
     const stats = await this.dockerStats();
     const current = stats?.pids_stats?.current;
     if (typeof current !== "number") return null;
-    if (!hasOwnKernel(this.env)) return { current, limit: stats?.pids_stats?.limit ?? this.env.SANDBOX_PIDS };
+    if (!hasOwnKernel(this.env)) return { current, limit: stats?.pids_stats?.limit ?? this.size().pids };
     // Docker counts the runtime's threads, at least one for each process: only a high count is worth asking about inside.
-    const limit = this.env.SANDBOX_PIDS;
+    const limit = this.size().pids;
     return { current: current < limit - 8 ? current : ((await this.countInside()) ?? limit), limit };
   }
 
@@ -341,8 +344,8 @@ export class Sandbox implements RoomSandbox {
     if (!this.restarting && !(await isUp(container))) await this.mayStart();
     const networkId = await this.ensureNetwork();
     let info = await container.inspect().catch(missingAsNull);
-    // A rebuilt image (pnpm sandbox:build), a new room network or a new
-    // container shape replaces old containers (a stopped one would still point
+    // A rebuilt image (pnpm sandbox:build), a new room network, another size
+    // or a new container shape replaces old containers (a stopped one would still point
     // at the network it was made with, and fail to start); files live on the
     // volumes.
     if (
@@ -351,7 +354,7 @@ export class Sandbox implements RoomSandbox {
         info.NetworkSettings.Networks[this.network]?.NetworkID !== networkId ||
         info.Config.Labels?.[LABEL_CONFIG] !== this.config())
     ) {
-      log.info(`${this.name}: sandbox image, network or shape changed, recreating the container`);
+      log.info(`${this.name}: sandbox image, network, size or shape changed, recreating the container`);
       await container.remove({ force: true }).catch(() => {});
       info = null;
     }
@@ -422,7 +425,8 @@ export class Sandbox implements RoomSandbox {
   }
 
   private async create(): Promise<Docker.Container> {
-    const mb = this.env.SANDBOX_MEMORY_MB * 1024 * 1024;
+    const { memoryMb, cpus, pids } = this.size();
+    const mb = memoryMb * 1024 * 1024;
     const hosts = hasOwnKernel(this.env) ? serviceHosts(await roomSubnet(this.docker, this.network)) : [];
     return createWithRuntime(this.docker, this.env, {
       name: this.name,
@@ -449,11 +453,11 @@ export class Sandbox implements RoomSandbox {
         Tmpfs: { "/tmp": "rw,exec,nosuid,nodev,size=256m,mode=1777" },
         CapDrop: ["ALL"],
         SecurityOpt: ["no-new-privileges"],
-        ...runtimeLimits(this.env, this.env.SANDBOX_PIDS),
+        ...runtimeLimits(this.env, pids),
         ...(hosts.length > 0 && { ExtraHosts: hosts }),
         Memory: mb,
         MemorySwap: mb,
-        NanoCpus: Math.round(this.env.SANDBOX_CPUS * 1e9),
+        NanoCpus: Math.round(cpus * 1e9),
         Init: true,
         IpcMode: "private",
         // A new home volume starts as the image's /home/ccuser: owned by ccuser, mode 700.
@@ -469,11 +473,11 @@ export class Sandbox implements RoomSandbox {
     });
   }
 
-  /** The container's shape: another for each runtime, and with the repo's scripts mounted (development), for each list of them, so a script added makes it again. */
+  /** The container's shape: another for each runtime and size, and with the repo's scripts mounted (development), for each list of them, so a script added makes it again. */
   private config(): string {
     const mounts = devScriptMounts(this.env);
     const scripts = mounts.length ? `dev-${createHash("sha256").update(mounts.map((mount) => mount.Target).join(",")).digest("hex").slice(0, 8)}` : "";
-    return [CONTAINER_CONFIG, scripts, runtimeShape(this.env)].filter(Boolean).join("-");
+    return [CONTAINER_CONFIG, sizeShape(this.size()), scripts, runtimeShape(this.env)].filter(Boolean).join("-");
   }
 }
 

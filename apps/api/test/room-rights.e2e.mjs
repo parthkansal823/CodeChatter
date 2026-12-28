@@ -58,7 +58,7 @@ const RIGHTS = {
   // Owners.
   "room.manage": `
     PATCH :id  GET :id/people  POST :id/people/:userId/approve  PATCH :id/people/:userId  POST :id/people/:userId/handover  DELETE :id/people/:userId  POST :id/people/:userId/allow
-    POST :id/invite-link  PUT :roomId/sandbox/image  POST :roomId/repo/publish  POST :roomId/repo/webhook  DELETE :roomId/repo/webhook
+    POST :id/invite-link  PUT :roomId/sandbox/image  PUT :roomId/sandbox/size  POST :roomId/repo/publish  POST :roomId/repo/webhook  DELETE :roomId/repo/webhook
     PUT :roomId/automations/connections  DELETE :roomId/automations/connections/:name  PUT :roomId/automations/variables/:name  DELETE :roomId/automations/variables/:name`,
   "sandbox.network": `PUT :roomId/sandbox/installs  DELETE :roomId/sandbox/installs  GET :roomId/sandbox/android/licence  PUT :roomId/sandbox/android/licence  PUT :roomId/automations/internet`,
   "room.delete": `DELETE :id`,

@@ -1,5 +1,5 @@
 import type { AuthSession } from "@codechatter/auth";
-import { AndroidAccept, can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, WerkInput, RoomCode, SandboxImageInput, type AndroidLicence, type AndroidStatus, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
+import { AndroidAccept, can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, WerkInput, RoomCode, SandboxImageInput, SandboxSizeInput, type AndroidLicence, type AndroidStatus, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Post, Put, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { AuditService } from "../audit/audit.service.js";
 import { CurrentSession } from "../auth/current-session.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import type { Env } from "../config/env.js";
+import { isGuest } from "../demo/guest-domain.js";
 import { ENV, PREVIEW_HOSTS } from "../infra/tokens.js";
 import { createPreviewTicket, type PreviewHosts } from "../preview/preview-proxy.js";
 import { RoomsService } from "../rooms/rooms.service.js";
@@ -41,7 +42,7 @@ export class SandboxController {
     await this.rooms.require(room, session.user.id, "room.view");
     const status = await this.runner
       .status(room, session.user)
-      .catch((): SandboxStatus => ({ running: false, ports: [], cpuPercent: null, memory: null, processes: null, disk: null, installs: null, image: { choice: null, offered: false } }));
+      .catch((): SandboxStatus => ({ running: false, ports: [], cpuPercent: null, memory: null, processes: null, disk: null, installs: null, image: { choice: null, offered: false }, size: null }));
     return { ...status, previews: this.hosts.enabled };
   }
 
@@ -68,6 +69,21 @@ export class SandboxController {
     const { room } = await this.rooms.require(this.room(roomId), session.user.id, "room.manage");
     await this.rooms.setSandboxImage(room.id, input.image);
     await this.audit.record({ orgId: room.orgId, actorId: session.user.id, action: "sandbox.image", targetType: "room", targetId: room.id, data: { image: input.image } }, request);
+    await this.runner.restart(room.id, session.user);
+    return { ok: true };
+  }
+
+  /**
+   * How large the room's sandbox is, where this server has a larger size: the owner's to pick, and its sandbox restarts into it at once, files
+   * kept. A demo guest's room stays the usual size.
+   */
+  @Put("sandbox/size")
+  @HttpCode(200)
+  async setSize(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string, @Body(new ZodPipe(SandboxSizeInput)) input: z.infer<typeof SandboxSizeInput>, @Req() request: Request) {
+    const { room } = await this.rooms.require(this.room(roomId), session.user.id, "room.manage");
+    if (input.size === "large" && isGuest(session.user.email)) throw new ForbiddenException("Rooms in the demo have one size. Make an account for a larger one.");
+    await this.rooms.setSandboxSize(room.id, input.size);
+    await this.audit.record({ orgId: room.orgId, actorId: session.user.id, action: "sandbox.size", targetType: "room", targetId: room.id, data: { size: input.size } }, request);
     await this.runner.restart(room.id, session.user);
     return { ok: true };
   }

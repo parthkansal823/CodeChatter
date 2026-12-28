@@ -30,7 +30,7 @@ case "${1:-help}" in
         --etcd-binary "$BIN/etcd" \
         --kwok-controller-binary "$BIN/kwok" </dev/null >/tmp/k8s-up.log 2>&1; then
         tail -n 20 /tmp/k8s-up.log >&2
-        echo "Couldn't start it. If the sandbox is short of memory, ask the owner to raise SANDBOX_MEMORY_MB." >&2
+        echo "Couldn't start it. If the sandbox is short of memory, the room's owner can pick a larger size in the Ports tab, if this server has one." >&2
         exit 1
       fi
       kwokctl scale node --name "$NAME" --replicas "${2:-2}" >/dev/null 2>&1

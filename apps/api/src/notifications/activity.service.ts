@@ -31,6 +31,7 @@ const ACTIONS: Record<string, { kind: RoomActivityItem["kind"]; text: (data: Rec
   "repo.commit": { kind: "commit", text: (d) => `committed and pushed ${d.files ?? "some"} file${d.files === 1 ? "" : "s"} to ${d.branch ?? "GitHub"}` },
   "repo.publish": { kind: "publish", text: (d) => `published the room to GitHub as ${d.repo ?? "a repository"}` },
   "repo.pull-request": { kind: "pull-request", text: (d) => `opened pull request #${d.number ?? "?"}` },
+  "sandbox.size": { kind: "settings", text: (d) => `made the sandbox ${d.size === "large" ? "larger" : "its usual size again"}` },
   "sandbox.image": { kind: "settings", text: (d) => `switched the sandbox to the ${d.image ?? "other"} image` },
   "checkpoint.delete": { kind: "checkpoint", text: () => "deleted a checkpoint" },
   "room.member.approve": { kind: "joined", text: (d) => `let ${d.person ?? "someone"} into the room` },

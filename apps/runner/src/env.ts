@@ -2,6 +2,9 @@ import { z } from "zod";
 
 const production = process.env.NODE_ENV === "production";
 
+/** Compose passes a setting that isn't set as an empty one. */
+const emptyIsUnset = (value: unknown) => (value === "" ? undefined : value);
+
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   RUNNER_PORT: z.coerce.number().int().positive().default(4200),
@@ -36,6 +39,13 @@ const Env = z.object({
   SANDBOX_MEMORY_MB: z.coerce.number().int().min(128).default(768),
   SANDBOX_CPUS: z.coerce.number().positive().default(1),
   SANDBOX_PIDS: z.coerce.number().int().min(32).default(256),
+  /**
+   * A larger size a room's owner can pick in the Ports panel, for work that needs it, like building Android apps (1536 or more). Empty: every room
+   * is the usual size. Its processors and processes are never fewer than the usual size's.
+   */
+  SANDBOX_LARGE_MEMORY_MB: z.preprocess(emptyIsUnset, z.coerce.number().int().min(128).optional()),
+  SANDBOX_LARGE_CPUS: z.preprocess(emptyIsUnset, z.coerce.number().positive().optional()),
+  SANDBOX_LARGE_PIDS: z.preprocess(emptyIsUnset, z.coerce.number().int().min(32).default(512)),
   /**
    * What runs the containers a room's code can be in (runtime.ts): empty for Docker's own,
    * or "runsc" for gVisor, once Docker has it. On Kubernetes, a RuntimeClass.

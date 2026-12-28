@@ -72,6 +72,8 @@ export type SandboxStatus = {
    * whether this server offers the choice (it has both a base and a full image).
    */
   image: { choice: SandboxImage | null; offered: boolean };
+  /** How large the sandbox is: the owner's pick, and this server's sizes (`large` is null where it has one for every room). Null when the runner can't be asked. */
+  size: { choice: SandboxSize; usual: SizeLimits; large: SizeLimits | null } | null;
 };
 
 /**
@@ -82,6 +84,12 @@ export const SANDBOX_IMAGES = ["base", "full"] as const;
 export type SandboxImage = (typeof SANDBOX_IMAGES)[number];
 /** The owner's pick for a room; "default" goes back to the server's. */
 export const SandboxImageInput = z.object({ image: z.enum(["base", "full", "default"]) });
+
+/** How large a room's sandbox is: a server's usual size, or its larger one, where it offers one (SANDBOX_LARGE_MEMORY_MB). */
+export const SANDBOX_SIZES = ["usual", "large"] as const;
+export type SandboxSize = (typeof SANDBOX_SIZES)[number];
+export type SizeLimits = { memoryMb: number; cpus: number };
+export const SandboxSizeInput = z.object({ size: z.enum(SANDBOX_SIZES) });
 
 /**
  * What a room reaches while its owner allows package installs (ADR 0007): these

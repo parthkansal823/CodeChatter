@@ -23,7 +23,7 @@ Files: [`infra/compose.yaml`](../infra/compose.yaml), [`infra/docker/app.Dockerf
 - Login cookies and every socket rely on one shared origin. Splitting web and API across providers breaks that.
 
 Any VM works: Hetzner, DigitalOcean, AWS Lightsail/EC2, Azure, GCP.
-Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and suits a small team. Each room in use can take up to `SANDBOX_MEMORY_MB` (768 MB), so add memory for more rooms at once. On the disk, a room's files and what it installs can take 10 GB ([Disk space](#disk-space)).
+Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and suits a small team. Each room in use can take up to `SANDBOX_MEMORY_MB` (768 MB), so add memory for more rooms at once. If some rooms need more, as those that build Android apps do, set `SANDBOX_LARGE_MEMORY_MB` and their owners can pick it. Any owner can, so leave memory for several. On the disk, a room's files and what it installs can take 10 GB ([Disk space](#disk-space)).
 
 ## First deploy
 

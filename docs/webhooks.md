@@ -10,7 +10,7 @@ actions added later. `security` is everything on the Security page
 ([below](#security-events-for-splunk-datadog-elastic-and-others)). Other choices
 currently include `room.create`,
 `room.delete`, `room.update`, `repo.commit`, `repo.publish`, `repo.pull-request`,
-`sandbox.image`, `checkpoint.delete`, `org.policy`, `org.ai`,
+`sandbox.image`, `sandbox.size`, `checkpoint.delete`, `org.policy`, `org.ai`,
 `org.ai-budget`, `org.sandbox-hours`, `org.export` and `account.delete`. Events without an organisation are not sent. **Send a test** queues `ping` for that endpoint alone, regardless of its
 chosen events.
 

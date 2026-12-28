@@ -28,6 +28,9 @@ const SUITES = [
     // On a Docker without gVisor, only that a missing runtime starts nothing.
     ["runtime", "runtime"],
     ["disk-limit", "disk-limit"],
+    ["sandbox-size-runner", "size"],
+    // Without ANDROID_LICENCE it stops before the licence is accepted, and builds nothing: accepting it is for a person.
+    ["android-runner", "android"],
     ["judge", "judge"],
     ["judge-isolated", "judge-isolated"],
     ["when-broke-runner", "when-broke"],
@@ -133,6 +136,8 @@ const SUITES = [
     "files",
     "binary-files",
     "sandbox-git",
+    "sandbox-size",
+    "android",
     "interviews",
     "interview-modes",
     "interview-scorecards",

@@ -15,10 +15,10 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Android apps in a room, the first item below, one piece at a time. A room builds one now; larger rooms are next, as Android needs them.
+- Android apps in a room, the first item below, one piece at a time. A room builds one now, in a larger size that its owner can pick. The app on a phone is next.
 
 **Next, in this order**
-1. **Android apps in a room:** larger rooms for the projects that need them, and the app on a phone by QR code.
+1. **Android apps in a room:** the app on a phone by QR code, a quicker first build, then React Native and Flutter.
 2. The other improvements in [pending.md](pending.md), one at a time.
 3. At the very end, a video explaining every feature (step 12).
 
@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | A room's owner can pick a larger sandbox, on a server that offers one, for work that needs more memory. Rooms made from the Android template get it by themselves |
 | 28 Dec | Android apps build in a room: a Kotlin and Jetpack Compose template with tests, and Google's SDK, downloaded once the room's owner has read and accepted its licence |
 | 28 Dec | Stopping the debugger ends everything the program started, in every language; before, some of it could stay running in the room. C and C++ programs get the room's `.env` in it, as they do from Run |
 | 28 Dec | Gradle projects (Java, Kotlin) build in a room, in the version they ask for and in the usual 768 MB, where a build used to never end. Scala's sbt downloads its packages too |

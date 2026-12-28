@@ -169,6 +169,9 @@ services:
       SANDBOX_MEMORY_MB: ${SANDBOX_MEMORY_MB:-768}
       SANDBOX_CPUS: ${SANDBOX_CPUS:-1}
       SANDBOX_PIDS: ${SANDBOX_PIDS:-256}
+      SANDBOX_LARGE_MEMORY_MB: ${SANDBOX_LARGE_MEMORY_MB:-}
+      SANDBOX_LARGE_CPUS: ${SANDBOX_LARGE_CPUS:-}
+      SANDBOX_LARGE_PIDS: ${SANDBOX_LARGE_PIDS:-}
       # runsc: rooms' code behind a kernel of its own (docs/deploy.md, gVisor).
       SANDBOX_RUNTIME: ${SANDBOX_RUNTIME:-}
       # A room may fill twice this: its files, and its home folder with what it installs.

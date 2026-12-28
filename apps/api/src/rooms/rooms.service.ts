@@ -16,6 +16,7 @@ import {
   type RoomInviteLink,
   type RoomRole,
   type RoomSummary,
+  type SandboxSize,
   type UpdateRoomInput,
   publicPages,
 } from "@codechatter/contracts";
@@ -32,7 +33,7 @@ import { GithubService } from "../github/github.service.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { OrgPoliciesService } from "../orgs/org-policies.service.js";
-import { RunnerClient } from "../runner/runner.client.js";
+import { RunnerClient, type RoomSandbox } from "../runner/runner.client.js";
 import { RoomsRepository } from "./rooms.repository.js";
 
 type RoomRow = NonNullable<Awaited<ReturnType<RoomsRepository["findById"]>>>;
@@ -45,10 +46,16 @@ export function newRoomCode(): string {
   return code;
 }
 
-/** The image a room's settings name ("default" when they don't). */
-export function sandboxImageOf(room: { settings: Record<string, unknown> }): "base" | "full" | "default" {
-  const image = room.settings.sandboxImage;
-  return image === "base" || image === "full" ? image : "default";
+/** The sandbox a room's settings ask for: its image ("default" when they name none) and its size. */
+export function sandboxOf(room: { settings: Record<string, unknown> }): RoomSandbox {
+  const { sandboxImage: image, sandboxSize: size } = room.settings;
+  return { image: image === "base" || image === "full" ? image : "default", size: size === "large" ? "large" : "usual" };
+}
+
+/** What a new room's template needs of its sandbox, where a server offers it: LaTeX comes with the full image, and Android apps need memory to build. */
+function sandboxFor(templateId: string, guest: boolean): Record<string, string> {
+  if (templateId === "research") return { sandboxImage: "full" };
+  return templateId === "android" && !guest ? { sandboxSize: "large" } : {};
 }
 
 @Injectable()
@@ -134,8 +141,8 @@ export class RoomsService {
     // Visitors to public rooms act as viewers without being members.
     const effective = found.role ?? (found.room.visibility === "public" ? "viewer" : null);
     if (!can(effective, action)) throw new ForbiddenException("You don't have access to do that in this room.");
-    // Whatever the caller does next with the runner goes with the room's image.
-    this.runner.noteImage(found.room.id, sandboxImageOf(found.room));
+    // Whatever the caller does next with the runner goes with the room's image and size.
+    this.runner.noteSandbox(found.room.id, sandboxOf(found.room));
     return { ...found, role: effective as RoomRole };
   }
 
@@ -148,7 +155,13 @@ export class RoomsService {
   /** The owner picks the room's sandbox image (base or full), or goes back to the server's default. */
   async setSandboxImage(roomId: string, image: "base" | "full" | "default"): Promise<void> {
     await this.rooms.setSetting(roomId, "sandboxImage", image === "default" ? null : image);
-    this.runner.noteImage(roomId, image);
+    this.runner.noteSandbox(roomId, { image });
+  }
+
+  /** The owner picks how large the room's sandbox is, where the server has a larger size. */
+  async setSandboxSize(roomId: string, size: SandboxSize): Promise<void> {
+    await this.rooms.setSetting(roomId, "sandboxSize", size === "usual" ? null : size);
+    this.runner.noteSandbox(roomId, { size });
   }
 
   async list(userId: string): Promise<RoomSummary[]> {
@@ -190,8 +203,7 @@ export class RoomsService {
             name: input.name,
             description: input.description,
             templateId: repo ? "blank" : input.templateId,
-            // LaTeX comes with the full image, where a server offers both.
-            ...(input.templateId === "research" && !repo ? { settings: { sandboxImage: "full" } } : {}),
+            ...(!repo && { settings: sandboxFor(input.templateId, isGuest(session.user.email)) }),
             visibility: input.visibility,
             joinPolicy: input.joinPolicy,
             inviteTokenHash: sha256(inviteToken),

@@ -76,7 +76,7 @@ cpu0 22 0 3 491 0 0 0 0 0 0
 `;
 
   it("reads the processes, memory and CPU", () => {
-    const stats = ownKernelStats(files, { SANDBOX_PIDS: 256, SANDBOX_MEMORY_MB: 768 });
+    const stats = ownKernelStats(files, { pids: 256, memoryMb: 768 });
     expect(stats.pids_stats).toEqual({ current: 62, limit: 256 });
     expect(stats.memory_stats).toEqual({ usage: 100 * 1024 * 1024, limit: 768 * 1024 * 1024, stats: {} });
     expect(stats.cpu_stats?.cpu_usage?.total_usage).toBe(0.88e9);
@@ -85,6 +85,6 @@ cpu0 22 0 3 491 0 0 0 0 0 0
   it("knows no number from an answer that isn't one", () => {
     expect(processesOf("0.00 0.00 0.00 1/62 72\n")).toBe(62);
     expect(processesOf("cat: /proc/loadavg: No such file or directory")).toBeNull();
-    expect(ownKernelStats("", { SANDBOX_PIDS: 256, SANDBOX_MEMORY_MB: 768 }).pids_stats?.current).toBeUndefined();
+    expect(ownKernelStats("", { pids: 256, memoryMb: 768 }).pids_stats?.current).toBeUndefined();
   });
 });

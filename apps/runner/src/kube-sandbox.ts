@@ -7,6 +7,7 @@ import { databaseEnv, databasePassword, LABEL_KIND } from "./databases.js";
 import type { Env } from "./env.js";
 import { log, messageOf } from "./log.js";
 import { countStart } from "./metrics.js";
+import { sizeShape, usualSize, type RoomSize } from "./room-size.js";
 import { hasOwnKernel, OWN_KERNEL_FILES, ownKernelStats, runtimeShape } from "./runtime.js";
 import {
   LABEL_CONFIG,
@@ -109,6 +110,8 @@ export class KubeSandbox implements RoomSandbox {
     private readonly env: Env,
     /** The image to run: the room's owner can pick (room-session.ts). */
     private readonly image: () => string = () => env.SANDBOX_IMAGE,
+    /** How large it is: the owner's pick too, where the server has a larger size (room-size.ts). */
+    private readonly size: () => RoomSize = () => usualSize(env),
     private readonly mayStart: MayStart = async () => {},
   ) {
     this.namespace = roomNamespace(env.SANDBOX_NAMESPACE, roomId);
@@ -130,7 +133,8 @@ export class KubeSandbox implements RoomSandbox {
     // over, so the password is never part of an exec request. Open files come down to Docker's
     // limit: containers here get about a billion, and some runtimes size tables by it (Erlang's
     // runs out of memory). Only ever lowered, so a smaller limit just stays.
-    const nproc = `--nproc=${this.env.SANDBOX_PIDS}:${this.env.SANDBOX_PIDS}`;
+    const { pids } = this.size();
+    const nproc = `--nproc=${pids}:${pids}`;
     const script = `ulimit -n ${OPEN_FILES} 2>/dev/null; exec env -i ${COPIED_ENV} "$@"`;
     const command = ["sh", "-c", script, "sh", ...USER_ENV, ...(options.env ?? []), "prlimit", nproc, "--", ...cmd];
     return openExec(this.kube, this.namespace, POD, POD, command, { tty: options.tty, stdin: options.stdin ?? true, cols: options.cols, rows: options.rows }).catch(
@@ -174,12 +178,12 @@ export class KubeSandbox implements RoomSandbox {
     out.on("data", (chunk: Buffer) => (text += chunk.toString()));
     handle.demux(out, new PassThrough().resume());
     await new Promise((resolve) => handle.stream.on("end", resolve).resume());
-    if (own) return ownKernelStats(text, this.env);
+    if (own) return ownKernelStats(text, this.size());
     const [current, max, pids] = text.split("\n");
     const field = (name: string) => Number(new RegExp(`^${name} (\\d+)`, "m").exec(text)?.[1] ?? 0);
-    const limit = Number(max) || this.env.SANDBOX_MEMORY_MB * 1024 * 1024;
+    const limit = Number(max) || this.size().memoryMb * 1024 * 1024;
     return {
-      pids_stats: { current: Number(pids) || 0, limit: this.env.SANDBOX_PIDS },
+      pids_stats: { current: Number(pids) || 0, limit: this.size().pids },
       // CPU time against wall-clock time: one CPU busy is 100%.
       cpu_stats: { cpu_usage: { total_usage: field("usage_usec") * 1000 }, system_cpu_usage: Date.now() * 1e6, online_cpus: 1 },
       memory_stats: { usage: Number(current) || 0, limit, stats: { inactive_file: field("inactive_file") } },
@@ -188,7 +192,7 @@ export class KubeSandbox implements RoomSandbox {
 
   async processes(): Promise<{ current: number; limit: number } | null> {
     const stats = await this.stats();
-    return stats?.pids_stats?.current !== undefined ? { current: stats.pids_stats.current, limit: this.env.SANDBOX_PIDS } : null;
+    return stats?.pids_stats?.current !== undefined ? { current: stats.pids_stats.current, limit: this.size().pids } : null;
   }
 
   /** The pod, or null if there's none. */
@@ -384,13 +388,14 @@ export class KubeSandbox implements RoomSandbox {
     return aliases;
   }
 
-  /** The pod's shape: another for each runtime. */
+  /** The pod's shape: another for each runtime and size. */
   private config(): string {
-    return [POD_CONFIG, runtimeShape(this.env)].filter(Boolean).join("-");
+    return [POD_CONFIG, sizeShape(this.size()), runtimeShape(this.env)].filter(Boolean).join("-");
   }
 
   private async createPod(aliases: k8s.V1HostAlias[]): Promise<void> {
-    const memory = `${this.env.SANDBOX_MEMORY_MB}Mi`;
+    const { memoryMb, cpus } = this.size();
+    const memory = `${memoryMb}Mi`;
     await this.kube.core.createNamespacedPod({
       namespace: this.namespace,
       body: {
@@ -419,7 +424,7 @@ export class KubeSandbox implements RoomSandbox {
               workingDir: "/workspace",
               env: [{ name: "PATH", value: "/usr/local/bin:/usr/bin:/bin" }, { name: "LANG", value: "C.UTF-8" }, ...POD_ROOM_ENV],
               securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
-              resources: { limits: { memory, cpu: String(this.env.SANDBOX_CPUS) }, requests: { memory: "128Mi", cpu: "100m" } },
+              resources: { limits: { memory, cpu: String(cpus) }, requests: { memory: "128Mi", cpu: "100m" } },
               volumeMounts: [
                 { name: "workspace", mountPath: "/workspace" },
                 { name: "home", mountPath: "/home/ccuser" },

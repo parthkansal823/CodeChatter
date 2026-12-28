@@ -323,7 +323,7 @@ def main(arguments):
     android = {}
     if is_android(top):
         if memory < ANDROID_NEEDS:
-            raise Trouble(f"This room has {memory} MB of memory, and building an Android app takes at least 1.5 GB.\nA larger room does it: whoever runs this server sets how much rooms get (SANDBOX_MEMORY_MB).")
+            raise Trouble(f"This room has {memory} MB of memory, and building an Android app takes at least 1.5 GB.\nIts owner can pick a larger size in the Ports tab, if this server has one. Whoever runs the server sets that (SANDBOX_LARGE_MEMORY_MB).")
         android = {"ANDROID_HOME": android_sdk(top)}
     folders = javas()
     java = java_for(version, folders)

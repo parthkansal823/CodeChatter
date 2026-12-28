@@ -36,6 +36,9 @@ try {
   await a.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: /^settings\.gradle\.kts/ }).waitFor({ timeout: 60_000 });
   check("theTemplateMakesARoom", Boolean(room));
 
+  const { size } = (await owner("GET", `/api/rooms/${room}/sandbox`)).body;
+  check("itsLargerWhereTheServerOffersThat", size.choice === (size.large ? "large" : "usual"), JSON.stringify(size));
+
   // The editor joins with the room's code.
   await owner("PATCH", `/api/rooms/${room}`, { visibility: "public", joinPolicy: "open" });
   await editor("POST", "/api/rooms/join", { code: room });
@@ -68,9 +71,23 @@ try {
   await shot(a, "licence-phone");
   await a.setViewportSize({ width: 1440, height: 900 });
 
+  // In a room too small to build in, each is told what they can do about it.
+  const small = (large) => async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), size: { choice: "usual", usual: { memoryMb: 768, cpus: 1 }, large } } });
+  };
+  await b.route(`**/api/rooms/${room}/sandbox`, small({ memoryMb: 3072, cpus: 2 }));
+  await panel(b, "Dev server");
+  const theirs = b.getByRole("region", { name: "Android SDK" });
+  check("aSmallRoomSaysSo", await ok(theirs.getByText("This room is too small to build an Android app").waitFor({ timeout: 20_000 })) && (await theirs.getByText("The room's owner can pick a larger size in the Ports tab.").isVisible()));
+  await shot(b, "too-small");
+  await b.unroute(`**/api/rooms/${room}/sandbox`);
+  await b.route(`**/api/rooms/${room}/sandbox`, small(null));
+  check("andWhereThereIsNoLargerOne", await ok(theirs.getByText("Whoever runs this server sets how much rooms get.").waitFor({ timeout: 20_000 })));
+  await b.unroute(`**/api/rooms/${room}/sandbox`);
+
   // Only the owner.
   await panel(b, "Ports");
-  const theirs = b.getByRole("region", { name: "Android SDK" });
   check("anEditorIsToldWhoCan", (await ok(theirs.getByText("The room's owner can accept it.").waitFor({ timeout: 30_000 }))) && (await theirs.getByRole("button").count()) === 0);
   const hash = (await owner("GET", `/api/rooms/${room}/sandbox/android/licence`)).body.hash;
   const refused = [await editor("GET", `/api/rooms/${room}/sandbox/android/licence`), await editor("PUT", `/api/rooms/${room}/sandbox/android/licence`, { hash })].map(({ status }) => status);

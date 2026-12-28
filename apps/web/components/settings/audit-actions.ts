@@ -83,6 +83,7 @@ const LABELS: Record<string, string> = {
   run: "Ran code",
   "sandbox.android.accept": "Accepted the Android SDK's licence",
   "sandbox.image": "Changed the sandbox image",
+  "sandbox.size": "Changed the sandbox's size",
   "sandbox.installs.allow": "Allowed package installs",
   "sandbox.installs.stop": "Stopped package installs",
   "secret.shared": "Wrote a key or password in the chat",

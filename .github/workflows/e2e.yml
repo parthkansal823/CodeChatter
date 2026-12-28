@@ -67,6 +67,8 @@ jobs:
           # Werk's suites put a stand-in model on Ollama's port.
           sed -i "s|^AI_PROVIDER=.*|AI_PROVIDER=ollama|" .env
           echo "AI_MODEL=stand-in" >> .env
+          # A larger size to pick, for the suites about it.
+          echo "SANDBOX_LARGE_MEMORY_MB=1536" >> .env
       - name: Give Docker gVisor, and rooms with it
         if: matrix.id == 'gvisor'
         run: |
