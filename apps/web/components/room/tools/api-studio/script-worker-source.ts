@@ -7,7 +7,8 @@
  *
  * The first part removes every way out (network, storage, nested workers);
  * the iframe's Content-Security-Policy blocks them as well, so a script
- * that finds a way around this list still has no network.
+ * that finds a way around this list still has no network. pm.sendRequest
+ * asks the page to send for it (script-send.ts).
  */
 import type { StudioCookie } from "./cookies";
 import type { ScriptInput } from "./scripts";
@@ -132,8 +133,45 @@ function __expect(actual) {
   return new Assertion(actual, false, false);
 }
 
-self.onmessage = async function (event) {
-  var input = event.data;
+var __post = self.postMessage.bind(self);
+// What pm.sendRequest waits for, by number: the page sends it and answers (script-send.ts).
+var __waiting = {}, __sends = 0;
+
+/** What a script gave pm.sendRequest, as plain data, with its variables as they are now: a script may have set one just before. */
+function __plain(value, fill, depth) {
+  if (typeof value === "string") return fill(value);
+  if (value === null || typeof value !== "object") return typeof value === "function" || typeof value === "symbol" ? undefined : value;
+  if (depth > 8) return undefined;
+  if (typeof URL === "function" && value instanceof URL) return fill(value.href);
+  if (typeof value.all === "function") value = value.all();
+  if (Array.isArray(value)) return value.map(function (item) { return __plain(item, fill, depth + 1); });
+  var out = {};
+  Object.keys(value).forEach(function (key) { out[key] = __plain(value[key], fill, depth + 1); });
+  return out;
+}
+
+function __response(given) {
+  var response = {
+    code: given.status, status: given.statusText, statusText: given.statusText, responseTime: given.timeMs, responseSize: given.size,
+    headers: __headers(given.headers.map(function (h) { return { key: h[0], value: h[1] }; })),
+    text: function () { return given.body; },
+    json: function () { return JSON.parse(given.body); }
+  };
+  Object.defineProperty(response, "__isResponse", { value: true });
+  // pm.response.to.have.status(200), pm.response.to.be.ok, pm.response.to.have.header("x").
+  Object.defineProperty(response, "to", { get: function () { return __expect(response); } });
+  return response;
+}
+
+self.onmessage = function (event) {
+  var data = event.data;
+  if (!data || !data.__ccAnswer) return __start(data);
+  var waiting = __waiting[data.__ccAnswer];
+  delete __waiting[data.__ccAnswer];
+  if (waiting) waiting(data.answer);
+};
+
+async function __start(input) {
   var logs = [], tests = [], changes = {}, pending = [];
   var vars = Object.assign({}, input.variables);
   var secretValues = (input.cookieSecrets || []).concat((input.cookieJar || []).map(function (cookie) { return cookie.value; }));
@@ -150,7 +188,7 @@ self.onmessage = async function (event) {
     return value.split("").map(function (ch) { return "\\^$.*+?()[]{}|".indexOf(ch) >= 0 ? "\\" + ch : ch; }).join("");
   }).join("|"), "g") : null;
   var safe = function (value) { var text = String(value); return secretRegex ? text.replace(secretRegex, "[redacted]") : text; };
-  var log = function (level) { return function () { logs.push({ level: level, text: safe(Array.prototype.map.call(arguments, __show).join(" ")) }); }; };
+  var log = function (level) { return function () { logs.push({ level: level, text: safe(Array.prototype.map.call(arguments, __show).join(" ")), at: Date.now() }); }; };
   var console = { log: log("log"), info: log("info"), debug: log("log"), warn: log("warn"), error: log("error") };
   // Cover native aliases too: a shared script must not print credentials through self.console.
   [self, Object.getPrototypeOf(self), self.WorkerGlobalScope && self.WorkerGlobalScope.prototype].forEach(function (scope) {
@@ -158,7 +196,7 @@ self.onmessage = async function (event) {
   });
   if (typeof self.addEventListener === "function") self.addEventListener("unhandledrejection", function (event) {
     event.preventDefault();
-    logs.push({ level: "error", text: safe("Unhandled promise rejection: " + __show(event.reason)) });
+    logs.push({ level: "error", text: safe("Unhandled promise rejection: " + __show(event.reason)), at: Date.now() });
   });
   var env = {
     get: function (k) { return vars[k]; },
@@ -172,18 +210,24 @@ self.onmessage = async function (event) {
     method: input.request.method, url: input.request.url, body: input.request.body,
     headers: __headers(input.request.headers)
   };
-  var response = input.response ? {
-    code: input.response.status, status: input.response.statusText, statusText: input.response.statusText,
-    responseTime: input.response.timeMs, responseSize: input.response.size,
-    headers: __headers(input.response.headers.map(function (h) { return { key: h[0], value: h[1] }; })),
-    text: function () { return input.response.body; },
-    json: function () { return JSON.parse(input.response.body); }
-  } : undefined;
-  if (response) {
-    Object.defineProperty(response, "__isResponse", { value: true });
-    // pm.response.to.have.status(200), pm.response.to.be.ok, pm.response.to.have.header("x").
-    Object.defineProperty(response, "to", { get: function () { return __expect(response); } });
-  }
+  var response = input.response ? __response(input.response) : undefined;
+  // As Postman's: a callback gets (error, response), and without one it's a promise. The script isn't over until its sends are, whoever waits for them.
+  var sendRequest = function (what, callback) {
+    var id = ++__sends;
+    var sent = new Promise(function (resolve, reject) {
+      if (id > 10) throw new Error("A script can send at most 10 requests.");
+      var request = __plain(what, env.replaceIn, 0);
+      __waiting[id] = function (answer) {
+        if (answer.error !== undefined) return reject(new Error(answer.error));
+        input.cookieJar = answer.cookieJar;
+        resolve(__response(answer.response));
+      };
+      __post({ __ccSend: id, request: request });
+    });
+    pending.push(sent.then(function () {}, function () {}));
+    if (typeof callback !== "function") return sent;
+    pending.push(sent.then(function (response) { return callback(null, response); }, function (error) { return callback(error, undefined); }));
+  };
   var test = function (name, fn) {
     var record = function (error) { tests.push(error ? { name: String(name), passed: false, error: __show(error) } : { name: String(name), passed: true }); };
     try {
@@ -194,7 +238,7 @@ self.onmessage = async function (event) {
   };
   var pm = { environment: env, variables: env, env: env, globals: env, collectionVariables: env, request: request, response: response, test: test, expect: __expect,
     info: { requestName: input.name, eventName: input.kind === "pre" ? "prerequest" : "test" },
-    sendRequest: function () { throw new Error("pm.sendRequest isn't available: scripts here have no network. Send that request from its own tab, and save what you need with a test script."); } };
+    sendRequest: sendRequest };
   // Resolve on every read: URL, variables and a manual Cookie header may change in a pre-request script.
   var cookiesForRequest = function () {
     var out = Object.create(null), pairs = [];
@@ -229,14 +273,15 @@ self.onmessage = async function (event) {
   var error, errorLine;
   try {
     await __run(pm, env, request, response, test, __expect, console);
-    await Promise.all(pending);
+    // A callback can send again, and test.
+    while (pending.length) await Promise.all(pending.splice(0));
   } catch (e) {
     error = __show(e);
     // Where in the script: the first place in this worker's own code that the stack names.
     var at = e && typeof e.stack === "string" ? /blob:[^\s)]*:(\d+):\d+/.exec(e.stack) : null;
     if (at) errorLine = Number(at[1]);
   }
-  postMessage({
+  __post({
     tests: tests.map(function (test) { return Object.assign({}, test, { name: safe(test.name) }, test.error ? { error: safe(test.error) } : {}); }), logs: logs, variables: changes, error: error === undefined ? undefined : safe(error), errorLine: errorLine,
     request: input.kind === "pre" ? { method: String(request.method), url: String(request.url), headers: request.headers.all(), body: request.body == null ? null : String(request.body) } : undefined
   });
@@ -245,6 +290,7 @@ self.onmessage = async function (event) {
 
 /** The worker script for one run; `userLine` maps error line numbers back to the person's code. */
 export function workerSource(code: string): { source: string; userLine: number } {
-  const head = `${BOOTSTRAP}\nasync function __run(pm, env, request, response, test, expect, console) {\n`;
-  return { source: `${head}${code}\n}\n`, userLine: head.split("\n").length };
+  // In a block of its own, so a script can have a `const response` too.
+  const head = `${BOOTSTRAP}\nasync function __run(pm, env, request, response, test, expect, console) {{\n`;
+  return { source: `${head}${code}\n}}\n`, userLine: head.split("\n").length };
 }

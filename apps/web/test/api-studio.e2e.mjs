@@ -1,6 +1,6 @@
 // API Studio, two people: a request to http://localhost:<port> reaches a server running in the
 // room's sandbox; the other person sees the request live; scripts before sending and after the
-// response (Postman's pm), with no network and a time limit; a Postman collection's scripts, only
+// response (Postman's pm), with a time limit, and no network but pm.sendRequest, which the page sends; a Postman collection's scripts, only
 // when asked for; a cURL import sends a POST with its body; private addresses (cloud metadata) are blocked.
 //   node test/api-studio.e2e.mjs        (from apps/web, with the dev stack running)
 import { check, finish, launch, openApp } from "./browser.mjs";
@@ -22,7 +22,7 @@ await a.getByRole("tab", { name: new RegExp(serverFile.replace(".", "\\.")) }).w
 await a.locator(".monaco-editor .view-lines").first().click();
 // Insert atomically: fast individual key events can lose characters while Monaco synchronises.
 await a.keyboard.insertText(
-  `require("http").createServer((q,s)=>{let b="";q.on("data",c=>b+=c);q.on("end",()=>{s.setHeader("content-type","application/json");s.end(JSON.stringify({ok:true,method:q.method,url:q.url,body:b}))})}).listen(${port},()=>console.log("listening ${port}"))`,
+  `require("http").createServer((q,s)=>{if(q.url==="/slow")return;let b="";q.on("data",c=>b+=c);q.on("end",()=>{s.setHeader("content-type","application/json");s.end(JSON.stringify({ok:true,method:q.method,url:q.url,body:b}))})}).listen(${port},()=>console.log("listening ${port}"))`,
 );
 await a.keyboard.press("Control+Enter");
 check("serverStarts", await ok(a.locator(".xterm-rows").getByText(`listening ${port}`).first().waitFor({ timeout: 60_000 })));
@@ -70,6 +70,30 @@ await after.fill("");
 await before.fill(`await fetch("http://localhost:${port}/stolen");`);
 await a.getByRole("button", { name: "Send", exact: true }).click();
 check("aScriptHasNoNetwork", await ok(response.getByText(/The script before sending stopped.*fetch is not a function/).waitFor({ timeout: 15_000 })), ((await response.textContent()) ?? "").slice(0, 200));
+// What it sends with pm.sendRequest goes the way the request does, and shows in the console.
+await before.fill(`pm.environment.set("who", "milo");
+pm.sendRequest({ url: "http://localhost:${port}/token?for={{who}}", method: "POST", header: { "Content-Type": "application/json" }, body: { mode: "raw", raw: "{\\"n\\":1}" } }, (error, response) => {
+  pm.environment.set("token", "t-" + response.json().method + "-" + JSON.parse(response.json().body).n);
+});
+const closed = await pm.sendRequest("http://169.254.169.254/latest/meta-data/").catch((error) => "refused: " + error.message);
+console.log(closed);
+pm.request.url = "http://localhost:${port}/with?token={{token}}";`);
+await after.fill(`const response = await pm.sendRequest("http://localhost:${port}/lookup");\npm.test("Looked it up", () => pm.expect(response.json().url).to.equal("/lookup"));`);
+await a.getByRole("button", { name: "Send", exact: true }).click();
+check("aScriptsTokenIsSent", await ok(response.getByText("/with?token=t-POST-1").first().waitFor({ timeout: 40_000 })), ((await response.textContent()) ?? "").slice(0, 300));
+await testsTab.click();
+check("theScriptAfterCanSendToo", await ok(results.getByRole("listitem").filter({ hasText: "Looked it up" }).getByLabel("Passed").waitFor({ timeout: 15_000 })));
+check("whatWasSentIsInTheConsole", await ok(consoleLines.getByText(new RegExp(`before · POST http://localhost:${port}/token\\?for=milo → 200 OK, \\d+ ms`)).waitFor({ timeout: 5000 })) && (await consoleLines.getByText(`after · GET http://localhost:${port}/lookup → 200 OK`).count()) === 1, await consoleLines.innerText());
+// A script reaches no more than a request does: not a cloud's own addresses.
+check("aSendThatFailsReachesTheScript", (await consoleLines.getByText(/before · refused: \S/).count()) === 1 && (await consoleLines.getByText(/before · GET http:\/\/169\.254\.169\.254\/latest\/meta-data\/: \S/).count()) === 1, await consoleLines.innerText());
+await requestPane.getByRole("tab", { name: /^Scripts/ }).click();
+await after.fill("");
+await before.fill(`await pm.sendRequest("http://localhost:${port}/slow");`);
+await a.getByRole("button", { name: "Send", exact: true }).click();
+await a.waitForTimeout(6000);
+check("aScriptMayWaitLongerThanItRuns", (await response.getByText(/longer than 5 seconds/).count()) === 0);
+await a.getByRole("button", { name: "Cancel", exact: true }).click();
+check("andCanBeCancelled", await ok(response.getByText("The request was cancelled before an answer came back.").first().waitFor({ timeout: 5000 })), ((await response.textContent()) ?? "").slice(0, 200));
 await before.fill("while (true) {}");
 await a.getByRole("button", { name: "Send", exact: true }).click();
 check("aLoopThatNeverEndsIsStopped", await ok(response.getByText(/longer than 5 seconds/).waitFor({ timeout: 20_000 })));

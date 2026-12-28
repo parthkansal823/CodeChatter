@@ -25,6 +25,7 @@ import { readEnvironments, readRequest } from "./model";
 import { runScript } from "./script-sandbox";
 import type { CookieScriptInput } from "./script-worker-source";
 import { sendRequest, TooBigError } from "./send-request";
+import { scriptSender } from "./script-send";
 import { checksOf, logsOf, scriptRequestOf, scriptResponseOf, sentRequestOf, stoppedBecause, withScriptRequest, type RunLog } from "./scripts";
 
 export type ExtractedValue = { variable: string; value?: string; error?: string };
@@ -142,6 +143,21 @@ export async function execute({ doc, roomId, userId, requestId, signal, files, d
   cookieSecrets.push(...initialJar.map((cookie) => cookie.value));
   const logs: RunLog[] = [];
   const scriptChecks: CheckResult[] = [];
+  /** Runs one of the request's scripts. What it sends goes as this request does: this environment, this person's cookies, and the API's rules. */
+  const run = async (code: string, input: CookieScriptInput, when: "before" | "after") => {
+    const sender = scriptSender({
+      lookup: variableLookup(env, getValues(roomId, userId, envKey)),
+      jar: { on: useCookieJar, get: () => getCookieJar(roomId, userId, envKey), set: (jar) => setCookieJar(roomId, userId, envKey, jar) },
+      hide: (values) => cookieSecrets.push(...values),
+      send: async (sent, parts, stop) =>
+        sendRequest(roomId, sent, parts && (await loadParts(parts, { files, picks: device.snapshot(), readBlob: (sha256) => fetchBlob(roomId, sha256, { signal: stop }) })), null, stop),
+      problemFrom,
+    });
+    const ran = await runScript(code, input, { send: sender.answer, signal });
+    logs.push(...logsOf(ran, when, sender.logs));
+    if (Object.keys(ran.variables).length) patchValues(roomId, userId, envKey, ran.variables);
+    return ran;
+  };
 
   // The script before sending: it can set variables, and change this send's request (as Postman's pre-request script does).
   let request = written;
@@ -152,14 +168,12 @@ export async function execute({ doc, roomId, userId, requestId, signal, files, d
     const input: CookieScriptInput = { kind: "pre", name: written.name, variables: variableSnapshot(env, getValues(roomId, userId, envKey)), request: scriptRequestOf(written),
       cookieJar: initialJar, useCookieJar, cookieSecrets,
       ...(written.auth.type === "apiKey" && written.auth.in === "header" && { cookieAuth: { key: written.auth.key, value: written.auth.value } }) };
-    const ran = await runScript(written.preScript, input);
-    logs.push(...logsOf(ran, "before"));
-    if (Object.keys(ran.variables).length) patchValues(roomId, userId, envKey, ran.variables);
+    const ran = await run(written.preScript, input, "before");
+    if (signal?.aborted) return done({ problem: "Cancelled.", logs });
     if (ran.error) return done({ problem: `The script before sending ${stoppedBecause(ran).replace(/^It /, "")}`, logs });
     scriptChecks.push(...checksOf(ran, "before"));
     request = withScriptRequest(written, ran.request);
   }
-  if (signal?.aborted) return done({ problem: "Cancelled.", logs });
   const lookup = variableLookup(env, getValues(roomId, userId, envKey));
 
   const missingInUrl = substituteVariables(request.url, lookup).missing;
@@ -241,9 +255,7 @@ export async function execute({ doc, roomId, userId, requestId, signal, files, d
         response: scriptResponseOf(result),
         cookieJar: sendingJar, useCookieJar, cookieSecrets,
       };
-      const ran = await runScript(request.testScript, input);
-      logs.push(...logsOf(ran, "after"));
-      if (Object.keys(ran.variables).length) patchValues(roomId, userId, envKey, ran.variables);
+      const ran = await run(request.testScript, input, "after");
       checks.push(...checksOf(ran, "after"));
     }
   } else {

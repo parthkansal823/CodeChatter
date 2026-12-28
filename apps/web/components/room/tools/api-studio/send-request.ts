@@ -17,17 +17,17 @@ import {
 // By its path and not "@/", which the unit tests don't know.
 import { problemOf } from "../../../../lib/api";
 
-/** Told of an event stream as it comes. */
+/** Told of an event stream as it comes. Without one, an answer that never ends is read for as long as the API reads any. */
 export type StreamWatcher = { onHead: (head: HttpStreamHead) => void; onText: (text: string) => void };
 export class TooBigError extends Error {}
 
-export async function sendRequest(roomId: string, input: HttpSendInput, parts: SentPart[] | null, watcher: StreamWatcher, signal?: AbortSignal): Promise<HttpSendResult> {
+export async function sendRequest(roomId: string, input: HttpSendInput, parts: SentPart[] | null, watcher: StreamWatcher | null, signal?: AbortSignal): Promise<HttpSendResult> {
   const started = performance.now();
-  const accept = `application/json, ${HTTP_STREAM_TYPE}`;
+  const accept = watcher ? `application/json, ${HTTP_STREAM_TYPE}` : "application/json";
   const request = parts ? { path: "send-files", type: "application/octet-stream", body: formBody(input, parts) } : { path: "send", type: "application/json", body: JSON.stringify(input) };
   const response = await fetch(`/api/rooms/${roomId}/http/${request.path}`, { method: "POST", credentials: "same-origin", headers: { accept, "content-type": request.type }, body: request.body, signal });
   if (!response.ok) throw await problemOf(response);
-  if (!response.headers.get("content-type")?.startsWith(HTTP_STREAM_TYPE) || !response.body) return (await response.json()) as HttpSendResult;
+  if (!watcher || !response.headers.get("content-type")?.startsWith(HTTP_STREAM_TYPE) || !response.body) return (await response.json()) as HttpSendResult;
   return readStream(response.body, watcher, () => Math.round(performance.now() - started), signal);
 }
 

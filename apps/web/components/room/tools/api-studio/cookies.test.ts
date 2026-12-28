@@ -435,7 +435,7 @@ describe("read-only private script cookies", () => {
     `, {}, nativeCalls);
     assert.equal(result.error, undefined); assert.deepEqual(nativeCalls, []);
     assert.equal(result.tests[0]!.passed, true);
-    assert.deepEqual(result.logs, [{ level: "error", text: "Unhandled promise rejection: [redacted]" }]);
+    assert.deepEqual(result.logs.map(({ level, text }) => ({ level, text })), [{ level: "error", text: "Unhandled promise rejection: [redacted]" }]);
   });
 });
 

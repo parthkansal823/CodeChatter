@@ -10,7 +10,8 @@ export type ScriptKind = "pre" | "test";
 export type ScriptRequest = { method: string; url: string; headers: Array<{ key: string; value: string }>; body: string | null };
 export type ScriptResponse = { status: number; statusText: string; timeMs: number; size: number; headers: Array<[string, string]>; body: string };
 export type ScriptInput = { kind: ScriptKind; name: string; variables: Record<string, string>; request: ScriptRequest; response?: ScriptResponse };
-export type ScriptLog = { level: "log" | "info" | "warn" | "error"; text: string };
+/** `at` is when it was said, to put what the script said and what it sent in order. */
+export type ScriptLog = { level: "log" | "info" | "warn" | "error"; text: string; at?: number };
 /** What a script did. `error` is why it stopped, with its line in the script when that's known. */
 export type ScriptResult = {
   tests: Array<{ name: string; passed: boolean; error?: string }>;
@@ -23,7 +24,7 @@ export type ScriptResult = {
   request?: ScriptRequest;
 };
 /** A log line, and which script said it. */
-export type RunLog = ScriptLog & { when: "before" | "after" };
+export type RunLog = Omit<ScriptLog, "at"> & { when: "before" | "after" };
 
 const MOST_LOGS = 200;
 const MOST_TESTS = 200;
@@ -74,8 +75,10 @@ export function stoppedBecause(result: Pick<ScriptResult, "error" | "line">): st
   return `It stopped${result.line ? ` at line ${result.line}` : ""}: ${clip(result.error ?? "")}`;
 }
 
-export function logsOf(result: ScriptResult, when: "before" | "after"): RunLog[] {
-  return result.logs.slice(0, MOST_LOGS).map((log) => ({ level: (["log", "info", "warn", "error"] as const).includes(log.level) ? log.level : "log", text: clip(log.text), when }));
+/** What the script said, with what it sent (script-send.ts) where it was sent. */
+export function logsOf(result: ScriptResult, when: "before" | "after", sent: ScriptLog[] = []): RunLog[] {
+  const logs = [...sent, ...result.logs.slice(0, MOST_LOGS)].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  return logs.map((log) => ({ level: (["log", "info", "warn", "error"] as const).includes(log.level) ? log.level : "log", text: clip(log.text), when }));
 }
 
 /** What the worker sent back, made safe to use: it's someone's script's doing, so nothing in it is trusted to be the right shape. */
@@ -85,7 +88,7 @@ export function readResult(raw: unknown, userLine: number): ScriptResult {
   const lineOf = (line: unknown) => (typeof line === "number" && line >= userLine ? line - userLine + 1 : undefined);
   if (typeof value.failed === "string") return { tests: [], logs: [], variables: {}, error: value.failed.replace(/^Uncaught /, ""), line: lineOf(value.line) };
   const tests = Array.isArray(value.tests) ? value.tests.map((test: Record<string, unknown>) => ({ name: String(test?.name ?? ""), passed: test?.passed === true, ...(test?.error !== undefined && { error: String(test.error) }) })) : [];
-  const logs = Array.isArray(value.logs) ? value.logs.map((log: Record<string, unknown>) => ({ level: String(log?.level ?? "log") as ScriptLog["level"], text: String(log?.text ?? "") })) : [];
+  const logs = Array.isArray(value.logs) ? value.logs.map((log: Record<string, unknown>) => ({ level: String(log?.level ?? "log") as ScriptLog["level"], text: String(log?.text ?? ""), ...(typeof log?.at === "number" && { at: log.at }) })) : [];
   const variables: Record<string, string | null> = {};
   if (value.variables && typeof value.variables === "object")
     for (const [name, set] of Object.entries(value.variables as Record<string, unknown>).slice(0, 200)) if (name && name.length <= 200) variables[name] = set === null ? null : String(set).slice(0, 100_000);
