@@ -1,0 +1,20 @@
+{{/* What an alert says in mail, Slack and Discord (start.sh). What to do about each is in docs/alerts.md, under its name. */}}
+{{ define "codechatter.subject" }}{{ if eq .Status "resolved" }}Over: {{ else if eq .CommonLabels.severity "critical" }}Urgent: {{ end }}{{ (index .Alerts 0).Annotations.summary }}{{ if gt (len .Alerts) 1 }} (and {{ len (slice .Alerts 1) }} more){{ end }}{{ end }}
+
+{{ define "codechatter.text" }}{{ range .Alerts }}{{ .Annotations.summary }}
+{{ .Annotations.description }}
+{{ if eq .Status "resolved" }}Over since {{ .EndsAt.UTC.Format "15:04 on 2 January" }} (UTC); it began at {{ .StartsAt.UTC.Format "15:04 on 2 January" }}.{{ else }}Since {{ .StartsAt.UTC.Format "15:04 on 2 January" }} (UTC).
+What to do: docs/alerts.md, under {{ .Labels.alertname }}.{{ end }}
+
+{{ end }}{{ end }}
+
+{{ define "codechatter.html" }}<!doctype html>
+<html lang="en"><body style="margin:0;padding:24px;font:14px/1.5 system-ui,sans-serif;color:#1c1c1c">
+{{ range .Alerts }}<p style="margin:0 0 20px">
+<strong style="font-size:16px">{{ if eq .Status "resolved" }}Over: {{ else if eq .Labels.severity "critical" }}Urgent: {{ end }}{{ .Annotations.summary }}</strong><br>
+{{ .Annotations.description }}<br>
+{{ if eq .Status "resolved" }}Over since {{ .EndsAt.UTC.Format "15:04 on 2 January" }} (UTC); it began at {{ .StartsAt.UTC.Format "15:04 on 2 January" }}.{{ else }}Since {{ .StartsAt.UTC.Format "15:04 on 2 January" }} (UTC).<br>
+What to do: <code>docs/alerts.md</code>, under <code>{{ .Labels.alertname }}</code>.{{ end }}
+</p>
+{{ end }}<p style="margin:0;color:#5c5c5c;font-size:12px">From the monitoring of your CodeChatter server.</p>
+</body></html>{{ end }}

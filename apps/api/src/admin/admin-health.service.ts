@@ -7,6 +7,7 @@ import type { Redis } from "ioredis";
 import { collabAddress } from "../collab/collab.client.js";
 import type { Env } from "../config/env.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
+import { ServerHealthService } from "../metrics/server-health.service.js";
 import { ResealService, type VaultState } from "../vault/reseal.service.js";
 
 type Check = AdminHealth["checks"][number];
@@ -44,6 +45,17 @@ export function vaultDetail(state: VaultState): string {
   return `All encrypted ${key}. An older key isn't needed any more.`;
 }
 
+/** The database is backed up once a night, so two nights without one is a problem. */
+const BACKUP_LATE_HOURS = 26;
+
+/** When the last backup finished, in words. A server that isn't backed up by CodeChatter's own service has none here. */
+export function backupDetail(at: Date | null, now = Date.now()): { status: Check["status"]; text: string } {
+  if (!at) return { status: "unknown", text: "No backup has finished that this server knows of. If yours are made some other way, watch them there." };
+  const hours = Math.max(0, Math.round((now - at.getTime()) / 3_600_000));
+  const ago = hours < 1 ? "less than an hour" : hours < 48 ? `${hours} ${hours === 1 ? "hour" : "hours"}` : `${Math.round(hours / 24)} days`;
+  return { status: hours > BACKUP_LATE_HOURS ? "down" : "up", text: `The last one finished ${ago} ago.` };
+}
+
 export async function deadline<T>(operation: Promise<T>, ms = 3_000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try { return await Promise.race([operation, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("ProbeTimeout")), ms); })]); }
@@ -66,7 +78,7 @@ async function responseText(response: Response): Promise<string> {
 
 @Injectable()
 export class AdminHealthService {
-  constructor(@Inject(DB) private readonly handle: DbHandle, @Inject(VALKEY) private readonly redis: Redis, @Inject(ENV) private readonly env: Env, private readonly reseal: ResealService) {}
+  constructor(@Inject(DB) private readonly handle: DbHandle, @Inject(VALKEY) private readonly redis: Redis, @Inject(ENV) private readonly env: Env, private readonly reseal: ResealService, private readonly health: ServerHealthService) {}
 
   private check(id: string, label: string, status: Check["status"], detail: string | null = null, value: number | null = null): Check {
     return { id, label, status, checkedAt: new Date().toISOString(), detail, value };
@@ -106,16 +118,30 @@ export class AdminHealthService {
     } catch { return this.check("vault", "Code and keys", "unknown", "The check did not complete successfully."); }
   }
 
+  private async backup(): Promise<Check> {
+    try {
+      const { status, text } = backupDetail(await deadline(this.health.backupAt()));
+      return this.check("backup", "Backups", status, text);
+    } catch { return this.check("backup", "Backups", "unknown", "The check did not complete successfully."); }
+  }
+
+  private async needs(): Promise<Check[]> {
+    const { dependencies } = await this.health.read();
+    return ([["mail", "Mail"], ["files", "Files' storage"]] as const).flatMap(([id, label]) => (dependencies[id] === undefined ? [] : [this.check(id, label, dependencies[id] ? "up" : "down", dependencies[id] ? null : "It doesn't answer, or refuses our sign-in.")]));
+  }
+
   async read(): Promise<AdminHealth> {
     const collab = collabAddress(this.env) ?? undefined;
-    const [database, vault, valkey, runner, runnerMetrics, collabMetrics] = await Promise.all([
+    const [database, vault, valkey, needs, backup, runner, runnerMetrics, collabMetrics] = await Promise.all([
       this.probe("database", "Database", () => this.handle.sql`select 1`),
       this.vault(),
       this.probe("valkey", "Valkey", () => this.redis.ping()),
+      this.needs(),
+      this.backup(),
       this.runner(),
       this.metrics(this.env.RUNNER_URL, [["sandboxes", "Sandboxes running", "codechatter_runner_sandboxes"]]),
       this.metrics(collab, [["documents", "Documents open", "codechatter_collab_documents_loaded"], ["connections", "Live connections", "codechatter_collab_connections"]]),
     ]);
-    return { checkedAt: new Date().toISOString(), checks: [this.check("api", "API", "up", "Serving this request."), database, vault, valkey, runner, ...runnerMetrics, ...collabMetrics] };
+    return { checkedAt: new Date().toISOString(), checks: [this.check("api", "API", "up", "Serving this request."), database, vault, valkey, ...needs, backup, runner, ...runnerMetrics, ...collabMetrics] };
   }
 }

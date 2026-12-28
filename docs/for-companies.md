@@ -162,12 +162,12 @@ An **instance admin** looks after the whole installation, across organisations. 
 pnpm --filter @codechatter/api admin:grant someone@example.com
 ```
 
-`admin:revoke` takes it back. The **Instance admin** page then has every person, room and organisation, whether the services are healthy, and a log of what admins did. An admin can sign someone out everywhere, or ban an account for a time or for good. There's always at least one instance admin.
+`admin:revoke` takes it back. The **Instance admin** page then has every person and room, and whether the services, the backups and the mail are healthy. What admins do there is recorded in the database. An admin can sign someone out everywhere, or ban an account for a time or for good. There's always at least one instance admin.
 
 - [Deploying](deploy.md): one server, or Kubernetes, with backups and restoring
 - [Settings](configuration.md): every one, and its default
 - [Security](security.md): how rooms and data are kept apart, and what's encrypted. Code, chat, interviews and keys are, in the database and its backups, with a key only the server has.
-- [Metrics](metrics.md): what to watch, with a dashboard and alerts
+- [Monitoring](metrics.md): alerts by mail, Slack or Discord when something is wrong with the server, with [what to do about each](alerts.md), and dashboards
 
 ## Not there yet
 

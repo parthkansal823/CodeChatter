@@ -1,129 +1,127 @@
-<!-- Explain the private service metrics and the optional local monitoring stack so operators can use them safely. -->
-# Prometheus metrics
+# Monitoring
 
-The API, collab and runner each expose `GET /metrics` on their own HTTP port: 4000, 4100 and 4200. `HEAD` is also supported. The endpoint is outside the API's `/api` prefix and auth guard, and outside the runner's service-token guard. The web service has no metrics endpoint; what people's browsers report about its pages is counted by the API. Each service has one independent `prom-client` Registry with default Node/process metrics prefixed `codechatter_`.
+Every service counts what it does. Prometheus reads the numbers, Alertmanager writes to you when something is wrong, and Grafana draws them. All of it is optional: the app runs the same without.
 
-These are **direct, private service endpoints**. A configured `METRICS_TOKEN` requires an exact `Authorization: Bearer <token>` header, including in development and from loopback. Without a token, only TCP loopback (`127.0.0.1`, its IPv4-mapped address, or `::1`) may scrape in development/test; production denies access without a token. The handlers reject forwarding headers even when the token is correct. This also blocks Caddy's stripped `/collab/metrics` route. Never add `/metrics` to Caddy or another public proxy.
+- **An alert came:** [what to do about it](alerts.md)
+- **You run a server:** [turn it on](#on-a-server)
+- **You're developing:** [see it on your machine](#on-your-machine)
 
-## Development
+## On a server
 
-The owner installs the only additional dependency, pinned to the same version in each service:
+It runs beside the app, and takes about 500 MB of memory. In `infra/.env.production`:
 
-```powershell
-corepack pnpm --filter @codechatter/api add prom-client@15.1.3
-corepack pnpm --filter @codechatter/collab add prom-client@15.1.3
-corepack pnpm --filter @codechatter/runner add prom-client@15.1.3
+| Setting | What |
+|---|---|
+| `METRICS_TOKEN` | `openssl rand -hex 32`. The services answer nobody without it. |
+| `GRAFANA_PASSWORD` | For Grafana's `admin`. It's used the first time it starts; change it in Grafana after that. |
+| `ALERT_EMAIL` | Who's told. Several, with commas between. |
+| `ALERT_WEBHOOK_URL` | Optional: a Slack or Discord webhook, or any address that takes [Alertmanager's JSON](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config). Worth having: an alert that mail doesn't work can't come by mail. |
+| `ALERT_HEARTBEAT_URL` | Optional: a "dead man's switch", such as a Healthchecks address. It's called every few minutes, and that service tells you when the calls stop, because the server itself is down. |
+
+Alerts go out through the app's own mail server (`SMTP_*`, `MAIL_FROM`). Then add the second file to the `dc` alias from [Deploying](deploy.md#first-deploy), and start it:
+
+```sh
+alias dc='docker compose --env-file infra/.env.production -f infra/compose.yaml -f infra/compose.monitoring.yaml'
+dc up -d --build
 ```
 
-Copy the following settings into your local root `.env` if enabling the optional Docker scrapers:
+Its pages are open only on the server itself. From your own computer, through SSH:
 
-```dotenv
-METRICS_TOKEN=codechatter-dev-metrics
+```sh
+ssh -L 3300:127.0.0.1:3300 -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 you@your-server
 ```
 
-The public development token is also in `.env.example` and the Compose `metrics-token` config. Prometheus reads it through a mounted credentials file; it is not a dashboard label. Docker requests arrive from the host gateway, so TCP loopback access alone cannot work. Token authentication avoids granting access to an entire private IP range.
+- **Grafana**, http://localhost:3300: *CodeChatter health* (is everything well?) and *CodeChatter services* (how busy is each one?).
+- **Prometheus**, http://localhost:9090/targets: whether each service is read. Numbers are kept for 30 days, or 5 GB.
+- **Alertmanager**, http://localhost:9093: what's firing, and **Silence** for while you work on it.
 
-Keep the existing service listener bindings, including the runner's development loopback default. Docker Desktop supplies host-service forwarding through `host.docker.internal`; this setup does not require widening the runner listener. The token does not replace network isolation. If the shared app stack is already running, have its owner restart that same stack after updating the token; do not launch a second stack.
+To see an alert arrive, stop something nobody needs for three minutes: `dc stop runner`, wait for the mail, `dc start runner`.
 
-From the repository root, start only the additional monitoring services:
+Have something outside look at your site too: any uptime checker, on `https://<your domain>/api/healthz`. Monitoring on the same server can't tell you that the server is gone, except by its heartbeat stopping.
 
-```powershell
+**On Kubernetes** the chart has no monitoring of its own, and doesn't pass `METRICS_TOKEN` yet. The alerts in `infra/prometheus/alerts.yml` and both dashboards work with your cluster's Prometheus and Grafana once the services have a token.
+
+## On your machine
+
+The dev stack's `.env` needs `METRICS_TOKEN=codechatter-dev-metrics`, as `.env.example` has it. Then:
+
+```sh
 docker compose -f infra/compose.metrics.yaml up -d
+docker compose -f infra/compose.metrics.yaml down      # when you're done; the numbers are kept
 ```
 
-Docker Compose 2.23.1 or newer is required for the inline development token config. Prometheus is pinned to `prom/prometheus:v3.15.1`; Grafana to `grafana/grafana:13.3.0`. This is a separate Compose project, `codechatter-metrics`, with seven days / 2 GB of Prometheus retention and persistent data volumes.
+It's a project of its own beside the dev stack: Grafana without a password on http://localhost:3300, Prometheus on :9090, and Alertmanager on :9093, whose mail lands in the development mailbox (http://localhost:8025). The alerts about backups and the server's own memory are only on real servers.
 
-Open [Grafana](http://localhost:3300/d/codechatter) and select **CodeChatter services** in the **CodeChatter** folder if needed. The provisioned datasource has UID `prometheus`; anonymous users have Viewer access. Both Grafana (3300) and [Prometheus](http://localhost:9090/targets) bind only to `127.0.0.1`. Check that all three scrape jobs are **UP**. Initial counters and histograms can show no data until the relevant activity occurs; rates need at least two scrapes. The dashboard refreshes every 15 seconds.
+On Linux, containers can't reach services that listen on `127.0.0.1` only. Give Prometheus the host's network there, rather than opening the services to others.
 
-Check types and private endpoints:
+**After changing an alert, a dashboard or these files:** `pnpm test:monitoring`. It runs the rules' own tests (`infra/prometheus/alerts.test.yml`), then the production files themselves in throwaway containers: numbers read with the token, an alert to a mail server that wants TLS and a password, a webhook, the heartbeat, and Grafana's password. It takes about a minute, and [CI](ci.md) does it too.
 
-```powershell
-corepack pnpm --filter @codechatter/api typecheck
-corepack pnpm --filter @codechatter/collab typecheck
-corepack pnpm --filter @codechatter/runner typecheck
+A new alert needs a test there and a part in [alerts.md](alerts.md); the checks say so if one is missing.
 
-curl.exe -sS -H "Authorization: Bearer codechatter-dev-metrics" http://localhost:4000/metrics | Select-String codechatter_
-curl.exe -sS -H "Authorization: Bearer codechatter-dev-metrics" http://localhost:4100/metrics | Select-String codechatter_
-curl.exe -sS -H "Authorization: Bearer codechatter-dev-metrics" http://localhost:4200/metrics | Select-String codechatter_
-```
+## Who can read the numbers
 
-With that dev token configured, the same direct request without the header, or with a wrong token, must return 401. `POST /metrics` with the correct token must return 405. Through Caddy, each of the following must return **no Prometheus metrics**, even with the valid token:
+The API, collab and the runner each answer `GET /metrics` on their own port (4000, 4100, 4200), and:
 
-```powershell
-curl.exe -sS -H "Authorization: Bearer codechatter-dev-metrics" http://localhost:8080/metrics
-curl.exe -sS -H "Authorization: Bearer codechatter-dev-metrics" http://localhost:8080/api/metrics
-curl.exe -sS -H "Authorization: Bearer codechatter-dev-metrics" http://localhost:8080/collab/metrics
-```
+- only to `Authorization: Bearer <METRICS_TOKEN>`. Without a token set, in development only the machine itself can read them, and in production nobody;
+- never through Caddy or another proxy, even with the right token.
 
-The first routes to web, the second is not the private API endpoint, and the collab path is rejected because Caddy adds forwarding headers. An individual app route's normal HTML/404/auth response is acceptable; the Prometheus metric exposition is not. A direct request carrying `Forwarded` or `X-Forwarded-*` must also be rejected.
+Changing the token: put the new one in `.env.production` and `dc up -d`.
 
-If a target is DOWN, check that its dependency is installed, its shared dev process is running, the token matches, and Docker Desktop can reach its host listener. Native Linux's `host-gateway` mapping does not itself forward a loopback-only host listener: this optional Compose setup then needs a monitoring-network adaptation, such as host networking for the scraper, that preserves the app's existing bindings. That native Linux adaptation is not provided here. Do not expose a service through Caddy or widen the runner listener just to enable monitoring.
+The numbers never have a room's code, a file's name, a person, an address or anything someone wrote. Their labels are few and fixed: a route's pattern (`/api/rooms/:id`), a language, a provider.
 
-To stop only monitoring, preserving the shared application stack and monitoring data:
+## The numbers
 
-```powershell
-docker compose -f infra/compose.metrics.yaml down
-```
+Each service also has Node's own (`codechatter_nodejs_*`, `codechatter_process_*`: memory, processor, how long things wait for their turn). They start from zero when a service restarts, which Prometheus allows for.
 
-## Application metrics
+### The API
 
-No metric has room codes, document names, file paths, user IDs, emails or request bodies as label values. The Prometheus `job` label is the bounded service name (`api`, `collab`, `runner`), while `instance` is its configured private scrape address. Registries are process-local: counters reset on restart and Prometheus `rate()` handles those resets.
+| Number | What it counts |
+|---|---|
+| `codechatter_http_requests_total{method,route,status}` | Requests, once answered or given up. Addresses that aren't a route share `unmatched`. |
+| `codechatter_http_request_duration_seconds{method,route}` | How long each took, from 5 ms to 10 s. |
+| `codechatter_socketio_connections` | Live connections now (chat, notifications, who's here). |
+| `codechatter_chat_messages_total` | Messages people sent, not the ones integrations post. |
+| `codechatter_dependency_up{name}` | 1 or 0 for `database`, `valkey`, `files` and `mail`, for those that are set up. Asked at most every 10 seconds, the mail server every 5 minutes. |
+| `codechatter_backup_last_success_timestamp_seconds` | When the last backup finished; 0 if none ever did. |
+| `codechatter_mail_total{outcome}` | Mail the mail server took (`sent`) or didn't (`failed`). |
+| `codechatter_ai_requests_total{provider,status}` | What people asked the AI, by how it ended: `ok`, `cut` (too long), `refused` (the model wouldn't answer), `stopped` (by the person) or `error`. Not the completions as they type. |
+| `codechatter_security_events_total{level}` | [Security events](security-events.md), once for each organisation that sees them. |
+| `codechatter_accounts_locked_total` | Accounts locked after wrong passwords. |
+| `codechatter_webhook_attempts_total{outcome}` | Events sent to organisations' own tools: `delivered`, `failed` and tried again, or `gave-up`. |
 
-| Metric | Meaning and labels |
-| --- | --- |
-| `codechatter_http_requests_total{method,route,status}` | API HTTP requests counted once when the response finishes or the connection closes. The route is the matched Express pattern, never the URL; requests without one share `unmatched`. Methods and status values are bounded. The private scrape handler and WebSocket frames are excluded. |
-| `codechatter_http_request_duration_seconds{method,route}` | API response duration histogram in seconds; buckets: 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 and the automatic `+Inf`. |
-| `codechatter_socketio_connections` | Current accepted default-namespace Socket.IO sockets per API process, collected from the namespace map rather than increments/decrements. |
-| `codechatter_chat_messages_total` | Successfully accepted Socket.IO `chat:send` calls. Rejected validation, permission failures and failed writes do not increment it. An idempotent retry accepted by `MessagesService.create` counts again; server-posted integration messages are excluded. |
-| `codechatter_collab_connections` | Current collab sockets deduplicated across documents in a process, plus direct connections. Summing replicas is a connection count, not unique people. |
-| `codechatter_collab_documents_loaded` | Fully loaded documents held by each process. The same document can be loaded on several replicas. |
-| `codechatter_collab_updates_total` | Yjs updates applied to this process, including replicated updates; not unique human edits. |
-| `codechatter_collab_update_bytes_total` | Bytes in those applied update payloads. |
-| `codechatter_collab_store_duration_seconds` | Successful `onStoreDocument` hook chains, including Redis locking and persistence, using the API histogram's buckets. Skipped/failed store chains do not produce a latency sample. |
-| `codechatter_runner_runs_total{language,outcome}` | Started Run executions, counted once on completion. Language comes from the supported language map, with a fixed `unknown` fallback. Outcomes: `success`, `error`, `timeout`, `stopped`, `output-limit`, `reset`. Preparation failures, judge jobs and arbitrary terminal commands are excluded. |
-| `codechatter_runner_run_duration_seconds{language}` | Completed Run execution duration, excluding synchronization/preparation/startup. Buckets extend through 30, 60, 300 and 1800 seconds beyond the API buckets. |
-| `codechatter_runner_sandboxes` | Running managed room sandbox containers (Docker or Kubernetes). Warm containers, database and egress containers are excluded. Inventory errors/timeouts yield `NaN`, not an inaccurate zero. |
-| `codechatter_runner_terminals` | Authenticated attached terminal WebSocket clients, including terminal startup; detached tmux shells are excluded. |
-| `codechatter_runner_disk_free_bytes` | Free space on the disk rooms are kept on. `NaN` without `SANDBOX_DISK_PATH`, on Kubernetes, or when it can't be read. |
-| `codechatter_runner_disk_reserve_bytes` | The free space under which no sandbox starts (`SANDBOX_DISK_RESERVE_GB`). |
-| `codechatter_web_vital_seconds{name,page}` | How fast pages were in signed-in people's browsers: `LCP` (the main content), `INP` (answering a click or a key), `FCP` (the first thing drawn) and `TTFB` (the server's first byte). `page` is one of the app's page patterns, such as `/rooms/[roomId]`. |
-| `codechatter_web_layout_shift{page}` | How much a page moved while it was open (CLS, a score with no unit). |
-| `codechatter_web_errors_total{page}` | Uncaught errors in signed-in people's browsers: each different one once per page load, ten at most. The browser's own noise, extensions and cancelled requests aren't counted. |
+### People's browsers
 
-The browser metrics come through `POST /api/telemetry`, which only signed-in people can call. It keeps nothing about the person: the page's pattern, the numbers, and an error's message and stack, which go in the API's log from `Browser` with addresses' query strings taken out. An error on the web server is one line of JSON in the web service's log, with the reference that the error page shows people.
+They tell the API, for signed-in people only, and nothing about the person. An error's text goes in the API's log, from `Browser`.
 
-The optional AI request counter was omitted. Reliable provider/outcome instrumentation would need edits in `apps/api/src/ai/`, outside the permitted files, and streaming failures cannot reliably be inferred from HTTP status alone. No required metric was intentionally omitted.
+| Number | What it counts |
+|---|---|
+| `codechatter_web_vital_seconds{name,page}` | How fast pages were: `LCP` (the main content; good is under 2.5 s), `INP` (answering a click or key; under 0.2 s), `FCP` (the first thing drawn) and `TTFB` (the server's first byte). |
+| `codechatter_web_layout_shift{page}` | How much a page moved while it was open. |
+| `codechatter_web_errors_total{page}` | Errors nobody caught: each different one once per page load, ten at most. |
 
-## Dashboard and alerts
+### Collab
 
-The checked-in dashboard has API, collab, runner, Node and Browsers rows. Browsers shows the 75th percentile of LCP and INP by page (Google's measure of a page: good is under 2.5 s and 0.2 s), and errors an hour. Node panels show `codechatter_nodejs_eventloop_lag_p99_seconds`, `codechatter_nodejs_heap_size_used_bytes` and the rate of `codechatter_process_cpu_seconds_total`, grouped by scrape job. CPU 100% means one core; it can exceed 100%. p95 values are histogram estimates, not exact percentiles. API's ten-second upper finite bucket limits the estimate for slower responses.
+| Number | What it counts |
+|---|---|
+| `codechatter_collab_connections` | Live editors connected now. |
+| `codechatter_collab_documents_loaded` | Documents open now. |
+| `codechatter_collab_updates_total`, `codechatter_collab_update_bytes_total` | Changes to them, and their size. |
+| `codechatter_collab_store_duration_seconds` | How long saving took, when it worked. |
+| `codechatter_collab_store_failures_total` | Times the database didn't take what people wrote. It's kept and tried again every two seconds. |
 
-Prometheus loads `infra/prometheus/alerts.yml`:
+### The runner
 
-| Alert | Condition |
-| --- | --- |
-| `CodeChatterApiHighErrorRate` | API 5xx responses / all API HTTP requests is greater than 5% for five minutes. |
-| `CodeChatterCollabSlowStore` | The p95 of successful collab store duration is greater than one second for five minutes. |
-| `CodeChatterRunnerHighFailureRate` | Failed completed Runs / all completed started Runs is greater than 50% for ten minutes. Errors, timeouts, output limits and resets are failures; user stops are in the denominator but not the numerator. |
-| `CodeChatterDiskFilling` | The disk rooms are kept on has less free than twice what's kept free, for five minutes. |
-| `CodeChatterPageBreaking` | More than 20 browser errors on one page in fifteen minutes, for five minutes. |
+| Number | What it counts |
+|---|---|
+| `codechatter_runner_runs_total{language,outcome}` | Finished Runs: `success`, `error`, `timeout`, `stopped`, `output-limit` or `reset`. Not interviews' hidden tests, or what's typed in a terminal. |
+| `codechatter_runner_run_duration_seconds{language}` | How long they took, up to half an hour. |
+| `codechatter_runner_sandboxes` | Sandboxes running now; `NaN` when Docker doesn't say. |
+| `codechatter_runner_sandbox_starts_total{outcome}` | Sandboxes `started`, or `failed`. Not those refused because the disk is full. |
+| `codechatter_runner_terminals` | Terminals people have open now. |
+| `codechatter_runner_disk_free_bytes`, `codechatter_runner_disk_reserve_bytes` | Free space on the rooms' disk, and how much is kept free. `NaN` on Kubernetes. |
 
-Rates use five-minute windows and aggregate across replicas. Zero traffic does not produce ratio alerts. A small number of requests can still cross a threshold; choose minimum traffic criteria for your workload. Missing targets need a separate `up == 0` availability alert. Alerts are visible in Prometheus; this dev setup has no Alertmanager and sends no notifications.
+## The alerts
 
-Validate syntax and the threshold/pending-period tests using the running monitoring container:
+They're in `infra/prometheus/alerts.yml`, and those only a real server has in `alerts.production.yml`. [alerts.md](alerts.md) has each one, with what to do. One trouble is one message: a full disk doesn't also tell you that it's filling.
 
-```powershell
-docker compose -f infra/compose.metrics.yaml exec prometheus promtool check config /etc/prometheus/prometheus.yml
-docker compose -f infra/compose.metrics.yaml exec prometheus promtool check rules /etc/prometheus/alerts.yml
-docker run --rm --entrypoint promtool --mount "type=bind,source=$($PWD.Path)/infra/prometheus,target=/rules,readonly" --workdir /rules prom/prometheus:v3.15.1 test rules alerts.test.yml
-```
-
-## Production
-
-Do not deploy the anonymous development Compose file in production. Keep all three service ports on an internal network, inaccessible to browsers and the public Internet. Generate a unique random token in your secret manager, set it as `METRICS_TOKEN` for the three services, and mount it as a read-only credentials file in the private Prometheus scraper. Do not put the production token in this repository, URLs, shell history, dashboards or labels.
-
-Use the same `authorization: { type: Bearer, credentials_file: /run/secrets/codechatter_metrics_token }` structure as the development scrape jobs, replacing targets with the services' private DNS addresses and ports. Scrape the services directly, without a reverse proxy that adds forwarding headers. Use TLS if the private network is not trusted. Allow ingress to the service ports only from the app's required peers and monitoring network; a bearer token does not make a public endpoint private. API auth and runner service tokens still protect their separate application routes.
-
-Authenticate Grafana users, keep Prometheus private, and connect Alertmanager before relying on alerts for operations. Metrics contain process/route information even without user labels. Restrict access accordingly. Token rotation requires updating the service environment, restarting the same service processes, and updating the scraper's mounted secret. Counters and gauges are rebuilt from the new process; persistent Prometheus history remains available.
-
-Future work, separate from this task: store failure counters, preparation failure counters, unique accepted chat message counts, availability/minimum-volume alerts, Alertmanager routing, and production monitoring deployment. Traces and backups are separate roadmap work.
+What wakes someone up (urgent) is short on purpose: a service or the database is down, edits aren't being saved, the disk is full, sandboxes don't start, or there's no backup. To change a limit, change its number there and run `pnpm test:monitoring`.

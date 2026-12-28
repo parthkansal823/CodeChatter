@@ -1,4 +1,5 @@
-# Starter alerts for sustained application failures and slow successful collab stores.
+# What's worth waking someone for (critical) or looking at today (warning). What to do about each: docs/alerts.md,
+# under its name (scripts/check-docs.mjs checks that it's there). Tests: alerts.test.yml.
 # Ratios aggregate across replicas; idle services do not produce failure alerts.
 groups:
   - name: codechatter
@@ -56,3 +57,119 @@ groups:
         annotations:
           summary: "{{ $labels.page }} is breaking in people's browsers"
           description: "Over 20 uncaught browser errors in fifteen minutes. The API's log has each one, from Browser."
+      - alert: CodeChatterApiSlow
+        # What people wait for as a page opens. The AI's answers, sandboxes, files and exports take their time by nature.
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(codechatter_http_request_duration_seconds_bucket{job="api",route=~"/api/(me|me/notifications|rooms|rooms/:id|rooms/:id/people|orgs/:orgId)"}[10m]))) > 2
+          and sum(increase(codechatter_http_request_duration_seconds_count{job="api",route=~"/api/(me|me/notifications|rooms|rooms/:id|rooms/:id/people|orgs/:orgId)"}[10m])) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CodeChatter is slow to answer"
+          description: "One page in twenty has waited over {{ $value | humanizeDuration }} for its data, for ten minutes."
+
+  - name: codechatter-health
+    rules:
+      - alert: CodeChatterServiceDown
+        expr: up{job=~"api|collab|runner"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} isn't answering"
+          description: "Nothing has come from {{ $labels.job }} for two minutes."
+      - alert: CodeChatterDatabaseDown
+        expr: min by (name) (codechatter_dependency_up{job="api",name=~"database|valkey"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The API can't reach {{ $labels.name }}"
+          description: "It hasn't for two minutes. Without the database nobody can sign in or open a room; without Valkey nothing is live."
+      - alert: CodeChatterFilesOrMailDown
+        expr: min by (name) (codechatter_dependency_up{job="api",name=~"files|mail"}) == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The API can't reach {{ $labels.name }}"
+          description: "It hasn't for ten minutes. Without the files' storage pictures and uploads don't open; without mail nobody new can join."
+      - alert: CodeChatterEditsNotSaved
+        # Tried again every couple of seconds, so a database that's away is dozens in five minutes and one hiccup is one.
+        expr: sum(increase(codechatter_collab_store_failures_total{job="collab"}[5m])) > 3
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "What people write isn't being saved"
+          description: "The database hasn't taken their edits for some minutes. Collab keeps them and goes on trying: don't restart it."
+      - alert: CodeChatterServiceStuck
+        expr: max by (job) (codechatter_nodejs_eventloop_lag_p99_seconds{job=~"api|collab|runner"}) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} is too busy to keep up"
+          description: "Everything in it has waited up to {{ $value | humanizeDuration }} for its turn, for ten minutes."
+      - alert: CodeChatterRestarting
+        expr: changes(codechatter_process_start_time_seconds{job=~"api|collab|runner"}[30m]) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} keeps restarting"
+          description: "It has started {{ $value }} times in half an hour."
+      - alert: CodeChatterDiskFull
+        expr: codechatter_runner_disk_free_bytes{job="runner"} < codechatter_runner_disk_reserve_bytes{job="runner"}
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The disk is full, and no sandbox starts"
+          description: "{{ $value | humanize1024 }}B left, less than SANDBOX_DISK_RESERVE_GB keeps free."
+      - alert: CodeChatterSandboxesNotStarting
+        expr: |
+          sum(increase(codechatter_runner_sandbox_starts_total{job="runner",outcome="failed"}[15m]))
+            / sum(increase(codechatter_runner_sandbox_starts_total{job="runner"}[15m])) > 0.5
+          and sum(increase(codechatter_runner_sandbox_starts_total{job="runner",outcome="failed"}[15m])) > 3
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sandboxes aren't starting"
+          description: "Over half of those tried in the last fifteen minutes failed: Run, terminals and previews don't work in those rooms."
+      - alert: CodeChatterAiFailing
+        expr: |
+          sum by (provider) (increase(codechatter_ai_requests_total{job="api",status="error"}[15m]))
+            / sum by (provider) (increase(codechatter_ai_requests_total{job="api"}[15m])) > 0.5
+          and sum by (provider) (increase(codechatter_ai_requests_total{job="api",status="error"}[15m])) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The AI isn't answering ({{ $labels.provider }})"
+          description: "Over half of what people asked it in the last fifteen minutes failed."
+      - alert: CodeChatterMailFailing
+        expr: sum(increase(codechatter_mail_total{job="api",outcome="failed"}[30m])) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mail isn't going out"
+          description: "{{ $value | humanize }} messages couldn't be sent in half an hour."
+
+  - name: codechatter-security
+    rules:
+      - alert: CodeChatterAccountsLocked
+        expr: sum(increase(codechatter_accounts_locked_total{job="api"}[15m])) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: "Someone may be guessing passwords"
+          description: "{{ $value | humanize }} accounts were locked in fifteen minutes after wrong passwords."
+      - alert: CodeChatterUrgentSecurityEvents
+        expr: sum(increase(codechatter_security_events_total{job="api",level="high"}[15m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many urgent security events at once"
+          description: "{{ $value | humanize }} in fifteen minutes, over every organisation. Each one's owners and admins have been told of theirs."

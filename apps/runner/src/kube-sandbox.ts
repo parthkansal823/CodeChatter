@@ -6,6 +6,7 @@ import { AgentChannel } from "./agent-channel.js";
 import { databaseEnv, databasePassword, LABEL_KIND } from "./databases.js";
 import type { Env } from "./env.js";
 import { log, messageOf } from "./log.js";
+import { countStart } from "./metrics.js";
 import { hasOwnKernel, OWN_KERNEL_FILES, ownKernelStats, runtimeShape } from "./runtime.js";
 import {
   LABEL_CONFIG,
@@ -115,7 +116,7 @@ export class KubeSandbox implements RoomSandbox {
 
   ensure(): Promise<void> {
     if (this.agent?.alive) return Promise.resolve();
-    this.starting ??= this.start().finally(() => (this.starting = null));
+    this.starting ??= countStart(this.start()).finally(() => (this.starting = null));
     return this.starting;
   }
 

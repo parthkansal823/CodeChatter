@@ -22,6 +22,7 @@ Everything runs in containers or from the lockfile, so nothing has to be install
 | Every page: headers, cookies, leaks | OWASP ZAP, only looking | `pnpm security:app web` | dev stack | every push |
 | Injections in what people send | OWASP ZAP, attacking | `pnpm security:app attack` | dev stack | every push |
 | Files, output and chat that tell the AI what to do | A stand-in model that obeys them (`ai-tricks` in `apps/api/test` and `apps/web/test`) | `node scripts/e2e-ci.mjs ai-tricks api-ai-tricks` | dev stack | every push |
+| Alerts, and whether they reach someone | promtool, and the real Prometheus, Alertmanager and Grafana | `pnpm test:monitoring` | Docker | every push |
 | Many people at once, and what's there afterwards | k6 | `pnpm security:app load` | dev stack | every push |
 | Whether the tests notice broken code | Stryker, mutmut | `pnpm test:mutation` | the sandbox image | Sundays, and by hand |
 

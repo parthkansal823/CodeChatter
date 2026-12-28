@@ -6,6 +6,7 @@ import { desc, eq, lt } from "drizzle-orm";
 
 import type { Env } from "../config/env.js";
 import { DB, ENV } from "../infra/tokens.js";
+import { aiRequests } from "../metrics/metrics.js";
 import { cleanTrace, openTraceInput, otlpBody, type NewAiTrace } from "./traces.js";
 
 const MOST_LISTED = 200;
@@ -33,6 +34,7 @@ export class AiTraces implements OnModuleInit, OnModuleDestroy {
 
   /** Never in the way of the call itself: a failure here is only logged. */
   record(trace: NewAiTrace): void {
+    aiRequests.inc({ provider: trace.provider, status: trace.status });
     const clean = { ...trace, ...cleanTrace(trace.input, trace.output) };
     if (this.env.AI_TRACES_DAYS > 0) void this.save(clean).catch((error) => this.logger.warn(`A trace wasn't kept: ${String(error)}`));
     if (this.env.AI_TRACES_OTLP_URL) void this.send(clean).catch((error) => this.logger.warn(`A trace wasn't sent on: ${String(error)}`));

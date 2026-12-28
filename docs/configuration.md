@@ -160,7 +160,11 @@ With `RUNNER_DRIVER=kubernetes`:
 | Setting | Default | What it does | Services |
 |---|---|---|---|
 | `NODE_ENV` | `development` | `production` turns on the production rules. Fixed. | all |
-| `METRICS_TOKEN` | empty | The password for `/metrics`. Without it, production answers nobody. | api, collab, runner |
+| `METRICS_TOKEN` | empty | The password for `/metrics`. Without it, production answers nobody. [Monitoring](metrics.md#on-a-server) needs it. | api, collab, runner |
+| `ALERT_EMAIL` | – | Who's told when something is wrong with the server; several, with commas between. Only with monitoring, and required there. | alertmanager |
+| `ALERT_WEBHOOK_URL` | empty | Alerts go here too: Slack, Discord, or anything that takes Alertmanager's JSON. | alertmanager |
+| `ALERT_HEARTBEAT_URL` | empty | Called every few minutes while the monitoring works, so that something outside can tell you when it stops. | alertmanager |
+| `GRAFANA_PASSWORD` | – | For Grafana's `admin`, the first time it starts. Only with monitoring, and required there. | grafana |
 | `LOG_LEVEL` | `info`; `debug` in development | How much the API logs. Not passed. | api |
 | `API_PORT`, `COLLAB_PORT`, `RUNNER_PORT` | 4000, 4100, 4200 | Ports behind Caddy. | each |
 | `RUNNER_HOST` | `127.0.0.1`; all addresses in production | What the runner listens on. Never put it on the internet. | runner |

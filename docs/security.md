@@ -201,7 +201,7 @@ No key of ours is in any commit, and no injection worked.
 3. Keep Postgres, Valkey, the runner and the Docker socket off the internet. The production Compose file does.
 4. Turn on backups away from the server, and practise a [restore](deploy.md#monthly-restore-drill).
 5. Give yourself instance admin, with two-factor sign-in.
-6. Watch the [metrics](metrics.md).
+6. Turn on the [monitoring](metrics.md#on-a-server), so that a missed backup, a full disk or somebody guessing passwords reaches you.
 
 ## Found a problem?
 

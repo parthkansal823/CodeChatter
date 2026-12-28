@@ -32,6 +32,12 @@ export const dataKeys = pgTable("data_keys", {
   filesDoneAt: timestamp({ withTimezone: true }),
 });
 
+/** What happened to the server itself. `backup`: when the last one finished, written by infra/backup/backup.sh. */
+export const serverState = pgTable("server_state", {
+  key: text().$type<"backup">().primaryKey(),
+  at: timestamp({ withTimezone: true }).notNull(),
+});
+
 const timestamps = {
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true })

@@ -1,0 +1,99 @@
+# Watches a production server: Prometheus reads each service's numbers, Alertmanager writes to ALERT_EMAIL when something
+# is wrong, and Grafana draws them. Used on top of compose.yaml (docs/metrics.md, "On a server"):
+#   docker compose --env-file infra/.env.production -f infra/compose.yaml -f infra/compose.monitoring.yaml up -d
+# Their pages open only on the server itself (127.0.0.1): reach them through SSH.
+x-watcher: &watcher
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # compose.yaml lets these go without a token, and then nobody can read their numbers. Here they need it.
+  api:
+    environment: { METRICS_TOKEN: "${METRICS_TOKEN:?set METRICS_TOKEN}" }
+  collab:
+    environment: { METRICS_TOKEN: "${METRICS_TOKEN:?set METRICS_TOKEN}" }
+  runner:
+    environment: { METRICS_TOKEN: "${METRICS_TOKEN:?set METRICS_TOKEN}" }
+
+  prometheus:
+    <<: *watcher
+    image: prom/prometheus:v3.15.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=5GB
+    ports: ["127.0.0.1:9090:9090"]
+    secrets: [metrics-token]
+    volumes:
+      - ./prometheus/prometheus.production.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./prometheus/alerts.production.yml:/etc/prometheus/alerts.production.yml:ro
+      - prometheus-data:/prometheus
+
+  alertmanager:
+    <<: *watcher
+    image: prom/alertmanager:v0.35.1
+    entrypoint: ["sh", "/etc/alertmanager/start.sh"]
+    environment:
+      ALERT_EMAIL: ${ALERT_EMAIL:?set ALERT_EMAIL}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_HEARTBEAT_URL: ${ALERT_HEARTBEAT_URL:-}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
+    ports: ["127.0.0.1:9093:9093"]
+    tmpfs: ["/tmp:size=1m,mode=1777"]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+
+  # The server's own memory, processor and disks. It reads them and can't change anything.
+  server:
+    <<: *watcher
+    image: prom/node-exporter:v1.13.1
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.loadavg
+      - --collector.filesystem
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/docker/.+|var/lib/containerd/.+)($$|/)
+    read_only: true
+    volumes: ["/:/host:ro"]
+
+  grafana:
+    <<: *watcher
+    image: grafana/grafana:13.3.0
+    ports: ["127.0.0.1:3300:3000"]
+    environment:
+      # Used the first time only; changed afterwards in Grafana, or with grafana cli admin reset-admin-password.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set GRAFANA_PASSWORD}
+      GF_SERVER_ROOT_URL: http://localhost:3300
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus]
+
+secrets:
+  metrics-token:
+    environment: METRICS_TOKEN
+
+volumes:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:

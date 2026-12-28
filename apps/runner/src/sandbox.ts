@@ -9,6 +9,7 @@ import { devScriptMounts } from "./dev-scripts.js";
 import { readOnly } from "./disk-limit.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
+import { countStart } from "./metrics.js";
 import { hasOwnKernel, isUnknownRuntime, missingRuntime, processesOf, runtimeLimits, runtimeShape, serviceHosts } from "./runtime.js";
 import { freeSubnets } from "./subnets.js";
 import { WARM_MOUNT, warmVolume } from "./warm-cache.js";
@@ -186,7 +187,7 @@ export class Sandbox implements RoomSandbox {
   ensure(whileFull = false): Promise<void> {
     if (this.agent?.alive && this.container) return Promise.resolve();
     if (this.full && !whileFull) return Promise.reject(new SandboxUnavailableError(this.full));
-    this.starting ??= this.start().finally(() => (this.starting = null));
+    this.starting ??= countStart(this.start()).finally(() => (this.starting = null));
     return this.starting;
   }
 

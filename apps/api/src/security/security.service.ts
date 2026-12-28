@@ -12,6 +12,7 @@ import { auditItems } from "../audit/audit-items.js";
 import { isGuest } from "../demo/guest-domain.js";
 import { DB, VALKEY } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
+import { securityEventsTotal } from "../metrics/metrics.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { EXPIRED } from "../webhooks/webhooks.service.js";
 
@@ -39,6 +40,7 @@ export class SecurityService {
     if (!event.orgId) return;
     const level = securityLevel(event.action, event.data);
     if (!level) return;
+    securityEventsTotal.inc({ level });
     const { db } = this.handle;
     const [org] = await db.select({ name: organization.name, slug: organization.slug }).from(organization).where(eq(organization.id, event.orgId)).limit(1);
     // A personal workspace has nobody else to tell.

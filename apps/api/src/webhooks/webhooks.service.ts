@@ -17,6 +17,7 @@ import { SecretBox } from "../vault/secret-box.js";
 import { BlockedTargetError, InvalidTargetError, parseInternetUrl, UnresolvedHostError, vetTarget, type Resolver, type VettedTarget } from "../http-studio/ssrf-guard.js";
 import { transport } from "../http-studio/transport.js";
 import { DB, ENV } from "../infra/tokens.js";
+import { webhookAttempts } from "../metrics/metrics.js";
 import { ocsfFinding, ocsfPing, type SecurityFact } from "./ocsf.js";
 import { sign } from "./signature.js";
 
@@ -325,6 +326,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
         const result = await this.send(hook, delivery);
         const attempts = delivery.attempts + 1;
         const delivered = result.statusCode !== null && result.statusCode >= 200 && result.statusCode < 300 && !result.error;
+        webhookAttempts.inc({ outcome: delivered ? "delivered" : attempts >= MAX_ATTEMPTS ? "gave-up" : "failed" });
         const now = new Date();
         const recorded = await this.handle.db.update(d).set({
           attempts, status: delivered ? "delivered" : attempts >= MAX_ATTEMPTS ? "failed" : "pending",

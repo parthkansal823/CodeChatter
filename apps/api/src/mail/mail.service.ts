@@ -5,6 +5,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 
 import type { Env } from "../config/env.js";
 import { ENV } from "../infra/tokens.js";
+import { mailSent } from "../metrics/metrics.js";
 
 @Injectable()
 export class MailService implements AuthMail, OnApplicationBootstrap {
@@ -36,8 +37,19 @@ export class MailService implements AuthMail, OnApplicationBootstrap {
     );
   }
 
+  /** Whether the mail server answers, and takes our sign-in. */
+  verify(): Promise<unknown> {
+    return this.transport.verify();
+  }
+
   async send(to: string, email: RenderedEmail): Promise<void> {
-    await this.transport.sendMail({ from: this.env.MAIL_FROM, to, ...email });
+    try {
+      await this.transport.sendMail({ from: this.env.MAIL_FROM, to, ...email });
+    } catch (error) {
+      mailSent.inc({ outcome: "failed" });
+      throw error;
+    }
+    mailSent.inc({ outcome: "sent" });
     this.logger.log(`sent "${email.subject}"`);
   }
 

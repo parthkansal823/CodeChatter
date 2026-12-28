@@ -60,6 +60,7 @@ CREATE TABLE public.rooms (id integer PRIMARY KEY);
 CREATE TABLE public.doc_snapshots (id integer PRIMARY KEY);
 CREATE TABLE public.checkpoints (id integer PRIMARY KEY);
 CREATE TABLE public.audit_events (id integer PRIMARY KEY);
+CREATE TABLE public.server_state (key text PRIMARY KEY, at timestamptz NOT NULL);
 INSERT INTO public."user" SELECT generate_series(1,3);
 INSERT INTO public.rooms SELECT generate_series(1,4);
 INSERT INTO public.doc_snapshots SELECT generate_series(1,5);
@@ -72,6 +73,8 @@ until tool 'work_dir=$(mktemp -d /backups/.s3-ready.XXXXXXXX); . /opt/codechatte
 done
 job -e BACKUP_TEST_MODE=1 -e BACKUP_TEST_NOW=2026-11-08T03:00:00Z "$image" now
 printf 'PASS validated dump and verified S3 upload\n'
+[ "$(printf "SELECT count(*) FROM server_state WHERE key = 'backup' AND at > now() - interval '5 minutes';" | sql)" = 1 ]
+printf 'PASS the database is told of a backup that worked\n'
 # Seed real, checksum-valid historical copies to exercise the complete 7/4/6 union.
 tool '
 set -eu

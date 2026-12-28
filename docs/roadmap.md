@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - Security events and monitoring (the first item below).
 
 **Next, in this order**
-1. **Security events and monitoring:** the page, its alerts and sending the events on to a company's own security tool are finished. Next: alerts on the servers' health; and a page for SOC 2 on which control is where.
+1. **Security events and monitoring:** the page, its alerts and sending the events on to a company's own security tool are finished. So are alerts on the servers' health. Next: a page for SOC 2 on which control is where.
 2. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
 3. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
 4. The other improvements in [pending.md](pending.md), one at a time.
@@ -31,6 +31,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | The server watches itself: mail, Slack or Discord when a service is down, the disk is full, a backup is missing or somebody is guessing passwords, with what to do about each ([alerts.md](alerts.md)), and dashboards ([metrics.md](metrics.md)) |
+| 28 Dec | What's typed while the database is away is saved once it's back. Before, it was lost if the document closed first |
 | 28 Dec | Security events go on to a company's own security tool (Splunk, Datadog, Elastic) as they happen, in OCSF, the shape those tools know ([webhooks.md](webhooks.md)) |
 | 28 Dec | Settings, Security: an organisation's owners and admins see what's worth a look (wrong passwords, new devices, keys that got out, loosened rules), are told about it, and get an email at once for what can't wait. Everyone hears about sign-ins and changes to their own account ([security-events.md](security-events.md)) |
 | 28 Dec | A file that tells the AI what to do is pointed out, and the agent then asks before each step. What's in a file can't pass for the person's words, and an answer's links can't carry the room's code out ([ai-security.md](ai-security.md)) |
@@ -230,7 +232,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 *Goal: safe, observable and tested enough to run for real.* Details: §10.
 
 - ✅ Load test: 500 live connections, p95 under 150 ms, across several processes
-- 🟡 Operations: Prometheus metrics, Grafana and nightly backups ✅; traces ⬜
+- 🟡 Operations: Prometheus metrics, Grafana, nightly backups, and alerts that reach someone ✅; traces ⬜
 - ✅ GitHub Actions CI: lint, types, tests, image builds, vulnerability scan (green on GitHub)
 - 🟡 End-to-end tests in CI: green on GitHub when last read (2026-11-06, 39 suites). Many more have been added since, and that run hasn't been read yet
 - ✅ Testing and security checks: made-up inputs, API fuzzing, scans of code, packages and every commit, attacks on the running app, load with the data counted, and mutation tests ([how to run them](testing.md))

@@ -14,6 +14,7 @@ import { AuthEvents } from "../auth/auth-events.js";
 import { isGuest } from "../demo/guest-domain.js";
 import { DB, VALKEY } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
+import { accountsLocked } from "../metrics/metrics.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { SeenPlaces } from "./seen-places.js";
 
@@ -50,6 +51,7 @@ export class AccountEventsService {
       case "invite-cancelled":
         return this.audit.record({ orgId: event.orgId, actorId: event.by, action: event.did === "invited" ? "org.invite" : "org.invite.cancel", targetType: "organization", targetId: event.orgId, data: { email: event.email, role: event.role } }, from);
       case "locked": {
+        accountsLocked.inc();
         // Nobody knows who tried, so nobody is named as the one who did it.
         await this.everywhere(event.userId, { actorId: null, action: "account.locked", ...person }, from);
         if (await this.redis.set(`account-locked-told:${event.userId}`, "1", "EX", LOCKED_AGAIN_SECONDS, "NX")) await this.tell(event, "locked");

@@ -103,6 +103,18 @@ jobs:
       - name: Verify migrations succeed again without changes
         run: pnpm db:migrate
 
+  # The alerts, Alertmanager and Grafana as production runs them, in throwaway containers (docs/metrics.md).
+  monitoring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Run the monitoring and send an alert through it
+        run: node scripts/test-monitoring.mjs
+
   images:
     name: images (${{ matrix.name }})
     needs: checks

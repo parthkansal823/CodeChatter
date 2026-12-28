@@ -21,6 +21,22 @@ services:
         target: /etc/prometheus/metrics-token
     restart: unless-stopped
 
+  # Alerts as they'd go out in production, but to the development mailbox: http://localhost:8025.
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    entrypoint: ["sh", "/etc/alertmanager/start.sh"]
+    environment:
+      ALERT_EMAIL: alerts@codechatter.local
+      SMTP_HOST: host.docker.internal
+      SMTP_PORT: "1025"
+      MAIL_FROM: CodeChatter <no-reply@codechatter.local>
+    ports: ["127.0.0.1:9093:9093"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:13.3.0
     ports: ["127.0.0.1:3300:3000"]
@@ -47,4 +63,5 @@ configs:
 
 volumes:
   prometheus-data:
+  alertmanager-data:
   grafana-data:

@@ -100,6 +100,9 @@ failure_reason='cannot write success status'
 date -u +%s >"$BACKUP_DIR/.last-success.$$"
 mv -f "$BACKUP_DIR/.last-success.$$" "$BACKUP_DIR/last-success"
 rm -f "$BACKUP_DIR/last-failure"
+# For the admin's Health page and the alerts. A database from before this table is backed up all the same.
+psql -X -q -v ON_ERROR_STOP=1 -c "insert into server_state (key, at) values ('backup', now()) on conflict (key) do update set at = excluded.at" >/dev/null 2>&1 ||
+  printf 'note: the app was not told of this backup\n'
 size=$(wc -c <"$target" | tr -d ' ')
 duration=$(( $(date -u +%s) - started ))
 [ "$duration" -ge 0 ] || duration=0

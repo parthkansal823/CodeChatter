@@ -21,7 +21,8 @@
 - [Deploying](deploy.md): one server with Docker, backups and restoring
 - [On Kubernetes](../infra/helm/codechatter/README.md): the Helm chart
 - [Settings](configuration.md): every environment setting
-- [Metrics](metrics.md): Prometheus, the dashboard and alerts
+- [Monitoring](metrics.md): alerts by mail when something is wrong, dashboards and the numbers behind them
+- [What to do about an alert](alerts.md): each one, with what to look at first
 - [Load testing](load-testing.md): how many people can edit at once
 
 **Building it**

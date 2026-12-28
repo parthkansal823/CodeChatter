@@ -20,7 +20,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 2. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
    - Finished: the Security page, and its alerts in the inbox and by email ([security-events.md](security-events.md));
    - Finished: sending them on to a company's own security tool as they happen, in OCSF ([webhooks.md](webhooks.md));
-   - ⬜ **Alerts on the servers' health** that reach someone (Alertmanager), a dashboard for each service, and what to do for each alert;
+   - Finished: alerts on the servers' health, to mail, Slack or Discord, a dashboard for them, and what to do about each ([metrics.md](metrics.md), [alerts.md](alerts.md));
    - ⬜ **A page for SOC 2:** which control is where in the product, and which are the company's own to run. It isn't a certificate: an auditor gives that.
 3. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).
 4. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
@@ -185,6 +185,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - a dev server's preview isn't routed in production (`PREVIEW_ORIGIN`, a wildcard host). The web needs `PREVIEW_ORIGIN` too: the room's browser is a frame on that host, and the app's security policy only lets it in when the web knows it.
 - ⬜ OpenTelemetry traces
 - ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too
+- ⬜ Instance admin, a page for the server's own log: what admins did, accounts locked and from which addresses. It's kept already, and only the database shows it (the queries are in [alerts.md](alerts.md))
 - ⬜ Metrics, later:
   - `METRICS_TOKEN` and scraping in the Helm chart;
   - move from `prom-client` to `@prometheus-io/client`.

@@ -38,6 +38,67 @@ export const chatMessages = new Counter({
   registers: [metricsRegistry],
 });
 
+export const securityEventsTotal = new Counter({
+  name: "codechatter_security_events_total",
+  help: "Audit events that matter to a security team, in any organisation, by level.",
+  labelNames: ["level"] as const,
+  registers: [metricsRegistry],
+});
+export const accountsLocked = new Counter({
+  name: "codechatter_accounts_locked_total",
+  help: "Times an account was locked for a while after too many wrong passwords.",
+  registers: [metricsRegistry],
+});
+export const mailSent = new Counter({
+  name: "codechatter_mail_total",
+  help: "Mails handed to the mail server, or refused by it.",
+  labelNames: ["outcome"] as const,
+  registers: [metricsRegistry],
+});
+export const webhookAttempts = new Counter({
+  name: "codechatter_webhook_attempts_total",
+  help: "Attempts to deliver to organisations' webhooks: delivered, failed and to be tried again, or given up.",
+  labelNames: ["outcome"] as const,
+  registers: [metricsRegistry],
+});
+export const aiRequests = new Counter({
+  name: "codechatter_ai_requests_total",
+  help: "Finished AI requests from rooms and their gateway, without inline completions.",
+  labelNames: ["provider", "status"] as const,
+  registers: [metricsRegistry],
+});
+// So that a rate has something to start from: a counter that isn't there yet can't be seen to grow.
+for (const level of ["high", "medium", "low"]) securityEventsTotal.inc({ level }, 0);
+for (const outcome of ["sent", "failed"]) mailSent.inc({ outcome }, 0);
+for (const outcome of ["delivered", "failed", "gave-up"]) webhookAttempts.inc({ outcome }, 0);
+
+export const DEPENDENCIES = ["database", "valkey", "files", "mail"] as const;
+export type Dependency = (typeof DEPENDENCIES)[number];
+/** 1 or 0 for what's set up; null for what isn't. */
+export type ServerHealth = { dependencies: Partial<Record<Dependency, boolean>>; backupAt: Date | null };
+let readHealth: (() => Promise<ServerHealth>) | undefined;
+export function bindHealthMetrics(read: () => Promise<ServerHealth>): void { readHealth = read; }
+
+const lastBackup = new Gauge({
+  name: "codechatter_backup_last_success_timestamp_seconds",
+  help: "When the last backup of the database finished, as it told the database; 0 if none ever did.",
+  registers: [metricsRegistry],
+});
+export const dependencyUp = new Gauge({
+  name: "codechatter_dependency_up",
+  help: "Whether what the API needs answered lately: the database, Valkey, the files' store and the mail server, for those that are set up.",
+  labelNames: ["name"] as const,
+  registers: [metricsRegistry],
+  async collect() {
+    if (!readHealth) return;
+    const health = await readHealth();
+    this.reset();
+    for (const [name, up] of Object.entries(health.dependencies)) this.set({ name }, up ? 1 : 0);
+    // Without a database nobody knows: what it said before stays.
+    if (health.dependencies.database) lastBackup.set((health.backupAt?.getTime() ?? 0) / 1000);
+  },
+});
+
 export function bindSocketMetrics(server: Server): void { socketServer = server; }
 
 /** A proxy must not expose this handler, even if the caller knows the metrics token. */

@@ -181,6 +181,10 @@ dc up -d --build        # rebuilds changed images; migrations run automatically
 docker image prune -f   # reclaim space from old images
 ```
 
+## Know when something is wrong
+
+Prometheus, Alertmanager and Grafana run beside the app, and write to you when a service is down, the disk is full, a backup is missing or somebody is guessing passwords: [turn it on](metrics.md#on-a-server). [What to do about an alert](alerts.md) has each one.
+
 ## Day to day
 
 | Task | Command |
@@ -355,6 +359,9 @@ through a separately planned cache reset before reopening access if necessary.
 
 ### Detect a missed backup
 
+With the [monitoring](metrics.md#on-a-server) on, you get mail when no backup has worked for 26 hours, and there's
+nothing more to do. Instance admin → Health shows when the last one was, with or without it. Otherwise:
+
 `/backups/last-success` contains completion time as Unix seconds; `last-failure`
 records a safe failure reason. Alert on a failure log/status and on no success in
 26 hours. This one-line check exits non-zero on missing, stale or future success
@@ -487,7 +494,7 @@ Two limits keep rooms from filling the server. Both work without being set up.
 - **Each room** may take twice `SANDBOX_STORAGE_GB` (5, so 10 GB): its files, and its home folder with what it has installed. A room over that stops. Someone in it opens a terminal, where files can be deleted and not written, and it starts as usual once it's under nine tenths of the limit.
 - **The server** keeps `SANDBOX_DISK_RESERVE_GB` (3) free. With less left, no sandbox or database starts, and a room or database that's writing to the disk stops. Rooms that aren't writing carry on.
 
-Instance admin → Health shows how much is left, and marks the runner as down while the disk is nearly full. With [monitoring](metrics.md), an alert comes at twice what's kept free. To make room:
+Instance admin → Health shows how much is left, and marks the runner as down while the disk is nearly full. With [monitoring](metrics.md#on-a-server), an alert comes at twice what's kept free. To make room:
 
 ```sh
 docker system df             # what takes it

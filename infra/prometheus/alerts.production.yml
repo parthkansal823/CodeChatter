@@ -1,0 +1,52 @@
+# Only where infra/compose.monitoring.yaml runs: a development machine has no nightly backup, and nobody to miss it.
+groups:
+  - name: codechatter-production
+    rules:
+      - alert: CodeChatterBackupLate
+        expr: (time() - max(codechatter_backup_last_success_timestamp_seconds{job="api"} > 0)) > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Last night's backup is missing"
+          description: "The last one that worked was {{ $value | humanizeDuration }} ago."
+      - alert: CodeChatterNoBackup
+        expr: max(codechatter_backup_last_success_timestamp_seconds{job="api"}) == 0
+        for: 26h
+        labels:
+          severity: critical
+        annotations:
+          summary: "There has never been a backup"
+          description: "The server has been up for over a day, and no backup has worked yet."
+      - alert: CodeChatterServerMemory
+        expr: node_memory_MemAvailable_bytes{job="server"} / node_memory_MemTotal_bytes{job="server"} < 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The server is nearly out of memory"
+          description: "{{ $value | humanizePercentage }} is left. When it runs out, Linux ends whatever is largest."
+      - alert: CodeChatterServerBusy
+        expr: 1 - avg by (instance) (rate(node_cpu_seconds_total{job="server",mode="idle"}[10m])) > 0.9
+        for: 20m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The server's processors are full"
+          description: "{{ $value | humanizePercentage }} in use for twenty minutes."
+      - alert: CodeChatterServerDisk
+        expr: node_filesystem_avail_bytes{job="server",fstype!~"tmpfs|overlay|squashfs|vfat"} / node_filesystem_size_bytes{job="server",fstype!~"tmpfs|overlay|squashfs|vfat"} < 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A disk of the server is nearly full"
+          description: "{{ $value | humanizePercentage }} of {{ $labels.mountpoint }} is left. A database without space stops taking what people write."
+      # Always on. It goes to ALERT_HEARTBEAT_URL, if there is one: when it stops coming, the monitoring itself is down.
+      - alert: CodeChatterWatchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Monitoring is running"
+          description: "This one is always on. If it stops, nobody would be told of the others."

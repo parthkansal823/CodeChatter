@@ -13,6 +13,7 @@ import { privateHosts } from "../ai/internet-fetch.js";
 import { loadEnv, type Env } from "../config/env.js";
 import { AuthEvents } from "../auth/auth-events.js";
 import { MailService } from "../mail/mail.service.js";
+import { ServerHealthService } from "../metrics/server-health.service.js";
 import { PreviewHosts } from "../preview/preview-proxy.js";
 import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, SCIM, VALKEY } from "./tokens.js";
 
@@ -33,6 +34,7 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
       useFactory: (env: Env) => new Redis(env.VALKEY_URL, { maxRetriesPerRequest: 3 }),
     },
     MailService,
+    ServerHealthService,
     AuthEvents,
     { provide: PREVIEW_HOSTS, inject: [ENV], useFactory: (env: Env) => new PreviewHosts(env.PREVIEW_ORIGIN) },
     {
@@ -97,7 +99,7 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
         }),
     },
   ],
-  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, SCIM, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService, AuthEvents],
+  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, SCIM, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService, ServerHealthService, AuthEvents],
 })
 export class InfraModule implements OnApplicationShutdown {
   constructor(

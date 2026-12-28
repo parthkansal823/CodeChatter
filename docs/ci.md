@@ -6,6 +6,7 @@
 | --- | --- |
 | `checks` | The docs (every setting documented, every link working, every tool in the user guide, the roadmap's table agreeing with its sections), lint, TypeScript, package unit tests, and the web and collab `node:test` files tracked by Git. Turbo builds workspace dependencies first. |
 | `migrations` | Applies all SQL migrations to an empty Postgres 18 database, then runs the migrator again to check that it succeeds without reapplying them. |
+| `monitoring` | The alerts' own tests, and the production monitoring running in throwaway containers: an alert all the way to a mailbox, a webhook and the heartbeat ([metrics.md](metrics.md)). |
 | `images` | After `checks` passes, builds `migrate`, `api`, `collab`, `runner`, `web`, and sandbox `base`. Each image has its own GitHub Actions cache. |
 | `security` | Fails on HIGH or CRITICAL production dependency advisories; on what `pnpm security` finds (Gitleaks over every commit, OSV-Scanner, pip-audit and Semgrep: [testing.md](testing.md)); and on HIGH or CRITICAL vulnerabilities and leaked secrets found by Trivy. Uploads Trivy's SARIF report to code scanning even when findings fail the scan. |
 

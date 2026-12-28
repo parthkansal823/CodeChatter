@@ -20,6 +20,16 @@ export const runDuration = new Histogram({
   labelNames: ["language"] as const, buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 1800], registers: [registry],
 });
 
+export const startsTotal = new Counter({
+  name: "codechatter_runner_sandbox_starts_total", help: "Sandboxes started, or that couldn't be, without those refused because the disk is full.",
+  labelNames: ["outcome"] as const, registers: [registry],
+});
+for (const outcome of ["started", "failed"]) startsTotal.inc({ outcome }, 0);
+/** Counts how starting a sandbox ended, and passes it on. */
+export function countStart(starting: Promise<void>): Promise<void> {
+  return starting.then(() => startsTotal.inc({ outcome: "started" }), (error: unknown) => { startsTotal.inc({ outcome: "failed" }); throw error; });
+}
+
 let collectors = { sandboxes: async () => Number.NaN, terminals: () => 0, disk: () => ({ free: Number.NaN, reserve: Number.NaN }) };
 let sandboxRead: Promise<number> | null = null;
 
