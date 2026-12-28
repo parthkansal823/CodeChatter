@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
+import { answerLink } from "./answer-links";
+
 type HastNode = { type: string; tagName?: string; value?: string; properties?: { className?: unknown }; children?: HastNode[] };
 
 function hastText(node: HastNode | undefined): string {
@@ -59,6 +61,28 @@ function InlineCode({ children }: { children?: ReactNode }) {
   );
 }
 
+/** A link that says where it goes, unless its text does; or its text and why it isn't one (answer-links.ts). */
+function AnswerLink({ href, text, children }: { href: string | undefined; text: string; children?: ReactNode }) {
+  // A place in the answer itself (a footnote).
+  if (!href || href.startsWith("#")) return <a href={href}>{children}</a>;
+  const link = answerLink(href);
+  if ("refused" in link) {
+    return (
+      <span>
+        {children} <span className="text-xs text-muted-foreground">(link left out: {link.refused.charAt(0).toLowerCase() + link.refused.slice(1).replace(/\.$/, "")})</span>
+      </span>
+    );
+  }
+  return (
+    <>
+      <a href={link.href} target="_blank" rel="noopener noreferrer" className="underline decoration-border underline-offset-4 hover:decoration-foreground">
+        {children}
+      </a>
+      {!text.toLowerCase().includes(link.host) && <span className="text-xs text-muted-foreground"> ({link.host})</span>}
+    </>
+  );
+}
+
 const components: Components = {
   pre: ({ node }: ExtraProps) => {
     const code = (node as HastNode | undefined)?.children?.find((child) => child.tagName === "code");
@@ -67,17 +91,17 @@ const components: Components = {
     return <CodeBlock language={language} code={hastText(code).replace(/\n$/, "")} />;
   },
   code: ({ children }) => <InlineCode>{children}</InlineCode>,
-  a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="underline decoration-border underline-offset-4 hover:decoration-foreground">
+  a: ({ children, href, node }) => (
+    <AnswerLink href={href} text={hastText(node as HastNode | undefined)}>
       {children}
-    </a>
+    </AnswerLink>
   ),
   // Never loaded by itself: an address can carry what's in the room to whoever owns it, and a file the AI read may have told it to write one.
   img: ({ src, alt }) =>
     typeof src === "string" && src ? (
-      <a href={src} target="_blank" rel="noopener noreferrer" className="underline decoration-border underline-offset-4 hover:decoration-foreground">
+      <AnswerLink href={src} text="">
         {alt ? `Picture: ${alt}` : "Picture"}
-      </a>
+      </AnswerLink>
     ) : null,
   table: ({ children }) => (
     <div className="my-2 overflow-x-auto">

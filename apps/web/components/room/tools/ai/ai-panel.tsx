@@ -43,6 +43,7 @@ import { stepsOf, useAgent, type Agent } from "./use-agent";
 import { useAiChat } from "./use-ai-chat";
 import { readSelection, useSelectionRange } from "./use-editor-selection";
 import { HiddenSecrets, withSecrets } from "./hidden-secrets";
+import { SteeredNote } from "./steered";
 import { formatTokens, UsageMeter } from "./usage-meter";
 
 /** The AI tab in the room's right panel. */
@@ -614,6 +615,7 @@ function Entry({ entry, first, currentMode, onApply, applyBlocked, paths, onRetr
             </button>
           </div>
         )}
+        {entry.steered && !streaming && <SteeredNote steered={entry.steered} asks={entry.mode === "agent" && agent.level !== "ask"} />}
         {entry.hidden && <HiddenSecrets hidden={entry.hidden} />}
         {entry.usage && <p className="mt-1 text-2xs text-muted-foreground tabular-nums">{formatTokens(entry.usage)}</p>}
       </div>

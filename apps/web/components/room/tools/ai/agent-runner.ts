@@ -9,7 +9,7 @@ import type { useRun } from "@/components/room/run-context";
 import type { StepState } from "./history";
 
 type Run = ReturnType<typeof useRun>;
-export type ActionStep = { index: number; action: AgentAction; /** False when the answer stopped half-way through it. */ complete: boolean };
+export type ActionStep = { index: number; action: AgentAction; /** False when the answer stopped half-way through it. */ complete: boolean; /** It was in a code block. */ quoted?: true };
 
 // Terminal colour and cursor codes. The runner's output is raw terminal data.
 const ESCAPES = /\u001b\[[0-9;?]*[ -\/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
@@ -172,15 +172,32 @@ export async function testStep(doc: Y.Doc, roomId: string, path: string): Promis
   };
 }
 
-/** What happened to each approved or skipped step, as the AI's next message. */
-export function resultsMessage(steps: ActionStep[], states: Record<number, StepState>): string {
-  const lines = steps.map(({ index, action }) => {
+const MOST_RESULTS = AI_LIMITS.messageChars - 500;
+
+/**
+ * What happened to each approved or skipped step, as the AI's next message. A program can print anything, the tags around it included, so they
+ * carry a mark it can't know (as the room's sections do: apps/api/src/ai/context.ts).
+ */
+export function resultsMessage(steps: ActionStep[], states: Record<number, StepState>, mark = randomMark()): string {
+  const outputs = steps.map(({ index }) => states[index]?.detail ?? "");
+  const whole = written(steps, states, outputs, mark);
+  if (whole.length <= MOST_RESULTS) return whole;
+  // The end of each output says how it went.
+  const bare = written(steps, states, outputs.map((output) => output && "…"), mark);
+  const share = Math.floor((MOST_RESULTS - bare.length) / Math.max(1, outputs.filter(Boolean).length)) - 2;
+  if (share > 0) return written(steps, states, outputs.map((output) => tail(output, share)), mark);
+  return `${bare.slice(0, MOST_RESULTS - 60)}\n… (results trimmed)\n</results mark="${mark}">`;
+}
+
+const randomMark = () => [...crypto.getRandomValues(new Uint8Array(4))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+function written(steps: ActionStep[], states: Record<number, StepState>, outputs: string[], mark: string): string {
+  const lines = steps.map(({ index, action }, i) => {
     const state = states[index];
     const outcome =
       state?.state === "skipped" ? (state.auto ? `skipped. ${state.note ?? ""}` : `skipped by the person${state.note && !state.note.startsWith("You") ? `: ${state.note}` : ""}`) : (state?.note ?? state?.state ?? "no result");
     const head = `${action.kind} ${action.path}: ${outcome}`;
-    return state?.detail ? `${head}\n<output>\n${state.detail}\n</output>` : head;
+    return outputs[i] ? `${head}\n<output mark="${mark}">\n${outputs[i]}\n</output mark="${mark}">` : head;
   });
-  const message = `<results>\n${lines.join("\n")}\n</results>`;
-  return message.length > AI_LIMITS.messageChars - 500 ? `${message.slice(0, AI_LIMITS.messageChars - 600)}\n… (results trimmed)\n</results>` : message;
+  return `<results mark="${mark}">\n${lines.join("\n")}\n</results mark="${mark}">`;
 }

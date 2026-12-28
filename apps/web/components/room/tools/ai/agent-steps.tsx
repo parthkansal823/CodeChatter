@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentAction, AgentSegment } from "@codechatter/contracts";
-import { Eye, FileDiff, FilePlus, FlaskConical, Pencil, Play, Undo2, type LucideIcon } from "lucide-react";
+import { Eye, FileDiff, FilePlus, FlaskConical, Pencil, Play, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -49,6 +49,7 @@ export function AgentReply({ entry, segments, streaming, agent }: Props) {
             state={steps[segment.index] ?? { state: "pending" }}
             blocked={blockedFor(segment)}
             why={agent.waiting?.entryId === entry.id && agent.waiting.index === segment.index ? agent.waiting.why : null}
+            warning={streaming || !segment.complete || steps[segment.index] ? null : agent.warn(segment)}
             onApprove={() => agent.approve(entry.id, segment)}
             onSkip={() => agent.skip(entry.id, segment.index)}
             onUndo={agent.canUndo(steps[segment.index]) ? () => agent.undo(entry.id, segment.index) : null}
@@ -65,6 +66,7 @@ function StepCard({
   state,
   blocked,
   why,
+  warning,
   onApprove,
   onSkip,
   onUndo,
@@ -75,6 +77,8 @@ function StepCard({
   blocked: string | null;
   /** Why the agent asks about this one, though it may do others by itself. */
   why: string | null;
+  /** What to know before saying yes. */
+  warning: string | null;
   onApprove: () => void;
   onSkip: () => void;
   onUndo: (() => void) | null;
@@ -108,7 +112,12 @@ function StepCard({
           </span>
         )}
       </div>
-      {note && <p className="px-2.5 pb-1.5 text-2xs text-muted-foreground">{note}</p>}
+      {note && note !== warning && <p className="px-2.5 pb-1.5 text-2xs text-muted-foreground">{note}</p>}
+      {warning && (
+        <p className="flex items-start gap-1.5 px-2.5 pb-1.5 text-2xs break-words text-warning-text">
+          <TriangleAlert aria-hidden className="mt-px size-3 shrink-0" /> <span className="min-w-0">{warning}</span>
+        </p>
+      )}
       {state.note && (
         <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 border-t px-2.5 py-1.5 text-xs text-muted-foreground">
           <p className="min-w-24 flex-1 break-words">{state.note}</p>

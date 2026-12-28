@@ -16,6 +16,7 @@ import {
   type AiStreamEvent,
   type AiTrace,
   type AiTraceSource,
+  type Steered,
   type CodebaseHits,
   type AiTokenCount,
   type AiUsage,
@@ -52,6 +53,7 @@ import { buildModelRequest, type ModelRequest } from "./prompts.js";
 import { describeAiError, logDetail, type AiProvider, type StreamPiece } from "./providers.js";
 import { ABOUT_MARKS, type SecretShield } from "./secret-shield.js";
 import { SecretShields } from "./secret-shield.service.js";
+import { steeredIn } from "./steered.js";
 import { MOST_TRACE_CHARS } from "./traces.js";
 import { rateLimitMessage } from "./rate-limit.js";
 import { AiTraces } from "./traces.service.js";
@@ -128,9 +130,11 @@ export class AiController {
       };
     }
     // Piece by piece first, while it's known which file each came from and before any is cut to fit.
-    const request = buildModelRequest(shield.look(input), { ...(run && { run: shield.look(run) }), ...(summary && { summary: shield.look(summary) }), contextChars: ai.contextChars });
+    const shown = shield.look(input);
+    const found = { ...(run && { run: shield.look(run) }), ...(summary && { summary: shield.look(summary) }) };
+    const request = buildModelRequest(shown, { ...found, contextChars: ai.contextChars });
     if (shield.count > 0) request.system = `${request.system}\n\n${ABOUT_MARKS}`;
-    await this.streamAnswer(session, roomId, provider, request, shield, res, traced ? { source: "chat", mode: input.mode } : null);
+    await this.streamAnswer(session, roomId, provider, request, shield, res, traced ? { source: "chat", mode: input.mode } : null, steeredIn(shown, found));
   }
 
   /** The AI's text for a file, with the secrets that file already has back where their marks are. Only for what the person has open and may edit. */
@@ -228,7 +232,7 @@ export class AiController {
     throw new HttpException(rateLimitMessage(requests, windowSeconds, limit.retryAfterSeconds), HttpStatus.TOO_MANY_REQUESTS);
   }
 
-  private async streamAnswer(session: AuthSession, roomId: string, provider: AiProvider, asked: ModelRequest, shield: SecretShield, res: Response, trace: { source: AiTraceSource; mode: string | null } | null): Promise<void> {
+  private async streamAnswer(session: AuthSession, roomId: string, provider: AiProvider, asked: ModelRequest, shield: SecretShield, res: Response, trace: { source: AiTraceSource; mode: string | null } | null, steered: Steered[] = []): Promise<void> {
     const request = shield.look(asked);
     res.status(200);
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -243,6 +247,7 @@ export class AiController {
     const send = (event: AiStreamEvent) => res.write(`data: ${JSON.stringify(event)}\n\n`);
     const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
     if (shield.count > 0) send({ type: "hidden", count: shield.count, names: shield.names.slice(0, 20) });
+    if (steered.length > 0) send({ type: "steered", places: steered });
 
     const started = Date.now();
     let firstAt: number | null = null;

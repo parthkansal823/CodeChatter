@@ -33,6 +33,7 @@ export const CODE = [
   { rule: "detect-non-literal-regexp", path: "apps/runner/src/runtime.ts", line: "const kb = (name: string)", why: "names written there" },
   { rule: "detect-non-literal-regexp", path: "packages/contracts/src/chat-unread.ts", line: "escaped.join", why: "people's names, escaped, with nothing that repeats" },
   { rule: "detect-non-literal-regexp", path: "packages/contracts/src/secrets.ts", line: "rule.pattern.source", why: "our own rules" },
+  { rule: "detect-non-literal-regexp", path: "packages/contracts/src/steering.ts", line: "pattern, notFor", why: "our own patterns, each with a longest length; steering.test.ts times them on long texts" },
   { rule: "detect-non-literal-regexp", path: "packages/contracts/src/http-studio/checks.ts", line: "new RegExp(", why: `API Studio's checks: ${onTheirOwnMachine}` },
   { rule: "detect-non-literal-regexp", path: "packages/contracts/src/http-studio/multipart.ts", line: "new RegExp(", why: "the boundary escaped, and names written there" },
   { rule: "detect-non-literal-regexp", path: "packages/workspace-model/src/docs/images.ts", line: "${name}", why: "names written there" },

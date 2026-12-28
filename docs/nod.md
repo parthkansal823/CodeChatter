@@ -30,6 +30,8 @@ Then ask Nod something, such as "Run the tests in my Payments room and post what
 - **You can undo it.** The files as they were before it began are in the room's **History**. A deleted file goes to the bin.
 - **Nod asks you too.** It has its own checks before it changes something, on top of these.
 
+What it reads in a room may have been written by anyone. When some of it is written to tell an AI what to do, CodeChatter adds a note saying so. What the agent does then is up to its maker, so start with the least it needs ([more](ai-security.md#agents-from-outside)).
+
 ## Stop it
 
 **Settings → Agents → Remove** stops the token at once. A token also stops by itself on the date you chose.

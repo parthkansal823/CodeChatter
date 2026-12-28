@@ -59,7 +59,7 @@ A careful starting point: require two-factor sign-in, turn off public rooms, and
 
 Your rooms use the AI that whoever runs the server set up, on their bill. In **Settings → AI account**, an owner or admin can use your own instead: Anthropic, OpenAI, or any provider with OpenAI's API (Groq, OpenRouter, Mistral, a model server of yours).
 
-- Keys and passwords in your rooms' code never go to it, whoever's account it is ([how](security.md#what-goes-to-an-ai-provider)).
+- Keys and passwords in your rooms' code never go to it, whoever's account it is ([how](security.md#what-goes-to-an-ai-provider)). For a security review, [Security of the AI](ai-security.md) goes through OWASP's ten risks.
 - Everything that uses the AI in your rooms changes with it, from the next question: the AI panel, suggestions, interview reviews, automations and code that calls the model. Your code then goes to your provider and nowhere else.
 - **Test it** asks the model one short question, before you save or after.
 - The key is [encrypted](security.md#secrets) and never shown again, only its last four characters. A saved key is never sent to another provider's address: changing the provider asks for its key.

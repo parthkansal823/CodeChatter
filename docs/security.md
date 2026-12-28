@@ -78,7 +78,7 @@ What API Studio sends (requests, what their scripts send, forms with files, even
 - Every page has a Content-Security-Policy with a new nonce for each response. Injected scripts don't run.
 - An app's preview is on an address of its own, so its pages can't read your session. What it asks for only ever reaches the dev server it names: a path that climbs out ("/../../terminal") is refused, by the API and again by the runner.
 - A request that changes something has to come from one of the app's own pages. One from another website is refused, even with your session's cookie on it.
-- A picture in an AI's answer is shown as a link and never loaded by itself. Its address could otherwise carry what's in the room to someone else, if a file the AI read told it to write one.
+- A picture in an AI's answer is shown as a link and never loaded by itself. Its address could otherwise carry what's in the room to someone else, if a file the AI read told it to write one. A link with an address long enough for that isn't one that can be followed, and every other says where it goes.
 - An HTML file's preview runs in a sandboxed frame with no access to the app.
 - Uploaded files are served so that they can't run as a page.
 
@@ -120,6 +120,8 @@ These are warnings: the person decides. Two things they don't cover: visitors to
 
 ## What goes to an AI provider
 
+What an AI could be made to do by a file it reads, and what stands in the way, has [a page of its own](ai-security.md).
+
 Nothing, unless an AI provider is set up: the server's, or an organisation's own account for its rooms, which is then the only one they use. Then questions go to it with the code they need: open files, and what the person attached.
 
 **Keys and passwords don't go,** whichever way the AI is asked: the panel and its agent, suggestions while typing, the Prompt Playground, interview reviews, Werk, automations, and code in the sandbox that calls the model. People's own agents over MCP don't see them either.
@@ -130,7 +132,7 @@ Nothing, unless an AI provider is set up: the server's, or an organisation's own
 
 **The AI panel's agent** asks before each step unless the person lets it go further: to read and run files, or to change them too. The choice is each person's, for one tab.
 - It carries out its steps from their browser, with their rights in the room and no more. What it runs is held in by the sandbox, like any other run.
-- Whatever they chose, it asks before it reads or changes a file that holds secrets by its name (`.env`, keys), changes what starts by itself (`room.json`, automations, GitHub's workflows), changes a file someone else has open, or takes out much of one. What a program prints goes to the provider too, without the room's secrets.
+- Whatever they chose, it asks before it reads or changes a file that holds secrets by its name (`.env`, keys), changes what starts by itself (`room.json`, automations, GitHub's workflows) or what gives agents their orders (`AGENTS.md`), changes a file someone else has open, takes out much of one, or adds an address nobody mentioned. Once it has read something written to steer an AI, it asks before every step but reading. What a program prints goes to the provider too, without the room's secrets.
 - It stops after 12 answers in a row that nobody had a hand in, or when the same error comes back three times.
 - An organisation can keep it from changing files without asking (Settings → Policies). That's a rule for the app's own agent, not a wall: someone who may edit a file can always do so.
 

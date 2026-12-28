@@ -15,15 +15,14 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Security for the AI (the first item below).
+- Security events and monitoring (the first item below).
 
 **Next, in this order**
-1. **Security for the AI:** tests that try to trick it (hidden instructions in a file, a page or a tool's answer), and what the agent may do after reading something from outside.
-2. **Security events and monitoring:** one page of what a security team watches, with alerts, sent on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
-3. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
-4. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
-5. The other improvements in [pending.md](pending.md), one at a time.
-6. At the very end, a video explaining every feature (step 12).
+1. **Security events and monitoring:** one page of what a security team watches, with alerts, sent on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
+2. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
+3. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
+4. The other improvements in [pending.md](pending.md), one at a time.
+5. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - Choosing hosting, and legal advice before real candidates are recorded.
@@ -32,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | A file that tells the AI what to do is pointed out, and the agent then asks before each step. What's in a file can't pass for the person's words, and an answer's links can't carry the room's code out ([ai-security.md](ai-security.md)) |
 | 28 Dec | Eleven more tools check the project: made-up inputs, scans of the code, its packages and every commit, attacks on the running app, many people at once, and checks of the tests themselves. They found 16 mistakes, all fixed ([testing.md](testing.md)) |
 | 28 Dec | Docs has diagrams (Mermaid), formulas, pictures and code that runs in the sandbox, and pages come in and go out as Markdown |
 | 28 Dec | Formulas are drawn everywhere they're written: Docs, a README's preview, interview questions and notebooks |
@@ -145,6 +145,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ AI panel: streamed answers with context chips and images. Modes: assistant, explain error, tutor, mock interviewer, complexity, screenshot to code, edit, agent, room summary (which can be posted to the chat), project review
 - ✅ Inline completions; AI edit with review; Explain this error and Fix
 - ✅ The agent plans and proposes steps that wait for approve or skip, or carries them out by itself as far as you let it: it fixes what fails, and asks before what matters
+- ✅ Text in a room that tells an AI what to do: it can't pass for the person's words, it's pointed out, and nothing it asks for happens without a yes ([ai-security.md](ai-security.md))
 - ✅ AI diagram: a Mermaid diagram drawn from the open file, a selection or a description
 - ✅ The AI works out how a project starts, and fills in the Dev server's form for you to check
 - ⬜ The agent's own typeface

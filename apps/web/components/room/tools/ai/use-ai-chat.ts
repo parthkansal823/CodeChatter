@@ -165,7 +165,9 @@ export function useAiChat(roomId: string) {
             outcome.usage = event.usage;
           } else if (event.type === "hidden") {
             update({ hidden: { count: event.count, names: event.names } });
-          } else {
+          } else if (event.type === "steered") {
+            update({ steered: event.places });
+          } else if (event.type === "error") {
             outcome.failure = event.message;
           }
         });

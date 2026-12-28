@@ -10,7 +10,8 @@ export const MCP_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 const MAX_BATCH = 20;
 
 export type McpTool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, boolean> };
-export type McpResult = { ok: boolean; text: string };
+/** `note`: something to know about the text, said beside it so the text stays as it is. */
+export type McpResult = { ok: boolean; text: string; note?: string | undefined };
 export type McpServer = { name: string; version: string; instructions: string; tools: () => McpTool[]; call: (name: string, input: unknown) => Promise<McpResult> };
 
 const Id = z.union([z.string().max(200), z.number()]);
@@ -45,8 +46,8 @@ async function one(server: McpServer, raw: unknown): Promise<Reply | null> {
   if (method === "tools/call") {
     const { name } = params;
     if (typeof name !== "string" || !server.tools().some((tool) => tool.name === name)) return failed(id, -32602, `There's no tool called ${String(name).slice(0, 100)}, or this token may not use it.`);
-    const { ok, text } = await server.call(name, params.arguments ?? {});
-    return done({ content: [{ type: "text", text }], isError: !ok });
+    const { ok, text, note } = await server.call(name, params.arguments ?? {});
+    return done({ content: [{ type: "text", text }, ...(note ? [{ type: "text", text: note }] : [])], isError: !ok });
   }
   return failed(id, -32601, `${method} isn't something this server does.`);
 }

@@ -50,7 +50,7 @@ await new Promise((resolve, reject) => {
   model.listen(11434, resolve);
 });
 /** The code the model was shown, by its file. */
-const fileIn = (seen, path) => new RegExp(`<(?:active_)?file path="${path.replaceAll(".", "\\.")}"[^>]*>\\n([\\s\\S]*?)\\n?</(?:active_)?file>`).exec(seen)?.[1] ?? "";
+const fileIn = (seen, path) => new RegExp(`<(?:active_)?file path="${path.replaceAll(".", "\\.")}"[^>]*>\\n([\\s\\S]*?)\\n?</(?:active_)?file mark="[0-9a-f]{8}">`).exec(seen)?.[1] ?? "";
 
 const browser = await launch();
 let room = null;

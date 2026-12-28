@@ -10,37 +10,33 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-28)
 
-- Security for the AI (item 2 below).
+- Security events and monitoring (item 2 below).
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. **Security for the AI** (the owner's request, 2026-12-28). There already: keys never reach a model (ADR 0012), the agent's own limits and Undo all, budgets, and a trace of each call.
-   - ⬜ **Tests that try to trick it**, along OWASP's list for LLM apps: instructions hidden in a file, a README, a web page or an MCP tool's answer; asking for the system prompt or another room's code; a run that never ends. Run against a stand-in model that obeys, so what's checked is what the app lets through, not how clever a model is;
-   - ⬜ **After something from outside, ask first:** the agent working by itself goes back to asking before it runs a command or sends anything, once it has read a page or a tool's answer;
-   - ⬜ **Links and pictures in an answer** can't carry the room's text out: checked, and shown as text where they would.
-3. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
-   - ⬜ **A security page** for an organisation's owners: wrong passwords, sign-ins from a new device, bans, big exports, keys found in code, policy changes, with what needs someone's attention on top;
+2. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
+   - ⬜ **A security page** for an organisation's owners: wrong passwords, sign-ins from a new device, bans, big exports, keys found in code, text that tells an AI what to do, policy changes, with what needs someone's attention on top;
    - ⬜ **Alerts** on those, in the inbox and by email;
    - ⬜ **To a company's own SIEM:** the same events as they happen, signed, over a webhook, in a shape such tools read (OCSF or ECS);
    - ⬜ **Alerts on the servers' health** that reach someone (Alertmanager), a dashboard for each service, and what to do for each alert;
    - ⬜ **A page for SOC 2:** which control is where in the product, and which are the company's own to run. It isn't a certificate: an auditor gives that.
-4. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).
-5. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
+3. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).
+4. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
    - ⬜ **Templates that start as working AI projects:** chat with your documents (search, then answer with sources), an agent with tools, and an MCP server, each on the room's gateway;
    - ⬜ **Vector search:** pgvector in the room's PostgreSQL, and finding the nearest rows to some text in the Databases tool;
    - ⬜ **From a trace to a test:** a call in Traces becomes a test case in Evals, so what went wrong once is checked from then on;
    - ⬜ **An agent step in Automations** (step 9): a model with tools, memory and an answer in a set shape;
    - ⬜ **Using a trained model on new rows** (step 13).
-6. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
+5. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
    - ⬜ **Building one:** the Android SDK, downloaded for a room that asks for it (Google's licence has to be accepted by a person, so it can't come in the image), kept between rooms, and Android projects known when a repository is opened;
    - ⬜ **A template** that starts as a working app (Kotlin and Jetpack Compose), with its tests;
    - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
    - ⬜ **React Native (Expo) and Flutter:** the web version in the room's preview, and the APK as above;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
-7. At the very end, a video explaining every feature (step 12).
+6. At the very end, a video explaining every feature (step 12).
 
 ## Your actions
 

@@ -214,9 +214,9 @@ try {
     const elsewhere = await mcp("write_file", { path: "public/leak.js", content: `x = "${/HIDDEN_SECRET_\w{8}/.exec(line)[0]}"` });
     check("but can't carry one to another file", !elsewhere.ok && elsewhere.text.includes("isn't in this file"), elsewhere.text);
     check("a script with cc or the REST API still gets its own files whole", JSON.stringify(after).includes(TOKEN));
-    await call("POST", `/rooms/${room}/messages`, { body: `the password is ${WORD}` });
+    await v1("POST", `/rooms/${room}/messages`, { text: `the password is ${WORD}` });
     const said = await mcp("read_chat", {});
-    check("the chat it reads has none", said.ok && !said.text.includes(WORD), said.text);
+    check("the chat it reads has none", said.ok && said.text.includes("the password is") && !said.text.includes(WORD), said.text);
   }
 
   // Without the files there's no knowing what's secret.

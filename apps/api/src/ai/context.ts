@@ -1,3 +1,5 @@
+import { createHmac, randomBytes } from "node:crypto";
+
 import { describeColumn, redactSecrets, runnableLanguage, type ExplainDataContext, type ProjectDigest, type RunSnapshot } from "@codechatter/contracts";
 
 /** The room's last run, as the server found it (never taken from the browser). */
@@ -102,14 +104,23 @@ function describeExit(snapshot: RunSnapshot): string {
   }
 }
 
-const attr = (value: string) => value.replace(/"/g, "'");
+const attr = (value: string | number) => String(value).replace(/"/g, "'").replace(/\s*[\r\n]+\s*/g, " ");
 
-/** A project's contents can't close the sections around them, and whatever the browser let through, no secret goes on from here. */
-const projectText = (text: string) => redactSecrets(text).replace(/<(\/?)\s*project_/gi, "<$1_project_");
+const MARKS = randomBytes(32);
 
-/** DuckDB's numbers, first as they're what to go by, then a few rows to show what the data looks like. Nothing in the data can close a section. */
+/**
+ * A part of the room between tags. What's inside can hold any text, and must stay as it is (the model may give a whole file back), so it isn't changed:
+ * both tags carry a mark that can't be known when it's written, and only the closing tag with it ends the section. The same text gets the same mark, so
+ * what a provider remembers of the last request still fits.
+ */
+function section(name: string, attributes: Record<string, string | number | null | undefined>, body: string): string {
+  const mark = createHmac("sha256", MARKS).update(`${name}\0${body}`).digest("hex").slice(0, 8);
+  const written = Object.entries(attributes).map(([key, value]) => (value === null || value === undefined ? "" : ` ${key}="${attr(value)}"`));
+  return `<${name}${written.join("")} mark="${mark}">\n${body}\n</${name} mark="${mark}">`;
+}
+
+/** DuckDB's numbers, first as they're what to go by, then a few rows to show what the data looks like. */
 function dataSections(data: ExplainDataContext, budget: number): string[] {
-  const clean = (text: string) => redactSecrets(text).replace(/<(\/?)\s*data_/gi, "<$1_data_");
   const { summary, sample, complete, source } = data;
   const lines = [
     `Worked out by ${summary.engine} from ${summary.rows} rows, ${complete ? "which is all of them" : "which is NOT all of them: more exist that these numbers don't cover"}.`,
@@ -117,21 +128,21 @@ function dataSections(data: ExplainDataContext, budget: number): string[] {
     ...summary.columns.map(describeColumn),
     ...(summary.correlations.length ? [`Strong correlations: ${summary.correlations.map((item) => `${item.a} and ${item.b}: ${item.r}`).join("; ")}`] : ["No strong correlations between number columns."]),
   ];
-  const numbers = truncateMiddle(clean(lines.join("\n")), Math.floor(budget * 0.7));
+  const numbers = truncateMiddle(redactSecrets(lines.join("\n")), Math.floor(budget * 0.7));
   const rows = [sample.columns.join(" | "), ...sample.rows.map((row) => row.map((value) => value ?? "NULL").join(" | "))].join("\n");
-  const shown = truncateMiddle(clean(rows), Math.floor(budget * 0.2));
-  return [`<data_summary source="${source === "query" ? "a database query" : "a notebook table"}" complete="${complete ? "yes" : "no"}">\n${numbers.text}\n</data_summary>`, `<data_sample first_rows="${sample.rows.length}">\n${shown.text}\n</data_sample>`];
+  const shown = truncateMiddle(redactSecrets(rows), Math.floor(budget * 0.2));
+  return [section("data_summary", { source: source === "query" ? "a database query" : "a notebook table", complete: complete ? "yes" : "no" }, numbers.text), section("data_sample", { first_rows: sample.rows.length }, shown.text)];
 }
 
-/** What a search found: most of the model's room, best first. A passage can't close its section, and no secret goes on from here. */
+/** What a search found: most of the model's room, best first. Whatever the browser let through, no secret goes on from here. */
 function passageSections(passages: NonNullable<ContextParts["retrieved"]>, budget: number): string[] {
   const sections: string[] = [];
   let left = Math.floor(budget * 0.8);
   for (const passage of passages) {
     const room = Math.min(left, Math.max(800, Math.floor((budget * 0.8) / passages.length) * 2));
     if (room < 200) break;
-    const cut = truncateMiddle(redactSecrets(passage.text).replace(/<(\/?)\s*passage/gi, "<$1_passage"), room);
-    sections.push(`<passage path="${attr(passage.path)}" lines="${passage.start}-${passage.end}"${passage.name ? ` name="${attr(passage.name)}"` : ""}>\n${cut.text}\n</passage>`);
+    const cut = truncateMiddle(redactSecrets(passage.text), room);
+    sections.push(section("passage", { path: passage.path, lines: `${passage.start}-${passage.end}`, name: passage.name || null }, cut.text));
     left -= cut.text.length;
   }
   return sections;
@@ -146,29 +157,29 @@ function projectSections(project: ProjectDigest, budget: number): string[] {
     left -= cut.text.length;
     return cut;
   };
-  const facts = fit(project.facts.map((fact) => `- ${projectText(fact)}`).join("\n"), 0.3);
-  sections.push(`<project_facts files="${project.counts.files}" lines="${project.counts.lines}">\n${facts.text || "(none)"}\n</project_facts>`);
-  const tree = fit(project.tree.map(projectText).join("\n"), 0.15);
-  sections.push(`<project_tree shown="${tree.omitted ? "some" : "all"}">\n${tree.text}\n</project_tree>`);
+  const facts = fit(project.facts.map((fact) => `- ${redactSecrets(fact)}`).join("\n"), 0.3);
+  sections.push(section("project_facts", { files: project.counts.files, lines: project.counts.lines }, facts.text || "(none)"));
+  const tree = fit(project.tree.map(redactSecrets).join("\n"), 0.15);
+  sections.push(section("project_tree", { shown: tree.omitted ? "some" : "all" }, tree.text));
   const reading = Math.floor(budget * 0.4);
   let read = 0;
   for (const file of project.files) {
     const room = Math.min(reading - read, left);
     if (room < 200) break;
-    const cut = truncateMiddle(projectText(file.text), Math.min(room, Math.max(1500, Math.floor(reading / Math.max(1, project.files.length)) * 2)));
-    sections.push(`<project_file path="${attr(projectText(file.path))}"${cut.omitted ? ` truncated="${cut.omitted}"` : ""}>\n${cut.text}\n</project_file>`);
+    const cut = truncateMiddle(redactSecrets(file.text), Math.min(room, Math.max(1500, Math.floor(reading / Math.max(1, project.files.length)) * 2)));
+    sections.push(section("project_file", { path: redactSecrets(file.path), truncated: cut.omitted }, cut.text));
     read += cut.text.length;
     left -= cut.text.length;
   }
   const outlines: string[] = [];
   for (const outline of project.outlines) {
-    const text = `${projectText(outline.path)}\n${outline.lines.map((line) => `  ${projectText(line)}`).join("\n")}`;
+    const text = `${redactSecrets(outline.path)}\n${outline.lines.map((line) => `  ${redactSecrets(line)}`).join("\n")}`;
     if (text.length + 1 > left) break;
     outlines.push(text);
     left -= text.length + 1;
   }
   const more = project.outlines.length - outlines.length;
-  if (outlines.length) sections.push(`<project_outline files="${outlines.length}"${more ? ` not_shown="${more}"` : ""}>\n${outlines.join("\n")}\n</project_outline>`);
+  if (outlines.length) sections.push(section("project_outline", { files: outlines.length, not_shown: more || null }, outlines.join("\n")));
   return sections;
 }
 
@@ -192,38 +203,30 @@ export function buildContextBlock(parts: ContextParts, budget: number): string {
     }
     const more = parts.paths.length - shown.length;
     const body = shown.join("\n") + (more > 0 ? `\n… and ${more} more` : "");
-    sections.push(`<room_files count="${parts.paths.length}">\n${body}\n</room_files>`);
+    sections.push(section("room_files", { count: parts.paths.length }, body));
     used += body.length;
   }
 
   if (parts.database) {
     const { engine, schema, query, error } = parts.database;
-    // Names and values come from people's data: they can't close their own section.
-    const inside = (text: string) => redactSecrets(text).replace(/<(\/?)\s*(database|query|error)/gi, "<$1_$2");
-    const cut = truncateMiddle(inside(schema), Math.floor(budget * 0.5));
-    sections.push(`<database engine="${attr(engine)}"${cut.omitted ? ` truncated="${cut.omitted}"` : ""}>\n${cut.text}\n</database>`);
+    const cut = truncateMiddle(redactSecrets(schema), Math.floor(budget * 0.5));
+    sections.push(section("database", { engine, truncated: cut.omitted }, cut.text));
     used += cut.text.length;
-    if (query) sections.push(`<query>\n${inside(query)}\n</query>`);
-    if (error) sections.push(`<error>\n${inside(error)}\n</error>`);
+    if (query) sections.push(section("query", {}, redactSecrets(query)));
+    if (error) sections.push(section("error", {}, redactSecrets(error)));
   }
   if (parts.terminal) {
-    const cut = truncateStart(redactSecrets(plainTerminalText(parts.terminal)).replace(/<(\/?)\s*terminal/gi, "<$1_terminal"), Math.floor(budget * 0.4));
-    sections.push(`<terminal>\n${cut.text}\n</terminal>`);
+    const cut = truncateStart(redactSecrets(plainTerminalText(parts.terminal)), Math.floor(budget * 0.4));
+    sections.push(section("terminal", {}, cut.text));
     used += cut.text.length;
   }
 
   if (parts.summary) {
     const { minutes, chat, activity, changes } = parts.summary;
     sections.push(
-      `<recent_chat minutes="${minutes}">
-${chat || "(no messages in this window)"}
-</recent_chat>`,
-      `<edit_activity minutes="${minutes}">
-${activity || "(nobody saved edits in this window)"}
-</edit_activity>`,
-      `<file_changes>
-${changes || "(this browser tab saw no file changes)"}
-</file_changes>`,
+      section("recent_chat", { minutes }, chat || "(no messages in this window)"),
+      section("edit_activity", { minutes }, activity || "(nobody saved edits in this window)"),
+      section("file_changes", {}, changes || "(this browser tab saw no file changes)"),
     );
     used += chat.length + activity.length + changes.length;
   }
@@ -236,11 +239,7 @@ ${changes || "(this browser tab saw no file changes)"}
     const share = Math.max(1000, Math.floor((budget * 0.35) / parts.extra.length));
     for (const file of parts.extra) {
       const cut = truncateMiddle(file.text, share);
-      sections.push(
-        `<file path="${attr(file.path)}" lines="${lineCount(file.text)}"${cut.omitted ? ` truncated="${cut.omitted}"` : ""}>
-${cut.text}
-</file>`,
-      );
+      sections.push(section("file", { path: file.path, lines: lineCount(file.text), truncated: cut.omitted }, cut.text));
       used += cut.text.length;
     }
   }
@@ -248,9 +247,7 @@ ${cut.text}
   if (parts.selection) {
     const { path, startLine, endLine } = parts.selection;
     const cut = truncateMiddle(parts.selection.text, Math.floor(budget * 0.25));
-    sections.push(
-      `<selection path="${attr(path)}" lines="${startLine}-${endLine}"${cut.omitted ? ` truncated="${cut.omitted}"` : ""}>\n${cut.text}\n</selection>`,
-    );
+    sections.push(section("selection", { path, lines: `${startLine}-${endLine}`, truncated: cut.omitted }, cut.text));
     used += cut.text.length;
   }
 
@@ -263,9 +260,7 @@ ${cut.text}
       const { run } = parts.run.snapshot;
       const cut = truncateStart(plainTerminalText(parts.run.snapshot.output), Math.floor(budget * 0.2));
       const body = cut.text.trim() ? cut.text : "(no output)";
-      sections.push(
-        `<run_output command="${attr(run.command)}" file="${attr(run.block ? "a code block on a Docs page" : run.path)}" result="${attr(describeExit(parts.run.snapshot))}">\n${body}\n</run_output>`,
-      );
+      sections.push(section("run_output", { command: run.command, file: run.block ? "a code block on a Docs page" : run.path, result: describeExit(parts.run.snapshot) }, body));
       used += body.length;
     }
   }
@@ -273,10 +268,7 @@ ${cut.text}
   if (parts.file) {
     const { path } = parts.file;
     const cut = truncateMiddle(parts.file.text, Math.max(2000, budget - used));
-    const language = languageLabel(path);
-    sections.push(
-      `<active_file path="${attr(path)}"${language ? ` language="${attr(language)}"` : ""} lines="${lineCount(parts.file.text)}"${cut.omitted ? ` truncated="${cut.omitted}"` : ""}>\n${cut.text}\n</active_file>`,
-    );
+    sections.push(section("active_file", { path, language: languageLabel(path), lines: lineCount(parts.file.text), truncated: cut.omitted }, cut.text));
   }
 
   return sections.join("\n\n");

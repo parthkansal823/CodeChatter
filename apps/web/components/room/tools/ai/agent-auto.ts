@@ -1,5 +1,6 @@
-import { isPrivateFile, type AgentAction, type AgentLevel } from "@codechatter/contracts";
+import { isPrivateFile, type AgentAction, type AgentLevel, type Steered } from "@codechatter/contracts";
 
+import { hostsIn, riskIn } from "./agent-risks";
 import { isDecided, type ActionStep } from "./agent-runner";
 import type { ChatEntry, StepState } from "./history";
 
@@ -24,11 +25,17 @@ export type Surroundings = {
   asSeen: (path: string) => boolean;
   /** Why this person can't do it at all (a viewer, no Run rights), or null. */
   blocked: (action: AgentAction) => string | null;
+  /** Something it was given in this conversation tells an AI what to do, and the person hasn't said that's fine. */
+  steered: Steered | null;
+  /** The hosts the person wrote about, or said yes to in a change. */
+  known: ReadonlySet<string>;
 };
 
 const isChange = (action: AgentAction): action is Extract<AgentAction, { content: string }> => action.kind === "edit" || action.kind === "create";
-/** Files that start things when they're saved: the room's setup, automations, GitHub's workflows. */
-const STARTS_THINGS = /(^|\/)room\.json$|\.flow\.json$|^pipelines\/|^\.github\/|^\.devcontainer(\/|\.json$)/i;
+/** Files that start things when they're saved: the room's setup, automations, GitHub's workflows, git's hooks, an editor's tasks. */
+const STARTS_THINGS = /(^|\/)room\.json$|\.flow\.json$|^pipelines\/|^\.github\/|^\.devcontainer(\/|\.json$)|(^|\/)\.husky\/|(^|\/)\.vscode\/(tasks|launch|settings)\.json$/i;
+/** Files that agents read as their orders: whoever works on the project next would have theirs follow them. */
+const ORDERS_AGENTS = /(^|\/)(AGENTS|CLAUDE|GEMINI|SKILL)\.md$|(^|\/)\.(cursor|windsurf|claude|agents)\/|(^|\/)\.(cursorrules|windsurfrules|clinerules)|^\.github\/copilot-instructions\.md$|(^|\/)\.?mcp\.json$/;
 /** Models sometimes write "the rest stays the same" instead of the rest. Shorter files are quick to put back. */
 const WORTH_CHECKING_LINES = 20;
 
@@ -37,15 +44,47 @@ const LEFT_OUT = /(\.\.\.|…)\s+.{0,20}\b(rest|remaining|existing|unchanged|omi
 
 const people = (names: string[]) => (names.length > 2 ? `${names[0]} and ${names.length - 1} others have` : names.length === 2 ? `${names[0]} and ${names[1]} have` : `${names[0]} has`);
 
+/** Where it is, in words: "README.md, line 4". */
+export const placeOf = ({ where, file, line }: Steered): string => (file ? `${where}, line ${line}` : where);
+
+/** What the person should know before saying yes to this step, however much they let the agent do. */
+export function warningFor({ action, quoted }: Pick<ActionStep, "action" | "quoted">, { text, known }: Pick<Surroundings, "text" | "known">): string | null {
+  if (quoted) return "It's inside a code block, so the AI may only be showing you what a file says.";
+  return riskIn(action, text(action.path), known);
+}
+
+/** The hosts in what the person wrote, and in the changes they said yes to themselves. */
+export function hostsTheyKnow(entries: ChatEntry[], stepsOf: (entry: ChatEntry) => ActionStep[]): Set<string> {
+  const known = new Set<string>();
+  const add = (text: string) => {
+    for (const host of hostsIn(text)) known.add(host);
+    // People write "use api.shop.io", without the rest of the address.
+    for (const [word] of text.matchAll(/(?:[a-z0-9-]{1,63}\.)+[a-z][a-z0-9-]{1,62}|\d{1,3}(?:\.\d{1,3}){3}/gi)) known.add(word.toLowerCase().replace(/^www\./, ""));
+  };
+  for (const entry of entries) {
+    if (entry.role === "user" && !entry.auto) add(entry.content);
+    if (entry.role !== "assistant" || !entry.steps) continue;
+    for (const { action, index } of stepsOf(entry)) if (isChange(action) && entry.steps[index]?.state === "done" && !entry.steps[index].auto) for (const host of hostsIn(action.content)) known.add(host);
+  }
+  return known;
+}
+
 /** Why this step waits for the person: null when it goes ahead by itself, "" when waiting is simply what they chose. */
-export function whyAsk(action: AgentAction, { level, text, openBy, blocked }: Surroundings): string | null {
+export function whyAsk(step: Pick<ActionStep, "action" | "quoted">, surroundings: Surroundings): string | null {
+  const { action } = step;
+  const { level, text, openBy, blocked, steered } = surroundings;
   const cannot = blocked(action);
   if (cannot) return cannot;
   if (level === "ask") return "";
   if (action.kind === "read") return isPrivateFile(action.path) ? "It may hold secrets. The AI would see their names, not the values." : null;
-  if (!isChange(action)) return null;
+  // Whoever wrote that may be the one behind this step.
+  if (steered) return `It has read something that tells an AI what to do (${placeOf(steered)}), so check that you want this.`;
+  const warning = warningFor(step, surroundings);
+  if (!isChange(action)) return warning;
   if (level !== "edits") return "";
+  if (warning) return warning;
   if (isPrivateFile(action.path)) return "It may hold secrets.";
+  if (ORDERS_AGENTS.test(action.path)) return "It decides what AI agents do in this project.";
   if (STARTS_THINGS.test(action.path)) return "It decides what starts by itself in this room.";
   const others = openBy(action.path);
   if (others.length > 0) return `${people(others)} this file open.`;
@@ -84,7 +123,7 @@ export function nextStep(steps: ActionStep[], states: Record<number, StepState>,
     if (state?.state === "running") return null;
     if (lost && (step.action.kind === "run" || step.action.kind === "test")) return { kind: "pass", step, note: `Not run, as the change to ${lost} didn't go in.` };
     if (!step.complete) return { kind: "wait", step, why: "The answer stopped before this step was complete." };
-    const why = whyAsk(step.action, surroundings);
+    const why = whyAsk(step, surroundings);
     if (why !== null) return { kind: "wait", step, why };
     if (isChange(step.action) && surroundings.text(step.action.path) !== undefined && !surroundings.asSeen(step.action.path)) return { kind: "stale", step };
     return { kind: "do", step };

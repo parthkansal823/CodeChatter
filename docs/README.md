@@ -14,6 +14,7 @@
 - [Your company directory](scim.md): people added and taken out by your identity provider (SCIM)
 - [Webhooks](webhooks.md): events sent to your own systems
 - [Security](security.md): how rooms and data are kept apart, and the known gaps
+- [Security of the AI](ai-security.md): files that tell an AI what to do, OWASP's list, and what's left
 
 **Running it**
 - [Deploying](deploy.md): one server with Docker, backups and restoring

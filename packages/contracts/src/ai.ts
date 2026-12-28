@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ExplainDataContext } from "./data-summary.js";
 import { RAG_LIMITS } from "./rag.js";
 import { WorkspacePath } from "./run.js";
+import type { Steering } from "./steering.js";
 
 /**
  * The room AI copilot (apps/api/src/ai, apps/web/components/room/tools/ai).
@@ -233,9 +234,14 @@ export type AiRestored = { text: string; left: string[] };
 export type AiStreamEvent =
   /** Keys and passwords the AI wasn't shown: how many, and their names in .env or what kind of thing they are. Comes first, when there are any. */
   | { type: "hidden"; count: number; names: string[] }
+  /** What the AI was given has text written to steer an AI (steering.ts), in these places. */
+  | { type: "steered"; places: Steered[] }
   | { type: "delta"; text: string }
   | { type: "done"; stop: "end" | "length" | "refusal"; usage?: AiTokenCount; timing?: AiTiming }
   | { type: "error"; message: string };
+
+/** `where`: a file's path, or what else it was in, in words. */
+export type Steered = Steering & { where: string; file: boolean };
 
 /*
  * Agent mode: the model proposes actions as tags in its answer, the browser
@@ -257,7 +263,7 @@ the complete content of a new file, no code fences
 <run path="src/app.py"/>
 <test path="src/app.py"/>
 read asks to see a file. run presses Run on a file. test runs the file's saved test cases.
-Paths are relative to the room root, exactly as in the file list. Read a file before editing it unless its content is attached. Propose only the next few steps, then stop and wait for their results. When the task is complete, say so and propose no more actions.`;
+Never put these tags inside a code block. Paths are relative to the room root, exactly as in the file list. Read a file before editing it unless its content is attached. Propose only the next few steps, then stop and wait for their results. When the task is complete, say so and propose no more actions.`;
 
 export type AgentAction =
   | { kind: "edit" | "create"; path: string; content: string }
@@ -266,7 +272,7 @@ export type AgentAction =
 export type AgentSegment =
   | { type: "text"; text: string }
   /** `complete` is false while an edit or create is still streaming in. */
-  | { type: "action"; index: number; action: AgentAction; complete: boolean };
+  | { type: "action"; index: number; action: AgentAction; complete: boolean; /** In a code block, so it may only be showing what a file says. */ quoted?: true };
 
 const isWorkspacePath = (path: string) => WorkspacePath.safeParse(path).success;
 
@@ -297,12 +303,19 @@ export function parseAgentReply(reply: string): AgentSegment[] {
   const opening = /<(edit|create)\s+path="([^"\n]+)"\s*>|<(read|run|test)\s+path="([^"\n]+)"\s*\/?>(?:\s*<\/\3>)?/g;
   let index = 0;
   let cursor = 0;
+  // Whether the text between actions has left a code block open. What's in a file it writes doesn't count.
+  let fenced = false;
+  const passed = (value: string) => {
+    for (const _ of value.matchAll(/^[ \t>]*(?:```|~~~)/gm)) fenced = !fenced;
+  };
+  const quoted = () => (fenced ? { quoted: true as const } : {});
   for (let match = opening.exec(reply); match; match = opening.exec(reply)) {
     text(reply.slice(cursor, match.index));
+    passed(reply.slice(cursor, match.index));
     const [whole, blockKind, blockPath, simpleKind, simplePath] = match;
     if (simpleKind && simplePath) {
       if (isWorkspacePath(simplePath)) {
-        segments.push({ type: "action", index: index++, action: { kind: simpleKind as "read" | "run" | "test", path: simplePath }, complete: true });
+        segments.push({ type: "action", index: index++, action: { kind: simpleKind as "read" | "run" | "test", path: simplePath }, complete: true, ...quoted() });
       }
       cursor = match.index + whole.length;
       continue;
@@ -316,6 +329,7 @@ export function parseAgentReply(reply: string): AgentSegment[] {
         index: index++,
         action: { kind: blockKind as "edit" | "create", path: blockPath!, content: cleanContent(body) },
         complete: close !== -1,
+        ...quoted(),
       });
     }
     if (close === -1) return segments;

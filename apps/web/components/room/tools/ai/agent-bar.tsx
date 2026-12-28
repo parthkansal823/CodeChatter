@@ -72,7 +72,7 @@ export function AgentLevelSelect({ agent }: { agent: Agent }) {
         </Select>
       </div>
       {agent.level === "edits" && (
-        <p className="mt-1 text-2xs text-muted-foreground">It still asks before files with secrets, files others have open and setup files. You can undo it all, and History keeps the files from before.</p>
+        <p className="mt-1 text-2xs text-muted-foreground">It still asks before files with secrets, files others have open, setup files and addresses you haven&apos;t mentioned. You can undo it all, and History keeps the files from before.</p>
       )}
     </div>
   );

@@ -57,7 +57,7 @@ async function ask(roomId: string, prompt: Pick<PromptText, "system" | "messages
         result.totalMs = event.timing?.totalMs ?? null;
       } else if (event.type === "hidden") {
         result.hidden = event.count;
-      } else {
+      } else if (event.type === "error") {
         failure = event.message;
       }
     });

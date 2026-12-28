@@ -1,4 +1,4 @@
-import { AI_LIMITS, type AiMode, type AiTokenCount, type AiTurn, type DataSummary } from "@codechatter/contracts";
+import { AI_LIMITS, type AiMode, type AiTokenCount, type AiTurn, type DataSummary, type Steered } from "@codechatter/contracts";
 
 /** Where an Edit answer applies: the selection that was sent (or the whole file) and a fingerprint of its text. */
 export type EditTarget = {
@@ -38,6 +38,8 @@ export type ChatEntry = {
   usage?: AiTokenCount;
   /** The keys and passwords the AI wasn't shown for this answer, by name. */
   hidden?: { count: number; names: string[] };
+  /** Where what the AI was given for this answer is written to steer an AI. */
+  steered?: Steered[];
   /** Edit mode. */
   target?: EditTarget;
   edit?: "applied" | "rejected" | "undone";

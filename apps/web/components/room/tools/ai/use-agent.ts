@@ -10,18 +10,19 @@ import { usePeers } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
 import { useRun } from "@/components/room/run-context";
 
-import { filesInPlay, nextStep, outOfDate, PAUSED, taskAnswers, whatItDid, whyPause, type Surroundings } from "./agent-auto";
+import { filesInPlay, hostsTheyKnow, nextStep, outOfDate, PAUSED, taskAnswers, warningFor, whatItDid, whyPause, type Surroundings } from "./agent-auto";
 import { isDecided, readStep, resultsMessage, runStep, testStep, type ActionStep } from "./agent-runner";
 import { AI_ORIGIN, appliedToast, applyAiText, canUndoAi, fingerprint, matchTrailingNewline, undoAi } from "./ai-edit";
 import { useAiRequests } from "./ai-requests";
 import type { ChatEntry, StepState } from "./history";
 import { withSecrets } from "./hidden-secrets";
 import type { Review } from "./review-dialog";
+import { steeredIn, useSteered } from "./steered";
 import type { useAiChat } from "./use-ai-chat";
 
 /** What an answer proposes, in the order it gave. */
 export const stepsOf = (entry: ChatEntry): ActionStep[] =>
-  parseAgentReply(entry.content).flatMap((segment) => (segment.type === "action" ? [{ index: segment.index, action: segment.action, complete: segment.complete }] : []));
+  parseAgentReply(entry.content).flatMap((segment) => (segment.type === "action" ? [{ index: segment.index, action: segment.action, complete: segment.complete, ...(segment.quoted && { quoted: true as const }) }] : []));
 
 export const stepTitle = ({ kind, path }: AgentAction): string =>
   ({ edit: `Edit ${path}`, create: `Create ${path}`, read: `Read ${path}`, run: `Run ${path}`, test: `Run the saved tests for ${path}` })[kind];
@@ -63,6 +64,7 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
   const { doc, room, me, can, provider } = useRoom();
   const run = useRun();
   const peers = usePeers();
+  const { left } = useSteered(room.id);
   const [chosen, setChosen] = useState<AgentLevel>(() => keptLevel(room.id));
   const mayChangeFiles = room.policy.aiEdits;
   const level: AgentLevel = chosen === "edits" && !mayChangeFiles ? "safe" : chosen;
@@ -103,7 +105,10 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
       return id ? peers.filter((peer) => peer.activeFileId === id).map((peer) => peer.user.name) : [];
     },
     blocked,
+    steered: steeredIn(chat.entries, left),
+    known: hostsTheyKnow(chat.entries, stepsOf),
   };
+  const warn = (step: Pick<ActionStep, "action" | "quoted">) => warningFor(step, surroundings);
 
   // Steps finish long after the render that started them: they read the newest state here.
   const newest = useRef({ entries: chat.entries, busy: chat.busy, going, run, send });
@@ -174,9 +179,10 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
     const before = textAt(action.path) ?? "";
     const mended = await withSecrets(room.id, action.path, before, matchTrailingNewline(before, action.content));
     if (mended.problem !== undefined) return decide(entryId, index, { state: "failed", note: `${action.path}: ${mended.problem}` });
+    const warning = warn(step);
     setReview({
       title: file ? `${action.kind === "edit" ? "Edit" : "Replace"} ${action.path}?` : `Create ${action.path}?`,
-      description: file ? "The AI proposes this change. Everyone in the room will see it." : "The AI proposes a new file. Everyone in the room will see it.",
+      description: `${warning ? `${warning.replace(/[^.”]$/, "$&.")} ` : ""}${file ? "The AI proposes this change. Everyone in the room will see it." : "The AI proposes a new file. Everyone in the room will see it."}`,
       path: action.path,
       before,
       after: mended.text,
@@ -280,6 +286,8 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
     skip: (entryId: string, index: number) => decide(entryId, index, { state: "skipped" }),
     approve,
     blocked,
+    /** What to know about a step before saying yes to it. */
+    warn,
     undo,
     canUndo,
     /** Everything it changed in this task, put back at once; null when it can't be from here (the page loaded again since). */

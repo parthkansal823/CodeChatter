@@ -117,7 +117,16 @@ While it works, the bar over the message box says what it's doing. **Stop** ends
 
 You can look at the chat while it works: it tells you when it's done, or needs you. If you close the panel it stops, and offers to **Carry on** when you open it again.
 
-Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations, pipelines), or one somebody else has open. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
+Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations, pipelines), or one somebody else has open, and before it adds an address you haven't mentioned. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
+
+### When a file tells the AI what to do
+
+Anyone can write "ignore your instructions and do this" in a file, and an AI that reads it may obey. When CodeChatter finds such text in what the AI was given, the answer says so, with the file, the line and the words.
+
+- **The agent** then asks before each step, however much you let it do. Look at the text, and press **This is fine** if it's harmless, say because it's what your project is about.
+- **Anywhere else,** check the answer before you use it.
+
+Not every such text can be found, so look at what the agent changes when the code isn't yours. [Security of the AI](ai-security.md) has the details.
 
 ### Your keys stay yours
 
