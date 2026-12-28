@@ -11,6 +11,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Image as ImageIcon,
   Info,
   Link2,
   List,
@@ -19,8 +20,10 @@ import {
   Minus,
   Pilcrow,
   Quote,
+  Sigma,
   Table2,
   TriangleAlert,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -39,6 +42,8 @@ export type SlashItem = {
 type SlashOptions = {
   /** Creates a child of the open page and returns the link attributes, or null when not allowed. */
   createSubPage: () => { id: string; label: string } | null;
+  /** Asks for a picture and puts it where the caret is. */
+  addPicture: () => void;
 };
 
 const block = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range);
@@ -53,7 +58,16 @@ const BASE_ITEMS: SlashItem[] = [
   { id: "todo", label: "To-do list", hint: "Track tasks with checkboxes", icon: ListChecks, keywords: "task checkbox check todo [ ]", run: (e, r) => block(e, r).toggleTaskList().run() },
   { id: "quote", label: "Quote", hint: "Quoted text", icon: Quote, keywords: "blockquote >", run: (e, r) => block(e, r).toggleBlockquote().run() },
   { id: "toggle", label: "Toggle", hint: "Show or hide blocks", icon: ChevronRight, keywords: "details summary collapse expand >", run: (e, r) => block(e, r).command(insertToggle).run() },
-  { id: "code", label: "Code block", hint: "Code with monospace text", icon: Code2, keywords: "snippet pre ```", run: (e, r) => block(e, r).toggleCodeBlock().run() },
+  { id: "code", label: "Code block", hint: "Python, JavaScript and more can run here", icon: Code2, keywords: "snippet pre run ```", run: (e, r) => block(e, r).toggleCodeBlock().run() },
+  {
+    id: "diagram",
+    label: "Diagram",
+    hint: "Drawn from Mermaid text",
+    icon: Workflow,
+    keywords: "mermaid flowchart sequence graph chart",
+    run: (e, r) => block(e, r).setNode("codeBlock", { language: "mermaid" }).insertContent({ type: "text", text: "flowchart LR\n  A[Start] --> B[Finish]" }).run(),
+  },
+  { id: "formula", label: "Formula", hint: "Maths in LaTeX. In a line, type $a^2$", icon: Sigma, keywords: "maths math equation latex katex tex $$", run: (e, r) => block(e, r).setNode("codeBlock", { language: "math" }).run() },
   { id: "callout", label: "Callout", hint: "Make a note stand out", icon: Info, keywords: "note info box", run: (e, r) => block(e, r).wrapIn("callout", { kind: "note" }).run() },
   { id: "warning", label: "Warning", hint: "A callout for risks", icon: TriangleAlert, keywords: "caution danger callout", run: (e, r) => block(e, r).wrapIn("callout", { kind: "warning" }).run() },
   { id: "table", label: "Table", hint: "Rows and columns", icon: Table2, keywords: "grid", run: (e, r) => block(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
@@ -74,11 +88,22 @@ export const SlashCommand = Extension.create<SlashOptions>({
   name: "slashCommand",
 
   addOptions() {
-    return { createSubPage: () => null };
+    return { createSubPage: () => null, addPicture: () => {} };
   },
 
   addProseMirrorPlugins() {
-    const { createSubPage } = this.options;
+    const { createSubPage, addPicture } = this.options;
+    const picture: SlashItem = {
+      id: "picture",
+      label: "Picture",
+      hint: "From this room or your device",
+      icon: ImageIcon,
+      keywords: "image photo screenshot img png",
+      run: (editor, range) => {
+        block(editor, range).run();
+        addPicture();
+      },
+    };
     const subPage: SlashItem = {
       id: "subpage",
       label: "Sub-page",
@@ -101,7 +126,7 @@ export const SlashCommand = Extension.create<SlashOptions>({
         // Not inside code, where a slash is just a slash.
         allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== "codeBlock",
         shouldShow: ({ transaction }) => !isChangeOrigin(transaction),
-        items: ({ query }) => filter([...BASE_ITEMS, subPage], query),
+        items: ({ query }) => filter([...BASE_ITEMS, picture, subPage], query),
         command: ({ editor, range, props }) => props.run(editor, range),
         render: renderSuggestion<SlashItem>({
           label: "Insert a block",

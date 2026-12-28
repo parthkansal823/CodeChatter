@@ -1,7 +1,7 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
 import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, PipelineRunnerInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
-  RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunSnapshot, SandboxStatus, WhenBrokeRunnerInput } from "@codechatter/contracts";
+  RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunnerRunInput, RunSnapshot, SandboxStatus, WhenBrokeRunnerInput } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { Redis } from "ioredis";
 
@@ -68,7 +68,7 @@ export class RunnerClient {
   }
 
   /** Start a run; yields the runner's events until the run exits. */
-  async *start(roomId: string, user: RunnerUser, body: { path: string; stateVector: string }): AsyncGenerator<RunnerEvent> {
+  async *start(roomId: string, user: RunnerUser, body: RunnerRunInput): AsyncGenerator<RunnerEvent> {
     const response = await this.call(`/rooms/${roomId}/runs`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(body) });
     if (!response.ok || !response.body) throw new RunnerUnavailableError();
     const decoder = new TextDecoder();

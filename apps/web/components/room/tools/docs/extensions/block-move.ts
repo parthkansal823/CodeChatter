@@ -1,17 +1,15 @@
 /** Find whole editable blocks and build atomic moves, retaining shared identity so concurrent move copies can be reconciled. */
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
-import * as Y from "yjs";
+import { blockIdFromYType } from "@codechatter/workspace-model/docs/fragment";
+import { PAGE_IMAGE } from "@codechatter/workspace-model/docs/images";
 
-export const BLOCK_TYPES = ["paragraph", "heading", "bulletList", "orderedList", "taskList", "listItem", "taskItem", "blockquote", "callout", "codeBlock", "horizontalRule", "table", "toggle"];
+// The runner finds a page's code by the same identity.
+export { blockIdFromYType };
+
+export const BLOCK_TYPES = ["paragraph", "heading", "bulletList", "orderedList", "taskList", "listItem", "taskItem", "blockquote", "callout", "codeBlock", "horizontalRule", "table", "toggle", PAGE_IMAGE];
 export const BLOCK_MOVE_META = "cc-block-move";
 export type BlockRange = { node: ProseMirrorNode; from: number; to: number; parent: ProseMirrorNode; parentDepth: number; index: number };
-
-/** Existing shared elements have the same CRDT identity on every peer, even before their first block-ID migration. */
-export function blockIdFromYType(type: Y.XmlElement): string {
-  const identity = Y.createRelativePositionFromTypeIndex(type, 0).type!;
-  return `y:${identity.client}:${identity.clock}`;
-}
 
 /** Summary arrows move their whole toggle; list items keep their nested children; cells never move out of their table. */
 export function findBlock(doc: ProseMirrorNode, position: number): BlockRange | null {

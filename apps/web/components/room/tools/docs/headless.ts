@@ -2,9 +2,8 @@ import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/pro
 import { roomDocName } from "@codechatter/workspace-model";
 import * as Y from "yjs";
 
-/** Documents that sit beside a page's own: its saved versions and its published copy. */
+/** The document that sits beside a page's own, with its saved versions. */
 export const historyDocName = (roomId: string, pageId: string) => roomDocName(roomId, "page", `${pageId}-history`);
-export const publicDocName = (roomId: string, pageId: string) => roomDocName(roomId, "page", `${pageId}-pub`);
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

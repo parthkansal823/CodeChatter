@@ -30,7 +30,7 @@ import {
   RagRunnerInput,
   RoomCode,
   RunInput,
-  RunStartInput,
+  RunnerRunInput,
   RowChangeInput,
   SqliteChangeInput,
   SqlitePreviewInput,
@@ -82,6 +82,7 @@ import { roomFiles } from "./room-files.js";
 import { RagError, searchCodebase } from "./rag.js";
 import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade, requestUrl } from "./preview.js";
 import type { RoomRegistry } from "./room-session.js";
+import { placeBlock, readPageBlock } from "./page-blocks.js";
 import { RunError } from "./runs.js";
 import { hasOwnKernel } from "./runtime.js";
 import { FormatError, formatText, MAX_FORMAT_BYTES } from "./format.js";
@@ -373,7 +374,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       return json(res, accepted ? 200 : 409, { ok: accepted });
     }
     if (route === "POST runs") {
-      const body = RunStartInput.omit({ roomId: true }).safeParse(await readJson(req));
+      const body = RunnerRunInput.safeParse(await readJson(req));
       if (!body.success) return json(res, 400, { error: body.error.issues[0]?.message ?? "Invalid request." });
       return startRun(res, req, roomId, user, body.data);
     }
@@ -1087,7 +1088,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     req: IncomingMessage,
     roomId: string,
     user: { id: string; name: string },
-    body: { path: string; stateVector: string },
+    body: RunnerRunInput,
   ): Promise<void> {
     const session = rooms.get(roomId);
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
@@ -1099,22 +1100,38 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       if (runId && session.runs.snapshot().run?.id === runId && !session.runs.snapshot().exit) void session.runs.stop("stopped");
     });
     try {
-      await session.runs.start(
-        { roomId, path: body.path, user },
-        async () => {
-          await session.ready();
-          const upToDate = await session.sync.waitFor(body.stateVector);
-          await session.sync.flush();
-          if (!upToDate) {
-            emit({ type: "output", runId: "", data: `\x1b[2m[CodeChatter] ${RUN_WITH_OLDER_FILES}\x1b[0m\r\n` });
-          }
-          return { fileExists: findByPath(session.sync.doc, body.path)?.kind === "file", context: runContext(session, body.path) };
-        },
-        (event) => {
-          if (event.type === "started") runId = event.run.id;
-          emit(event);
-        },
-      );
+      const late = () => emit({ type: "output", runId: "", data: `\x1b[2m[CodeChatter] ${RUN_WITH_OLDER_FILES}\x1b[0m\r\n` });
+      const onEvent = (event: RunnerEvent) => {
+        if (event.type === "started") runId = event.run.id;
+        emit(event);
+      };
+      const { path, block, stateVector } = body;
+      if (block) {
+        // Read first: a block that can't run leaves the room's current run alone.
+        const { code, name, upToDate } = await readPageBlock({ collabUrl: env.COLLAB_INTERNAL_URL, secret: env.SERVICE_SECRET, roomId, block, stateVector });
+        await session.runs.start(
+          { roomId, block, user },
+          async () => {
+            await session.ready();
+            await session.sync.flush();
+            if (!upToDate) late();
+            return { fileExists: true, context: { ...runContext(session, name), text: code.slice(0, 300) }, placed: { name, ...(await placeBlock(session.sandbox, { code, name })) } };
+          },
+          onEvent,
+        );
+      } else if (path) {
+        await session.runs.start(
+          { roomId, path, user },
+          async () => {
+            await session.ready();
+            const upToDate = await session.sync.waitFor(stateVector);
+            await session.sync.flush();
+            if (!upToDate) late();
+            return { fileExists: findByPath(session.sync.doc, path)?.kind === "file", context: runContext(session, path) };
+          },
+          onEvent,
+        );
+      }
     } catch (error) {
       const message =
         error instanceof RunError || error instanceof SandboxUnavailableError

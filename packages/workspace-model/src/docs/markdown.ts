@@ -1,4 +1,5 @@
 /** A page's content as Markdown, and a link's own attributes. */
+import { imageMarkdown, linkPath, PAGE_IMAGE, pageImage, type PageImage } from "./images.js";
 
 /** One block or piece of text, as Tiptap writes a page out as JSON. */
 export type DocNode = {
@@ -13,7 +14,12 @@ export type DocNode = {
 /** A [[link]] to a page or a file of the room. */
 export type WikiAttrs = { kind: "page" | "file"; target: string; path: string | null; label: string };
 
-export type Resolve = { pageTitle: (id: string) => string | null; filePath: (id: string) => string | null };
+export type Resolve = {
+  pageTitle: (id: string) => string | null;
+  filePath: (id: string) => string | null;
+  /** Where a picture is, as its link says it. Without this, its path in the room. */
+  image?: (image: PageImage) => string | null;
+};
 
 /** Names for [[links]] from the tool's live state. */
 export const resolverFor = (docs: { byId: Map<string, { title: string }>; files: Array<{ id: string; path: string }> }): Resolve => ({
@@ -24,8 +30,25 @@ export const resolverFor = (docs: { byId: Map<string, { title: string }>; files:
   filePath: (id) => docs.files.find((file) => file.id === id)?.path ?? null,
 });
 
-const escapeText = (text: string) => text.replace(/([\\`*[\]])/g, "\\$1");
+// Also what would read as a tag ("<div>") or a character's name ("&lt;").
+const escapeText = (text: string) => text.replace(/([\\`*[\]]|<(?=[a-z/!?])|&(?=#?[a-z\d]+;))/gi, "\\$1");
+/** A paragraph that starts like a heading, a list, a quote or a line. */
+const escapeStart = (text: string) => text.replace(/^(\s*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|-{3,}$|={3,}$|~{3,})/, "$1\\$2").replace(/^(\s*\d{1,9})([.)])(?=\s|$)/, "$1\\$2");
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
+
+/** A formula in a line of text. */
+const maths = (node: DocNode) => {
+  const tex = typeof node.attrs?.tex === "string" ? node.attrs.tex.replace(/\s+/g, " ").trim() : "";
+  return tex && `$${tex}$`;
+};
+
+/** A picture's place in the text. One nobody has chosen a file for yet isn't there. */
+function picture(node: DocNode, resolve: Resolve): string {
+  const image = pageImage(node.attrs);
+  const path = (image.fileId && resolve.filePath(image.fileId)) ?? image.path;
+  const src = resolve.image ? resolve.image(image) : path && linkPath(path);
+  return src ? imageMarkdown(src, image.alt, image.width) : "";
+}
 
 /** A details summary is HTML, so escape text and use HTML for its inline formatting. */
 function summaryHtml(nodes: DocNode[] | undefined, resolve: Resolve): string {
@@ -36,6 +59,7 @@ function summaryHtml(nodes: DocNode[] | undefined, resolve: Resolve): string {
       const label = attrs.kind === "page" ? (resolve.pageTitle(attrs.target) ?? attrs.label) : (resolve.filePath(attrs.target) ?? attrs.path ?? attrs.label);
       return escapeHtml(`[[${label}]]`);
     }
+    if (node.type === "inlineMath") return escapeHtml(maths(node));
     if (node.type !== "text" || !node.text) return "";
     let text = escapeHtml(node.text);
     for (const mark of node.marks ?? []) {
@@ -57,6 +81,9 @@ function wrap(text: string, open: string, close = open): string {
 }
 
 function inline(nodes: DocNode[] | undefined, resolve: Resolve): string {
+  // Two dollars in a line could be read as a formula.
+  const dollars = (nodes ?? []).reduce((count, node) => count + (node.type === "inlineMath" ? 2 : (node.text?.split("$").length ?? 1) - 1), 0);
+  const escape = (text: string) => (dollars > 1 ? escapeText(text).replace(/\$/g, "\\$") : escapeText(text));
   return (nodes ?? [])
     .map((node) => {
       if (node.type === "hardBreak") return "\\\n";
@@ -65,9 +92,10 @@ function inline(nodes: DocNode[] | undefined, resolve: Resolve): string {
         const label = attrs.kind === "page" ? (resolve.pageTitle(attrs.target) ?? attrs.label) : (resolve.filePath(attrs.target) ?? attrs.path ?? attrs.label);
         return `[[${label}]]`;
       }
+      if (node.type === "inlineMath") return maths(node);
       if (node.type !== "text" || !node.text) return "";
       const marks = new Set((node.marks ?? []).map((mark) => mark.type));
-      let text = marks.has("code") ? `\`${node.text.replace(/`/g, "\\`")}\`` : escapeText(node.text);
+      let text = marks.has("code") ? `\`${node.text.replace(/`/g, "\\`")}\`` : escape(node.text);
       if (marks.has("bold")) text = wrap(text, "**");
       if (marks.has("italic")) text = wrap(text, "_");
       if (marks.has("strike")) text = wrap(text, "~~");
@@ -95,10 +123,10 @@ function listItems(node: DocNode, marker: (index: number, item: DocNode) => stri
 
 function cell(node: DocNode, resolve: Resolve): string {
   return (node.content ?? [])
-    .map((child) => inline(child.content, resolve))
+    .map((child) => (child.type === PAGE_IMAGE ? picture(child, resolve) : inline(child.content, resolve)))
     .join("<br>")
     .replace(/\|/g, "\\|")
-    .replace(/\n/g, "<br>");
+    .replace(/\\?\n/g, "<br>");
 }
 
 function table(node: DocNode, resolve: Resolve): string {
@@ -112,7 +140,7 @@ function table(node: DocNode, resolve: Resolve): string {
 function block(node: DocNode, resolve: Resolve): string {
   switch (node.type) {
     case "paragraph":
-      return inline(node.content, resolve);
+      return escapeStart(inline(node.content, resolve));
     case "heading":
       return `${"#".repeat(Number(node.attrs?.level) || 1)} ${inline(node.content, resolve)}`;
     case "blockquote":
@@ -136,9 +164,12 @@ function block(node: DocNode, resolve: Resolve): string {
       return listItems(node, (_, item) => (item.attrs?.checked ? "- [x] " : "- [ ] "), resolve);
     case "codeBlock": {
       const code = (node.content ?? []).map((child) => child.text ?? "").join("");
-      const fence = code.includes("```") ? "````" : "```";
+      if (node.attrs?.language === "math" && !code.includes("$$")) return `$$\n${code}\n$$`;
+      const fence = "`".repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)));
       return `${fence}${node.attrs?.language ?? ""}\n${code}\n${fence}`;
     }
+    case PAGE_IMAGE:
+      return picture(node, resolve);
     case "horizontalRule":
       return "---";
     case "table":
@@ -149,11 +180,14 @@ function block(node: DocNode, resolve: Resolve): string {
 }
 
 function blocks(nodes: DocNode[] | undefined, resolve: Resolve, gap = "\n\n"): string {
-  return (nodes ?? []).map((node) => block(node, resolve)).join(gap);
+  return (nodes ?? [])
+    .map((node) => block(node, resolve))
+    .filter(Boolean)
+    .join(gap);
 }
 
 /** A page as GitHub-flavoured Markdown, with [[wiki links]] kept as text. */
 export function toMarkdown(title: string, doc: DocNode, resolve: Resolve): string {
-  const body = blocks(doc.content, resolve).replace(/\n{3,}/g, "\n\n").trim();
+  const body = blocks(doc.content, resolve).trim();
   return `# ${escapeText(title)}\n\n${body}\n`;
 }

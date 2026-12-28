@@ -7,6 +7,7 @@ import * as Y from "yjs";
 import { stillSvg } from "./canvas/still.js";
 import { allCommentThreads, placeOfThread } from "./comments.js";
 import { docNodes } from "./docs/fragment.js";
+import { linkPath } from "./docs/images.js";
 import { toMarkdown, type Resolve } from "./docs/markdown.js";
 import { allPages, buildTree, titleOf, type PageNode } from "./docs/pages-model.js";
 import { flatten, listTree, pathOf, textOf } from "./model.js";
@@ -134,15 +135,26 @@ export async function* takeOut({ open, names }: RoomDocs): AsyncGenerator<TakenO
     yield { problem: "Its files' names couldn't be read, so its comments, tours and tasks don't say which file they're about." };
   }
   const fileOf = (id: string) => (textOf(files, id) ? pathOf(files, id) : null);
+  // Pictures are binary files, which have no text.
+  const pictures = new Map(flatten(listTree(files)).map((node) => [node.id, node.path]));
 
   try {
     const index = await read("Its pages", () => open("pages"), (doc) => allPages(doc));
     if (index.problem) yield { problem: index.problem };
     const pages = index.value ?? [];
     const byId = new Map(pages.map((page) => [page.id, page]));
-    const resolve: Resolve = { pageTitle: (id) => (byId.has(id) ? titleOf(byId.get(id)!) : null), filePath: fileOf };
+    /** For a page that many folders down: the zip has the room's files in "files". */
+    const resolveAt = (depth: number): Resolve => ({
+      pageTitle: (id) => (byId.has(id) ? titleOf(byId.get(id)!) : null),
+      filePath: fileOf,
+      image: ({ fileId, path }) => {
+        const file = (fileId && pictures.get(fileId)) ?? path;
+        return file ? `${"../".repeat(depth)}files/${linkPath(file)}` : null;
+      },
+    });
     const walk = async function* (siblings: PageNode[], folder: string): AsyncGenerator<TakenOut> {
       const nameFor = naming();
+      const resolve = resolveAt(folder.split("/").length - 1);
       for (const page of siblings) {
         const name = nameFor(titleOf(page));
         const { value, problem } = await read(`The page “${titleOf(page)}”`, () => open("page", page.id), (doc) => toMarkdown(titleOf(page), { content: docNodes(doc.getXmlFragment("content")) }, resolve) + pageComments(doc));
@@ -153,7 +165,7 @@ export async function* takeOut({ open, names }: RoomDocs): AsyncGenerator<TakenO
     };
     yield* walk(buildTree(pages), "pages/");
 
-    const notes = await read("Its shared notes", () => open("notes"), (doc) => toMarkdown("Notes", { content: docNodes(doc.getXmlFragment("content")) }, resolve));
+    const notes = await read("Its shared notes", () => open("notes"), (doc) => toMarkdown("Notes", { content: docNodes(doc.getXmlFragment("content")) }, resolveAt(0)));
     if (notes.problem) yield { problem: notes.problem };
     else if (notes.value && notes.value.trim() !== "# Notes") yield { path: "notes.md", text: notes.value };
 

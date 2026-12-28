@@ -3,7 +3,7 @@ import * as Y from "yjs";
 
 import { createCommentThread } from "./comments.js";
 import { createPage, trashPage } from "./docs/pages-model.js";
-import { createFileAtPath } from "./model.js";
+import { createBinaryFileAtPath, createFileAtPath } from "./model.js";
 import { takeOut, type RoomDocs } from "./take-out.js";
 import { addTask, assignTask, readTasks } from "./tasks.js";
 import { addTour, addTourStop } from "./tours.js";
@@ -187,5 +187,23 @@ describe("what a room holds, taken out", () => {
     expect(Object.keys(files)).toEqual(["pages/Fine.md", "notes.md"]);
     expect(files["notes.md"]).toBe("# Notes\n\nKept\n");
     expect(problems).toEqual(["The page “Torn” couldn't be read.", "The whiteboard “B” couldn't be read.", "Its prompts couldn't be read."]);
+  });
+
+  it("links a page's pictures to the room's files beside it, and writes its formulas", async () => {
+    const [files, pages, parent, child] = [new Y.Doc(), new Y.Doc(), new Y.Doc(), new Y.Doc()];
+    const blob = { sha256: "a".repeat(64), size: 3, type: "image/png" };
+    const fileId = createBinaryFileAtPath(files, "docs/images/a cat.png", blob);
+    const id = createPage(pages, { title: "Up", createdBy: ada.id });
+    const below = createPage(pages, { title: "Down", parentId: id, createdBy: ada.id });
+    for (const doc of [parent, child]) {
+      const [picture, line, maths] = [new Y.XmlElement("roomImage"), new Y.XmlElement("paragraph"), new Y.XmlElement("inlineMath")];
+      for (const [key, value] of Object.entries({ fileId, path: "old name.png", sha256: blob.sha256, alt: "A cat" })) picture.setAttribute(key, value);
+      maths.setAttribute("tex", "a_1");
+      line.insert(0, [maths]);
+      doc.getXmlFragment("content").push([picture, line]);
+    }
+    const { files: out } = await takenFrom({ files, pages, [`page:${id}`]: parent, [`page:${below}`]: child });
+    expect(out["pages/Up.md"]).toBe("# Up\n\n![A cat](../files/docs/images/a%20cat.png)\n\n$a_1$\n");
+    expect(out["pages/Up/Down.md"]).toContain("![A cat](../../files/docs/images/a%20cat.png)");
   });
 });

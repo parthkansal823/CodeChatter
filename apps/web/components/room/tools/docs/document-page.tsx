@@ -1,13 +1,13 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { History, MessageSquare, MoreHorizontal } from "lucide-react";
+import { Download, History, MessageSquare, MoreHorizontal } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { titleOf, updatePage, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 import { resolverFor, toMarkdown } from "@codechatter/workspace-model/docs/markdown";
 
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { Backlinks } from "./backlinks";
@@ -24,6 +24,7 @@ import { PageEditor } from "./page-editor";
 import { DROPDOWN_KIT, PageActions } from "./page-menus";
 import { SelectionMenu } from "./selection-menu";
 import { SharePopover } from "./share-popover";
+import { safeName } from "./zip";
 
 type Side = "comments" | "history" | null;
 
@@ -65,6 +66,16 @@ export function DocumentPage({ page }: { page: PageRecord }) {
     setViewing(null);
   };
 
+  const download = () => {
+    if (!editor) return;
+    const url = URL.createObjectURL(new Blob([toMarkdown(titleOf(page), editor.getJSON(), resolverFor(docs))], { type: "text/markdown;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${safeName(titleOf(page))}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const closeSide = () => {
     setSide(null);
     setViewing(null);
@@ -95,7 +106,7 @@ export function DocumentPage({ page }: { page: PageRecord }) {
             >
               <History />
             </Button>
-            <SharePopover page={page} markdown={() => (editor ? toMarkdown(titleOf(page), editor.getJSON(), resolverFor(docs)) : null)} />
+            <SharePopover page={page} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-xs" aria-label="More page actions">
@@ -108,6 +119,10 @@ export function DocumentPage({ page }: { page: PageRecord }) {
                   page={page}
                   onRename={() => article.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Page title"]')?.focus()}
                 />
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!editor} onSelect={download}>
+                  <Download /> Download as Markdown
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </>
@@ -119,12 +134,12 @@ export function DocumentPage({ page }: { page: PageRecord }) {
       <div className="flex min-h-0 flex-1">
         <div className="min-h-0 flex-1 overflow-y-auto">
           {viewing && (
-            <div className="mx-auto w-full max-w-3xl px-10 py-8">
+            <div className="mx-auto w-full max-w-3xl px-10 py-8 max-sm:px-6">
               <SnapshotPreview snapshot={viewing} />
             </div>
           )}
           {/* The editor stays mounted while a version is previewed, so nothing reloads when you go back. */}
-          <article ref={article} hidden={Boolean(viewing)} className="mx-auto w-full max-w-3xl px-10 py-8">
+          <article ref={article} hidden={Boolean(viewing)} className="mx-auto w-full max-w-3xl px-10 py-8 max-sm:px-6">
             <PageTitle
               page={page}
               onEnter={() => {

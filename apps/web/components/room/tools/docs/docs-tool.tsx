@@ -2,7 +2,8 @@
 
 import { flatten } from "@codechatter/workspace-model";
 import { CalendarDays, NotebookText, Plus, X } from "lucide-react";
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { toast } from "sonner";
 import { ancestorsOf, createPage, dailyId, isLive, localDate, restorePage } from "@codechatter/workspace-model/docs/pages-model";
 
 import { useFileTree } from "@/components/room/hooks";
@@ -11,12 +12,14 @@ import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePhone } from "@/lib/use-phone";
 
 import { useAwarenessPeers, useDocsConnection, usePages, type Connection } from "./connection";
 import { DocsProvider, useDocs, type DocsContextValue, type NewPageInput } from "./docs-context";
 import { DocsHeader } from "./docs-header";
 import { useDocsStore, useRoomDocsState } from "./docs-store";
 import { GraphView } from "./graph-view";
+import { importPages, MARKDOWN_TYPES } from "./import-pages";
 import { NewPageMenu } from "./page-menus";
 import { PageSidebar } from "./page-sidebar";
 import { PageView } from "./page-view";
@@ -62,7 +65,10 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
   const setExpanded = useDocsStore((state) => state.setExpanded);
   const [view, setView] = useState<"page" | "graph">("page");
   const [focusTitle, setFocusTitle] = useState<string | null>(null);
-  const [sidebar, setSidebar] = useState(true);
+  // On a phone the list would leave the page a sliver: it opens when asked for, and goes once a page is picked.
+  const phone = usePhone();
+  const [asked, setSidebar] = useState<boolean | null>(null);
+  const sidebar = asked ?? !phone;
   const [switcher, setSwitcher] = useState(false);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const editable = can("files.edit");
@@ -79,6 +85,7 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
   const openPage = (id: string) => {
     setCurrent(room.id, id);
     setView("page");
+    if (phone) setSidebar(null);
     for (const parent of ancestorsOf(id, byId)) setExpanded(room.id, parent.id, true);
   };
 
@@ -95,6 +102,24 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
       setFocusTitle(id);
     }
     return id;
+  };
+
+  const importInput = useRef<HTMLInputElement>(null);
+  const importInto = useRef<string | null>(null);
+  const importMarkdown = (parentId: string | null) => {
+    importInto.current = parentId;
+    importInput.current?.click();
+  };
+  const onImport = async (chosen: File[]) => {
+    const parentId = importInto.current;
+    const notice = toast.loading(chosen.length === 1 ? "Importing the page…" : `Importing ${chosen.length} pages…`);
+    const { pages: made, problems } = await importPages(chosen, { roomId: room.id, indexDoc, files, live, userId: me.user.id, parentId });
+    toast.dismiss(notice);
+    for (const problem of problems) toast.error(problem);
+    if (!made.length) return;
+    if (parentId) setExpanded(room.id, parentId, true);
+    toast.success(made.length === 1 ? "Page imported" : `${made.length} pages imported`);
+    openPage(made[0]!);
   };
 
   const openDay = (date: string) => {
@@ -136,6 +161,7 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
     activeTag,
     openFile,
     newPage,
+    importMarkdown,
     openDaily: () => openDay(localDate()),
     setView,
     openSwitcher: () => setSwitcher(true),
@@ -143,7 +169,7 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
     focusTitle,
     clearFocusTitle: () => setFocusTitle(null),
     sidebar,
-    toggleSidebar: () => setSidebar((open) => !open),
+    toggleSidebar: () => setSidebar(!sidebar),
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -163,6 +189,21 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
         </main>
       </div>
       <QuickSwitcher open={switcher} onOpenChange={setSwitcher} />
+      {editable && (
+        <input
+          ref={importInput}
+          type="file"
+          multiple
+          hidden
+          accept={MARKDOWN_TYPES}
+          aria-label="Markdown files to import"
+          onChange={(event) => {
+            const chosen = [...(event.target.files ?? [])];
+            event.target.value = "";
+            if (chosen.length) void onImport(chosen);
+          }}
+        />
+      )}
     </DocsProvider>
   );
 }

@@ -9,11 +9,12 @@ import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { allPages, ancestorsOf, createPage, isLive, recordEdit, syncSummary, titleOf } from "@codechatter/workspace-model/docs/pages-model";
-import { resolverFor, toMarkdown, type WikiAttrs } from "@codechatter/workspace-model/docs/markdown";
+import { type WikiAttrs } from "@codechatter/workspace-model/docs/markdown";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { baseExtensions } from "./base-extensions";
+import { BlockViews } from "./block-views";
 import { asSlot, presenceUser, type Connection } from "./connection";
 import { useDocs, type DocsContextValue } from "./docs-context";
 import { useDocsStore } from "./docs-store";
@@ -23,8 +24,10 @@ import { SlashCommand } from "./extensions/slash-command";
 import { TAG_EVENT } from "./extensions/tag-highlight";
 import { WIKI_OPEN_EVENT, type WikiItem } from "./extensions/wiki-link";
 import { saveSnapshot, SNAPSHOT_EVERY_MS, shouldSnapshot } from "./history";
+import { insertPictures } from "./insert-pictures";
 import { summarize } from "./links";
-import { writePublished } from "./publish";
+import { PictureDialog } from "./picture-dialog";
+import { addPicture, PictureError, type PictureFile } from "./pictures";
 import { pendingContent } from "./templates";
 import "./docs.css";
 
@@ -48,7 +51,6 @@ export const renderSelection = (user: Record<string, unknown>) => ({
   style: `--caret: var(--p-${asSlot(user.slot)})`,
 });
 
-const PUBLISH_DELAY_MS = 5_000;
 
 type Props = {
   pageId: string;
@@ -68,11 +70,20 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
   const { doc, provider, synced } = connection;
   const { indexDoc, filesDoc, editable, me, roomId } = docs;
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  // Someone's choosing a picture: what to do with it. A new one goes in at the caret; Replace is the picture's own.
+  const [choosing, setChoosing] = useState<{ done: (picture: PictureFile) => void } | null>(null);
   // The latest tool state for timers and listeners that outlive a render.
   const latest = useRef<DocsContextValue>(docs);
   useEffect(() => {
     latest.current = docs;
   });
+
+  const live = useRef<Editor | null>(null);
+  const insertPicture = (picture: PictureFile) => {
+    const now = live.current;
+    const transaction = now && !now.isDestroyed && now.isEditable && insertPictures(now.state, now.state.selection.from, [picture]);
+    if (transaction) now.view.dispatch(transaction);
+  };
 
   const editor = useEditor(
     {
@@ -89,7 +100,26 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
           resolve: (text) => resolveTarget(docs, text),
         }, { pageKey: `${roomId}:${pageId}` }),
         BlockMoves.configure({ pageId: `${roomId}:${pageId}` }),
-        Placeholder.configure({ placeholder: ({ node }) => (node.type.name === "heading" ? "Heading" : "Type / for commands") }),
+        BlockViews.configure({
+          pageId,
+          choose: (done) => setChoosing({ done }),
+          upload: async (files) => {
+            const added: PictureFile[] = [];
+            const notice = toast.loading(files.length === 1 ? "Adding the picture…" : `Adding ${files.length} pictures…`);
+            const problems: string[] = [];
+            for (const file of files) {
+              try {
+                added.push(await addPicture(file, { roomId, filesDoc, userId: me.id }));
+              } catch (error) {
+                problems.push(error instanceof PictureError ? error.message : `${file.name} couldn't be added. Try again.`);
+              }
+            }
+            toast.dismiss(notice);
+            for (const problem of problems) toast.error(problem);
+            return added;
+          },
+        }),
+        Placeholder.configure({ placeholder: ({ node }) => (node.type.name === "heading" ? "Heading" : node.type.name === "codeBlock" ? "" : "Type / for commands") }),
         SlashCommand.configure({
           createSubPage: () => {
             if (!editable) return null;
@@ -97,6 +127,7 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
             useDocsStore.getState().setExpanded(roomId, pageId, true);
             return { id, label: "" };
           },
+          addPicture: () => setChoosing({ done: insertPicture }),
         }),
         Collaboration.configure({ document: doc, field: "content" }),
         CollaborationCaret.configure({ provider, user: presenceUser(me), render: renderCaret, selectionRender: renderSelection }),
@@ -116,6 +147,7 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
   );
 
   useEffect(() => {
+    live.current = editor;
     onEditor(editor);
     return () => onEditor(null);
   }, [editor, onEditor]);
@@ -158,8 +190,8 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
   }, [editor, synced, editable, pageId, doc]);
 
   // What the content says about the room (links, tags, text) is written to the index when you stop typing,
-  // and once the page loads in case someone left before theirs was saved. The first saved version, a
-  // version every few minutes of editing, and the published copy follow the same edits.
+  // and once the page loads in case someone left before theirs was saved. The first saved version, and
+  // one every few minutes of editing, follow the same edits.
   useEffect(() => {
     if (!editor || !synced || !editable) return;
     const summary = () =>
@@ -178,18 +210,8 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
     let content: JSONContent = editor.getJSON();
     let dirty = false;
     let lastAttempt = 0;
-    let publishPending = false;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    let publishTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const publish = async () => {
-      publishTimer = undefined;
-      publishPending = false;
-      const page = latest.current.byId.get(pageId);
-      if (!page?.publishToken) return;
-      const markdown = toMarkdown(titleOf(page), content, resolverFor(latest.current));
-      await writePublished(roomId, pageId, { title: titleOf(page), markdown, updatedAt: Date.now() }).catch(() => {});
-    };
     const snapshot = (options: Parameters<typeof saveSnapshot>[3]) =>
       void saveSnapshot(roomId, pageId, { by: author, title: titleNow(), content }, options).catch(() => {});
 
@@ -199,11 +221,6 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
       content = editor.getJSON();
       dirty = true;
       recordEdit(indexDoc, pageId, summary());
-      if (latest.current.byId.get(pageId)?.publishToken) {
-        publishPending = true;
-        clearTimeout(publishTimer);
-        publishTimer = setTimeout(() => void publish(), PUBLISH_DELAY_MS);
-      }
     };
     const onUpdate = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged || isChangeOrigin(transaction)) return;
@@ -235,10 +252,8 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
           content = editor.getJSON();
           dirty = true;
           recordEdit(indexDoc, pageId, summary());
-          publishPending = Boolean(latest.current.byId.get(pageId)?.publishToken);
         }
       }
-      if (publishPending) void publish();
       if (dirty) snapshot({ minGapMs: SNAPSHOT_EVERY_MS });
     };
   }, [editor, synced, editable, indexDoc, filesDoc, pageId, roomId, me.id, me.name]);
@@ -255,6 +270,19 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
   return (
     <div ref={setHost}>
       <EditorContent editor={editor} />
+      {choosing && (
+        <PictureDialog
+          onClose={() => {
+            setChoosing(null);
+            editor.commands.focus();
+          }}
+          onPick={(picture) => {
+            setChoosing(null);
+            choosing.done(picture);
+            editor.view.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

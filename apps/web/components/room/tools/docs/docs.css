@@ -171,6 +171,58 @@
   pointer-events: none;
 }
 
+/* Code: its language and Run above it, what it draws or prints under it (code-block-view.tsx). */
+.cc-code {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  overflow: hidden;
+  white-space: normal;
+}
+.cc-doc-content .cc-code pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.cc-doc-content .cc-code section pre {
+  overflow: visible;
+  padding: 0;
+  font-size: 0.75rem;
+}
+.cc-doc-content .cc-code pre[hidden] {
+  display: none;
+}
+.ProseMirror-selectednode > .cc-code {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Pictures */
+.cc-doc-content figure {
+  margin: 0;
+  white-space: normal;
+}
+.cc-picture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.cc-picture.is-selected > img {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+/* The page's selection covers a selected picture's controls too, without its background: a box's words would be white on white. */
+.cc-doc-content .cc-picture input:not(:focus)::selection {
+  background: transparent;
+  color: currentcolor;
+}
+.cc-doc-content .cc-picture input:focus::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
 /* Callouts */
 .cc-doc-content .cc-callout {
   border: 1px solid var(--border);

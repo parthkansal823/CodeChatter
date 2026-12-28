@@ -209,15 +209,10 @@ try {
   check("HTML details paste preserves nested toggle blocks", await content(b.page).locator(".cc-doc-toggle").count() === 3);
 
   stage = "Markdown export";
-  // The room header also has Share; the page's control follows it in the Docs header.
-  await a.page.getByRole("button", { name: "Share", exact: true }).last().click();
-  await a.page.getByRole("switch", { name: "Publish to the web", exact: true }).click();
-  const published = await connect(`page:${pageId}-pub`);
-  await until(() => typeof published.doc.getMap("public").get("markdown") === "string");
-  const markdown = published.doc.getMap("public").get("markdown");
+  await a.page.getByRole("button", { name: "More page actions", exact: true }).click();
+  const [download] = await Promise.all([a.page.waitForEvent("download"), a.page.getByRole("menuitem", { name: "Download as Markdown", exact: true }).click()]);
+  const markdown = readFileSync(await download.path(), "utf8");
   check("the production Markdown export contains details and both body paragraphs", markdown.includes(`<summary>${summary}</summary>`) && markdown.includes("<details>") && markdown.includes("</details>") && markdown.includes(insideOne) && markdown.includes(insideTwo));
-  await a.page.getByRole("switch", { name: "Publish to the web", exact: true }).click();
-  await until(() => published.doc.getMap("public").size === 0);
 } catch (error) {
   check("Docs blocks completes", false, `${stage}: ${error?.name ?? "Error"}: ${String(error?.message ?? "").split("\n")[0]}`);
   const frame = String(error?.stack ?? "").split("\n").filter((line) => line.includes("docs-blocks.e2e.mjs:")).at(-1);
@@ -243,15 +238,14 @@ try {
       for (const [id, entry] of cleanupIndex.doc.getMap("pages")) if (entry instanceof Y.Map && entry.get("title") === title) owned.add(id);
       for (const id of owned) {
         try {
-          for (const kind of [`page:${id}`, `page:${id}-history`, `page:${id}-pub`]) {
+          for (const kind of [`page:${id}`, `page:${id}-history`]) {
             try {
               const peer = await connect(kind);
               peer.doc.transact(() => {
                 if (kind.endsWith("-history")) {
                   const versions = peer.doc.getArray("snapshots");
                   if (versions.length) versions.delete(0, versions.length);
-                } else if (kind.endsWith("-pub")) peer.doc.getMap("public").clear();
-                else {
+                } else {
                   const fragment = peer.doc.getXmlFragment("content");
                   if (fragment.length) fragment.delete(0, fragment.length);
                 }
@@ -260,7 +254,7 @@ try {
             } catch (error) { check("an owned page document is cleared", false, error?.name ?? "Error"); }
           }
         } finally {
-          // A failed body/history/public connection must never leave the fixture listed or published.
+          // A failed body or history connection must never leave the fixture listed.
           cleanupIndex.doc.getMap("pages").delete(id);
           await acknowledged(cleanupIndex).catch((error) => check("the owned page deletion is acknowledged", false, error?.name ?? "Error"));
         }

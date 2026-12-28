@@ -1,10 +1,12 @@
 "use client";
 
 import { textOf } from "@codechatter/workspace-model";
+import { mathsAsCode } from "@codechatter/workspace-model/docs/maths";
 import { useCallback, useMemo, useRef, useSyncExternalStore, type ComponentProps } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { mathsBlock, mathsInLine } from "@/components/maths/markdown-maths";
 import { useRoom } from "@/components/room/room-context";
 
 import { MarkdownMermaid } from "./markdown-mermaid";
@@ -16,6 +18,8 @@ type PreProps = ComponentProps<"pre"> & { node?: unknown; compact?: boolean };
 
 function MarkdownPre({ node, children, compact = false }: PreProps) {
   const block = mermaidBlockOf(node);
+  const maths = mathsBlock(node);
+  if (maths) return maths;
   return block ? <MarkdownMermaid text={block.text} index={block.index} compact={compact} /> : (
     <pre className="my-3 overflow-x-auto rounded-md border bg-chrome px-3 py-2 text-xs leading-relaxed">{children}</pre>
   );
@@ -51,11 +55,12 @@ const components: Components = {
     </a>
   ),
   code: ({ children, className }) =>
-    className ? (
+    mathsInLine(children) ??
+    (className ? (
       <code className={`${className} font-mono text-[0.85em]`}>{children}</code>
     ) : (
       <code className="rounded-sm bg-muted px-1 py-px font-mono text-[0.85em]">{children}</code>
-    ),
+    )),
   pre: MarkdownPre,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto">
@@ -102,11 +107,12 @@ export function useFileText(fileId: string): string {
 
 /** A Markdown file, rendered with document-sized type (a README, not a chat message). `compact` is for a narrow panel. */
 export function MarkdownBody({ text, compact = false }: { text: string; compact?: boolean }) {
+  const markdown = useMemo(() => mathsAsCode(text), [text]);
   return (
     <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
       <article className={compact ? "min-w-0 p-3 text-sm" : "mx-auto min-w-0 max-w-3xl px-8 py-6 text-sm"}>
         <Markdown remarkPlugins={remarkPlugins} components={compact ? compactComponents : components}>
-          {text}
+          {markdown}
         </Markdown>
       </article>
     </div>

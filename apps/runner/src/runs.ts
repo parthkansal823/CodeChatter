@@ -1,4 +1,4 @@
-import { runKeyFor, type RunExit, type RunExitReason, type RunInfo, type RunnerEvent, type RunSnapshot } from "@codechatter/contracts";
+import { runKeyFor, type RunBlock, type RunExit, type RunExitReason, type RunInfo, type RunnerEvent, type RunSnapshot } from "@codechatter/contracts";
 import { randomUUID } from "node:crypto";
 import type { Duplex } from "node:stream";
 
@@ -49,31 +49,35 @@ export class RunManager {
   /**
    * Start a run and stream its events. `prepare` brings the sandbox's files
    * up to date first (the state-vector barrier); it runs after the previous
-   * run has stopped, so the new one never overlaps it.
+   * run has stopped, so the new one never overlaps it. A page's block isn't one
+   * of the room's files: `prepare` says where it put the code, and what to set
+   * before running it.
    */
   async start(
-    request: { roomId: string; path: string; user: { id: string; name: string } },
-    prepare: () => Promise<{ fileExists: boolean; context?: RunContext }>,
+    request: { roomId: string; path: string; user: { id: string; name: string } } | { roomId: string; block: RunBlock; user: { id: string; name: string } },
+    prepare: () => Promise<{ fileExists: boolean; context?: RunContext; placed?: { name: string; file: string; before: string } }>,
     emit: (event: RunnerEvent) => void,
   ): Promise<RunExit> {
     if (this.active) await this.stop("stopped");
 
-    const { fileExists, context } = await prepare();
-    if (!fileExists) throw new RunError(`${request.path} doesn't exist any more.`);
+    const { fileExists, context, placed } = await prepare();
+    const path = "path" in request ? request.path : (placed?.name ?? "");
+    if (!fileExists) throw new RunError(`${path} doesn't exist any more.`);
     // Once the files are up to date: the room's own commands are in one of them.
-    const plan = planFor(request.path, context);
-    if (!plan) throw new RunError(`Nothing says how to run ${request.path} yet. Add a command for "${runKeyFor(request.path)}" under "run" in .codechatter/room.json.`);
+    const plan = planFor(path, context);
+    if (!plan) throw new RunError(`Nothing says how to run ${path} yet. Add a command for "${runKeyFor(path)}" under "run" in .codechatter/room.json.`);
 
     const id = randomUUID().slice(0, 8);
     const info: RunInfo = {
       id,
       roomId: request.roomId,
-      path: request.path,
+      path,
+      ...("block" in request && { block: request.block }),
       command: plan.display,
       startedBy: request.user,
       startedAt: new Date().toISOString(),
     };
-    const handle = await this.sandbox.exec(commandFor(plan, request.path, id), { tty: true, cols: 120, rows: 30 });
+    const handle = await this.sandbox.exec(commandFor(placed ? { ...plan, script: placed.before + plan.script } : plan, placed?.file ?? path, id), { tty: true, cols: 120, rows: 30 });
     this.last = { info, output: "", exit: null };
     emit({ type: "started", run: info });
 

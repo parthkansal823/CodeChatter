@@ -264,7 +264,7 @@ ${cut.text}
       const cut = truncateStart(plainTerminalText(parts.run.snapshot.output), Math.floor(budget * 0.2));
       const body = cut.text.trim() ? cut.text : "(no output)";
       sections.push(
-        `<run_output command="${attr(run.command)}" file="${attr(run.path)}" result="${attr(describeExit(parts.run.snapshot))}">\n${body}\n</run_output>`,
+        `<run_output command="${attr(run.command)}" file="${attr(run.block ? "a code block on a Docs page" : run.path)}" result="${attr(describeExit(parts.run.snapshot))}">\n${body}\n</run_output>`,
       );
       used += body.length;
     }

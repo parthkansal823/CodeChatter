@@ -1,11 +1,12 @@
 "use client";
 
-import type { RunExit, RunInfo } from "@codechatter/contracts";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { RunBlock, RunExit, RunInfo } from "@codechatter/contracts";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import * as Y from "yjs";
 
 import { useRoom } from "@/components/room/room-context";
+import { BlockRuns, type BlockRun } from "@/components/room/run-blocks";
 import { getSocket } from "@/lib/socket";
 
 export type OutputEvent = { kind: "reset"; run: RunInfo } | { kind: "data"; data: string } | { kind: "exit"; exit: RunExit };
@@ -19,6 +20,9 @@ type RunContextValue = {
   /** You started the current run (only you can type into it). */
   mine: boolean;
   start: (path: string) => Promise<boolean>;
+  /** Run a code block of a Docs page. `page` is the page's live document: the sandbox waits for your last edits in it. */
+  startBlock: (block: RunBlock, page: Y.Doc) => Promise<boolean>;
+  blocks: BlockRuns;
   stop: () => Promise<void>;
   input: (data: string) => void;
   /** Replays the current run's output, then streams new events. */
@@ -31,6 +35,12 @@ export function useRun(): RunContextValue {
   const value = useContext(RunContext);
   if (!value) throw new Error("useRun must be used inside <RunProvider>");
   return value;
+}
+
+/** A page block's last run, with its output as it comes. Null if it hasn't run while you were here. */
+export function useBlockRun(block: RunBlock | null): BlockRun | null {
+  const { blocks } = useRun();
+  return useSyncExternalStore(blocks.subscribe, () => (block ? blocks.get(block) : null), () => null);
 }
 
 const KEEP = 256 * 1024; // output kept for a panel opened mid-run
@@ -49,6 +59,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const exitRef = useRef<RunExit | null>(null);
   const buffer = useRef("");
   const listeners = useRef(new Set<(event: OutputEvent) => void>());
+  const [blocks] = useState(() => new BlockRuns());
 
   const emit = (event: OutputEvent) => listeners.current.forEach((listener) => listener(event));
 
@@ -60,6 +71,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       buffer.current = output;
       setRun(info);
       setExit(ended);
+      blocks.begin(info, output, ended);
       emit({ kind: "reset", run: info });
       if (output) emit({ kind: "data", data: output });
       if (ended) emit({ kind: "exit", exit: ended });
@@ -76,12 +88,14 @@ export function RunProvider({ children }: { children: ReactNode }) {
     const onOutput = ({ runId, data }: { runId: string; data: string }) => {
       if (runId !== runRef.current?.id) return;
       buffer.current = (buffer.current + data).slice(-KEEP);
+      blocks.print(runRef.current, data);
       emit({ kind: "data", data });
     };
     const onExit = (ended: RunExit) => {
       if (ended.runId !== runRef.current?.id) return;
       exitRef.current = ended;
       setExit(ended);
+      blocks.end(runRef.current, ended);
       emit({ kind: "exit", exit: ended });
     };
 
@@ -96,24 +110,26 @@ export function RunProvider({ children }: { children: ReactNode }) {
       socket.off("run:output", onOutput);
       socket.off("run:exit", onExit);
     };
-  }, [room.id]);
+  }, [room.id, blocks]);
 
-  const start = useCallback(
-    async (path: string) => {
+  const launch = useCallback(
+    async (what: { path: string } | { block: RunBlock }, source: Y.Doc) => {
       setStarting(true);
       // The sandbox waits until it has every edit in this state vector (plan §5).
-      const vector = Y.encodeStateVector(doc);
+      const vector = Y.encodeStateVector(source);
       const stateVector = btoa(String.fromCharCode(...vector));
       const result = await getSocket()
         .timeout(30_000)
-        .emitWithAck("run:start", { roomId: room.id, path, stateVector })
+        .emitWithAck("run:start", { roomId: room.id, ...what, stateVector })
         .catch(() => ({ ok: false as const, error: "The sandbox didn't answer in time. Try again." }));
       setStarting(false);
       if (!result.ok) toast.error(result.error);
       return result.ok;
     },
-    [doc, room.id],
+    [room.id],
   );
+  const start = useCallback((path: string) => launch({ path }, doc), [launch, doc]);
+  const startBlock = useCallback((block: RunBlock, page: Y.Doc) => launch({ block }, page), [launch]);
 
   const stop = useCallback(async () => {
     const result = await getSocket()
@@ -162,11 +178,13 @@ export function RunProvider({ children }: { children: ReactNode }) {
       running: Boolean(run && !exit),
       mine: run?.startedBy.id === me.user.id,
       start,
+      startBlock,
+      blocks,
       stop,
       input,
       subscribe,
     }),
-    [run, exit, starting, me.user.id, start, stop, input, subscribe],
+    [run, exit, starting, me.user.id, start, startBlock, blocks, stop, input, subscribe],
   );
 
   return <RunContext value={value}>{children}</RunContext>;

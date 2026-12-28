@@ -91,6 +91,17 @@ export function runnableLanguage(path: string): RunnableLanguage | null {
   return RUNNABLE[name.slice(dot + 1).toLowerCase()] ?? null;
 }
 
+// What people call languages in a code block, where that isn't an extension or the language's own name.
+const CALLED: Record<string, string> = { golang: "go", "c++": "cpp", "c#": "cs", "f#": "fsx", node: "js", nodejs: "js", bash: "sh", zsh: "sh", python3: "py", sqlite: "sql", nasm: "asm", assembly: "asm", matlab: "m", pwsh: "ps1", sbcl: "lisp", guile: "scm" };
+
+/** How to run a code block that says it's in this language ("python", "py", "C++"), or null: its file's extension, and the language. */
+export function blockLanguage(name: string | null | undefined): (RunnableLanguage & { extension: string }) | null {
+  const said = name?.trim().split(/\s/)[0]?.toLowerCase() ?? "";
+  const extension =
+    [said, CALLED[said]].find((one) => one && Object.hasOwn(RUNNABLE, one)) ?? Object.keys(RUNNABLE).find((one) => RUNNABLE[one]!.language === said);
+  return extension ? { extension, ...RUNNABLE[extension]! } : null;
+}
+
 /** Workspace-relative path: no leading slash, no "..", no empty segments. */
 export const WorkspacePath = z
   .string()
@@ -98,13 +109,27 @@ export const WorkspacePath = z
   .max(1024)
   .refine((p) => !p.startsWith("/") && p.split("/").every((s) => s !== "" && s !== "." && s !== ".."), "Invalid path.");
 
-export const RunStartInput = z.object({
-  roomId: RoomCode,
-  path: WorkspacePath,
-  /** The caller's Yjs state vector (base64). The sandbox waits until it has every edit in it, so a run never uses stale code. */
+/** A code block on one of the room's Docs pages. Only which one: the code is read from the page itself, so nobody runs what others can't see. */
+export const RunBlock = z.object({ page: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), id: z.string().min(1).max(100) });
+export type RunBlock = z.infer<typeof RunBlock>;
+
+/** The most code Run takes from a page. */
+export const RUN_BLOCK_MAX_BYTES = 100 * 1024;
+
+const runStart = z.object({
+  path: WorkspacePath.optional(),
+  block: RunBlock.optional(),
+  /** The caller's Yjs state vector (base64) of the document with the code. The sandbox waits until it has every edit in it, so a run never uses stale code. */
   stateVector: z.string().max(200_000).default(""),
 });
-export type RunStartInput = z.infer<typeof RunStartInput>;
+const oneThing = (input: { path?: unknown; block?: unknown }) => (input.path === undefined) !== (input.block === undefined);
+const ONE_THING = "Run a file or a block of a page.";
+
+/** What the runner takes: the room is in its address. */
+export const RunnerRunInput = runStart.refine(oneThing, ONE_THING);
+export type RunnerRunInput = z.infer<typeof RunnerRunInput>;
+export const RunStartInput = runStart.extend({ roomId: RoomCode }).refine(oneThing, ONE_THING);
+export type RunStartInput = z.input<typeof RunStartInput>;
 
 export const RunStopInput = z.object({ roomId: RoomCode });
 
@@ -118,7 +143,10 @@ export type RunInput = z.infer<typeof RunInput>;
 export type RunInfo = {
   id: string;
   roomId: string;
+  /** The room's file that ran. For a block of a page, only the name its code was given. */
   path: string;
+  /** Set when it was a code block on a page. */
+  block?: RunBlock;
   /** What ran, as shown in the output header, e.g. "python3 main.py". */
   command: string;
   startedBy: { id: string; name: string };

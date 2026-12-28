@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Copy, Globe2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Globe2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { setPublished, titleOf, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
+import { setPublished, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,42 +12,29 @@ import { Switch } from "@/components/ui/switch";
 import { copyText } from "@/lib/clipboard";
 import { formatRelativeTime } from "@/lib/format";
 
+import { useRoom } from "../../room-context";
 import { useDocs } from "./docs-context";
-import { publicUrl, writePublished } from "./publish";
+import { publicUrl } from "./publish";
 
-type Props = {
-  page: PageRecord;
-  /** Markdown of the page as it is now. */
-  markdown: () => string | null;
+const WHY_NOT = {
+  interview: "Pages in an interview's room can't be published.",
+  demo: "Pages of a demo room can't be published. Make an account, and those of your own rooms can.",
+  organisation: "The room's organisation doesn't allow public pages.",
 };
 
 /** Share a page read-only with anyone who has the link. */
-export function SharePopover({ page, markdown }: Props) {
+export function SharePopover({ page }: { page: PageRecord }) {
   const { roomId, indexDoc, editable } = useDocs();
-  const [busy, setBusy] = useState(false);
+  const { room } = useRoom();
   const [copied, setCopied] = useState(false);
+  const { publicPages } = room.policy;
+  const allowed = publicPages === "allowed";
   const published = Boolean(page.publishToken);
   const link = page.publishToken ? publicUrl(roomId, page.id, page.publishToken) : "";
 
-  const publishNow = async (on: boolean) => {
-    const body = on ? markdown() : null;
-    if (on && body === null) return;
-    setBusy(true);
-    try {
-      if (on) {
-        setPublished(indexDoc, page.id, true);
-        await writePublished(roomId, page.id, { title: titleOf(page), markdown: body!, updatedAt: Date.now() });
-        toast.success("Page published. Anyone with the link can read it.");
-      } else {
-        setPublished(indexDoc, page.id, false);
-        await writePublished(roomId, page.id, null);
-        toast.success("Page unpublished. The link no longer works.");
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't change publishing. Try again.");
-    } finally {
-      setBusy(false);
-    }
+  const publish = (on: boolean) => {
+    setPublished(indexDoc, page.id, on);
+    toast.success(on ? "Page published. Anyone with the link can read it." : "Page unpublished. The link no longer works.");
   };
 
   const copy = async () => {
@@ -70,24 +57,29 @@ export function SharePopover({ page, markdown }: Props) {
             <p id="publish-label" className="text-sm font-medium">
               Publish to the web
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Anyone with the link can read this page. They can&apos;t edit it or see the rest of the room.</p>
+            <p id="publish-about" className="mt-0.5 text-xs text-muted-foreground">
+              {publicPages === "allowed" ? "Anyone with the link can read this page. They can't edit it, or see its comments or the rest of the room." : WHY_NOT[publicPages]}
+            </p>
           </div>
-          <Switch aria-labelledby="publish-label" checked={published} disabled={!editable || busy} onCheckedChange={(on) => void publishNow(on)} />
+          {/* One that was published before can always be taken back. */}
+          <Switch aria-labelledby="publish-label" aria-describedby="publish-about" checked={published} disabled={!editable || (!allowed && !published)} onCheckedChange={publish} />
         </div>
-        {published && (
+        {published && allowed && (
           <div className="mt-3 grid gap-2">
+            <Input readOnly aria-label="Public link" value={link} onFocus={(e) => e.currentTarget.select()} className="h-7 font-mono text-xs" />
             <div className="flex gap-1.5">
-              <Input readOnly aria-label="Public link" value={link} onFocus={(e) => e.currentTarget.select()} className="h-7 font-mono text-xs" />
-              <Button size="sm" variant="outline" onClick={copy}>
-                {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+              <Button size="sm" variant="outline" className="flex-1" onClick={copy}>
+                {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy link"}
+              </Button>
+              <Button size="sm" variant="outline" className="flex-1" asChild>
+                <a href={link} target="_blank" rel="noreferrer">
+                  <ExternalLink /> Open
+                </a>
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              {page.publishedAt ? `Published ${formatRelativeTime(new Date(page.publishedAt))}. ` : ""}Edits reach the published copy a few seconds after you stop typing.
+              {page.publishedAt ? `Published ${formatRelativeTime(new Date(page.publishedAt))}. ` : ""}Readers see the page as it is when they open it. Anything that looks like a key is hidden.
             </p>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void publishNow(true)}>
-              Update published copy now
-            </Button>
           </div>
         )}
       </PopoverContent>

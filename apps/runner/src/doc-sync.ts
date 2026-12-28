@@ -22,6 +22,7 @@ import * as Y from "yjs";
 
 import type { AgentChannel, AgentRequest } from "./agent-channel.js";
 import { log } from "./log.js";
+import { waitForEdits } from "./state-vector.js";
 import type { StoredFiles } from "./stored-files.js";
 
 /** Transaction origin for changes that came from the sandbox (not echoed back to it). */
@@ -146,32 +147,7 @@ export class DocSync {
    * offline); the run then uses what the server has.
    */
   waitFor(stateVectorBase64: string, timeoutMs = 4000): Promise<boolean> {
-    if (!stateVectorBase64) return Promise.resolve(true);
-    let wanted: Map<number, number>;
-    try {
-      wanted = Y.decodeStateVector(Buffer.from(stateVectorBase64, "base64"));
-    } catch {
-      return Promise.resolve(true);
-    }
-    const hasAll = () => {
-      const mine = Y.decodeStateVector(Y.encodeStateVector(this.doc));
-      for (const [client, clock] of wanted) if ((mine.get(client) ?? 0) < clock) return false;
-      return true;
-    };
-    if (hasAll()) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      const onUpdate = () => {
-        if (!hasAll()) return;
-        clearTimeout(timer);
-        this.doc.off("update", onUpdate);
-        resolve(true);
-      };
-      const timer = setTimeout(() => {
-        this.doc.off("update", onUpdate);
-        resolve(false);
-      }, timeoutMs);
-      this.doc.on("update", onUpdate);
-    });
+    return waitForEdits(this.doc, stateVectorBase64, timeoutMs);
   }
 
   /** Has History keep the files as they are now, before an agent changes them (nothing is kept twice: collab compares). */

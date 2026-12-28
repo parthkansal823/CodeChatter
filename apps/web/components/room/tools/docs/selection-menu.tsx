@@ -2,6 +2,7 @@
 
 import { useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
+import { PAGE_IMAGE } from "@codechatter/workspace-model/docs/images";
 import { Bold, Code, Italic, Link2, MessageSquarePlus, Strikethrough } from "lucide-react";
 import { useState } from "react";
 
@@ -36,7 +37,7 @@ export function SelectionMenu({ editor, onComment }: Props) {
     <BubbleMenu
       editor={editor}
       options={{ placement: "top", offset: 8, onHide: () => setLinking(false) }}
-      shouldShow={({ editor: e, state }) => e.isEditable && !state.selection.empty && !e.isActive("codeBlock")}
+      shouldShow={({ editor: e, state }) => e.isEditable && !state.selection.empty && !e.isActive("codeBlock") && !e.isActive(PAGE_IMAGE)}
     >
       <div role="toolbar" aria-label="Text formatting" className="z-popover flex items-center gap-0.5 rounded-md border bg-popover p-0.5 text-popover-foreground shadow-md">
         {linking ? (

@@ -214,7 +214,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
   async runStart(@ConnectedSocket() socket: RoomSocket, @MessageBody() body: unknown): Promise<Ack<RunInfo>> {
     const input = RunStartInput.safeParse(body);
     if (!input.success) return { ok: false, error: input.error.issues[0]?.message ?? "Invalid request." };
-    const { roomId, path, stateVector } = input.data;
+    const { roomId, ...what } = input.data;
     const user = await this.allowed(socket, roomId, "code.run");
     if (!user) return { ok: false, error: "You can't run code in this room." };
 
@@ -232,7 +232,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
       let printed = "";
       void (async () => {
         try {
-          for await (const event of this.runner.start(roomId, user, { path, stateVector })) {
+          for await (const event of this.runner.start(roomId, user, what)) {
             if (event.type === "started") {
               started = event.run;
               room.emit("run:started", event.run);
@@ -245,7 +245,8 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
             } else if (event.type === "exit") {
               room.emit("run:exit", event.exit);
               void this.usage.add(roomId, user.id, "run", { ms: event.exit.durationMs });
-              if (started) void queueRoomEvent(this.valkey, runEventOf(roomId, started, event.exit, printed)).catch((error) => this.logger.warn(`run event: ${String(error)}`));
+              // What an automation is told about a run is which file it was. A page's code isn't one.
+              if (started && !started.block) void queueRoomEvent(this.valkey, runEventOf(roomId, started, event.exit, printed)).catch((error) => this.logger.warn(`run event: ${String(error)}`));
             } else if (event.type === "error") {
               answer({ ok: false, error: event.message });
             }

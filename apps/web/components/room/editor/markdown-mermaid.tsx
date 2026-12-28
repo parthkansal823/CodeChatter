@@ -2,34 +2,18 @@
 "use client";
 
 import { Copy, Download } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
 
 import { useMermaidDrawing } from "./use-mermaid-drawing";
+import { useNearScreen } from "./use-near-screen";
 
 export function MarkdownMermaid({ text, index, compact = false }: { text: string; index: number; compact?: boolean }) {
-  const element = useRef<HTMLElement>(null);
-  const [near, setNear] = useState(false);
+  const { element, near } = useNearScreen<HTMLElement>();
   const { drawing, problem, empty } = useMermaidDrawing(text, near);
   const label = `Mermaid diagram ${index}`;
-
-  useEffect(() => {
-    const target = element.current;
-    if (!target) return;
-    let active = true;
-    if (typeof IntersectionObserver === "undefined") {
-      queueMicrotask(() => { if (active) setNear(true); });
-      return () => { active = false; };
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (active) setNear(entries.some((entry) => entry.isIntersecting));
-    }, { rootMargin: "200px" });
-    observer.observe(target);
-    return () => { active = false; observer.disconnect(); };
-  }, []);
 
   async function copy() {
     try {

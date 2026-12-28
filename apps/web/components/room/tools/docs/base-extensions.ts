@@ -6,13 +6,16 @@ import StarterKit from "@tiptap/starter-kit";
 import { BlockIdentity } from "./extensions/block-handle";
 import { Callout } from "./extensions/callout";
 import { Comment } from "./extensions/comment";
+import { InlineMath } from "./extensions/inline-math";
+import { PageImageNode } from "./extensions/page-image";
 import { TagHighlight } from "./extensions/tag-highlight";
 import { Toggle, ToggleBody, ToggleSummary, type ToggleOptions } from "./extensions/toggle";
 import { WikiLink, type WikiLinkOptions } from "./extensions/wiki-link";
 
 /**
  * The page schema, shared by the live editor, read-only previews (history) and
- * the headless readers and writers (import, export). Undo comes from the
+ * the headless readers and writers (import, export). How code, formulas and
+ * pictures look is Docs' own (block-views.tsx); without it they're plain. Undo comes from the
  * collaboration extension in the live editor, so StarterKit's is off.
  */
 export function baseExtensions(wikiLink: Partial<WikiLinkOptions> = {}, toggle: Partial<ToggleOptions> = {}): Extensions {
@@ -31,6 +34,8 @@ export function baseExtensions(wikiLink: Partial<WikiLinkOptions> = {}, toggle: 
     ToggleSummary,
     ToggleBody,
     Comment,
+    InlineMath,
+    PageImageNode,
     TagHighlight,
     WikiLink.configure(wikiLink),
   ];

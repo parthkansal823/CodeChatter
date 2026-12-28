@@ -39,6 +39,8 @@ export type DocsContextValue = {
   activeTag: string | null;
   openFile: (fileId: string) => void;
   newPage: (input?: NewPageInput) => string | null;
+  /** Ask for Markdown files and make a page of each. */
+  importMarkdown: (parentId: string | null) => void;
   openDaily: () => void;
   setView: (view: "page" | "graph") => void;
   openSwitcher: () => void;

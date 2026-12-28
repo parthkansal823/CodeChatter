@@ -47,6 +47,7 @@
     "d3-force": "3.0.0",
     "emmet-monaco-es": "5.7.0",
     "input-otp": "^1.5.0",
+    "katex": "0.19.1",
     "livekit-client": "2.23.0",
     "lucide-react": "1.48.0",
     "mermaid": "11.17.2",

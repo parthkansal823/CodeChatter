@@ -12,6 +12,7 @@ import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { baseExtensions } from "./base-extensions";
+import { BlockViews } from "./block-views";
 import { useDocConnection } from "./connection";
 import { useDocs } from "./docs-context";
 import { historyDocName } from "./headless";
@@ -132,7 +133,7 @@ export function SnapshotPreview({ snapshot }: { snapshot: Snapshot }) {
     {
       immediatelyRender: false,
       editable: false,
-      extensions: baseExtensions(),
+      extensions: [...baseExtensions(), BlockViews],
       content: snapshot.content,
       editorProps: { attributes: { class: "cc-doc-content", "aria-label": "Saved version" } },
     },

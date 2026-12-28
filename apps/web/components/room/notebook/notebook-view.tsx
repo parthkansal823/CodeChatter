@@ -37,8 +37,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import * as Y from "yjs";
 
 import { Threads, type PresenceSlot } from "@/components/presence/presence";
@@ -51,9 +49,8 @@ import { cn } from "@/lib/utils";
 import { CellEditor } from "./cell-editor";
 import { CellOutputs } from "./cell-outputs";
 import { controlKernel, runAll, runCells } from "./kernel";
+import { NotebookMarkdown } from "./notebook-markdown";
 import { useYSnapshot } from "./use-y";
-
-const remarkPlugins = [remarkGfm];
 
 /**
  * A notebook (.ipynb), cell by cell: everyone edits cells at once, runs them in the
@@ -383,7 +380,7 @@ function MarkdownCell({ source, onEdit, editable }: { source: Y.Text; onEdit: ()
       className="min-h-8 rounded-sm px-3 py-1.5 text-sm leading-relaxed [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.85em] [&_h1]:mt-2 [&_h1]:mb-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-2 [&_h2]:mb-1 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_pre]:my-2 [&_pre]:rounded-md [&_pre]:border [&_pre]:bg-chrome [&_pre]:p-2 [&_pre]:text-xs [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_th]:border [&_th]:px-2 [&_ul]:list-disc"
     >
       {text.trim() ? (
-        <Markdown remarkPlugins={remarkPlugins}>{text}</Markdown>
+        <NotebookMarkdown text={text} />
       ) : (
         <span className="text-muted-foreground">{editable ? "Empty text cell: double-click to write." : "Empty text cell."}</span>
       )}

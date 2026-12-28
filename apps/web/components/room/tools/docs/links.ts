@@ -1,4 +1,5 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { PAGE_IMAGE } from "@codechatter/workspace-model/docs/images";
 import { TEXT_EXCERPT, type PageSummary } from "@codechatter/workspace-model/docs/pages-model";
 import type { WikiAttrs } from "@codechatter/workspace-model/docs/markdown";
 
@@ -29,6 +30,8 @@ export function summarize(doc: PMNode, lookup: SummaryLookup): PageSummary {
   });
   const text = doc
     .textBetween(0, doc.content.size, " ", (leaf) => {
+      if (leaf.type.name === "inlineMath") return `$${leaf.attrs.tex}$`;
+      if (leaf.type.name === PAGE_IMAGE) return typeof leaf.attrs.alt === "string" ? leaf.attrs.alt : "";
       if (leaf.type.name !== "wikiLink") return "";
       const { kind, target, label } = leaf.attrs as WikiAttrs;
       return `[[${(kind === "page" ? lookup.pageTitle(target) : lookup.filePath(target)) ?? label}]]`;

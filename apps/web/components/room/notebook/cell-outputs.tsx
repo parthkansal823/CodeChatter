@@ -3,16 +3,15 @@
 import type { NotebookOutput } from "@codechatter/workspace-model";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 
+import { Maths } from "@/components/maths/maths";
 import { ExplainDataButton, tableFromHtml } from "@/components/room/tools/ai/explain-data";
 import { cssVar } from "@/lib/css-color";
 import { cn } from "@/lib/utils";
 
 import { parseAnsi, stripAnsi } from "./ansi";
+import { NotebookMarkdown, texFrom } from "./notebook-markdown";
 
-const remarkPlugins = [remarkGfm];
 
 /** What a code cell printed and returned, in the order the kernel sent it. */
 export function CellOutputs({ outputs }: { outputs: NotebookOutput[] }) {
@@ -52,13 +51,14 @@ function Output({ output }: { output: NotebookOutput }) {
   }
 }
 
-/** The richest form the browser can show safely: an image, HTML, Markdown, then plain text. */
+/** The richest form the browser can show safely: an image, HTML, Markdown, a formula, then plain text. */
 function Rich({ data }: { data: Record<string, unknown> }) {
   const png = data["image/png"];
   const jpeg = data["image/jpeg"];
   const svg = data["image/svg+xml"];
   const html = data["text/html"];
   const markdown = data["text/markdown"];
+  const latex = data["text/latex"];
   const text = data["text/plain"];
   const alt = typeof text === "string" ? text : "Plot";
   if (typeof png === "string" || typeof jpeg === "string") {
@@ -75,10 +75,11 @@ function Rich({ data }: { data: Record<string, unknown> }) {
   if (typeof markdown === "string") {
     return (
       <div className="text-sm [&_a]:underline [&_code]:font-mono [&_li]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:list-disc">
-        <Markdown remarkPlugins={remarkPlugins}>{markdown}</Markdown>
+        <NotebookMarkdown text={markdown} />
       </div>
     );
   }
+  if (typeof latex === "string" && latex.trim()) return <Maths tex={texFrom(latex)} block />;
   if (typeof text === "string") return <Ansi text={text} />;
   return <pre className="font-mono text-muted-foreground">{`[${Object.keys(data).join(", ") || "empty"} output]`}</pre>;
 }
@@ -142,7 +143,7 @@ function HtmlOutput({ html }: { html: string }) {
 }
 
 /** Text with its ANSI colours in the terminal's tokens. */
-function Ansi({ text, className }: { text: string; className?: string }) {
+export function Ansi({ text, className }: { text: string; className?: string }) {
   const runs = parseAnsi(text);
   return (
     <pre className={cn("font-mono leading-relaxed break-words whitespace-pre-wrap", className)}>

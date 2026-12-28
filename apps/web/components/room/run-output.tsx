@@ -105,9 +105,12 @@ export function RunOutput() {
           <Button size="xs" variant="outline" className="bg-background" onClick={explainRunError}>
             <Sparkles /> Explain error
           </Button>
-          <Button size="xs" variant="outline" className="bg-background" onClick={fixRunError}>
-            <Wrench /> Fix
-          </Button>
+          {/* Fix changes the room's files, and a page's code isn't in one. */}
+          {!run.run?.block && (
+            <Button size="xs" variant="outline" className="bg-background" onClick={fixRunError}>
+              <Wrench /> Fix
+            </Button>
+          )}
         </div>
       )}
     </div>

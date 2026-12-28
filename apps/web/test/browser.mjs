@@ -111,7 +111,7 @@ export async function launch({ args = [] } = {}) {
       const refused = page.getByText("Too many attempts. Wait a minute, then try again.");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       // The API takes ten sign-ins a minute from one address, which suites side by side can use up: wait it out, as it says.
-      while (!(await Promise.race([inRoom, refused.waitFor({ timeout: 30_000 }).then(() => false)]))) {
+      while (!(await Promise.race([inRoom, refused.waitFor({ timeout: 120_000 }).then(() => false)]))) {
         await page.waitForTimeout(15_000);
         await page.getByRole("button", { name: "Sign in", exact: true }).click();
         await refused.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});

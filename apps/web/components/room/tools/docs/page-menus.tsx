@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpToLine, FilePlus2, Pencil, Star, StarOff, Trash2 } from "lucide-react";
+import { ArrowUpToLine, FilePlus2, FileUp, Pencil, Star, StarOff, Trash2 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { movePage, trashPage, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 
@@ -52,21 +52,33 @@ export const CONTEXT_KIT: MenuKit = {
   SubContent: ContextMenuSubContent,
 };
 
-/** Empty page first, then the templates. */
+/** Empty page first, then the templates, then pages from Markdown files. */
 export function TemplateItems({ kit, parentId }: { kit: MenuKit; parentId: string | null }) {
-  const { newPage } = useDocs();
-  return TEMPLATES.map((template, index) => (
-    <Fragment key={template.id}>
-      {index === 1 && <kit.Separator />}
-      <kit.Item onSelect={() => newPage({ parentId, template: template.id })} className="items-start">
-        <template.icon className="mt-0.5" />
+  const { newPage, importMarkdown } = useDocs();
+  return (
+    <>
+      {TEMPLATES.map((template, index) => (
+        <Fragment key={template.id}>
+          {index === 1 && <kit.Separator />}
+          <kit.Item onSelect={() => newPage({ parentId, template: template.id })} className="items-start">
+            <template.icon className="mt-0.5" />
+            <span className="grid">
+              <span>{template.label}</span>
+              <span className="text-xs text-muted-foreground">{template.hint}</span>
+            </span>
+          </kit.Item>
+        </Fragment>
+      ))}
+      <kit.Separator />
+      <kit.Item onSelect={() => importMarkdown(parentId)} className="items-start">
+        <FileUp className="mt-0.5" />
         <span className="grid">
-          <span>{template.label}</span>
-          <span className="text-xs text-muted-foreground">{template.hint}</span>
+          <span>Import Markdown…</span>
+          <span className="text-xs text-muted-foreground">Pages from .md files on your device</span>
         </span>
       </kit.Item>
-    </Fragment>
-  ));
+    </>
+  );
 }
 
 /** "New page" as a dropdown of templates around any trigger. */

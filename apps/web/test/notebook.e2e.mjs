@@ -63,23 +63,25 @@ try {
   check("countShown", (await cell(a, 1).getByLabel("Ran as number 1").count()) === 1);
 
   // Ctrl+Enter runs in place: a plot and a pandas table.
-  await type(a, 2, 'import pandas as pd, matplotlib.pyplot as plt\nplt.plot([1, 2, 3], [1, 4, 9]); plt.show()\npd.DataFrame({"city": ["Pune", "Delhi"], "rooms": [3, 5]})');
+  await type(a, 2, 'import pandas as pd, matplotlib.pyplot as plt\nplt.plot([1, 2, 3], [1, 4, 9]); plt.show()\nfrom IPython.display import Latex, display\ndisplay(Latex(r"$\\frac{1}{2}$"))\npd.DataFrame({"city": ["Pune", "Delhi"], "rooms": [3, 5]})');
   await a.keyboard.press("Control+Enter");
   await output(a, 2).getByRole("img").waitFor({ timeout: 90_000 });
   const plot = await output(a, 2).getByRole("img").evaluate((img) => ({ src: img.getAttribute("src")?.slice(0, 22), width: img.naturalWidth }));
   check("plotShown", plot.src === "data:image/png;base64," && plot.width > 100, JSON.stringify(plot));
   const table = a.frameLocator(`[title="HTML output"]`).first();
   check("tableShown", await ok(table.getByRole("cell", { name: "Pune" }).waitFor({ timeout: 10_000 })));
+  check("aFormulaFromTheKernelIsDrawn", await ok(output(a, 2).locator(".katex-html .mfrac").first().waitFor({ timeout: 10_000 })));
   check("ctrlEnterStays", (await cells(a).count()) === 2);
   check("plotReachesOthers", await ok(output(b, 2).getByRole("img").waitFor({ timeout: 10_000 })));
 
   // The other person adds a text cell and a code cell that uses the first person's variable.
   await notebook(b).getByRole("button", { name: "Add a text cell at the end" }).click();
   await cell(b, 3).locator(".monaco-editor").waitFor({ timeout: 10_000 });
-  await b.keyboard.insertText("# Results\nSquares and *cities*.");
+  await b.keyboard.insertText("# Results\nSquares and *cities*: $\\sum k^2$.");
   await b.keyboard.press("Shift+Enter");
   check("textCellRenders", await ok(cell(b, 3).getByRole("heading", { name: "Results" }).waitFor({ timeout: 10_000 })));
   check("textCellReachesOthers", await ok(cell(a, 3).getByRole("heading", { name: "Results" }).waitFor({ timeout: 10_000 })));
+  check("itsFormulaIsDrawn", await ok(cell(a, 3).locator(".katex-html").first().waitFor({ timeout: 10_000 })));
   // Shift+Enter on the last (text) cell added a code cell after it.
   await cell(b, 4).locator(".monaco-editor").waitFor({ timeout: 10_000 });
   await type(b, 4, "x * 3");
