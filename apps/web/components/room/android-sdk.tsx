@@ -7,6 +7,7 @@ import { Check, Download, FileText, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { AndroidApps } from "@/components/room/android-apps";
 import { useRoom } from "@/components/room/room-context";
 import { useProjectFiles } from "@/components/room/setup/project-files";
 import { Banner } from "@/components/ui/banner";
@@ -15,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-/** `untilAccepted` is for where it's only in the way once that's done. */
+/** The licence's part and the apps that were built. `untilAccepted` is for where the licence is only in the way once it's accepted. */
 export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolean; untilAccepted?: boolean }) {
   const { room, doc, can } = useRoom();
   const android = useProjectFiles(doc, hasAndroid);
@@ -29,51 +30,55 @@ export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolea
   // The Ports panel's query, shared.
   const sandbox = useQuery({ queryKey: ["sandbox", room.id], queryFn: () => api<SandboxStatus>(`/api/rooms/${room.id}/sandbox`), enabled: visible && android });
   if (!android || !status.data) return null;
-  const { accepted, parts } = status.data;
+  const { accepted, parts, apps } = status.data;
+  const built = <AndroidApps apps={apps} />;
   const size = sandbox.data?.size;
   const memory = size ? (size.choice === "large" && size.large ? size.large : size.usual).memoryMb : null;
   const small = memory !== null && memory < ANDROID_MEMORY_MB;
-  if (accepted && untilAccepted && !small) return null;
+  if (accepted && untilAccepted && !small) return built;
   const owner = can("sandbox.network");
   return (
-    <section aria-label="Android SDK">
-      <h3 className="mt-5 mb-2 text-xs font-medium text-muted-foreground">Android SDK</h3>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm">
-        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", accepted ? "bg-success" : "bg-muted-foreground/40")} />
-        <div className="min-w-0 flex-1">
-          <p>
-            {accepted
-              ? "Its licence is accepted. A build downloads the parts the project asks for."
-              : "This room's Android project needs Google's Android SDK, and somebody has to accept its licence before it's downloaded."}
-          </p>
-          {(accepted === null || parts.length > 0) && (
-            <p className="text-xs text-muted-foreground">
-              {accepted === null ? "The sandbox is asleep. Whether it's been accepted shows once it runs." : `Downloaded: ${parts.join(", ")}`}
+    <>
+      {built}
+      <section aria-label="Android SDK">
+        <h3 className="mt-5 mb-2 text-xs font-medium text-muted-foreground">Android SDK</h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm">
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", accepted ? "bg-success" : "bg-muted-foreground/40")} />
+          <div className="min-w-0 flex-1">
+            <p>
+              {accepted
+                ? "Its licence is accepted. A build downloads the parts the project asks for."
+                : "This room's Android project needs Google's Android SDK, and somebody has to accept its licence before it's downloaded."}
             </p>
+            {(accepted === null || parts.length > 0) && (
+              <p className="text-xs text-muted-foreground">
+                {accepted === null ? "The sandbox is asleep. Whether it's been accepted shows once it runs." : `Downloaded: ${parts.join(", ")}`}
+              </p>
+            )}
+          </div>
+          {!owner ? (
+            !accepted && <span className="text-xs text-muted-foreground">The room&apos;s owner can accept it.</span>
+          ) : !room.policy.internet ? (
+            !accepted && <span className="text-xs text-muted-foreground">The room&apos;s organisation doesn&apos;t allow downloads.</span>
+          ) : (
+            <Button size="xs" variant={accepted ? "ghost" : "outline"} onClick={() => setReading(true)}>
+              <FileText /> Read the licence
+            </Button>
           )}
         </div>
-        {!owner ? (
-          !accepted && <span className="text-xs text-muted-foreground">The room&apos;s owner can accept it.</span>
-        ) : !room.policy.internet ? (
-          !accepted && <span className="text-xs text-muted-foreground">The room&apos;s organisation doesn&apos;t allow downloads.</span>
-        ) : (
-          <Button size="xs" variant={accepted ? "ghost" : "outline"} onClick={() => setReading(true)}>
-            <FileText /> Read the licence
-          </Button>
+        {small && (
+          <Banner kind="warning" title="This room is too small to build an Android app" className="mt-2">
+            It has {memory} MB of memory, and a build needs 1.5 GB.{" "}
+            {!size?.large || size.large.memoryMb < ANDROID_MEMORY_MB
+              ? "Whoever runs this server sets how much rooms get."
+              : can("room.manage")
+                ? "Pick Large under Sandbox size, in the Ports tab."
+                : "The room's owner can pick a larger size in the Ports tab."}
+          </Banner>
         )}
-      </div>
-      {small && (
-        <Banner kind="warning" title="This room is too small to build an Android app" className="mt-2">
-          It has {memory} MB of memory, and a build needs 1.5 GB.{" "}
-          {!size?.large || size.large.memoryMb < ANDROID_MEMORY_MB
-            ? "Whoever runs this server sets how much rooms get."
-            : can("room.manage")
-              ? "Pick Large under Sandbox size, in the Ports tab."
-              : "The room's owner can pick a larger size in the Ports tab."}
-        </Banner>
-      )}
-      {reading && <LicenceDialog accepted={accepted === true} onClose={() => setReading(false)} />}
-    </section>
+        {reading && <LicenceDialog accepted={accepted === true} onClose={() => setReading(false)} />}
+      </section>
+    </>
   );
 }
 

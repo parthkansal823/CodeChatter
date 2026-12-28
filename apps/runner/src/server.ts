@@ -40,6 +40,7 @@ import {
   MeaningRunnerInput,
   NearestRunnerInput,
   AndroidAccept,
+  AndroidAppFile,
   type AndroidStatus,
   type EvalEvent,
   type PipelineRun,
@@ -79,7 +80,7 @@ import { askFlow, FlowError } from "./flow.js";
 import { askPipelines, openKept, PipelineError, PipelineWatch } from "./pipelines.js";
 import { sendPipelineEnd } from "./room-events.js";
 import { askLakehouse, LakehouseError } from "./lakehouse.js";
-import { acceptAndroid, AndroidError, androidLicence, androidStatus } from "./android.js";
+import { acceptAndroid, AndroidError, androidLicence, androidStatus, openApp } from "./android.js";
 import { askLatex, LatexError } from "./latex.js";
 import { askLighthouse, LighthouseError } from "./lighthouse.js";
 import { callMcp } from "./mcp.js";
@@ -121,8 +122,9 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   POST /rooms/:id/terminals/close  { sessionPrefix }
  *   PUT  /rooms/:id/sandbox/installs  { minutes } allow package installs (ADR 0007)
  *   DELETE /rooms/:id/sandbox/installs
- *   GET  /rooms/:id/sandbox/android  AndroidStatus (its SDK's licence, and what builds have downloaded)
+ *   GET  /rooms/:id/sandbox/android  AndroidStatus (its SDK's licence, what builds have downloaded, and the apps they made)
  *   GET|PUT /rooms/:id/sandbox/android/licence  what the licence says today; { hash } accepts it
+ *   GET  /rooms/:id/sandbox/android/app?path=  one of those apps, as a download
  *   GET|POST|DELETE /rooms/:id/dev  the dev server from .codechatter/room.json: status, (re)start, stop
  *   GET  /rooms/:id/databases       DatabaseStatus[] (with connections; the API filters them)
  *   POST /rooms/:id/databases/:kind start one (returns at once; the list follows it)
@@ -281,7 +283,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     const duckdb = /^\/rooms\/([A-Z0-9]{6})\/duckdb(?:\/(tables|schema|query|preview|change|export|dump))?$/.exec(url.pathname);
     if (duckdb) return handleDuckdb(req, res, url, duckdb[1]!, duckdb[2]);
 
-    const match = /^\/rooms\/([A-Z0-9]{6})\/(runs|runs\/stop|runs\/input|runs\/current|sandbox|sandbox\/restart|sandbox\/installs|sandbox\/services|sandbox\/android|sandbox\/android\/licence|terminals\/close|judge|dev)$/.exec(url.pathname);
+    const match = /^\/rooms\/([A-Z0-9]{6})\/(runs|runs\/stop|runs\/input|runs\/current|sandbox|sandbox\/restart|sandbox\/installs|sandbox\/services|sandbox\/android|sandbox\/android\/licence|sandbox\/android\/app|terminals\/close|judge|dev)$/.exec(url.pathname);
     if (!match || !RoomCode.safeParse(match[1]).success) return json(res, 404, { error: "Not found." });
     const roomId = match[1]!;
     const claims = authorize(req, roomId);
@@ -330,18 +332,21 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
         throw error;
       }
     }
-    // The Android SDK's licence (android.ts). Looking doesn't wake the room; reading and accepting it do, and the API has checked it's the owner.
-    if (route === "GET sandbox/android" || route === "GET sandbox/android/licence" || route === "PUT sandbox/android/licence") {
+    // The Android SDK's licence and the apps builds made (android.ts). Looking doesn't wake the room; the rest does, and the API has checked who may.
+    if (route === "GET sandbox/android" || route === "GET sandbox/android/app" || route === "GET sandbox/android/licence" || route === "PUT sandbox/android/licence") {
       const accept = route.startsWith("PUT") ? AndroidAccept.safeParse(await readJson(req)) : null;
       if (accept && !accept.success) return json(res, 400, { error: "That isn't the licence's hash." });
+      const app = route.endsWith("/app") ? AndroidAppFile.safeParse({ path: url.searchParams.get("path") }) : null;
+      if (app && !app.success) return json(res, 400, { error: "Say which app." });
       try {
         if (route === "GET sandbox/android") {
           const running = rooms.peek(roomId);
-          return json(res, 200, running?.sandbox.agent?.alive ? await androidStatus(running.sandbox) : ({ accepted: null, parts: [] } satisfies AndroidStatus));
+          return json(res, 200, running?.sandbox.agent?.alive ? await androidStatus(running.sandbox) : ({ accepted: null, parts: [], apps: [] } satisfies AndroidStatus));
         }
         const session = rooms.get(roomId);
         session.touch();
         await session.ready();
+        if (app?.success) return await sendDownload(res, await openApp(session.sandbox, app.data.path));
         return json(res, 200, accept?.success ? await acceptAndroid(session.sandbox, accept.data.hash) : await androidLicence(session.sandbox));
       } catch (error) {
         if (error instanceof SandboxUnavailableError || error instanceof AndroidError) return json(res, 409, { error: error.message });

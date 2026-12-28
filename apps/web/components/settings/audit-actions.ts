@@ -82,6 +82,7 @@ const LABELS: Record<string, string> = {
   "room.update": "Updated a room",
   run: "Ran code",
   "sandbox.android.accept": "Accepted the Android SDK's licence",
+  "sandbox.android.link": "Made a link to an Android app",
   "sandbox.image": "Changed the sandbox image",
   "sandbox.size": "Changed the sandbox's size",
   "sandbox.installs.allow": "Allowed package installs",

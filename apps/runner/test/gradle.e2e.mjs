@@ -40,7 +40,7 @@ const call = (method, path, body) => fetch(`${RUNNER}/rooms/${ROOM}/${path}`, { 
 
 const doc = new Y.Doc();
 const docName = filesDocName(ROOM);
-const socket = new HocuspocusProviderWebsocket({ url: COLLAB, WebSocketPolyfill: WebSocket, maxAttempts: 3 });
+const socket = new HocuspocusProviderWebsocket({ url: COLLAB, WebSocketPolyfill: WebSocket }); // however often: a build is long enough for collab to restart
 const provider = new HocuspocusProvider({ websocketProvider: socket, name: docName, document: doc, token: () => signServiceToken(SECRET, { aud: "collab", sub: docName }) });
 provider.attach();
 await new Promise((resolve, reject) => {

@@ -15,10 +15,11 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Android apps in a room, the first item below, one piece at a time. A room builds one now, in a larger size that its owner can pick. The app on a phone is next.
+- Android apps in a room, the first item below, one piece at a time. A room builds one now, and puts it on a phone. A quicker first build is next.
+- With it, side by side: turning a frame of a design into code, and the Kubernetes chart's own network rules.
 
 **Next, in this order**
-1. **Android apps in a room:** the app on a phone by QR code, a quicker first build, then React Native and Flutter.
+1. **Android apps in a room:** a quicker first build, then React Native and Flutter.
 2. The other improvements in [pending.md](pending.md), one at a time.
 3. At the very end, a video explaining every feature (step 12).
 
@@ -29,6 +30,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | On a slow connection, what someone types on the sign-in pages before the page is ready is kept, and can no longer end up in the page's address, a password among it |
+| 28 Dec | An Android app built in a room is listed there, to download or to get onto a phone by scanning a code. The link lasts 15 minutes |
 | 28 Dec | A program that prints nothing for five minutes keeps running. It used to be stopped, a web server nobody visited too, and the page went on showing it as running |
 | 28 Dec | A room's owner can pick a larger sandbox, on a server that offers one, for work that needs more memory. Rooms made from the Android template get it by themselves |
 | 28 Dec | Android apps build in a room: a Kotlin and Jetpack Compose template with tests, and Google's SDK, downloaded once the room's owner has read and accepted its licence |

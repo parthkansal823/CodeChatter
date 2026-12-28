@@ -2,7 +2,7 @@
  * Pages published to the web, for anyone with their link (contracts/published.ts). Nothing is kept for it: the page is read as it is now, so taking it back,
  * or putting it in the bin, closes the link. An organisation that keeps its rooms to its own people has no public pages either.
  */
-import { publicPages, publishedFiles, withoutSecrets, type PageLink, type PublishedPage } from "@codechatter/contracts";
+import { publicPages, publishedFiles, withoutSecrets, type PageLink, type PublicPages, type PublishedPage } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, isNull } from "drizzle-orm";
@@ -44,7 +44,8 @@ export class PublishedService {
     return Boolean(await this.page(link)) && Boolean(this.pictures.get(keyOf(link))?.files.has(sha256));
   }
 
-  private async isAllowed(roomId: string): Promise<boolean> {
+  /** Whether anything of this room may be public, or why not. Null for a room that's gone or archived. */
+  async pagesOf(roomId: string): Promise<PublicPages | null> {
     const { rooms, user } = schema;
     const [room] = await this.handle.db
       .select({ orgId: rooms.orgId, kind: rooms.kind, email: user.email })
@@ -52,7 +53,11 @@ export class PublishedService {
       .leftJoin(user, eq(rooms.createdBy, user.id))
       .where(and(eq(rooms.id, roomId), isNull(rooms.archivedAt)))
       .limit(1);
-    return room !== undefined && publicPages(await this.policies.of(room.orgId), { kind: room.kind, guest: isGuest(room.email) }) === "allowed";
+    return room ? publicPages(await this.policies.of(room.orgId), { kind: room.kind, guest: isGuest(room.email) }) : null;
+  }
+
+  private async isAllowed(roomId: string): Promise<boolean> {
+    return (await this.pagesOf(roomId)) === "allowed";
   }
 
   private remember(link: PageLink, files: Set<string>): void {

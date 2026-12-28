@@ -1,8 +1,10 @@
-/** The Android SDK in a room: its licence, read and accepted by the room's owner, and what builds have downloaded since (sandbox/image/android.py). */
+/** The Android SDK in a room: its licence, read and accepted by the room's owner, what builds have downloaded since, and the apps they made (sandbox/image/android.py). */
 import type { AndroidLicence, AndroidStatus } from "@codechatter/contracts";
 
+import type { Download } from "./databases.js";
 import type { RoomSandbox } from "./sandbox.js";
 import { lastLine, runScript } from "./sandbox-script.js";
+import { openScript } from "./sqlite.js";
 
 const SCRIPT = "/usr/local/lib/codechatter/android.py";
 
@@ -18,6 +20,25 @@ async function ask<T>(sandbox: RoomSandbox, request: { op: "status" | "licence" 
   return parsed;
 }
 
-export const androidStatus = (sandbox: RoomSandbox) => ask<AndroidStatus>(sandbox, { op: "status" });
+/** A sandbox from before it listed apps says nothing of them. */
+const withApps = (status: Omit<AndroidStatus, "apps"> & Partial<AndroidStatus>): AndroidStatus => ({ ...status, apps: status.apps ?? [] });
+
+export const androidStatus = async (sandbox: RoomSandbox) => withApps(await ask(sandbox, { op: "status" }));
 export const androidLicence = (sandbox: RoomSandbox) => ask<AndroidLicence>(sandbox, { op: "licence" });
-export const acceptAndroid = (sandbox: RoomSandbox, hash: string) => ask<AndroidStatus>(sandbox, { op: "accept", hash });
+export const acceptAndroid = async (sandbox: RoomSandbox, hash: string) => withApps(await ask(sandbox, { op: "accept", hash }));
+
+/** Sends an app from the list. One that has become a link since is refused. */
+const SEND = `
+import json, os, shutil, sys
+asked = json.loads(sys.stdin.readline())
+with open(os.open(os.path.join("/workspace", asked["path"]), os.O_RDONLY | os.O_NOFOLLOW), "rb") as file:
+    shutil.copyfileobj(file, sys.stdout.buffer, 1024 * 1024)
+`;
+
+/** One of the apps builds have made, streamed as it's read. Nothing else in the room can be asked for this way. */
+export async function openApp(sandbox: RoomSandbox, path: string): Promise<Download> {
+  const { apps } = await androidStatus(sandbox);
+  if (!apps.some((app) => app.path === path)) throw new AndroidError("That app isn't there any more. It may have been built again or deleted.");
+  const name = path.split("/").at(-1)!.replace(/\.apk$/, "").slice(0, 80);
+  return openScript(sandbox, SEND, { op: "app", path }, { name, extension: "apk", contentType: "application/vnd.android.package-archive" });
+}

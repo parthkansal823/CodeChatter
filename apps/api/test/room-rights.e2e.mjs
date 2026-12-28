@@ -45,6 +45,7 @@ const RIGHTS = {
     POST :roomId/automations  GET :roomId/automations/triggers  POST :roomId/automations/triggers  PATCH :roomId/automations/triggers/:id
     POST :roomId/automations/triggers/:id/rotate  DELETE :roomId/automations/triggers/:id  POST :roomId/automations/triggers/poll-test  GET :roomId/automations/triggers/:id/test-event
     GET :roomId/automations/connections  POST :roomId/automations/connections/:name/test  GET :roomId/automations/internet  GET :roomId/automations/variables
+    GET :roomId/sandbox/android/app  POST :roomId/sandbox/android/link
     POST :roomId/pipelines  GET :roomId/pipelines/runs/:run/kept/:step  GET :roomId/pipelines/starts  POST :roomId/pipelines/starts`,
   // Editors.
   "files.edit": `

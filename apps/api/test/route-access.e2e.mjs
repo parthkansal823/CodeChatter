@@ -29,6 +29,7 @@ const PUBLIC = {
   "ALL /api/scim/v2/*path": "the organisation's directory token",
   "GET /api/published/:roomId/:pageId/:token": "the page's own link, while it's published",
   "GET /api/published/:roomId/:pageId/:token/pictures/:sha256": "the page's own link, for the pictures on it",
+  "GET /api/apps/:token": "the link to an Android app, for its 15 minutes",
   "GET /api/interview-invites/:token": "the invitation's token",
   "POST /api/interview-invites/:token/guest": "the invitation's token",
   "POST /api/github/webhooks/:roomId": "GitHub's signature",

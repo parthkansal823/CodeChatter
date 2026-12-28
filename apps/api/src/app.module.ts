@@ -101,6 +101,8 @@ import { KubernetesController } from "./sandbox/kubernetes.controller.js";
 import { SqliteController } from "./sandbox/sqlite.controller.js";
 import { DuckdbController } from "./sandbox/duckdb.controller.js";
 import { NotebooksController } from "./sandbox/notebooks.controller.js";
+import { AppLinksController } from "./sandbox/app-links.controller.js";
+import { AppLinksService } from "./sandbox/app-links.service.js";
 import { SandboxController } from "./sandbox/sandbox.controller.js";
 import { WebhooksController } from "./webhooks/webhooks.controller.js";
 import { WebhooksService } from "./webhooks/webhooks.service.js";
@@ -139,10 +141,11 @@ const dev = process.env.NODE_ENV !== "production";
     }),
     InfraModule,
   ],
-  controllers: [HealthController, MeaningController, PublishedController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, WhenBrokeController, NotificationsController, StatusController, CallsController, AiController, AiGatewayController, OrgAiController, JoinByDomainController, SsoController, OrgScimController, ScimController, OrgSsoController, JudgeController, HttpStudioController, DemoController, AuditController, SecurityController, OrgPoliciesController, OrgExportController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, RunnerFilesController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController, PipelinesController],
+  controllers: [HealthController, MeaningController, PublishedController, AppLinksController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, WhenBrokeController, NotificationsController, StatusController, CallsController, AiController, AiGatewayController, OrgAiController, JoinByDomainController, SsoController, OrgScimController, ScimController, OrgSsoController, JudgeController, HttpStudioController, DemoController, AuditController, SecurityController, OrgPoliciesController, OrgExportController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, RunnerFilesController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController, PipelinesController],
   providers: [
     AccountDataService,
     AgentsService, AgentDoor,
+    AppLinksService,
     AutomationTriggersService,
     PipelineStartsService,
     AutomationConnectionsService,

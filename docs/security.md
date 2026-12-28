@@ -63,6 +63,8 @@ Room roles give a fixed set of actions, defined once in `packages/contracts/src/
 
 Organisation policies (two-factor, outsiders, public rooms, AI, internet) are enforced in the same places.
 
+A link to an Android app that a build made in a room, for getting it onto a phone, works without signing in too. It has a random 192-bit part, lasts 15 minutes, and gives that one file. Only its hash is kept, and the log leaves it out. It closes at once when whoever made it may no longer run code in the room, or is banned, and when the room is archived or its organisation stops allowing public rooms or people from outside. Interviews and demo rooms have none. Making one goes in the audit log (`sandbox.android.link`).
+
 A page in Docs can be published to the web by anyone who can edit the room. Its link has a random 128-bit part, and whoever has the link can read the page without signing in.
 - They get the page's words, links, code and pictures. Comments, people's names, the names of files that aren't on it, and other pages don't come with it. What looks like a key is taken out, except inside a drawing (an SVG file).
 - Only the pictures on the page can be opened with the link, and no other file of the room.
@@ -71,11 +73,12 @@ A page in Docs can be published to the web by anyone who can edit the room. Its 
 
 What API Studio sends (requests, what their scripts send, forms with files, event streams and WebSockets) goes through the API, and only for people who may run code in the room. It reaches the room's own servers and public addresses. Private addresses, the server's own network and cloud metadata are refused, also when a name points at them. Streams and WebSockets have limits on their size, their time and how many are open, and close when the person leaves, signs out or may no longer run code.
 
-*Tests:* `route-access`, `api-studio-live` and `published`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
+*Tests:* `route-access`, `api-studio-live`, `published` and `app-links`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
 
 ## In the browser
 
 - Every page has a Content-Security-Policy with a new nonce for each response. Injected scripts don't run.
+- On the pages people sign in with, the form can't be sent before the page's script has loaded. The browser would send it itself, and a password in the address goes into the history and the servers' logs. Every other form outside a room goes by POST, which the linter checks.
 - An app's preview is on an address of its own, so its pages can't read your session. What it asks for only ever reaches the dev server it names: a path that climbs out ("/../../terminal") is refused, by the API and again by the runner.
 - A request that changes something has to come from one of the app's own pages. One from another website is refused, even with your session's cookie on it.
 - A picture in an AI's answer is shown as a link and never loaded by itself. Its address could otherwise carry what's in the room to someone else, if a file the AI read told it to write one. A link with an address long enough for that isn't one that can be followed, and every other says where it goes.

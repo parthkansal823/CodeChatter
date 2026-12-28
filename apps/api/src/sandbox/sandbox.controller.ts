@@ -1,6 +1,6 @@
 import type { AuthSession } from "@codechatter/auth";
-import { AndroidAccept, can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, WerkInput, RoomCode, SandboxImageInput, SandboxSizeInput, type AndroidLicence, type AndroidStatus, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Post, Put, Req, Res, ServiceUnavailableException } from "@nestjs/common";
+import { AndroidAccept, AndroidAppFile, can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, WerkInput, RoomCode, SandboxImageInput, SandboxSizeInput, type AndroidAppLink, type AndroidLicence, type AndroidStatus, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Post, Put, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
@@ -13,6 +13,8 @@ import { ENV, PREVIEW_HOSTS } from "../infra/tokens.js";
 import { createPreviewTicket, type PreviewHosts } from "../preview/preview-proxy.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
+import { AppLinksService } from "./app-links.service.js";
+import { sendDownload } from "./send-download.js";
 
 /** `path` to open at, and `frame` for the room's own browser (a cookie that works in a frame, and the bridge in its pages). */
 const PreviewInput = z.object({ port: z.number().int().min(1).max(65535), path: z.string().max(2000).startsWith("/").optional(), frame: z.boolean().optional() });
@@ -32,6 +34,7 @@ export class SandboxController {
     private readonly rooms: RoomsService,
     private readonly runner: RunnerClient,
     private readonly audit: AuditService,
+    private readonly appLinks: AppLinksService,
     @Inject(ENV) private readonly env: Env,
     @Inject(PREVIEW_HOSTS) private readonly hosts: PreviewHosts,
   ) {}
@@ -119,6 +122,22 @@ export class SandboxController {
     const status = await this.runner.acceptAndroid(room.id, input, session.user);
     await this.audit.record({ orgId: room.orgId, actorId: session.user.id, action: "sandbox.android.accept", targetType: "room", targetId: room.id, data: { licence: "android-sdk-license", hash: input.hash } }, request);
     return status;
+  }
+
+  /** An app that a build made (`path` is one of the room's list), to download here. */
+  @Get("sandbox/android/app")
+  async androidApp(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string, @Query(new ZodPipe(AndroidAppFile)) { path }: AndroidAppFile, @Res() response: Response): Promise<void> {
+    const { room } = await this.rooms.require(this.room(roomId), session.user.id, "code.run");
+    await sendDownload(await this.runner.androidApp(room.id, path, session.user), response);
+  }
+
+  /** A short-lived link to it, for a phone, which isn't signed in (app-links.service.ts). */
+  @Post("sandbox/android/link")
+  async androidLink(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string, @Body(new ZodPipe(AndroidAppFile)) { path }: AndroidAppFile, @Req() request: Request): Promise<AndroidAppLink> {
+    const { room } = await this.rooms.require(this.room(roomId), session.user.id, "code.run");
+    const link = await this.appLinks.make(room.id, session.user, path);
+    await this.audit.record({ orgId: room.orgId, actorId: session.user.id, action: "sandbox.android.link", targetType: "room", targetId: room.id, data: { path } }, request);
+    return link;
   }
 
   /** The dev server from .codechatter/room.json (apps/runner/src/dev-server.ts): its settings and whether it runs. */

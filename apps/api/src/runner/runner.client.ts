@@ -324,11 +324,18 @@ export class RunnerClient {
   acceptAndroid(roomId: string, input: AndroidAccept, user: RunnerUser): Promise<AndroidStatus> {
     return this.android(roomId, user, "/licence", { method: "PUT", body: JSON.stringify(input) });
   }
+  /** One of the apps builds have made, as it's read. */
+  androidApp(roomId: string, path: string, user: RunnerUser): Promise<Response> {
+    return this.askAndroid(roomId, user, `/app?${new URLSearchParams({ path })}`, { method: "GET" });
+  }
   private async android<T>(roomId: string, user: RunnerUser, path: string, init: RequestInit): Promise<T> {
+    return (await (await this.askAndroid(roomId, user, path, init)).json()) as T;
+  }
+  private async askAndroid(roomId: string, user: RunnerUser, path: string, init: RequestInit): Promise<Response> {
     const response = await this.call(`/rooms/${roomId}/sandbox/android${path}`, { ...init, headers: this.headers(roomId, user) });
     if (response.status === 409) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The Android SDK couldn't be looked at.");
     if (!response.ok) throw new RunnerUnavailableError();
-    return (await response.json()) as T;
+    return response;
   }
 
   /** Lighthouse on one of the room's servers (apps/runner/src/lighthouse.ts). */

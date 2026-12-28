@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """
-The Android SDK in a room (apps/runner/src/android.ts): whether its licence has been accepted, what it says, and accepting it.
+The Android SDK in a room (apps/runner/src/android.ts): whether its licence has been accepted, what it says, and accepting it. And the apps its builds made.
 
 Google asks that a person accepts the SDK's licence before it's downloaded, so a room has no SDK until its owner has read the licence in the app.
 Accepting leaves what Android Studio leaves: the licence's hash, in the SDK's licenses folder. From then on Android's own Gradle plugin downloads the
@@ -8,10 +8,12 @@ parts a project asks for, through the room's package proxy. The SDK is the room'
 
 One JSON request comes in on stdin, one JSON answer goes out: {"op": "status" | "licence" | "accept", "hash": "..."}.
 """
+import datetime
 import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import urllib.error
 import urllib.request
@@ -22,6 +24,14 @@ LIST = "https://dl.google.com/android/repository/repository2-3.xml"
 LICENCE = "android-sdk-license"
 PROXY = "http://127.0.0.1:3128"
 MOST = 8 << 20
+
+WORK = os.environ.get("ANDROID_WORK") or "/workspace"
+#: How far apps are looked for: this deep, in this many folders. The panel asks every few seconds, so a huge project mustn't make it slow.
+DEEPEST = 8
+MOST_FOLDERS = 4000
+MOST_APPS = 20
+#: Folders with nothing of ours in them, or far too much.
+ELSEWHERE = {"node_modules", "venv", "__pycache__", "Pods"}
 
 
 class Trouble(Exception):
@@ -80,7 +90,67 @@ def status():
         folder = os.path.join(SDK, kind)
         if os.path.isdir(folder):
             parts += [f"{kind}/{name}" for name in sorted(os.listdir(folder)) if os.path.isfile(os.path.join(folder, name, "source.properties"))]
-    return {"accepted": bool(accepted()), "parts": parts[:50]}
+    return {"accepted": bool(accepted()), "parts": parts[:50], "apps": apps()}
+
+
+def folders_in(folder):
+    """The folders in one, leaving out links, so that looking never goes round in a circle or out of the project."""
+    try:
+        with os.scandir(folder) as entries:
+            return sorted(entry.name for entry in entries if entry.is_dir(follow_symlinks=False))
+    except OSError:
+        return []
+
+
+def places():
+    """Where builds leave their apps: build/outputs/apk in a module's folder, and build/MODULE/outputs/apk at the top of a Flutter project."""
+    waiting = [(WORK, 0)]
+    looked = 0
+    while waiting and looked < MOST_FOLDERS:
+        folder, depth = waiting.pop(0)
+        looked += 1
+        inside = folders_in(folder)
+        if "build" in inside:
+            build = os.path.join(folder, "build")
+            for module in ["", *folders_in(build)]:
+                place = os.path.join(build, module, "outputs", "apk")
+                if os.path.isdir(place) and not os.path.islink(place):
+                    yield place
+        if depth < DEEPEST:
+            waiting += [(os.path.join(folder, name), depth + 1) for name in inside if name != "build" and name not in ELSEWHERE and not name.startswith(".")]
+
+
+def about(folder, name):
+    """What the build says of an app in the file beside it: its id and version."""
+    try:
+        with open(os.path.join(folder, "output-metadata.json"), encoding="utf-8") as opened:
+            said = json.loads(opened.read(1 << 20))
+        element = next(each for each in said["elements"] if each.get("outputFile") == name)
+        return str(said["applicationId"])[:200], str(element["versionName"])[:80] if element.get("versionName") else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return None, None
+
+
+def apps():
+    """The apps builds have made, the newest first. The ones that hold an app's tests aren't for a phone, so they're left out."""
+    found = []
+    for place in places():
+        for folder, inside, files in os.walk(place):
+            inside[:] = [name for name in inside if name != "androidTest"]
+            for name in files:
+                whole = os.path.join(folder, name)
+                if not name.endswith(".apk"):
+                    continue
+                try:
+                    known = os.lstat(whole)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(known.st_mode):
+                    continue
+                app, version = about(folder, name)
+                built = datetime.datetime.fromtimestamp(known.st_mtime, datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+                found.append({"path": os.path.relpath(whole, WORK), "bytes": known.st_size, "builtAt": built, "id": app, "version": version})
+    return sorted(found, key=lambda each: each["builtAt"], reverse=True)[:MOST_APPS]
 
 
 def accept(wanted):

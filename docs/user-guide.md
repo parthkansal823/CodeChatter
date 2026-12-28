@@ -96,7 +96,16 @@ A room has no internet. When you need to install something, the room's owner ope
 
 1. In the **Dev server** tab (or **Ports**), the room's owner presses **Read the licence** and, if they agree, **I accept the licence**. That's once for each room. It needs package installs on, which the same window offers.
 2. Press **Start**, or type `gradle assembleDebug` in a terminal. Android's build tools download what the project asks for.
-3. The app is in `app/build/outputs/apk/debug`.
+3. The app that was built is listed in both tabs, under **Built apps**. **Download** saves it on your computer.
+
+**On a phone:** press **On a phone** beside the app, and scan the code with the phone's camera. The link behind it works for 15 minutes. Whoever has it can download the app without signing in, so share it only with people who may have the app. Then:
+
+- Open the file once it has downloaded. If Android asks, allow the browser to install apps, and go back.
+- If it won't install over a copy from Android Studio or another room, remove that copy first. Each room signs its apps with a key of its own.
+- The phone has to be able to reach CodeChatter: a link made at `localhost` only works on the same computer.
+- A release build that nobody has signed (`app-release-unsigned.apk`) is listed too, but phones refuse it.
+
+Interviews and demo rooms have no such links, nor do organisations that don't allow public rooms or people from outside. Downloading works everywhere.
 
 The first build of a room takes long: the template's took about 13 minutes with 2 GB of memory and one processor, most of it turning libraries into a phone's format. After a small change it took under two minutes. A room needs at least 1.5 GB of memory for this; one with less says so at once. A room made from the template gets this server's larger size, if it has one. For any other room, its owner can pick **Large** under **Sandbox size** in the **Ports** tab. The sandbox restarts, and files are kept.
 

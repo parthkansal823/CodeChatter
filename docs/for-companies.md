@@ -39,8 +39,8 @@ Your identity provider can also add people here and take them out by itself. [Co
 | Rule | When it's on |
 |---|---|
 | **Require two-factor sign-in** | Only people with two-factor sign-in can open a room. |
-| **Public rooms** | Rooms may be listed in Explore, where anyone signed in can look and copy. Pages in Docs may be published, for anyone with their link to read. |
-| **People from outside** | Invite links work for people who aren't members. When it's off, published pages are closed too. |
+| **Public rooms** | Rooms may be listed in Explore, where anyone signed in can look and copy. Pages in Docs may be published, for anyone with their link to read, and an Android app built in a room may be fetched by a phone with a link that lasts 15 minutes. |
+| **People from outside** | Invite links work for people who aren't members. When it's off, published pages and links to apps are closed too. |
 | **AI** | Rooms may use the AI. When it's off, CodeChatter sends no code to a model, and [people's own agents](nod.md) can't enter. |
 | **The AI changing files without asking** | People can let the AI's agent change files by itself while it works on a task. When it's off, each change waits until they've looked at it. |
 | **Package installs and online services** | Room owners may let a room reach package registries for an hour, and the services its automations call. |

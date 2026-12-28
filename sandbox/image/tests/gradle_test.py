@@ -1,4 +1,5 @@
 """The room's gradle command (sandbox/image/gradle): which release it runs, that it's the one Gradle published, and what it sets for the room."""
+import functools
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -19,8 +20,9 @@ loader.exec_module(gradle)
 LINK = "https://services.gradle.org/distributions/gradle-9.6.0-bin.zip"
 
 
+@functools.cache
 def release(version="9.6.0"):
-    """A made-up release, laid out as Gradle's are."""
+    """A made-up release, laid out as Gradle's are. Made once: a zip holds the time, so another would have another hash."""
     made = io.BytesIO()
     with zipfile.ZipFile(made, "w") as archive:
         archive.writestr(f"gradle-{version}/bin/gradle", "#!/bin/sh\necho gradle\n")
