@@ -31,6 +31,11 @@ describe("what a webhook call must show", () => {
     expect(hookAuthProblem(auth, "a long password", call({ authorization: basic("ci", "nope") }))).toBe("The user name or password doesn't match.");
     expect(hookAuthProblem(auth, "a long password", call({ authorization: basic("someone", "a long password") }))).toBe("The user name or password doesn't match.");
     expect(hookAuthProblem(auth, "a long password", call({ authorization: "Bearer x" }))).toBe("Basic auth is missing.");
+    expect(hookAuthProblem(auth, "a long password", call({}))).toBe("Basic auth is missing.");
+    expect(hookAuthProblem(auth, "a long password", call({ authorization: `x ${basic("ci", "a long password")}` }))).toBe("Basic auth is missing.");
+    // Without a colon it's only a name: no password, never the name taken for one.
+    expect(hookAuthProblem(auth, "a long password", call({ authorization: `Basic ${Buffer.from("ci").toString("base64")}` }))).toBe("The user name or password doesn't match.");
+    expect(hookAuthProblem({ ...auth, user: "" } as never, "a long password", call({ authorization: basic("", "a long password") }))).toBeNull();
   });
 
   it("checks a signature of the body, as GitHub sends it, or in base64", () => {
@@ -56,6 +61,8 @@ describe("what a webhook call must show", () => {
     expect(shownAuthOf(stored({ kind: "signature", secret: "shared webhook secret" }))).toEqual({ kind: "signature", header: "x-hub-signature-256", prefix: "sha256=" });
     expect(shownAuthOf(stored({ kind: "basic", user: "ci", password: "a long password" }))).toEqual({ kind: "basic", user: "ci" });
     expect(shownAuthOf(undefined)).toEqual({ kind: "none" });
+    expect(shownAuthOf(stored({ kind: "none" }))).toEqual({ kind: "none" });
+    expect(shownAuthOf(stored({ kind: "header", header: "X-Key", value: "12345678" }))).toEqual({ kind: "header", header: "x-key" });
   });
 
   it("refuses settings that can't work", () => {

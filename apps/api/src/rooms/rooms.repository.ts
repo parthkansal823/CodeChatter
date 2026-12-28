@@ -63,7 +63,6 @@ export class RoomsRepository {
     await this.db.update(schema.rooms).set({ settings: patch }).where(eq(schema.rooms.id, roomId));
   }
 
-  /** One entry of a setting that holds entries by id, changed on its own in one statement, so two people changing different entries don't undo each other. Null takes it away. */
   /** People's names, by id. */
   async userNames(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
@@ -76,10 +75,33 @@ export class RoomsRepository {
     return this.db.select({ id: schema.rooms.id, kind: schema.rooms.kind, settings: schema.rooms.settings }).from(schema.rooms).where(sql`${schema.rooms.settings} -> ${key}::text is not null`);
   }
 
+  /** One entry of a setting that holds entries by id, changed on its own in one statement, so two people changing different entries don't undo each other. Null takes it away. */
   async setSettingEntry(roomId: string, key: string, entry: string, value: unknown): Promise<void> {
+    await this.changeSettingEntry(roomId, key, entry, value);
+  }
+
+  /**
+   * The same, only if there's room for it (`most` entries) and no other entry is like it (`unlike`, the fields that would make it the same). The
+   * database checks as it writes, so of two people adding at once only one gets in. False if it wasn't added.
+   */
+  addSettingEntry(roomId: string, key: string, entry: string, value: unknown, { most, unlike }: { most: number; unlike?: Record<string, unknown> }): Promise<boolean> {
+    const current = sql`coalesce(${schema.rooms.settings} -> ${key}::text, '{}'::jsonb)`;
+    const others = sql`select 1 from jsonb_each(${current}) as other where other.key <> ${entry}::text`;
+    return this.changeSettingEntry(roomId, key, entry, value, [
+      sql`(select count(*) from (${others}) as counted) < ${most}`,
+      ...(unlike ? [sql`not exists (${others} and other.value @> ${JSON.stringify(unlike)}::jsonb)`] : []),
+    ]);
+  }
+
+  private async changeSettingEntry(roomId: string, key: string, entry: string, value: unknown, only: SQL[] = []): Promise<boolean> {
     const current = sql`coalesce(${schema.rooms.settings} -> ${key}::text, '{}'::jsonb)`;
     const next = value === null ? sql`${current} - ${entry}::text` : sql`${current} || ${JSON.stringify({ [entry]: value })}::jsonb`;
-    await this.db.update(schema.rooms).set({ settings: sql`${schema.rooms.settings} || jsonb_build_object(${key}::text, ${next})` }).where(eq(schema.rooms.id, roomId));
+    const changed = await this.db
+      .update(schema.rooms)
+      .set({ settings: sql`${schema.rooms.settings} || jsonb_build_object(${key}::text, ${next})` })
+      .where(and(eq(schema.rooms.id, roomId), ...only))
+      .returning({ id: schema.rooms.id });
+    return changed.length > 0;
   }
 
   async addMember(roomId: string, userId: string, role: RoomRole, status: "active" | "pending"): Promise<void> {

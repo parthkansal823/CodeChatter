@@ -11,6 +11,13 @@ describe("an organisation's policy", () => {
     expect(policyRefusal(DEFAULT_ORG_POLICY, { orgMember: false, twoFactor: false }, "workspace")).toBeNull();
   });
 
+  it("needs to know who's asking for either of its rules about people", () => {
+    expect(policyNeedsPerson({ ...DEFAULT_ORG_POLICY, requireTwoFactor: true })).toBe(true);
+    expect(policyNeedsPerson({ ...DEFAULT_ORG_POLICY, guests: false })).toBe(true);
+    expect(policyRefusal({ ...DEFAULT_ORG_POLICY, guests: false }, { orgMember: false, twoFactor: true }, "workspace")?.message).toContain("only lets its own members in");
+    expect(policyRefusal({ ...DEFAULT_ORG_POLICY, requireTwoFactor: true }, { orgMember: true, twoFactor: false }, "workspace")?.message).toContain("two-factor");
+  });
+
   it("keeps chat and the audit log until told otherwise, and never for less than the least", () => {
     expect(readOrgPolicy({ ai: false })).toMatchObject({ ai: false, chatDays: null, auditDays: null });
     expect(readOrgPolicy({ chatDays: 90, auditDays: 1 })).toMatchObject({ chatDays: 90, auditDays: null });

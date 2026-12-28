@@ -55,6 +55,11 @@ const preview = previewProxy({
   live,
 });
 express.use(preview.http);
+// The edge says this too (infra/caddy/Caddyfile). An answer is what it says it is, whatever stands in front of the API.
+express.use("/api", (_request, response, next) => {
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  next();
+});
 express.use(addressLimit(app.get(VALKEY), env.API_ADDRESS_RATE_LIMIT));
 express.all("/api/auth/{*splat}", toNodeHandler(app.get<Auth>(AUTH)));
 

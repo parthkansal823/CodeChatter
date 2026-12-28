@@ -326,7 +326,14 @@ function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Tre
         if (e.key === "Enter") (isFolder ? ctx.toggle(node.id) : ctx.open(node));
         if (!ctx.editable) return;
         if (e.key === "F2") ctx.setRenaming(node.id);
-        if (e.key === "Delete") trash(ctx.doc, node.id);
+        if (e.key === "Delete") {
+          // The row goes with its file. Whoever is on the keyboard carries on from the one that takes its place.
+          const tree = e.currentTarget.closest<HTMLElement>("[role=tree]");
+          const rows = () => [...(tree?.querySelectorAll<HTMLElement>("[role=treeitem]") ?? [])];
+          const at = rows().indexOf(e.currentTarget);
+          trash(ctx.doc, node.id);
+          requestAnimationFrame(() => (rows()[at] ?? rows().at(-1) ?? tree)?.focus());
+        }
       }}
       className={cn(
         "group relative flex h-row cursor-pointer items-center gap-1.5 pr-2 text-sm select-none hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",

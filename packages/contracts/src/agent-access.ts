@@ -31,14 +31,21 @@ export type AgentTokenView = { id: string; name: string; access: AgentAccess; ro
 /** The token itself is told once, when it's made: only its hash is kept. */
 export type CreatedAgentToken = { token: string; agent: AgentTokenView };
 
-/** A path in the room: no way out of it, and none that isn't what it seems. */
-const RoomPath = z
+/**
+ * A path in the room: no way out of it, and none that isn't what it seems. Names with one / between them, none of them . or .., and it may start
+ * with / or ./ and end with /. As a pattern, so the API's description says it too.
+ */
+// eslint-disable-next-line no-control-regex
+const ROOM_PATH = /^(?:\.?\/+)?(?!\.{1,2}(?:\/|$))[^/\\\u0000-\u001f]+(?:\/(?!\.{1,2}(?:\/|$))[^/\\\u0000-\u001f]+)*\/*$/;
+export const RoomPath = z
   .string()
   .min(1, "A path is needed.")
   .max(500)
-  .transform((path) => path.replace(/^\.?\/+/, "").replace(/\/+$/, ""))
-  // eslint-disable-next-line no-control-regex
-  .refine((path) => path.length > 0 && !/[\\\u0000-\u001f]/.test(path) && path.split("/").every((part) => part && part !== "." && part !== ".."), "That isn't a path in the room.");
+  .regex(ROOM_PATH, "That isn't a path in the room.")
+  .transform((path) => path.replace(/^\.?\/+/, "").replace(/\/+$/, ""));
+
+/** For words that mustn't be only spaces: `trim().min(1)` checks it, and this puts it in the API's description. */
+export const SOME_TEXT = { pattern: "\\S" };
 
 /** A file as it was when someone last saw it: the SHA-256 of its text, or null for "it wasn't there". A change that says so is refused if the file isn't like that now. */
 const Was = z.string().regex(/^[0-9a-f]{64}$/, "isn't a file's version").nullable().optional();
@@ -53,7 +60,9 @@ export const ChangeFiles = z
     remove: z.array(z.object({ path: RoomPath, was: Was })).max(AGENT_LIMITS.filesAtOnce).default([]),
   })
   .refine(({ write, remove }) => write.length + remove.length > 0, "Say what to change.")
-  .refine(({ write, remove }) => new Set([...write, ...remove].map(({ path }) => path)).size === write.length + remove.length, "The same file is there twice.");
+  .refine(({ write, remove }) => new Set([...write, ...remove].map(({ path }) => path)).size === write.length + remove.length, "The same file is there twice.")
+  // The first of those, for the API's description. The second can only be said in words.
+  .meta({ description: "At least one file, and none of them twice.", anyOf: [{ required: ["write"], properties: { write: { minItems: 1 } } }, { required: ["remove"], properties: { remove: { minItems: 1 } } }] });
 export type ChangeFiles = z.input<typeof ChangeFiles>;
 
 export const RoomFilesInput = z.discriminatedUnion("op", [

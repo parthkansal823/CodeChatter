@@ -44,11 +44,12 @@ export class AutomationConnectionsService {
     const room = await this.room(roomId, user.id, "room.manage");
     const all = entriesOf(room.settings);
     const earlier = all[input.name];
-    if (!earlier && Object.keys(all).length >= MOST_CONNECTIONS) throw new ConflictException(`A room has up to ${MOST_CONNECTIONS} connections. Remove one first.`);
+    const full = () => new ConflictException(`A room has up to ${MOST_CONNECTIONS} connections. Remove one first.`);
+    if (!earlier && Object.keys(all).length >= MOST_CONNECTIONS) throw full();
     if (earlier && earlier.piece !== input.piece) throw new ConflictException(`"${input.name}" is already a connection for another piece. Choose another name.`);
     let stored = storedOf(input, { id: user.id, name: user.name }, (text) => this.secrets.seal("connection", roomId, text) as unknown as string, earlier);
     if (test) stored = { ...stored, lastTest: await this.check(roomId, user, input.piece, input.value) };
-    await this.repository.setSettingEntry(roomId, CONNECTIONS, input.name, stored);
+    if (!(await this.repository.addSettingEntry(roomId, CONNECTIONS, input.name, stored, { most: MOST_CONNECTIONS }))) throw full();
     return { orgId: room.orgId ?? null, connection: shownConnectionOf(input.name, stored) };
   }
 

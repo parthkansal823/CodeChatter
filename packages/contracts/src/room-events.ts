@@ -5,6 +5,7 @@
  * rest come from the audit log (AuditService). All are queued in Valkey and run by the API (apps/api/src/automations). In the flow file the trigger is Activepieces' webhook trigger with a `room` setting, so the
  * engine runs it as it is, and taken to Activepieces it's still a webhook something can call.
  */
+import { matchesGlob } from "./globs.js";
 
 export const ROOM_EVENT_CARRIER = { pieceName: "@activepieces/piece-webhook", triggerName: "catch_webhook" } as const;
 
@@ -128,40 +129,6 @@ export type RoomEventPayload = { event: RoomEventName; at: string; by: RoomEvent
 export type QueuedRoomEvent = { room: string; event: RoomEventName; at: number; by: RoomEventPerson[] | string[]; files?: ChangedFile[]; more?: number; data?: Record<string, unknown> };
 export const ROOM_EVENTS_QUEUE = "automations:events";
 
-/** One glob as a regular expression: `**` any folders, `*` and `?` within a name, `{a,b}` either. */
-export function globToRegExp(glob: string): RegExp {
-  let out = "";
-  const text = glob.trim().replace(/^\.?\//, "");
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]!;
-    if (char === "*") {
-      if (text[i + 1] === "*") {
-        // "**/" is any folders, or none; "**" alone is anything.
-        if (text[i + 2] === "/") {
-          out += "(?:.*/)?";
-          i += 2;
-        } else {
-          out += ".*";
-          i += 1;
-        }
-      } else out += "[^/]*";
-    } else if (char === "?") out += "[^/]";
-    else if (char === "{") {
-      const close = text.indexOf("}", i);
-      if (close < 0) out += "\\{";
-      else {
-        out += `(?:${text
-          .slice(i + 1, close)
-          .split(",")
-          .map((part) => part.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]"))
-          .join("|")})`;
-        i = close;
-      }
-    } else out += char.replace(/[.+^$()|[\]\\{}]/g, "\\$&");
-  }
-  return new RegExp(`^${out}$`);
-}
-
 /** The globs in a setting: one a line, or separated by commas outside braces. */
 export function globsOf(paths: string | undefined): string[] {
   if (!paths) return [];
@@ -179,7 +146,7 @@ export function matchesPaths(path: string, paths: string | undefined, kind: "fil
   const globs = globsOf(paths);
   if (globs.length === 0) return true;
   return globs.some((glob) => {
-    if (globToRegExp(glob).test(path)) return true;
+    if (matchesGlob(glob, path)) return true;
     if (kind !== "folder") return false;
     const fixed = glob.trim().replace(/^\.?\//, "").split(/[*?{]/)[0]!;
     const start = fixed.slice(0, fixed.lastIndexOf("/") + 1);
@@ -194,11 +161,6 @@ export function pathsProblem(paths: string | undefined): string | null {
   for (const glob of globs) {
     if (glob.length > 200) return "A pattern is up to 200 characters.";
     if (glob.startsWith("/") || glob.split("/").includes("..")) return `"${glob}" should be a path inside the room, such as src/**/*.py.`;
-    try {
-      globToRegExp(glob);
-    } catch {
-      return `"${glob}" isn't a pattern.`;
-    }
   }
   return null;
 }

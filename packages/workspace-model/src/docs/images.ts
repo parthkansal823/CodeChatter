@@ -27,7 +27,8 @@ export function pageImage(attrs: Record<string, unknown> | null | undefined): Pa
 export const linkPath = (path: string) =>
   path
     .split("/")
-    .map((part) => encodeURIComponent(part).replace(/[()'!*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`))
+    // Half of a character, which a program can leave in a name, has no place in an address.
+    .map((part) => encodeURIComponent(part.replace(/\p{Surrogate}/gu, "\uFFFD")).replace(/[()'!*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`))
     .join("/");
 
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]!);

@@ -32,7 +32,7 @@ MOST_LISTED = 500
 INSIGHTS = os.path.join(HOME, "insights.json")
 # What runs' steps kept apart (host.mjs): the files they made, a folder for each run.
 FILES = os.path.join(HOME, "files")
-FILE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 MOST_FILE_BYTES = 10 * 1024 * 1024
 LIVE = os.path.join(HOME, "live.json")
 STOP = os.path.join(HOME, "stop")
@@ -44,12 +44,12 @@ LEAST_SECONDS = 5
 MOST_SECONDS = 900
 DEFAULT_SECONDS = 300
 GONE_AFTER_SECONDS = 20
-RUN_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+RUN_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 # A run's notes (n8n's annotations): good or bad, tags to find it by, and a note.
 MOST_RUN_TAGS = 10
 MOST_TAG_CHARACTERS = 30
 MOST_NOTE_CHARACTERS = 500
-STEP_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+STEP_NAME = re.compile(r"[A-Za-z0-9_]{1,64}\Z")
 # A run that can be taken up again from where it stopped.
 UNFINISHED = ("FAILED", "TIMEOUT", "STOPPED")
 SCHEDULE_PIECE = "@activepieces/piece-schedule"

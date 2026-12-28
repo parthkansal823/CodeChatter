@@ -24,7 +24,7 @@ export function readEnv(text: string): Array<{ name: string; value: string }> {
     if (start) {
       const from = at + start[0].length;
       const quote = lines[from];
-      let value = lines.slice(from, end).replace(/(?:^|[ \t])#.*$/, "").trim();
+      let value = lines.slice(from, end).replace(/(?:^|[ \t])#[^\n]*$/, "").trim();
       if (quote === '"' || quote === "'" || quote === "`") {
         let close = from + 1;
         while (close < lines.length && lines[close] !== quote) close += quote === '"' && lines[close] === "\\" ? 2 : 1;

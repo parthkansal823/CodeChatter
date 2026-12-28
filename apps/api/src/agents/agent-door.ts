@@ -9,12 +9,11 @@ import type { Redis } from "ioredis";
 
 import { RateLimiter } from "../ai/rate-limit.js";
 import { AuditService } from "../audit/audit.service.js";
-import { VALKEY } from "../infra/tokens.js";
+import type { Env } from "../config/env.js";
+import { ENV, VALKEY } from "../infra/tokens.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { AGENT_TOOLS, type AgentToolName } from "./agent-tools.js";
 import { AgentsService, type Agent } from "./agents.service.js";
-
-export const PER_MINUTE = 120;
 
 /** What the person has to be allowed in the room, besides what the token allows. */
 const NEEDS: Record<Exclude<AgentToolName, "list_rooms">, RoomAction[]> = {
@@ -34,14 +33,18 @@ export type RoomTool = keyof typeof NEEDS;
 @Injectable()
 export class AgentDoor {
   private readonly limiter: RateLimiter;
+  /** Requests a minute for each token. */
+  readonly perMinute: number;
 
   constructor(
     private readonly agents: AgentsService,
     private readonly roomsService: RoomsService,
     private readonly audit: AuditService,
     @Inject(VALKEY) redis: Redis,
+    @Inject(ENV) env: Env,
   ) {
-    this.limiter = new RateLimiter(redis, { limit: PER_MINUTE, windowSeconds: 60, prefix: "agents:rate" });
+    this.perMinute = env.AGENT_RATE_LIMIT;
+    this.limiter = new RateLimiter(redis, { limit: this.perMinute, windowSeconds: 60, prefix: "agents:rate" });
   }
 
   /** Whose token this request has, if it's still good. */

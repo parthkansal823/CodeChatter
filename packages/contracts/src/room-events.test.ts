@@ -1,28 +1,29 @@
 import { describe, expect, it } from "vitest";
 
 import { AutomationTriggerInput } from "./automations.js";
-import { chatCommandOf, eventNamesOf, globsOf, globToRegExp, keptRoomEvent, matchesPaths, pathsProblem, roomEventOf, startsWithProblem } from "./room-events.js";
+import { matchesGlob } from "./globs.js";
+import { chatCommandOf, eventNamesOf, globsOf, keptRoomEvent, matchesPaths, pathsProblem, roomEventOf, startsWithProblem } from "./room-events.js";
 
 describe("which files", () => {
   it("matches globs the usual way", () => {
-    expect(globToRegExp("src/**/*.py").test("src/app.py")).toBe(true);
-    expect(globToRegExp("src/**/*.py").test("src/deep/down/app.py")).toBe(true);
-    expect(globToRegExp("src/**/*.py").test("src/app.pyc")).toBe(false);
-    expect(globToRegExp("src/**/*.py").test("tests/app.py")).toBe(false);
-    expect(globToRegExp("*.md").test("README.md")).toBe(true);
-    expect(globToRegExp("*.md").test("docs/README.md")).toBe(false);
-    expect(globToRegExp("**/*.md").test("docs/README.md")).toBe(true);
-    expect(globToRegExp("**/*.{ts,tsx}").test("web/app/page.tsx")).toBe(true);
-    expect(globToRegExp("**/*.{ts,tsx}").test("web/app/page.js")).toBe(false);
-    expect(globToRegExp("file?.txt").test("file1.txt")).toBe(true);
-    expect(globToRegExp("docs/**").test("docs/a/b.md")).toBe(true);
-    expect(globToRegExp("./package.json").test("package.json")).toBe(true);
+    expect(matchesGlob("src/**/*.py", "src/app.py")).toBe(true);
+    expect(matchesGlob("src/**/*.py", "src/deep/down/app.py")).toBe(true);
+    expect(matchesGlob("src/**/*.py", "src/app.pyc")).toBe(false);
+    expect(matchesGlob("src/**/*.py", "tests/app.py")).toBe(false);
+    expect(matchesGlob("*.md", "README.md")).toBe(true);
+    expect(matchesGlob("*.md", "docs/README.md")).toBe(false);
+    expect(matchesGlob("**/*.md", "docs/README.md")).toBe(true);
+    expect(matchesGlob("**/*.{ts,tsx}", "web/app/page.tsx")).toBe(true);
+    expect(matchesGlob("**/*.{ts,tsx}", "web/app/page.js")).toBe(false);
+    expect(matchesGlob("file?.txt", "file1.txt")).toBe(true);
+    expect(matchesGlob("docs/**", "docs/a/b.md")).toBe(true);
+    expect(matchesGlob("./package.json", "package.json")).toBe(true);
   });
 
   it("takes a dot or brackets as themselves", () => {
-    expect(globToRegExp("a.b").test("axb")).toBe(false);
-    expect(globToRegExp("[x].md").test("[x].md")).toBe(true);
-    expect(globToRegExp("(x)+.md").test("(x)+.md")).toBe(true);
+    expect(matchesGlob("a.b", "axb")).toBe(false);
+    expect(matchesGlob("[x].md", "[x].md")).toBe(true);
+    expect(matchesGlob("(x)+.md", "(x)+.md")).toBe(true);
   });
 
   it("takes several, one a line or with commas, but not the commas in braces", () => {

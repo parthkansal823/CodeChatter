@@ -58,9 +58,10 @@ STOP_WAIT_SECONDS = 5
 SAVE_SECONDS = 0.25
 LOST_AFTER_SECONDS = 20
 
-NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
-RUN_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
-STEP_ID = re.compile(r"^\d{1,2}-\d{1,2}$")
+# \Z, not $: that also lets a new line at the end through.
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}\Z")
+RUN_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}\Z")
+STEP_ID = re.compile(r"[0-9]{1,2}-[0-9]{1,2}\Z")
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-_])")
 CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # A .env is never kept with a run, only one that's an example of it.
@@ -157,6 +158,13 @@ def number(value, what, least, most):
     return int(found) if found == int(found) else found
 
 
+def whole(value, what, least, most):
+    found = number(value, what, least, most)
+    if not isinstance(found, int):
+        raise Problem(f"{what} is a whole number.")
+    return found
+
+
 def mapping(value, what, keys):
     if not isinstance(value, dict):
         raise Problem(f"{what} needs its settings under it: {', '.join(keys)}.")
@@ -202,7 +210,7 @@ def patterns(value, what):
 
 def when_of(value, what, last):
     """`when`: what has to be so for the stage to run. How the run was started, how it went, or both."""
-    values = value if isinstance(value, list) else str(value or "").split(",")
+    values = value if isinstance(value, list) else value.split(",") if isinstance(value, str) else []
     words = [each.strip().lower() for each in values if isinstance(each, str) and each.strip()]
     if not words:
         raise Problem(f"{what}: when is one of {', '.join(STARTED)}{', ' + ', '.join(ENDED) if last else ''}, or a list of them.")
@@ -237,7 +245,7 @@ def step_of(value, what, name=None):
         "in": folder(value["in"], what) if "in" in value else "",
         "env": variables(value.get("env"), what),
         "timeout": number(value["timeout"], f"{what}: timeout", 0.05, MOST_MINUTES) if "timeout" in value else None,
-        "retry": number(value["retry"], f"{what}: retry", 0, MOST_RETRIES) if "retry" in value else 0,
+        "retry": whole(value["retry"], f"{what}: retry", 0, MOST_RETRIES) if "retry" in value else 0,
         "optional": yes(value["optional"], f"{what}: optional") if "optional" in value else False,
         "keep": patterns(value["keep"], what) if "keep" in value else [],
     }
@@ -328,13 +336,22 @@ def pipeline_of(source, fallback):
         raise Problem("finally is a list, each starting with a dash.")
     if len(stages) + len(after) > MOST_STAGES:
         raise Problem(f"A pipeline can have {MOST_STAGES} stages.")
-    return {
+    found = {
         "name": text(value["name"], "name", 80) if "name" in value else fallback,
         "on": starts_of(value.get("on")),
         "env": variables(value.get("env"), "The pipeline"),
         "timeout": number(value["timeout"], "timeout", 1, MOST_MINUTES) if "timeout" in value else RUN_MINUTES,
         "stages": [stage_of(each, at, False) for at, each in enumerate(stages)] + [stage_of(each, at, True) for at, each in enumerate(after)],
     }
+    if has_nul(found):
+        raise Problem("It has a NUL character (\\0) in it, which no command or setting can have.")
+    return found
+
+
+def has_nul(value):
+    if isinstance(value, str):
+        return "\0" in value
+    return any(map(has_nul, [*value, *value.values()] if isinstance(value, dict) else value)) if isinstance(value, (dict, list)) else False
 
 
 def is_pipeline(path):
@@ -358,6 +375,8 @@ def read_pipeline(path):
 
 ENV_LINE = re.compile(r"^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*")
 MOST_ENV_CHARS = 64 * 1024
+# What JavaScript's trim() takes off, so that both give the same.
+BLANK = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 # What the sandbox only fills in so that SDKs start (apps/runner/src/sandbox.ts): a room's own value is better.
 FILLED_IN = ("OPENAI_API_KEY",)
 
@@ -373,7 +392,7 @@ def read_env(source):
         if begins:
             start = at + begins.end()
             quote = lines[start : start + 1]
-            value = re.sub(r"(?:^|[ \t])#.*$", "", lines[start:end]).strip()
+            value = re.sub(r"(?:^|[ \t])#.*$", "", lines[start:end]).strip(BLANK)
             if quote and quote in "\"'`":
                 close = start + 1
                 while close < len(lines) and lines[close] != quote:

@@ -40,9 +40,10 @@ export class AutomationVariablesService {
   async save(roomId: string, user: { id: string; name: string }, name: string, input: AutomationVariableInput): Promise<VariableChange> {
     const room = await this.room(roomId, user.id, "room.manage");
     const stored = storedVariables(room.settings);
-    if (!Object.hasOwn(stored, name) && Object.keys(stored).length >= MOST_VARIABLES) throw new BadRequestException(`A room has up to ${MOST_VARIABLES} variables: remove one first.`);
+    const full = () => new BadRequestException(`A room has up to ${MOST_VARIABLES} variables: remove one first.`);
+    if (!Object.hasOwn(stored, name) && Object.keys(stored).length >= MOST_VARIABLES) throw full();
     const entry = { value: input.value, by: user.name, at: Date.now() };
-    await this.repository.setSettingEntry(roomId, VARIABLES, name, { ...entry, value: this.secrets.seal("variable", roomId, entry.value) });
+    if (!(await this.repository.addSettingEntry(roomId, VARIABLES, name, { ...entry, value: this.secrets.seal("variable", roomId, entry.value) }, { most: MOST_VARIABLES }))) throw full();
     return { orgId: room.orgId ?? null, variable: { name, ...entry } };
   }
 

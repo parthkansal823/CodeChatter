@@ -145,7 +145,8 @@ describe("every file, for an organisation's export", () => {
     const pages = all(many);
     expect(pages.map((page) => page.length)).toEqual([500, 200]);
     expect(new Set(pages.flat().map((file) => file.path)).size).toBe(700);
-  });
+    // Each new file looks for its folder in the whole tree: a second here, more than five on CI's machine.
+  }, 30_000);
 
   it("sends a page when it's full, and one long file by itself", () => {
     const big = new Y.Doc();

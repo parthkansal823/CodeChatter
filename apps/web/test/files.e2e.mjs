@@ -120,14 +120,17 @@ try {
   check("flowCompletes", false, `${error instanceof Error ? error.message.split("\n")[0] : String(error)} (screenshot: ${shot})`);
 } finally {
   try {
+    const places = [];
     for (const path of made) {
       const item = row(path);
       if (!(await item.count())) continue;
       await item.focus();
       await item.press("Delete");
       await item.waitFor({ state: "detached", timeout: 10_000 });
+      places.push(await a.waitForFunction(() => document.activeElement?.getAttribute("role") === "treeitem", null, { timeout: 5_000 }).then(() => true, () => false));
     }
     check("cleanedUp", true, made.join(", "));
+    check("theKeyboardKeepsItsPlace", places.length > 0 && places.every(Boolean), places);
   } catch (error) {
     check("cleanedUp", false, error instanceof Error ? error.message.split("\n")[0] : String(error));
   }

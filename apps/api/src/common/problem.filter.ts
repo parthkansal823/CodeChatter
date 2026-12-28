@@ -1,6 +1,25 @@
 import { Catch, HttpException, HttpStatus, Logger, type ArgumentsHost, type ExceptionFilter } from "@nestjs/common";
 import type { Request, Response } from "express";
 
+/** What's wrong with a body that couldn't be read, from Express's parsers: too long, cut off, or in an encoding they don't know. It's the caller's mistake, not ours. */
+export function unreadableBody(error: unknown): { status: number; detail: string } | null {
+  // `expose` is how they mark what's safe to tell the caller.
+  if (!(error instanceof Error) || !("statusCode" in error) || !("expose" in error) || error.expose !== true) return null;
+  const { statusCode } = error;
+  if (typeof statusCode !== "number" || statusCode < 400 || statusCode > 499) return null;
+  if (statusCode === 413) return { status: 413, detail: "That's too much for one request. Send less at a time." };
+  if (statusCode === 415) return { status: 415, detail: "The API can't read a request in that encoding. Send it as UTF-8." };
+  return { status: statusCode, detail: "The API couldn't read that request." };
+}
+
+/** PostgreSQL keeps no NUL in text (22021) or in JSON (22P05), so it refuses to store or look for one. Whoever sent it should hear that, whichever field it was in. */
+export function textWithNul(error: unknown): { status: number; detail: string } | null {
+  for (let each = error, deep = 0; each instanceof Error && deep < 5; each = each.cause, deep += 1) {
+    if ("code" in each && (each.code === "22021" || each.code === "22P05")) return { status: 400, detail: "Some of that text has a character that can't be saved (NUL). Take it out and try again." };
+  }
+  return null;
+}
+
 /**
  * Every error leaves the API as RFC 9457 `application/problem+json`, so the
  * web client handles one shape. Unexpected errors are logged in full and
@@ -21,7 +40,9 @@ export class ProblemFilter implements ExceptionFilter {
     let secrets: unknown;
     let code: unknown;
 
-    if (error instanceof HttpException) {
+    const theirs = unreadableBody(error) ?? textWithNul(error);
+    if (theirs) ({ status, detail } = theirs);
+    else if (error instanceof HttpException) {
       status = error.getStatus();
       const body = error.getResponse();
       if (typeof body === "string") detail = body;

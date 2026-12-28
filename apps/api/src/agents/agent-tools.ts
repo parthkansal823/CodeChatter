@@ -1,11 +1,11 @@
 /** The tools a person's own agent gets (Nod, or another MCP client): what each takes, what it needs, and how it's described to the model. */
-import { agentMay, AGENT_LIMITS, RoomCode, type AgentAccess, type RoomFilesInput } from "@codechatter/contracts";
+import { agentMay, AGENT_LIMITS, RoomCode, RoomPath, SOME_TEXT, type AgentAccess, type RoomFilesInput } from "@codechatter/contracts";
 import { z } from "zod";
 
 import type { McpTool } from "./mcp.js";
 
 const room = RoomCode.describe("The room's code, from list_rooms.");
-const path = z.string().min(1).max(500).describe("The file's path in the room, such as src/app.ts.");
+const path = RoomPath.describe("The file's path in the room, such as src/app.ts.");
 
 type ToolDef = { title: string; description: string; access: AgentAccess; input: z.ZodObject; annotations: Record<string, boolean> };
 const LOOKS = { readOnlyHint: true, openWorldHint: false };
@@ -32,12 +32,12 @@ export const AGENT_TOOLS = {
     annotations: CHANGES,
   },
   delete_file: { title: "Delete a file", description: "Moves a file or folder to the room's bin, where people can restore it.", access: "edit", input: z.object({ room, path }), annotations: CHANGES },
-  send_chat: { title: "Post in the chat", description: "Posts a message in a room's chat, under your name and the person's you work for. Everyone in the room sees it.", access: "edit", input: z.object({ room, text: z.string().trim().min(1).max(AGENT_LIMITS.chatChars) }), annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
+  send_chat: { title: "Post in the chat", description: "Posts a message in a room's chat, under your name and the person's you work for. Everyone in the room sees it.", access: "edit", input: z.object({ room, text: z.string().trim().min(1).max(AGENT_LIMITS.chatChars).meta(SOME_TEXT) }), annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
   run_command: {
     title: "Run a command",
     description: `Runs a shell command in the room's sandbox, a Linux container with the room's files, and gives what it printed. It's stopped after ${AGENT_LIMITS.commandSeconds} seconds, and nothing can be typed into it. Files it changes show up in the room.`,
     access: "run",
-    input: z.object({ room, command: z.string().trim().min(1).max(AGENT_LIMITS.commandChars), folder: z.string().min(1).max(500).optional().describe("Where in the room to run it. The top folder if left out.") }),
+    input: z.object({ room, command: z.string().trim().min(1).max(AGENT_LIMITS.commandChars).meta(SOME_TEXT), folder: RoomPath.optional().describe("Where in the room to run it. The top folder if left out.") }),
     annotations: { ...CHANGES, openWorldHint: true },
   },
 } as const satisfies Record<string, ToolDef>;

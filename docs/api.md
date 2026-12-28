@@ -109,5 +109,6 @@ Errors are `application/problem+json`, with the reason in `detail`.
 | 403 | This token, or its person, may not do that in that room. Interview rooms, and rooms whose organisation has the AI off, are closed to tokens |
 | 404 | There's no such file or pipeline |
 | 409 | Files changed since the version you gave: `errors` lists them, and nothing was changed. Or the pipeline can't do that now, and `detail` says why |
+| 413 | Over 1 MB in one request. Send the files in several |
 | 429 | More than 120 requests in a minute, or three commands already running. Wait as long as `Retry-After` says |
 | 503 | The sandbox isn't available |

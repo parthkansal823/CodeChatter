@@ -106,6 +106,8 @@ export function read(item, path) {
 
 function write(item, path, value) {
   const parts = String(path).replace(/\[(\d+)\]/g, ".$1").split(".").filter(Boolean);
+  // A field's name can come from outside, a webhook's body say. These would change every object in the step, not this one.
+  if (parts.some((part) => part === "__proto__" || part === "constructor" || part === "prototype")) throw new Error(`A field can't be called ${path}.`);
   let current = item;
   for (const part of parts.slice(0, -1)) {
     if (current[part] === null || typeof current[part] !== "object") current[part] = {};

@@ -33,6 +33,12 @@ test("Edit Fields sets, keeps and removes, and reads from the item", () => {
   assert.throws(() => BUILTINS.edit_fields({ items: [{}], fields: "[1]" }), /object of names and values/);
 });
 
+test("Edit Fields won't write where every object would change", () => {
+  for (const field of ["__proto__.admin", "constructor.prototype.admin", "a.__proto__.admin"])
+    assert.throws(() => BUILTINS.edit_fields({ items: [{ a: {} }], mode: "set", fields: { [field]: true } }), /can't be called/);
+  assert.equal({}.admin, undefined);
+});
+
 test("Filter keeps what passes, or what doesn't", () => {
   assert.deepEqual(BUILTINS.filter({ items: tests, field: "status", test: "equals", value: "failed" }).map((item) => item.name), ["login", "save"]);
   assert.equal(BUILTINS.filter({ items: tests, field: "status", test: "equals", value: "failed", keep: "failing" }).length, 2);
@@ -239,7 +245,7 @@ test("Ask the room's AI and Post to the room's chat, through a stand-in door", a
     const plain = await run("ask_ai", { prompt: "Why did it fail?", instructions: "Two sentences." });
     assert.deepEqual(plain, { text: "It divided by zero.", model: "gemma", usage: { inputTokens: 12, outputTokens: 5 } });
     assert.deepEqual(seen[0].asked.messages, [{ role: "system", content: "Two sentences." }, { role: "user", content: "Why did it fail?" }]);
-    assert.equal(seen[0].asked.model, "default");
+    assert.equal(seen[0].asked.model, "task");
     const parsed = await run("ask_ai", { prompt: "Is it flaky?", json: true });
     assert.deepEqual(parsed.json, { verdict: "flaky" });
     await assert.rejects(run("ask_ai", { prompt: "refuse" }), /AI help is off during this interview/);

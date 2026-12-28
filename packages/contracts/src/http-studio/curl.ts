@@ -15,7 +15,7 @@ export type CurlImport = {
 
 /** Shell-style words: quotes, backslash escapes, $'…' strings and line continuations. */
 export function shellWords(command: string): string[] {
-  let text = command.replace(/\\\r?\n/g, " ").replace(/`\r?\n/g, " ");
+  let text = command;
   // Windows cmd ("Copy as cURL (cmd)") escapes with carets: ^" ^& ^^ and ^ at line ends.
   if (/\^"/.test(text)) text = text.replace(/\^\r?\n/g, " ").replace(/\^(.)/g, "$1");
   const words: string[] = [];
@@ -23,7 +23,10 @@ export function shellWords(command: string): string[] {
   let inWord = false;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
-    if (/\s/.test(ch)) {
+    // A line that goes on below: \ in a shell, ` in PowerShell. Inside quotes they're part of what's quoted.
+    const goesOn = ch === "\\" || ch === "`" ? /^\r?\n/.exec(text.slice(i + 1, i + 3)) : null;
+    if (goesOn) i += goesOn[0].length;
+    if (goesOn || /\s/.test(ch)) {
       if (inWord) words.push(word);
       word = "";
       inWord = false;
@@ -54,7 +57,12 @@ export function shellWords(command: string): string[] {
     } else if (ch === '"') {
       i++;
       for (; i < text.length && text[i] !== '"'; i++) {
-        if (text[i] === "\\" && i + 1 < text.length && '"\\$`\n'.includes(text[i + 1]!)) i++;
+        const goesOnBelow = text[i] === "\\" ? /^\r?\n/.exec(text.slice(i + 1, i + 3)) : null;
+        if (goesOnBelow) {
+          i += goesOnBelow[0].length;
+          continue;
+        }
+        if (text[i] === "\\" && i + 1 < text.length && '"\\$`'.includes(text[i + 1]!)) i++;
         word += text[i];
       }
       if (i >= text.length) throw new Error("A quote in the command isn't closed.");

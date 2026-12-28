@@ -31,6 +31,9 @@ describe("addresses", () => {
   it("knows the server's own network", () => {
     for (const ip of [undefined, "127.0.0.1", "::1", "::ffff:172.18.0.4", "10.0.0.9", "192.168.1.5", "fd00::1"]) expect(isInternalAddress(ip)).toBe(true);
     for (const ip of ["8.8.8.8", "172.32.0.1", "2001:db8::1", "::ffff:203.0.113.7"]) expect(isInternalAddress(ip)).toBe(false);
+    // One that only has an inside address in it isn't one: it would have no limit.
+    for (const ip of ["8.127.0.1", "210.0.0.9", "8.10.0.1", "8.192.168.1", "172.15.0.1", "2001:fd00::1", "::ffff:8.8.8.8"]) expect(isInternalAddress(ip), ip).toBe(false);
+    for (const ip of ["172.16.0.1", "172.20.0.1", "172.29.9.9", "172.31.255.1", "FD12::1"]) expect(isInternalAddress(ip), ip).toBe(true);
   });
 
   it("counts an IPv6 /64 as one, however it's written", () => {
@@ -38,6 +41,11 @@ describe("addresses", () => {
     expect(addressKey("2001:db8::1")).toBe("2001:db8:0:0");
     expect(addressKey("2001:db8:1:2::1")).not.toBe(addressKey("2001:db8:1:3::1"));
     expect(addressKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(addressKey("203.0.113.7")).toBe("203.0.113.7");
+    expect(addressKey("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2");
+    expect(addressKey("::1")).toBe("0:0:0:0");
+    expect(addressKey("2001:db8:1:2:3:4:5::")).toBe("2001:db8:1:2");
+    expect(addressKey("2001::1:2:3:4:5:6")).toBe("2001:0:1:2");
   });
 });
 

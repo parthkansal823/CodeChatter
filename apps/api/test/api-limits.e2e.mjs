@@ -68,7 +68,8 @@ try {
   check("a person's requests are answered up to the limit", mine.statuses.slice(0, PERSON).every((status) => status === 200), mine.statuses);
   check("the next one is refused", mine.last.status === 429, mine.statuses);
   const wait = Number(mine.last.headers.get("retry-after"));
-  check("it says when to come back", wait > 0 && wait <= 60, wait);
+  // The window slides: the minute before counts too, less and less, so it can take most of the next one.
+  check("it says when to come back", wait > 0 && wait <= 120, wait);
   const problem = await mine.last.json();
   check("and why, in words", /Too many requests/.test(JSON.stringify(problem)), JSON.stringify(problem));
   check("nobody else is held up", (await get("/api/rooms", { cookie: two.cookie })).status === 200);

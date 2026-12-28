@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
     agentUpgrade: false,
   },
   headers: async () => [
+    // The edge says this too (infra/caddy/Caddyfile). Pages get their security policy in proxy.ts.
+    { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] },
     // The files' icons (scripts/file-icons.mjs) change only with a release: a room asks for a few dozen, so don't ask again on each visit.
     { source: "/file-icons/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
   ],

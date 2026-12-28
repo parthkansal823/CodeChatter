@@ -100,41 +100,69 @@ export function validateName(raw: string): string | null {
   return null;
 }
 
+/**
+ * A name as part of a path. Ours are checked before they're kept (validateName), but anyone who may edit the room can write in its document with a
+ * program of their own: a name that leads out of the room, or none at all, mustn't reach a path. Other odd names are what the sandbox's programs made.
+ */
+function nameOf(raw: unknown): string {
+  // eslint-disable-next-line no-control-regex
+  const name = typeof raw === "string" ? raw.replace(/[/\u0000]|\p{Surrogate}/gu, "_") : "";
+  return name.trim() === "" || name === "." || name === ".." ? "_" : name;
+}
+const textOr = <T>(value: unknown, otherwise: T) => (typeof value === "string" ? value : otherwise);
+const numberOr = <T>(value: unknown, otherwise: T) => (typeof value === "number" && Number.isFinite(value) ? value : otherwise);
+
 function read(id: string, entry: Y.Map<unknown>): NodeRecord {
-  const kind = entry.get("kind") as NodeKind;
+  const kind: NodeKind = entry.get("kind") === "folder" ? "folder" : "file";
   const blob = entry.get("blob");
   return {
     id,
     kind,
-    name: entry.get("name") as string,
-    parentId: (entry.get("parentId") as string | null) ?? null,
-    createdBy: (entry.get("createdBy") as string | null) ?? null,
-    createdAt: (entry.get("createdAt") as number) ?? 0,
-    trashedAt: (entry.get("trashedAt") as number | null) ?? null,
+    name: nameOf(entry.get("name")),
+    parentId: textOr(entry.get("parentId"), null),
+    createdBy: textOr(entry.get("createdBy"), null),
+    createdAt: numberOr(entry.get("createdAt"), 0),
+    trashedAt: numberOr(entry.get("trashedAt"), null),
     blob: kind === "file" && isBlobRef(blob) ? { sha256: blob.sha256, size: blob.size, type: blob.type } : null,
   };
 }
 
 export function getNode(doc: Y.Doc, id: string): NodeRecord | null {
   const entry = maps(doc).nodes.get(id);
-  return entry ? read(id, entry) : null;
+  return entry instanceof Y.Map ? read(id, entry) : null;
 }
 
 export function allNodes(doc: Y.Doc): NodeRecord[] {
   const out: NodeRecord[] = [];
-  maps(doc).nodes.forEach((entry, id) => out.push(read(id, entry)));
+  maps(doc).nodes.forEach((entry, id) => {
+    if (entry instanceof Y.Map) out.push(read(id, entry));
+  });
   return out;
 }
 
-function isLive(node: NodeRecord, byId: Map<string, NodeRecord>): boolean {
-  let current: NodeRecord | undefined = node;
+/** The node and the folders it's in, up to the top one, or once around a circle of them. */
+function* upFrom(node: NodeRecord, byId: Map<string, NodeRecord>): Generator<NodeRecord> {
   const seen = new Set<string>();
-  while (current) {
-    if (current.trashedAt || seen.has(current.id)) return false;
+  for (let current: NodeRecord | undefined = node; current && !seen.has(current.id); current = current.parentId ? byId.get(current.parentId) : undefined) {
     seen.add(current.id);
-    current = current.parentId ? byId.get(current.parentId) : undefined;
+    yield current;
   }
+}
+
+function isLive(node: NodeRecord, byId: Map<string, NodeRecord>): boolean {
+  for (const each of upFrom(node, byId)) if (each.trashedAt) return false;
   return true;
+}
+
+/**
+ * The folder a node is shown in. Two people can move two folders into each other at the same moment, which makes a circle that hangs from nothing:
+ * the first of them by id is shown at the top, the same for everyone, so nothing in them is lost. So is a node whose folder is missing.
+ */
+function shownIn(node: NodeRecord, byId: Map<string, NodeRecord>): string | null {
+  if (!node.parentId || !byId.has(node.parentId)) return null;
+  const up = [...upFrom(node, byId)];
+  const inCircle = up.at(-1)!.parentId === node.id;
+  return inCircle && up.every((each) => node.id <= each.id) ? null : node.parentId;
 }
 
 /**
@@ -165,8 +193,7 @@ export function listTree(doc: Y.Doc): TreeNode[] {
   const live = nodes.filter((n) => isLive(n, byId));
   const children = new Map<string | null, NodeRecord[]>();
   for (const node of live) {
-    // A parent that is missing (or lost to a cycle) puts the node at the root.
-    const parent = node.parentId && byId.has(node.parentId) ? node.parentId : null;
+    const parent = shownIn(node, byId);
     if (!children.has(parent)) children.set(parent, []);
     children.get(parent)!.push(node);
   }
@@ -278,10 +305,10 @@ export function rename(doc: Y.Doc, id: string, name: string): void {
 
 /** Move a node under a folder (null = root). Refuses moves into its own subtree. */
 export function move(doc: Y.Doc, id: string, parentId: string | null): boolean {
-  let cursor = parentId;
-  while (cursor) {
+  const seen = new Set<string>();
+  for (let cursor = parentId; cursor && !seen.has(cursor); cursor = getNode(doc, cursor)?.parentId ?? null) {
     if (cursor === id) return false;
-    cursor = getNode(doc, cursor)?.parentId ?? null;
+    seen.add(cursor);
   }
   maps(doc).nodes.get(id)?.set("parentId", parentId);
   return true;

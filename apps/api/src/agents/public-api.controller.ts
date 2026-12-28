@@ -14,6 +14,8 @@ import {
   ReadFiles,
   RoomCode,
   type RoomFilesOutput,
+  RoomPath,
+  SOME_TEXT,
 } from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
@@ -24,7 +26,7 @@ import { ZodPipe } from "../common/zod.pipe.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
 import { sendDownload } from "../sandbox/send-download.js";
-import { AgentDoor, PER_MINUTE, type RoomTool } from "./agent-door.js";
+import { AgentDoor, type RoomTool } from "./agent-door.js";
 import { AGENT_TOOLS, type FilesRequest } from "./agent-tools.js";
 import type { Agent } from "./agents.service.js";
 import { openApi } from "./public-api.openapi.js";
@@ -32,7 +34,7 @@ import { openApi } from "./public-api.openapi.js";
 export const RunCommand = z.object({ command: AGENT_TOOLS.run_command.input.shape.command, folder: AGENT_TOOLS.run_command.input.shape.folder });
 export const PostMessage = z.object({ text: AGENT_TOOLS.send_chat.input.shape.text });
 /** By its name, or its file's. */
-export const StartPipeline = z.object({ pipeline: z.string().trim().min(1).max(255).describe("Its name, or its file, such as pipelines/check.yaml.") });
+export const StartPipeline = z.object({ pipeline: z.string().trim().min(1).max(255).meta(SOME_TEXT).describe("Its name, or its file, such as pipelines/check.yaml.") });
 const LogPart = z.object({ step: PipelineStepId, from: z.coerce.number().int().min(0).optional() });
 const Count = z.coerce.number().int().min(1).max(AGENT_LIMITS.messages).default(20);
 
@@ -75,7 +77,7 @@ export class PublicApiController {
 
   /** One file as it is, for curl. */
   @Get("rooms/:room/file")
-  async one(@Param("room", new ZodPipe(RoomCode)) room: string, @Query(new ZodPipe(z.object({ path: z.string() }))) { path }: { path: string }, @Req() request: Request, @Res() response: Response): Promise<void> {
+  async one(@Param("room", new ZodPipe(RoomCode)) room: string, @Query(new ZodPipe(z.object({ path: RoomPath }))) { path }: { path: string }, @Req() request: Request, @Res() response: Response): Promise<void> {
     const paths = ReadFiles.safeParse({ paths: [path] });
     if (!paths.success) throw new BadRequestException(paths.error.issues[0]?.message);
     const answer = (await this.files(room, "read_file", { op: "readMany", ...paths.data }, request, response)).data?.read;
@@ -172,7 +174,7 @@ export class PublicApiController {
     const seconds = await this.door.wait(agent);
     if (seconds) {
       response.setHeader("Retry-After", String(seconds));
-      throw new HttpException(`That's more than ${PER_MINUTE} requests in a minute. Try again in ${seconds} seconds.`, 429);
+      throw new HttpException(`That's more than ${this.door.perMinute} requests in a minute. Try again in ${seconds} seconds.`, 429);
     }
     return agent;
   }

@@ -15,7 +15,7 @@ import { ENV } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
 import { AGENT_TOOLS, filesRequest, isAgentTool, toolsFor, type AgentToolName, type FilesRequest } from "./agent-tools.js";
-import { AgentDoor, PER_MINUTE } from "./agent-door.js";
+import { AgentDoor } from "./agent-door.js";
 import type { Agent } from "./agents.service.js";
 import { answerMcp, MCP_VERSIONS, type McpResult } from "./mcp.js";
 
@@ -59,7 +59,7 @@ export class McpController {
       const retryAfterSeconds = await this.door.wait(agent);
       if (!retryAfterSeconds) continue;
       response.setHeader("Retry-After", String(retryAfterSeconds));
-      return say(429, `That's more than ${PER_MINUTE} requests in a minute. Try again in ${retryAfterSeconds} seconds.`);
+      return say(429, `That's more than ${this.door.perMinute} requests in a minute. Try again in ${retryAfterSeconds} seconds.`);
     }
     const answer = await answerMcp({ name: "codechatter", version: "2.0.0", instructions: INSTRUCTIONS, tools: () => toolsFor(agent.access), call: (name, input) => this.call(agent, name, input, request) }, body);
     if (answer) response.status(200).json(answer);

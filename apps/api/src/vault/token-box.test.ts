@@ -23,5 +23,16 @@ describe("token box", () => {
     expect(openToken(secret, [v, iv, tag, flipped.toString("base64url")].join("."))).toBeNull();
     expect(openToken(secret, "v2.x.y.z")).toBeNull();
     expect(openToken(secret, "garbage")).toBeNull();
+    for (const missing of [["v2", iv, tag, body], ["v1", "", tag, body], ["v1", iv, "", body], ["v1", iv, tag, ""]]) expect(openToken(secret, missing.join("."))).toBeNull();
+  });
+
+  it("takes only a whole seal: a short one could be guessed", () => {
+    const [v, iv, tag, body] = sealToken(secret, token).split(".") as [string, string, string, string];
+    for (const bytes of [4, 8, 12, 15]) expect(openToken(secret, [v, iv, Buffer.from(tag, "base64url").subarray(0, bytes).toString("base64url"), body].join("."))).toBeNull();
+  });
+
+  it("keeps each purpose's key apart, and any letters whole", () => {
+    expect(openToken(secret, sealToken(secret, "clé 🔑", "connection"), "connection")).toBe("clé 🔑");
+    expect(openToken(secret, sealToken(secret, token, "connection"))).toBeNull();
   });
 });

@@ -230,7 +230,9 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
       const token = randomBytes(24).toString("base64url");
       trigger = { ...base, tokenHash: hashOf(token), tokenSealed: this.seal(roomId, token) };
     }
-    await this.repository.setSettingEntry(roomId, TRIGGERS, trigger.id, trigger);
+    // Someone else, or a second click, may have turned it on since the look above: two would run it twice each time.
+    const added = await this.repository.addSettingEntry(roomId, TRIGGERS, trigger.id, trigger, { most: MOST_TRIGGERS, unlike: { flowId: input.flowId, kind: input.kind } });
+    if (!added) throw new ConflictException("This flow was just turned on by someone else, or the room has no space for more.");
     return { orgId: room.orgId, trigger: this.shown(roomId, trigger, undefined) };
   }
 
