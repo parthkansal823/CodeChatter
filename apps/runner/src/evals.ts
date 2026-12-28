@@ -91,7 +91,7 @@ export async function runEvals(session: RoomSession, input: EvalInput, signal: A
       'mkdir -p "$2/home" && cd "$2" || exit 1',
       "trap 'rm -rf \"$2\"' EXIT",
       'head -c "$1" > config.json',
-      'export PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_CONFIG_DIR="$2/home" HOME="$2/home" NO_COLOR=1',
+      'export PROMPTFOO_DISABLE_TEMPLATE_ENV_VARS=true PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_CONFIG_DIR="$2/home" HOME="$2/home" NO_COLOR=1',
       `timeout ${EVAL_SECONDS} promptfoo eval -c config.json -o out.json --no-cache --no-progress-bar --no-table --no-write >log.txt 2>&1 &`,
       'echo $! > pid',
       'wait $!',

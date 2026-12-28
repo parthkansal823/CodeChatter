@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { PROMPT_LIMITS } from "./prompts.js";
+import { PROMPT_LIMITS, PROMPT_VARIABLE } from "./prompts.js";
 
 export const EVAL_CHECK_TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "is-json", "contains-json", "javascript", "llm-rubric", "latency"] as const;
 export type EvalCheckType = (typeof EVAL_CHECK_TYPES)[number];
@@ -52,17 +52,52 @@ export const EvalInput = z.object({
 });
 export type EvalInput = z.infer<typeof EvalInput>;
 
-const assertion = (check: EvalInput["cases"][number]["checks"][number]) => {
-  if (check.type === "latency") return { type: "latency", threshold: Number(check.value) };
-  return checkNeedsValue(check.type) ? { type: check.type, value: check.value } : { type: check.type };
-};
+/**
+ * promptfoo reads all it's given as templates (Nunjucks), where `{{my-var}}` is a sum and `{# … #}` is left out, and a value that
+ * starts `file:` is a file to read. A model has to get the very text the Playground sends, so only our variables are written as its,
+ * and the rest is marked as plain text. When a name or a value would be read as something else, the values go in as one object,
+ * which it doesn't look into. They're still there by name, for a check in JavaScript.
+ */
+const WHOLE = "_values";
+const plainName = (name: string) => /^(?!(?:true|false|none|null|and|or|not|in|is|if|else|env)$)\w+$/i.test(name) && name !== WHOLE;
+const plainValue = (value: string) => !/\{\{|^(?:file|package):|\n$/.test(value);
+
+function forPromptfoo(cases: EvalInput["cases"]) {
+  const names = new Set(cases.flatMap((test) => Object.keys(test.values)));
+  // One without a value in some case stays as it's written there, as in the Playground.
+  const filled = cases.map((test) => Object.fromEntries([...names].map((name) => [name, test.values[name] ?? `{{${name}}}`])));
+  const plain = [...names].every(plainName) && filled.every((values) => Object.values(values).every(plainValue));
+  const literal = (text: string) => text.replace(/\{(?=[{%#]|$)|#(?=\})/g, "{{ '$&' }}");
+  const template = (text: string) => {
+    let made = "";
+    let from = 0;
+    for (const { 0: whole, 1: name, index } of text.matchAll(PROMPT_VARIABLE)) {
+      if (!names.has(name!)) continue;
+      made += literal(text.slice(from, index)) + (plain ? `{{${name}}}` : `{{ ${WHOLE}['${name}'] }}`);
+      from = index + whole.length;
+    }
+    return made + literal(text.slice(from));
+  };
+  return {
+    template,
+    /** A check's own `file:` is text to look for too. */
+    check: (text: string) => template(text).replace(/^(?=(?:file|package):)/, "{{ '' }}"),
+    vars: filled.map((values) => (plain ? values : { ...Object.fromEntries(Object.entries(values).filter(([, value]) => !/^(?:file|package):/.test(value))), [WHOLE]: values })),
+  };
+}
 
 /** A promptfoo config, the same whether it's run here or copied out to run anywhere. Each column's label is its id, to tell the results apart. */
 export function promptfooConfig(input: EvalInput) {
-  const turns = [...(input.system ? [{ role: "system", content: input.system }] : []), ...input.messages];
+  const { template, check, vars } = forPromptfoo(input.cases);
+  const turns = [...(input.system ? [{ role: "system", content: input.system }] : []), ...input.messages].map(({ role, content }) => ({ role, content: template(content) }));
+  const assertion = ({ type, value }: EvalInput["cases"][number]["checks"][number]) => {
+    if (type === "latency") return { type, threshold: Number(value) };
+    return checkNeedsValue(type) ? { type, value: check(value) } : { type };
+  };
   return {
     description: "From CodeChatter's Prompts tool",
-    prompts: [{ label: "prompt", raw: JSON.stringify(turns) }],
+    // Over several lines, as a prompt on one line with a / or a * in it is taken for the name of a file.
+    prompts: [{ label: "prompt", raw: JSON.stringify(turns, null, 1) }],
     providers: input.columns.map((column) => ({
       id: `openai:chat:${column.model}`,
       label: column.id,
@@ -73,7 +108,7 @@ export function promptfooConfig(input: EvalInput) {
       },
     })),
     ...(input.grader && { defaultTest: { options: { provider: `openai:chat:${input.grader}` } } }),
-    tests: input.cases.map((test) => ({ description: test.name, vars: test.values, assert: test.checks.map(assertion) })),
+    tests: input.cases.map((test, index) => ({ description: test.name, vars: vars[index]!, assert: test.checks.map(assertion) })),
     evaluateOptions: { maxConcurrency: input.oneAtATime ? 1 : 4 },
   };
 }

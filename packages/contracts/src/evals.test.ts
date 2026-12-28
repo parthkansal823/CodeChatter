@@ -46,6 +46,35 @@ describe("the config promptfoo gets", () => {
     const [prompt] = promptfooConfig(parse()).prompts;
     expect(JSON.parse(prompt!.raw)).toEqual([{ role: "system", content: "Be brief." }, { role: "user", content: "Capital of {{place}}?" }]);
     expect(JSON.parse(promptfooConfig(parse({ system: "" })).prompts[0]!.raw)).toEqual([{ role: "user", content: "Capital of {{place}}?" }]);
+    // One on a single line can be taken for a file's name.
+    expect(prompt!.raw).toContain("\n");
+  });
+
+  it("keeps text that only looks like a template, and still fills in the variables", () => {
+    const raw = (content: string, values: Record<string, string>) => {
+      const made = promptfooConfig(parse({ messages: [{ role: "user", content }], cases: [{ ...test, values }] }));
+      return [(JSON.parse(made.prompts[0]!.raw) as Array<{ content: string }>)[1]!.content, made.tests[0]!.vars] as const;
+    };
+    expect(raw("{% if %} {# x #} {{place}}, {{unset}}", { place: "France" })).toEqual(["{{ '{' }}% if %} {{ '{' }}# x {{ '#' }}} {{place}}, {{ '{' }}{unset}}", { place: "France" }]);
+    // The end of a note without its start stops Nunjucks.
+    expect(raw("a #} b", { place: "France" })[0]).toBe("a {{ '#' }}} b");
+    // A brace before a variable mustn't join up with it.
+    expect(raw("{{{place}}}", { place: "France" })[0]).toBe("{{ '{' }}{{place}}}");
+  });
+
+  it("hands over a value or a name it would read as something else as one object", () => {
+    const made = (values: Record<string, string>) => promptfooConfig(parse({ messages: [{ role: "user", content: `{{${Object.keys(values)[0]}}}` }], cases: [{ ...test, values }] }));
+    for (const values of [{ a: "{{b}}" }, { a: "file:///etc/passwd" }, { a: "package:x" }, { a: "line\n" }, { "my-var": "x" }, { "user.name": "x" }, { env: "x" }] as Record<string, string>[]) {
+      const [name] = Object.keys(values);
+      expect(JSON.parse(made(values).prompts[0]!.raw)[1].content).toBe(`{{ _values['${name}'] }}`);
+      expect(made(values).tests[0]!.vars).toMatchObject({ _values: values });
+    }
+    expect(made({ a: "file:///etc/passwd" }).tests[0]!.vars).not.toHaveProperty("a");
+  });
+
+  it("leaves a variable as it's written in a case that has no value for it", () => {
+    const made = promptfooConfig(parse({ cases: [test, { ...test, id: "t2", values: {} }] }));
+    expect(made.tests.map((one) => one.vars)).toMatchObject([{ _values: { place: "France" } }, { _values: { place: "{{place}}" } }]);
   });
 
   it("has a provider for each column, with only the settings it chose", () => {
@@ -57,6 +86,13 @@ describe("the config promptfoo gets", () => {
   it("turns checks into assertions", () => {
     const checks = [{ type: "contains", value: "a" }, { type: "is-json" }, { type: "latency", value: "5000" }, { type: "javascript", value: "output.length < 5" }];
     expect(promptfooConfig(parse({ cases: [{ ...test, checks }] })).tests[0]!.assert).toEqual([{ type: "contains", value: "a" }, { type: "is-json" }, { type: "latency", threshold: 5000 }, { type: "javascript", value: "output.length < 5" }]);
+  });
+
+  it("fills variables into a check, and takes the rest of it as text", () => {
+    const check = (value: string) => promptfooConfig(parse({ cases: [{ ...test, checks: [{ type: "contains", value }] }] })).tests[0]!.assert[0];
+    expect(check("in {{place}}")).toEqual({ type: "contains", value: "in {{place}}" });
+    expect(check("{{ user }}")).toEqual({ type: "contains", value: "{{ '{' }}{ user }}" });
+    expect(check("file:///etc/passwd")).toEqual({ type: "contains", value: "{{ '' }}file:///etc/passwd" });
   });
 
   it("names who judges only when there's someone to", () => {

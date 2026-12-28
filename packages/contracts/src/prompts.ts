@@ -46,16 +46,17 @@ export type AiPromptModels = {
   embedding: string | null;
 };
 
-const VARIABLE = /\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g;
+/** A variable in a prompt. The one in brackets is its name. */
+export const PROMPT_VARIABLE = /\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g;
 
 /** The variables in these texts, once each, in the order they first appear. */
 export function promptVariables(texts: readonly string[]): string[] {
   const seen = new Set<string>();
-  for (const text of texts) for (const match of text.matchAll(VARIABLE)) seen.add(match[1]!);
+  for (const text of texts) for (const match of text.matchAll(PROMPT_VARIABLE)) seen.add(match[1]!);
   return [...seen];
 }
 
 /** The text with its variables filled in. One without a value stays as it's written, and a value isn't read for more variables. */
 export function renderPrompt(text: string, values: Readonly<Record<string, string>>): string {
-  return text.replace(VARIABLE, (whole, name: string) => (Object.hasOwn(values, name) ? values[name]! : whole));
+  return text.replace(PROMPT_VARIABLE, (whole, name: string) => (Object.hasOwn(values, name) ? values[name]! : whole));
 }

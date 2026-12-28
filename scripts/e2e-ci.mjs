@@ -40,6 +40,7 @@ const SUITES = [
     ["mcp-runner", "mcp"],
     // These two put their own model on Ollama's port: AI_PROVIDER=ollama, and Ollama itself not running.
     ["werk-runner", "werk"],
+    ["evals-text", "evals-text"],
     ["data-summary-runner", "data-summary"],
     ["flow-runner", "flow"],
     ["pipelines-runner", "pipelines"],
