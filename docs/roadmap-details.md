@@ -3057,3 +3057,9 @@ A real cluster normally needs privileged containers. Those can't be given to cod
   - `"tools": ["gradle"]` in an older room.json now means the room's own. Pipelines run `gradle test`. sbt gets the proxy from `SBT_OPTS`: a Scala 3 project ran.
   - Servers need the new sandbox image.
   - **Tests:** `gradle` in `apps/runner/test` 15/15 (a Kotlin project with its tests, `./gradlew`, what stays closed, a changed checksum, installs off, and the same build in a sandbox of exactly 768 MB and one processor), `sandbox/image/tests/gradle_test.py`, `sandbox/agent/src/gradle.test.ts`, and `detect-app.test.ts`.
+- ✅ **The debugger leaves nothing behind** (2026-12-28), found by CI, whose machines are slower than this one:
+  - **Stop ends everything.** The debuggers were asked to end the program and closed a moment later, whether or not they'd got round to it. In a room with half a processor, whole trees of npm scripts stayed running, and gdb always left what a C program had started. Everything of a session now has a mark in its environment (`CC_DEBUG_SESSION`), which children get from their parents, and the runner ends whatever has it.
+  - **Every request is answered.** When "continue" took a program to its end, js-debug never answered, and the page waited for ever. The bridge (`sandbox/image/js-debug-bridge.mjs`) now answers for a process that's gone, and the runner for a session that's over.
+  - **C and C++ programs have an environment.** gdb starts a program with only the settings it's given, so there was no `HOME`, no `PATH` and nothing of the room's `.env`. They go to gdb itself now, and the program gets them from it.
+  - **The suite's Go and Java part** stopped at a mistake of its own, which CI, with only the base image, never reached.
+  - **Tests:** in `apps/runner/test`, `debug` 55/55 (what's left after Stop, in Python, C, Go and Java) and `debug-node` 29/29, which passed 8 times out of 8 in a room with half a processor (0 of 8 before).

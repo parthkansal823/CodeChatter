@@ -53,8 +53,9 @@ export function connect(name, mode) {
   client.next = (test, ms = 30_000) =>
     new Promise((done, fail) => {
       const waiter = { test, done };
+      const late = new Error(`timed out waiting (${name})`); // made here, so its stack says which step waited
       client.waiters.push(waiter);
-      setTimeout(() => (client.waiters.includes(waiter) ? fail(new Error(`timed out waiting (${name})`)) : null), ms);
+      setTimeout(() => (client.waiters.includes(waiter) ? fail(late) : null), ms);
     });
   client.cc = (command, args) => ws.send(JSON.stringify({ type: "cc", command, arguments: args }));
   client.request = (command, args) => {
@@ -66,9 +67,9 @@ export function connect(name, mode) {
   return client;
 }
 const docker = new Docker();
-/** A command in the room's sandbox, as the sandbox's own user; what it printed. Docker driver only. */
-export async function inSandbox(script) {
-  const exec = await docker.getContainer(`cc-${process.env.SANDBOX_NAMESPACE ?? "dev"}-room-${ROOM.toLowerCase()}`).exec({ Cmd: ["sh", "-c", script], AttachStdout: true, AttachStderr: true });
+/** A command in the room's sandbox, as the sandbox's own user, or as another (10001 is the one people's programs run as); what it printed. Docker driver only. */
+export async function inSandbox(script, user) {
+  const exec = await docker.getContainer(`cc-${process.env.SANDBOX_NAMESPACE ?? "dev"}-room-${ROOM.toLowerCase()}`).exec({ Cmd: ["sh", "-c", script], AttachStdout: true, AttachStderr: true, ...(user && { User: user }) });
   const stream = await exec.start({});
   const out = new PassThrough();
   let text = "";

@@ -19,6 +19,8 @@ const OWN = 1_000_000_000;
 const STARTERS = /^(npm|npx|pnpm|yarn|corepack|nodemon|npm-cli\.js|npx-cli\.js|cli\.[mc]?js) \[/;
 /** How long a process that carried on has to stop again (a step) before the room goes to another one that's paused. */
 const STEP_MS = 300;
+/** What asks a program to go on: if it goes on to its end, it did as asked. */
+const CARRY_ON = new Set(["continue", "next", "stepIn", "stepOut", "disconnect", "terminate"]);
 
 function reader(onMessage) {
   let buffer = Buffer.alloc(0);
@@ -191,6 +193,9 @@ let nextStop = null;
 
 function forget(process) {
   if (!processes.delete(process)) return;
+  // js-debug doesn't answer for a process that's gone, as when the program ends on "continue": whoever asked would wait for ever.
+  for (const message of process.asked.values()) answer(message, { success: CARRY_ON.has(message.command), message: "That process has ended." });
+  process.asked.clear();
   for (const [number, owner] of [...owners]) {
     if (owner.process !== process) continue;
     owners.delete(number);
@@ -227,7 +232,10 @@ function carriedOn(threadId, body = { threadId, allThreadsContinued: false }) {
 /** A process's message, for the runner. */
 function fromProcess(process, message) {
   const body = renumber(process, message.body);
-  if (message.type !== "event") return toRunner({ ...message, body });
+  if (message.type !== "event") {
+    process.asked.delete(message.request_seq);
+    return toRunner({ ...message, body });
+  }
   if (message.event === "stopped") return stopped(body);
   if (message.event === "continued") return carriedOn(body.threadId, body);
   if (message.event === "thread" && body.reason === "exited") carriedOn(body.threadId);
@@ -258,6 +266,8 @@ async function follow({ configuration = {}, request = "launch" }) {
     fromProcess(process, message);
   });
   process.index = nextIndex++;
+  /** The runner's requests it hasn't answered yet, by their number. */
+  process.asked = new Map();
   process.socket.on("close", () => forget(process));
   await process.request("initialize", initializeArgs);
   void process.request(request, configuration);
@@ -312,7 +322,9 @@ async function handle(message) {
   const { owner, args: theirs } = ownerOf(args);
   if (owner === null) return answer(message, { success: false, message: "That process has ended, or has moved on." });
   // With nothing to say whose it is (an expression while it runs), it's for the one the room is at, or the newest.
-  (owner ?? owners.get(shown)?.process ?? [...processes].at(-1)).send({ ...message, arguments: theirs });
+  const process = owner ?? owners.get(shown)?.process ?? [...processes].at(-1);
+  process.asked.set(message.seq, message);
+  process.send({ ...message, arguments: theirs });
 }
 
 process.stdin.on(

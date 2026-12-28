@@ -166,6 +166,17 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 1500));
   check("stopEndsEveryProcess", before === 1 && Number(await running()) === 0, `${before} before, ${await running()} after`);
 
+  // The same when the debugger doesn't get round to it, as on a slow machine: stopped in its tracks, it can't end anything itself.
+  const stuck = ana.next(isEvent("output", (b) => (b.output ?? "").includes("staying")), 60_000);
+  npm("stay");
+  await stuck;
+  const held = await inSandbox("pkill -STOP -f '[d]apDebugServer'; sleep 0.2; ps -eo stat,args | grep '[d]apDebugServer' | cut -c1; true", "10001");
+  ended = over();
+  ana.cc("stop");
+  await ended;
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  check("stopEndsThemWithoutTheDebugger", held.trim() === "T" && Number(await running()) === 0, `debugger ${held.trim()}, ${await running()} after`);
+
   // What can't run says why.
   const says = async (start) => {
     const why = ana.next(isEvent("output", (b) => b.category === "stderr" && /runtimeExecutable/.test(b.output ?? "")), 30_000);
@@ -185,6 +196,7 @@ try {
   check("onlyForNode", /are for JavaScript/.test(await refused({ path: `${dir}/x.py`, runtimeExecutable: "npm" })));
 } catch (error) {
   check("flowCompletes", false, error instanceof Error ? error.stack : String(error));
+  console.log(ana.seen.slice(-14).map((m) => `      ${JSON.stringify(m).slice(0, 260)}`).join("\n")); // what came last
 } finally {
   await finish([ana, ben], dir, Object.values(ids));
 }

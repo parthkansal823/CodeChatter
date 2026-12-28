@@ -9,9 +9,9 @@
 // file on its own with arguments, stopping at main.main; a package by its folder; a compile error. The sandbox is
 // restarted first, so it runs the image as built now. The test's files are removed.
 //   node --env-file=../../.env test/debug.e2e.mjs        (from apps/runner, with the dev stack running)
-import { createFileAtPath, toggleBreakpoint } from "@codechatter/workspace-model";
+import { clearBreakpoints, createFileAtPath, toggleBreakpoint } from "@codechatter/workspace-model";
 
-import { check, connect, doc, finish, isEvent, isSession, stateVector } from "./debug-room.mjs";
+import { check, connect, doc, finish, inSandbox, isEvent, isSession, stateVector } from "./debug-room.mjs";
 
 // Go and Delve come with the full image only.
 const GO = (process.env.SANDBOX_IMAGE ?? "").endsWith(":full");
@@ -28,7 +28,7 @@ doc.transact(() => {
   ids.sub = createFileAtPath(doc, `${dir}/sub/keep.txt`, "a folder to run in\n");
   ids.init = createFileAtPath(doc, `${dir}/pkg/__init__.py`, "");
   ids.hello = createFileAtPath(doc, `${dir}/pkg/hello.py`, 'print("module ok")\n');
-  ids.argv = createFileAtPath(doc, `${dir}/argv.c`, ["#include <stdio.h>", "int main(int argc, char **argv) {", '  printf("argc %d %s\\n", argc, argv[1]);', "  return 0;", "}", ""].join("\n"));
+  ids.argv = createFileAtPath(doc, `${dir}/argv.c`, ["#include <stdio.h>", "#include <stdlib.h>", "int main(int argc, char **argv) {", '  printf("argc %d %s %s %s %s\\n", argc, argv[1], getenv("MODE"), getenv("FROM_ENV"), getenv("HOME"));', "  return 0;", "}", ""].join("\n"));
   ids.js = createFileAtPath(doc, `${dir}/prog.js`, ["const x = 1;", "const y = x + 1;", 'console.log("js y is", y);', 'process.stdout.write("js done\\n");', ""].join("\n"));
   ids.ts = createFileAtPath(doc, `${dir}/prog.ts`, ["const n: number = 20;", "const total: number = n * 2 + 2;", 'console.log("ts total", total);', ""].join("\n"));
   ids.jsArgs = createFileAtPath(doc, `${dir}/args.js`, ['console.log("js args", process.argv[2], process.env.MODE, process.env.FROM_ENV);', ""].join("\n"));
@@ -145,14 +145,15 @@ try {
   check("module", (await modulePath.then(() => true, () => false)) && moduleOut.includes("module ok"), moduleOut.slice(-120));
 
   const cEntry = ana.next(isEvent("stopped"), 60_000);
-  ana.cc("start", { path: `${dir}/argv.c`, args: ["first"], stopOnEntry: true, stateVector: stateVector() });
+  ana.cc("start", { path: `${dir}/argv.c`, args: ["first"], env: { MODE: "it's dev" }, stopOnEntry: true, stateVector: stateVector() });
   const cEntryStop = await cEntry;
   const cEntryTop = (await ana.request("stackTrace", { threadId: cEntryStop.body.threadId })).body?.stackFrames?.[0];
   check("cStopOnEntry", cEntryTop?.name === "main", JSON.stringify(cEntryTop));
   const cArgsEnded = ana.next(isSession((s) => s === null));
   await ana.request("continue", { threadId: cEntryStop.body.threadId });
   await cArgsEnded;
-  check("cArgs", ana.seen.some(isEvent("output", (b) => (b.output ?? "").includes("argc 2 first"))));
+  // Its own settings, the room's .env beside it, and the sandbox's.
+  check("cArgsAndEnv", ana.seen.some(isEvent("output", (b) => (b.output ?? "").includes("argc 2 first it's dev yes /home/ccuser"))), ana.seen.filter(isEvent("output")).map((m) => m.body.output).join("").slice(-160));
 
   // JavaScript, with js-debug: its child session (the Node process) is the one that stops.
   toggleBreakpoint(doc, ids.js, 3);
@@ -265,6 +266,30 @@ try {
     const javaBadMessage = await javaBad.then((m) => m.body.output, () => "");
     await javaBadEnded.catch(() => {});
     check("javaCompileErrorExplained", /cannot find symbol/.test(javaBadMessage), javaBadMessage);
+  }
+
+  // Stop, in a program that never ends and in what it started: nothing of a person's is left running in the sandbox.
+  const FOREVER = {
+    "forever.py": 'import subprocess, time\nsubprocess.Popen(["sleep", "3000"])\nprint("staying py", flush=True)\nwhile True:\n    time.sleep(1)\n',
+    "forever.c": '#include <stdio.h>\n#include <unistd.h>\nint main(void) {\n  if (fork() == 0) { execlp("sleep", "sleep", "3000", (char *)0); }\n  printf("staying c\\n");\n  fflush(stdout);\n  for (;;) sleep(1);\n}\n',
+    ...(GO && {
+      "forever/forever.go": 'package main\n\nimport (\n\t"fmt"\n\t"os/exec"\n\t"time"\n)\n\nfunc main() {\n\t_ = exec.Command("sleep", "3000").Start()\n\tfmt.Println("staying go")\n\tfor {\n\t\ttime.Sleep(time.Second)\n\t}\n}\n',
+      "Forever.java": 'public class Forever {\n    public static void main(String[] args) throws Exception {\n        new ProcessBuilder("sleep", "3000").start();\n        System.out.println("staying java");\n        while (true) Thread.sleep(1000);\n    }\n}\n',
+    }),
+  };
+  const peoples = () => inSandbox("ps -eo user:20,args | grep '^ccuser' | cut -c21-140; true");
+  for (const [name, text] of Object.entries(FOREVER)) {
+    ids[name] = createFileAtPath(doc, `${dir}/${name}`, text);
+    const staying = ana.next(isEvent("output", (b) => (b.output ?? "").includes("staying")), 200_000);
+    ana.cc("start", { path: `${dir}/${name}`, stateVector: stateVector() });
+    await staying;
+    const during = await peoples();
+    const gone = ana.next(isSession((s) => s === null), 60_000);
+    ana.cc("stop");
+    await gone;
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const after = await peoples();
+    check(`stopEnds ${name}`, /sleep 3000/.test(during) && after === "", `left: ${after || "nothing"}`);
   }
 
   ana.cc("start", { path: "../etc/passwd" });

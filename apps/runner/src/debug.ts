@@ -10,7 +10,7 @@ import { Collector, ended } from "./databases.js";
 import { log, messageOf } from "./log.js";
 import { frame, LspFrames } from "./lsp.js";
 import { roomEnvFor } from "./dev-server.js";
-import { giveEnv, JAIL } from "./plans.js";
+import { giveEnv, JAIL, quote } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
 import { exitCodeOnceEnded } from "./sandbox.js";
 
@@ -32,6 +32,11 @@ type Debugger = {
   readySeconds?: number;
   /** The adapter's `launch` arguments: `file` is the source, `program` what was built from it. */
   launch: (start: StartOptions, at: { file: string | null; cwd: string; program: string; runtime: string | null }) => Record<string, unknown>;
+  /**
+   * The program gets the debugger's own environment, so the start's settings go to the debugger. Given any itself, even none, gdb starts the program
+   * with those and nothing else: no HOME, no PATH, nothing of the room's .env.
+   */
+  givesItsOwnEnv?: boolean;
   /** Stop on these exceptions (the adapter's filter names). */
   exceptions: string[];
   /** Where "stop on entry" stops, as a function breakpoint, for adapters whose own entry is before any source. */
@@ -270,7 +275,8 @@ export const DEBUGGERS: Record<string, Debugger> = {
     sources: /\.(c|h)$/i,
     compile: (file, out) => ["gcc", "-g", "-O0", "-std=c17", file, "-o", out, "-lm"],
     adapter: ["gdb", "-i=dap", "-q"],
-    launch: (start, at) => ({ program: at.program, args: start.args, cwd: at.cwd, env: start.env, stopAtBeginningOfMainSubprogram: start.stopOnEntry }),
+    givesItsOwnEnv: true,
+    launch: (start, at) => ({ program: at.program, args: start.args, cwd: at.cwd, stopAtBeginningOfMainSubprogram: start.stopOnEntry }),
     exceptions: [],
   },
   cpp: {
@@ -278,7 +284,8 @@ export const DEBUGGERS: Record<string, Debugger> = {
     sources: /\.(cc|cpp|cxx|c\+\+|h|hh|hpp|hxx)$/i,
     compile: (file, out) => ["g++", "-g", "-O0", "-std=c++20", file, "-o", out],
     adapter: ["gdb", "-i=dap", "-q"],
-    launch: (start, at) => ({ program: at.program, args: start.args, cwd: at.cwd, env: start.env, stopAtBeginningOfMainSubprogram: start.stopOnEntry }),
+    givesItsOwnEnv: true,
+    launch: (start, at) => ({ program: at.program, args: start.args, cwd: at.cwd, stopAtBeginningOfMainSubprogram: start.stopOnEntry }),
     exceptions: [],
   },
   go: {
@@ -408,6 +415,8 @@ export function debuggerFor(path: string): string | null {
 const WATCH = new Set(["threads", "stackTrace", "scopes", "variables", "source", "exceptionInfo", "loadedSources"]);
 /** What people who can run code can ask too: moving it, and running code in it. */
 const DRIVE = new Set([...WATCH, "continue", "next", "stepIn", "stepOut", "pause", "evaluate", "setVariable", "setExpression", "completions", "stepBack", "goto"]);
+/** What asks a program to go on. */
+const CARRY_ON = new Set(["continue", "next", "stepIn", "stepOut"]);
 /** Events nobody in the room needs (the adapter's own bookkeeping). */
 const QUIET_EVENTS = new Set(["module", "loadedSource", "debugpySockets", "debugpyWaitingForServer", "process"]);
 
@@ -529,8 +538,8 @@ class DebugSession {
   /** The adapter's stderr, last part kept: shown only if it ends before it's ready. */
   private readonly adapterErrors = new Collector(16 * 1024);
   private seq = 1;
-  /** Requests waiting for their answer: the runner's own, or a person's (their socket and their seq). */
-  private readonly pending = new Map<number, ((message: Dap) => void) | { ws: WebSocket; seq: number }>();
+  /** Requests waiting for their answer: the runner's own, or a person's (their socket and their request). */
+  private readonly pending = new Map<number, ((message: Dap) => void) | { ws: WebSocket; asked: Dap }>();
   private readonly waiting: Array<{ event: string; done: (message: Dap) => void }> = [];
   private readonly id = randomUUID().slice(0, 8);
   private stopping = false;
@@ -548,6 +557,11 @@ class DebugSession {
     this.debuggerInfo = DEBUGGERS[language]!;
     const path = options.module ? `python -m ${options.module}` : (options.path ?? [options.runtimeExecutable, ...options.runtimeArgs, ...options.args].join(" ").slice(0, 200));
     this.info = { language, path, name: options.name ?? null, startedBy, state: "starting", stopped: null, capabilities: null };
+  }
+
+  /** A setting everything of this session has: the debugger, the program, and whatever that starts, as each gets its parent's. */
+  private get mark() {
+    return `CC_DEBUG_SESSION=${this.id}`;
   }
 
   private get pidFile() {
@@ -657,8 +671,9 @@ class DebugSession {
   private async launchAdapter(cwd: string, file: string | null): Promise<void> {
     const adapter = typeof this.debuggerInfo.adapter === "function" ? this.debuggerInfo.adapter(file) : this.debuggerInfo.adapter;
     // The program gets its settings from the debugger, which has them from here: the room's .env, as Run gives it. launch.json's own come on top.
-    const env = giveEnv(roomEnvFor(this.room, this.options.path ?? ""));
-    const script = `umask 002; echo $$ > ${this.pidFile}; ${env}cd "$1"; shift; exec "$@"`;
+    const own = this.debuggerInfo.givesItsOwnEnv ? Object.entries(this.options.env).map(([name, value]) => `export ${name}=${quote(value.replace(/\0/g, ""))}; `).join("") : "";
+    const env = giveEnv(roomEnvFor(this.room, this.options.path ?? "")) + own;
+    const script = `umask 002; echo $$ > ${this.pidFile}; export ${this.mark}; ${env}cd "$1"; shift; exec "$@"`;
     const handle = await this.room.sandbox.exec([JAIL, "sh", "-c", script, "cc-debug", cwd, ...adapter], { tty: false, stdin: true });
     this.stream = handle.stream;
     const stdout = new PassThrough();
@@ -690,7 +705,7 @@ class DebugSession {
   /** A person's request, under the runner's own numbering; the answer goes back to them with theirs. */
   forward(ws: WebSocket, message: Dap): void {
     const seq = this.seq++;
-    this.pending.set(seq, { ws, seq: message.seq! });
+    this.pending.set(seq, { ws, asked: message });
     this.write({ ...message, seq });
   }
 
@@ -705,7 +720,7 @@ class DebugSession {
       const waiter = this.pending.get(message.request_seq);
       this.pending.delete(message.request_seq);
       if (typeof waiter === "function") waiter(message);
-      else if (waiter) this.hooks.send(waiter.ws, { ...message, request_seq: waiter.seq });
+      else if (waiter) this.hooks.send(waiter.ws, { ...message, request_seq: waiter.asked.seq });
       return;
     }
     if (message.type === "request") {
@@ -781,14 +796,17 @@ class DebugSession {
     this.unwatch = () => map.unobserveDeep(handler as Parameters<typeof map.observeDeep>[0]);
   }
 
-  /** End the session: ask the adapter to end the program, then make sure. */
+  /**
+   * End the session: ask the adapter to end the program, then make sure. The adapter may not get round to it on a busy machine, and most of them
+   * end the program and leave what it started, so everything with the session's mark goes, whoever its parent is by now.
+   */
   stop(): void {
     if (this.stopping) return;
     this.stopping = true;
     this.unwatch?.();
     this.write({ seq: this.seq++, type: "request", command: "disconnect", arguments: { terminateDebuggee: true } });
     void this.room.sandbox
-      .exec(["sh", "-c", `sleep 1; kill "$(cat ${this.pidFile})" 2>/dev/null; rm -rf ${this.pidFile} /tmp/cc-debug-${this.id}; true`], { tty: false })
+      .exec(["sh", "-c", `sleep 1; kill "$(cat ${this.pidFile})" 2>/dev/null; for pass in 1 2; do sleep 0.1; for one in /proc/[0-9]*; do grep -qzx ${this.mark} "$one/environ" 2>/dev/null && kill -KILL "\${one#/proc/}" 2>/dev/null; done; done; rm -rf ${this.pidFile} /tmp/cc-debug-${this.id}; true`], { tty: false })
       .then((killer) => killer.stream.resume())
       .catch((error: unknown) => log.warn(`debugger: stopping it failed: ${messageOf(error)}`))
       .finally(() => {
@@ -804,7 +822,12 @@ class DebugSession {
     const why = this.adapterErrors.text().trim().split("\n").slice(-6).join("\n");
     if (this.info.state === "starting" && !this.stopping && why) this.output("stderr", `${this.debuggerInfo.name} stopped:\n${why}\n`);
     this.unwatch?.();
-    for (const waiter of this.pending.values()) if (typeof waiter === "function") waiter({ type: "response", success: false, message: "The debugger stopped." });
+    // Nobody is left waiting for an answer that won't come. A program asked to go on that went on to its end did as asked.
+    const stopped = { type: "response", success: false, message: "The debugger stopped." };
+    for (const waiter of this.pending.values()) {
+      if (typeof waiter === "function") waiter(stopped);
+      else this.hooks.send(waiter.ws, { ...stopped, request_seq: waiter.asked.seq, command: waiter.asked.command, ...(CARRY_ON.has(waiter.asked.command ?? "") && { success: true, message: undefined }) });
+    }
     this.pending.clear();
     for (const waiter of this.waiting.splice(0)) waiter.done({ type: "event", event: waiter.event });
     this.hooks.ended();
