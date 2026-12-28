@@ -32,7 +32,7 @@ const fromContainer = (url) => (linux ? url : url.replace(/\/\/(?:localhost|127\
 
 function docker(args) {
   return new Promise((done, fail) => {
-    const child = spawn("docker", ["run", "--rm", ...NETWORK, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("docker", ["run", "--rm", "--quiet", ...NETWORK, ...args], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (chunk) => (out += chunk));
     child.stderr.on("data", (chunk) => (out += chunk));
@@ -121,7 +121,8 @@ async function zap(origin, requests, jobs) {
       ],
     };
     writeFileSync(join(folder, "plan.yaml"), JSON.stringify(plan)); // JSON is YAML too
-    const { out } = await docker(["-v", `${folder}:/zap/wrk:rw`, IMAGE.zap, "zap.sh", "-cmd", "-silent", "-autorun", "/zap/wrk/plan.yaml"]);
+    // ZAP opens a proxy of its own even so. Its usual port is 8080, which is the app's where they share a network.
+    const { out } = await docker(["-v", `${folder}:/zap/wrk:rw`, IMAGE.zap, "zap.sh", "-host", "127.0.0.1", "-port", "18099", "-cmd", "-silent", "-autorun", "/zap/wrk/plan.yaml"]);
     let found;
     try {
       found = JSON.parse(readFileSync(join(folder, "report.json"), "utf8"));
