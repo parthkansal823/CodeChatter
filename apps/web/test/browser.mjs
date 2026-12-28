@@ -79,6 +79,12 @@ export function queryEditor(page) {
   };
 }
 
+/** Once what's fading or sliding in has finished: halfway through, text is paler than it ends up. What never ends (a spinner) isn't waited for. */
+export const still = (page) => page.evaluate(() => {
+  const ending = document.getAnimations().filter((one) => one.effect?.getTiming().iterations !== Infinity);
+  return Promise.race([Promise.allSettled(ending.map((one) => one.finished)), new Promise((done) => setTimeout(done, 3_000))]).then(() => undefined);
+});
+
 export async function launch({ args = [] } = {}) {
   const browser = await chromium.launch({ channel: "msedge", headless: process.env.HEADED !== "1", args });
   // A page that crashes says only "Target crashed" to Playwright. The browser knows how it ended.

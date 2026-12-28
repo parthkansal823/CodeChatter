@@ -923,6 +923,7 @@ What's left is in `docs/pending.md` under step 11.
     - in `pipeline.py`: an id with a new line after it passed, a NUL in a command and `retry: 1.5` ended the run halfway, and `.env` values were trimmed by other rules than Run's.
   - **Also:** GitHub's actions pinned to commits, npm packages three days old at least, packages from odd places refused, and `AGENT_RATE_LIMIT` as a setting.
   - **Found while running the rest again:** deleting a file from the keyboard in Files lost the keyboard's place; it now goes to the row that takes its place (`files` 10/10).
+  - **From GitHub's slower machines:** a published page's pictures stayed open for up to 10 seconds after the page was taken back or its organisation closed public pages; now they close with it. Three tests looked too early or wrote a page in halves, and CI waits for collab before it starts.
   - **Not used:** PIT and jqwik are for Java, which the project doesn't have.
   - **In CI:** scans in the `security` job; a fifth end-to-end machine for the running app; mutation tests on Sundays (`mutation.yml`).
 

@@ -12,7 +12,7 @@ import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/pro
 import { io } from "socket.io-client";
 import * as Y from "yjs";
 
-import { BASE, check, finish, launch, openApp, sleep } from "./browser.mjs";
+import { BASE, check, finish, launch, openApp, sleep, still } from "./browser.mjs";
 
 const WebSocket = createRequire(new URL("../../collab/package.json", import.meta.url))("ws");
 const store = new URL("../../../node_modules/.pnpm/", import.meta.url);
@@ -46,6 +46,7 @@ const barriers = [];
 /** Looks at what's on the screen now: axe's rules, and a screenshot when they're asked for. */
 const shot = async (who, name) => {
   if (process.env.SHOTS) await who.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  await still(who);
   await who.evaluate(axe);
   const found = await who.evaluate(async () => {
     const include = document.querySelector("[role=dialog]") ? "[role=dialog]" : "main[aria-label=Docs]";

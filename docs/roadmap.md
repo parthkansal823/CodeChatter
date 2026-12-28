@@ -32,7 +32,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
-| 28 Dec | Eleven more tools check the project: made-up inputs, scans of the code, its packages and every commit, attacks on the running app, many people at once, and checks of the tests themselves. They found 15 mistakes, all fixed ([testing.md](testing.md)) |
+| 28 Dec | Eleven more tools check the project: made-up inputs, scans of the code, its packages and every commit, attacks on the running app, many people at once, and checks of the tests themselves. They found 16 mistakes, all fixed ([testing.md](testing.md)) |
 | 28 Dec | Docs has diagrams (Mermaid), formulas, pictures and code that runs in the sandbox, and pages come in and go out as Markdown |
 | 28 Dec | Formulas are drawn everywhere they're written: Docs, a README's preview, interview questions and notebooks |
 | 28 Dec | Git in the sandbox works with repositories in folders too: a room with `web/` and `api/` as two repositories has each one's changes, branches and history |

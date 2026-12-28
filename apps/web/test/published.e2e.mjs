@@ -9,7 +9,7 @@ import { createBinaryFileAtPath } from "@codechatter/workspace-model";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import * as Y from "yjs";
 
-import { BASE, check, finish, launch, openApp, sleep } from "./browser.mjs";
+import { BASE, check, finish, launch, openApp, sleep, still } from "./browser.mjs";
 
 const WebSocket = createRequire(new URL("../../collab/package.json", import.meta.url))("ws");
 const store = new URL("../../../node_modules/.pnpm/", import.meta.url);
@@ -26,6 +26,7 @@ let owner;
 let call;
 const shot = async (who, name) => {
   if (process.env.SHOTS) await who.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
+  await still(who);
   await who.evaluate(axe);
   const found = await who.evaluate(async () => {
     // A popover that's still fading in has fainter text than it will have.
@@ -40,8 +41,9 @@ const until = async (what, most = 15_000) => {
   for (const stop = Date.now() + most; Date.now() < stop; await sleep(250)) if (await what()) return true;
   return false;
 };
-/** Blocks as the editor keeps them: a string, [text, marks], or { node, attrs, of }. */
-function write(parent, nodes) {
+/** Blocks as the editor keeps them: a string, [text, marks], or { node, attrs, of }. All at once: an open editor takes out a list that has nothing in it yet. */
+const write = (parent, nodes) => parent.doc.transact(() => put(parent, nodes));
+function put(parent, nodes) {
   for (const node of nodes) {
     if (typeof node === "string" || Array.isArray(node)) {
       const text = new Y.XmlText();
@@ -52,7 +54,7 @@ function write(parent, nodes) {
     const element = new Y.XmlElement(node.node);
     parent.push([element]);
     for (const [key, value] of Object.entries(node.attrs ?? {})) element.setAttribute(key, value);
-    write(element, node.of ?? []);
+    put(element, node.of ?? []);
   }
 }
 const say = (...of) => ({ node: "paragraph", of });

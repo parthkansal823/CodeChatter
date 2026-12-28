@@ -103,8 +103,9 @@ jobs:
           nohup pnpm dev > e2e-dev.log 2>&1 &
           for attempt in $(seq 1 120); do
             if curl -fsS -m 10 -o /dev/null http://localhost:8080/api/healthz \
+              && curl -fsS -m 10 -o /dev/null http://127.0.0.1:4100 \
               && curl -fsS -m 10 -o /dev/null http://127.0.0.1:4200/healthz; then
-              echo "API and runner answered after about $((attempt * 5)) seconds"
+              echo "API, collab and runner answered after about $((attempt * 5)) seconds"
               exit 0
             fi
             sleep 5

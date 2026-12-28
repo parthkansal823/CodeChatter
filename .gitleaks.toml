@@ -4,6 +4,10 @@
 useDefault = true
 
 [[allowlists]]
+description = "The tests of finding keys in what people write: every key in them is made up"
+paths = ['''^packages/contracts/src/secrets(-edges)?\.test\.ts$''']
+
+[[allowlists]]
 description = "The token for the development metrics, which is in .env.example and only opens ports on this machine"
 regexTarget = "line"
 regexes = ['''codechatter-dev-metrics''']

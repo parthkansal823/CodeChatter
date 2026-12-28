@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
-import { BASE, check, finish, launch, openApp, sleep } from "./browser.mjs";
+import { BASE, check, finish, launch, openApp, sleep, still } from "./browser.mjs";
 
 const store = new URL("../../../node_modules/.pnpm/", import.meta.url);
 const axe = readFileSync(new URL(`${readdirSync(store).find((name) => name.startsWith("axe-core@"))}/node_modules/axe-core/axe.min.js`, store), "utf8");
@@ -81,6 +81,7 @@ const barriers = [];
 /** Looks at what's on the screen now: axe's rules, and a screenshot when they're asked for. */
 const shot = async (who, name) => {
   if (process.env.SHOTS) await who.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  await still(who);
   await who.evaluate(axe);
   const found = await who.evaluate(async () => {
     const include = document.querySelector("[role=dialog]") ? "[role=dialog]" : "[data-own-run-key]";
