@@ -7,6 +7,7 @@ import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import * as Y from "yjs";
 
 import type { CollabContext } from "./access.js";
+import { collabStoreFailures } from "./metrics.js";
 
 /** Puts what's saved of a document into `doc`. False if nothing ever was. */
 export async function loadInto({ db, vault }: DbHandle, doc: Y.Doc, docName: string): Promise<boolean> {
@@ -21,10 +22,13 @@ export async function loadInto({ db, vault }: DbHandle, doc: Y.Doc, docName: str
   return Boolean(snap) || rows.length > 0;
 }
 
+/** How long a database that didn't take something is left alone. */
+const RETRY_MS = 2_000;
+
 /**
  * Postgres persistence, as proven in spike S3b (ADR 0005):
  *  - onChange appends each locally originated update to doc_updates, buffered
- *    and flushed every 100 ms. Updates relayed from another instance carry
+ *    and flushed every 100 ms, or kept until the database takes them. Updates relayed from another instance carry
  *    origin {source:"redis"} and are logged by the instance they came from.
  *  - onStoreDocument appends whatever this replica holds beyond what it has
  *    persisted, so a crash of the originating instance loses nothing.
@@ -41,14 +45,43 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
   const pending = new Map<string, Array<{ update: Uint8Array; userId: string | null }>>();
   const persistedSV = new Map<string, Uint8Array>();
 
-  async function flush() {
-    const rows = [...pending].flatMap(([docName, updates]) =>
-      updates.map(({ update, userId }) => ({ docName, origin: instance, userId, update: vault.sealBytes("doc", docName, update) })),
-    );
-    pending.clear();
-    if (rows.length) await db.insert(schema.docUpdates).values(rows);
+  /** Writes down what these documents have waiting. What the database doesn't take waits on, in its order, before what came meanwhile. */
+  async function write(docNames: string[]) {
+    const batch = docNames.flatMap((docName) => {
+      const updates = pending.get(docName);
+      return updates?.length ? [{ docName, updates }] : [];
+    });
+    if (!batch.length) return;
+    for (const { docName } of batch) pending.delete(docName);
+    try {
+      await db.insert(schema.docUpdates).values(batch.flatMap(({ docName, updates }) =>
+        updates.map(({ update, userId }) => ({ docName, origin: instance, userId, update: vault.sealBytes("doc", docName, update) })),
+      ));
+    } catch (error) {
+      for (const { docName, updates } of batch) pending.set(docName, [...updates, ...(pending.get(docName) ?? [])]);
+      throw error;
+    }
   }
-  const timer = setInterval(() => void flush().catch((e) => console.error("[collab] flush failed", e)), 100);
+
+  /** All of them at once; when that fails, each by itself, so that one document's trouble isn't everyone's. */
+  async function flush() {
+    const all = [...pending.keys()];
+    if (all.length < 2) return write(all);
+    await write(all).catch(async () => {
+      const failed = (await Promise.allSettled(all.map((docName) => write([docName])))).find((one) => one.status === "rejected");
+      if (failed) throw failed.reason;
+    });
+  }
+
+  let retryAt = 0;
+  const timer = setInterval(() => {
+    if (Date.now() < retryAt) return;
+    void flush().catch((e) => {
+      retryAt = Date.now() + RETRY_MS;
+      collabStoreFailures.inc();
+      console.error("[collab] flush failed, and will be tried again", e);
+    });
+  }, 100);
   timer.unref();
 
   async function seedIfEmpty(doc: Y.Doc, docName: string) {
@@ -112,6 +145,26 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
     return !(await db.query.rooms.findFirst({ where: eq(schema.rooms.id, roomId), columns: { id: true } }));
   }
 
+  async function store({ documentName, document }: onStoreDocumentPayload) {
+    await write([documentName]);
+    // The room was deleted while this was open. Keep nothing: not this copy, and not what flush just wrote.
+    if (await isDeleted(documentName)) {
+      await db.delete(schema.docUpdates).where(eq(schema.docUpdates.docName, documentName));
+      await db.delete(schema.docSnapshots).where(eq(schema.docSnapshots.docName, documentName));
+      return;
+    }
+    const known = persistedSV.get(documentName);
+    // Taken together: what's typed while this is being written is the next one's.
+    const held = Y.encodeStateVector(document);
+    const missing = known ? Y.encodeStateAsUpdate(document, known) : Y.encodeStateAsUpdate(document);
+    // An empty diff encodes to 2 bytes (no structs, empty delete set).
+    if (missing.length > 2) {
+      await db.insert(schema.docUpdates).values({ docName: documentName, origin: `${instance}:store`, update: vault.sealBytes("doc", documentName, missing) });
+    }
+    persistedSV.set(documentName, held);
+    await compact(documentName);
+  }
+
   return {
     extensionName: "pg-persistence",
 
@@ -128,22 +181,13 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       pending.get(documentName)!.push({ update, userId: context?.userId ?? null });
     },
 
-    async onStoreDocument({ documentName, document }: onStoreDocumentPayload) {
-      await flush();
-      // The room was deleted while this was open. Keep nothing: not this copy, and not what flush just wrote.
-      if (await isDeleted(documentName)) {
-        await db.delete(schema.docUpdates).where(eq(schema.docUpdates.docName, documentName));
-        await db.delete(schema.docSnapshots).where(eq(schema.docSnapshots.docName, documentName));
-        return;
+    async onStoreDocument(payload: onStoreDocumentPayload) {
+      try {
+        await store(payload);
+      } catch (error) {
+        collabStoreFailures.inc();
+        throw error;
       }
-      const known = persistedSV.get(documentName);
-      const missing = known ? Y.encodeStateAsUpdate(document, known) : Y.encodeStateAsUpdate(document);
-      // An empty diff encodes to 2 bytes (no structs, empty delete set).
-      if (missing.length > 2) {
-        await db.insert(schema.docUpdates).values({ docName: documentName, origin: `${instance}:store`, update: vault.sealBytes("doc", documentName, missing) });
-      }
-      persistedSV.set(documentName, Y.encodeStateVector(document));
-      await compact(documentName);
     },
 
     async afterUnloadDocument({ documentName }) {

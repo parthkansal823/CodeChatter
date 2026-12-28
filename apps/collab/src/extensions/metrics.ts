@@ -41,6 +41,12 @@ export const collabStoreDurationSeconds = new Histogram({
   registers: [metricsRegistry],
 });
 
+export const collabStoreFailures = new Counter({
+  name: "codechatter_collab_store_failures_total",
+  help: "Times what people wrote couldn't be put in the database. It's tried again every few seconds until it's in.",
+  registers: [metricsRegistry],
+});
+
 /** Direct scrapes only: Caddy adds forwarding headers when proxying /collab/metrics. */
 export function hasForwardingHeaders(request: IncomingMessage): boolean {
   return Object.keys(request.headers).some((name) => {
