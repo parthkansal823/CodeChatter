@@ -1,0 +1,70 @@
+# How good the unit tests are: changes the code in thousands of small ways and sees whether a test fails (docs/ci.md).
+# It says nothing new about a push, so it runs every Sunday and when someone asks.
+name: Mutation tests
+
+on:
+  schedule:
+    - cron: "30 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  typescript:
+    name: ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ["@codechatter/contracts", "@codechatter/api"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up pnpm from package.json
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - name: Set up Node.js 24 and the pnpm cache
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Build the shared packages
+        run: pnpm turbo run build --filter='./packages/*'
+      - name: Change the code, and see what the tests notice
+        run: pnpm --filter "${{ matrix.package }}" test:mutation
+
+  python:
+    name: The sandbox's Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build the sandbox's base image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./sandbox
+          file: sandbox/image/Dockerfile
+          target: base
+          load: true
+          tags: codechatter-sandbox:dev
+          cache-from: type=gha,scope=ci-sandbox-base
+      - name: Change the code, and see what the tests notice
+        run: node scripts/test-python.mjs --mutants

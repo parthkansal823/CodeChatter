@@ -12,12 +12,16 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:mutation": "stryker run"
   },
   "dependencies": { "zod": "4.6.7" },
   "devDependencies": {
     "@codechatter/config": "workspace:*",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^24",
+    "fast-check": "5.0.1",
     "typescript": "6.0.3",
     "vitest": "5.0.5"
   }

@@ -1,0 +1,23 @@
+# What Schemathesis (running-app.mjs) sends to the public REST API: made-up requests for each operation, in a throwaway room.
+headers = { Authorization = "Bearer ${TOKEN}" }
+workers = 4
+
+[parameters]
+"path.room" = "${ROOM}"
+
+[generation]
+max-examples = 40
+
+[phases.stateful]
+enabled = false
+
+# TRACE isn't a route here, and answers 404 like any other address that isn't.
+[checks]
+unsupported_method.enabled = false
+
+# The same file twice in one change is refused, and a schema has no way to say so.
+[[operations]]
+include-name = "POST /rooms/{room}/files/change"
+checks.positive_data_acceptance.expected-statuses = [200, 400, 403, 404, 409, 413, 429]
+# Over 1 MB it's refused before anything in it is read.
+checks.negative_data_rejection.expected-statuses = [400, 401, 403, 404, 409, 413, 415, 429]

@@ -76,3 +76,6 @@ e2e-logs/
 # Load test output (apps/collab/test/load.mjs)
 apps/collab/test/load-report.json
 apps/collab/load-*.log
+
+# Mutation testing (stryker.config.mjs)
+.stryker-tmp/

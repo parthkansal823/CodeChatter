@@ -378,6 +378,13 @@ try {
     await page.getByRole("button", { name: "Close API Studio", exact: true }).click();
     const auditFiles = page.getByRole("tree", { name: "Files" });
     for (const [name, text] of [[`a11y_refs_${theme}.bib`, "@book{knuth, title = {The TeXbook}, author = {Knuth, Donald E.}, year = {1984}, publisher = {Addison-Wesley}}"], [`a11y_paper_${theme}.tex`, "\\documentclass{article}\\begin{document}Hello.\\end{document}"]]) {
+      // Left by runs that stopped halfway. Several of one name are told apart by a number, and each takes the name of the one before it.
+      const left = auditFiles.getByRole("treeitem", { name: new RegExp(`^${name.replace(".", "\\.")}`) });
+      for (let tries = 0; tries < 20 && (await left.count()); tries += 1) {
+        await left.first().focus();
+        await page.keyboard.press("Delete");
+        await sleep(400);
+      }
       await page.getByRole("button", { name: "New file" }).click();
       await page.getByPlaceholder("name.ext").fill(name);
       await page.getByPlaceholder("name.ext").press("Enter");

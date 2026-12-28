@@ -27,6 +27,7 @@
 - [Architecture](architecture.md): the parts and how they work together
 - [Code map](code-map/README.md): every file, made from the code
 - [Decisions](adr/): why it's built this way
+- [Testing and security checks](testing.md): what checks the code, and how to run it
 - [Continuous integration](ci.md): what runs on GitHub
 
 **The project**

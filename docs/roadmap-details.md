@@ -905,6 +905,26 @@ What's left is in `docs/pending.md` under step 11.
   - The AI's pictures are links (`ai-markdown.tsx`), the password reset's limit is on the address Better Auth really has (`packages/auth/src/index.ts`), and the Helm chart's edge keeps `/api/internal` in, as Compose's does.
   - Tests: `apps/api/test/upgrades.e2e.mjs` 34/34 (an API, a collab server and a runner of its own), `preview-paths.e2e.mjs` 17/17, `route-access.e2e.mjs` 17/17 (now with other websites' pages), `api-limits.e2e.mjs` 14/14, `apps/web/test/ai-summary-chat.e2e.mjs` 15/15, and unit tests for the paths.
   - The packages' published problems were looked up with osv-scanner; the updates wait for the owner (`docs/pending.md`).
+- ✅ **Testing and security tools** (2026-12-28), the owner's two lists. How to run each: [testing.md](testing.md).
+  - **Made-up inputs:** fast-check in `packages/contracts`, `packages/workspace-model`, `apps/api` and `apps/runner` (`made-up.test.ts`); Hypothesis for the sandbox's Python (`sandbox/image/tests`), which also reads each made-up `.env` with Run's own reader and compares.
+  - **Scanners** (`scripts/security/scan.mjs`): Gitleaks over every commit, OSV-Scanner on every lockfile, pip-audit on the sandbox's Python, Semgrep on the code. What's known and fine is in `accepted.mjs`, each with its reason.
+  - **The running app** (`scripts/security/running-app.mjs`): Schemathesis on the REST API, OWASP ZAP looking at 44 pages and attacking 14 requests, and k6 with 40 people, after which the script counts what's really there.
+  - **Rights:** `apps/api/test/room-rights.e2e.mjs` lists which right each of a room's 137 routes asks for. It starts the API with the rights check answering with its question instead of a verdict (`stop-at-rights.mjs`), so a route that asks nothing shows.
+  - **Real dependencies:** Testcontainers gives `apps/api/src/containers/database.container.test.ts` a Postgres and a Valkey of its own.
+  - **Checking the tests:** Stryker on what decides rights, limits and secrets (contracts 74% → 88%, API 75% → 87%), mutmut on `pipeline.py` (93%, with the 23 plain tests it didn't have before). Under 85% fails.
+  - **Mistakes found and fixed:**
+    - a glob such as `*a*a*a*b` for which files start a flow held the API for seconds: `globs.ts` follows a name through the pattern once;
+    - two folders moved into each other at once vanished from the tree, and a node written by a program with no name or half a character broke it (`model.ts`);
+    - bodies that are too big, broken or in an unknown encoding, and text with a NUL, were 500s (`problem.filter.ts`);
+    - twelve requests at once turned one flow on twelve times, and could pass the limits on variables and connections: the limit is now checked in the UPDATE itself (`addSettingEntry`);
+    - the REST API's description left out 409, 413 and 503, and allowed paths the API refuses;
+    - the API relied on the web server in front for `X-Content-Type-Options`;
+    - Edit fields took a field called `__proto__`; a pasted cURL command lost a backslash and new line inside quotes; a picture's address broke on half a character;
+    - in `pipeline.py`: an id with a new line after it passed, a NUL in a command and `retry: 1.5` ended the run halfway, and `.env` values were trimmed by other rules than Run's.
+  - **Also:** GitHub's actions pinned to commits, npm packages three days old at least, packages from odd places refused, and `AGENT_RATE_LIMIT` as a setting.
+  - **Found while running the rest again:** deleting a file from the keyboard in Files lost the keyboard's place; it now goes to the row that takes its place (`files` 10/10).
+  - **Not used:** PIT and jqwik are for Java, which the project doesn't have.
+  - **In CI:** scans in the `security` job; a fifth end-to-end machine for the running app; mutation tests on Sundays (`mutation.yml`).
 
 ## 11. Advanced features ⬜
 

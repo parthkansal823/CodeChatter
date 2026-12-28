@@ -15,16 +15,15 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- More kinds of testing and security checks for this project (the first item below). Gitleaks, OSV-Scanner and Semgrep have had their first run.
+- Security for the AI (the first item below).
 
 **Next, in this order**
-1. **More kinds of testing and security checks** for this project: fuzzing the API, scanning the code, its packages and every old commit, attacking the running app, many people at once, made-up inputs, and checking the tests themselves.
-2. **Security for the AI:** tests that try to trick it (hidden instructions in a file, a page or a tool's answer), and what the agent may do after reading something from outside.
-3. **Security events and monitoring:** one page of what a security team watches, with alerts, sent on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
-4. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
-5. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
-6. The other improvements in [pending.md](pending.md), one at a time.
-7. At the very end, a video explaining every feature (step 12).
+1. **Security for the AI:** tests that try to trick it (hidden instructions in a file, a page or a tool's answer), and what the agent may do after reading something from outside.
+2. **Security events and monitoring:** one page of what a security team watches, with alerts, sent on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
+3. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
+4. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
+5. The other improvements in [pending.md](pending.md), one at a time.
+6. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - Choosing hosting, and legal advice before real candidates are recorded.
@@ -33,6 +32,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Eleven more tools check the project: made-up inputs, scans of the code, its packages and every commit, attacks on the running app, many people at once, and checks of the tests themselves. They found 15 mistakes, all fixed ([testing.md](testing.md)) |
 | 28 Dec | Docs has diagrams (Mermaid), formulas, pictures and code that runs in the sandbox, and pages come in and go out as Markdown |
 | 28 Dec | Formulas are drawn everywhere they're written: Docs, a README's preview, interview questions and notebooks |
 | 28 Dec | Git in the sandbox works with repositories in folders too: a room with `web/` and `api/` as two repositories has each one's changes, branches and history |
@@ -229,6 +229,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - 🟡 Operations: Prometheus metrics, Grafana and nightly backups ✅; traces ⬜
 - ✅ GitHub Actions CI: lint, types, tests, image builds, vulnerability scan (green on GitHub)
 - 🟡 End-to-end tests in CI: green on GitHub when last read (2026-11-06, 39 suites). Many more have been added since, and that run hasn't been read yet
+- ✅ Testing and security checks: made-up inputs, API fuzzing, scans of code, packages and every commit, attacks on the running app, load with the data counted, and mutation tests ([how to run them](testing.md))
 - ✅ Browser security: a nonce-based security policy, previews in a sandboxed frame, access that really ends when a room goes private or is deleted
 - ✅ Accessibility: no axe violations across the app; Lighthouse 90+ on the marketing page
 - ✅ Limits on the whole API, per person and per address; a test that tries every API route as a stranger, an outsider and a viewer

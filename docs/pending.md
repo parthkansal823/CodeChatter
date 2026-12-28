@@ -10,48 +10,37 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-28)
 
-- More kinds of testing and security checks (item 2 below): each tool's first run, fixing what it finds, then a command and CI for it.
+- Security for the AI (item 2 below).
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. More kinds of testing and security checks for this project, each run by a command and in CI (the owner's lists, 2026-12-28). There already: browser flows (Playwright), `pnpm audit`, and Trivy on the repository and its images.
-   - ⬜ **API fuzzing** (Schemathesis): the REST API against its own OpenAPI description, for crashes and answers that don't match it;
-   - ⬜ **Code scan** (Semgrep): injection, insecure patterns, secrets in the code;
-   - ⬜ **Secrets in every commit** (Gitleaks), old ones too;
-   - ⬜ **Dependencies** (OSV-Scanner for the lockfile, pip-audit for the sandbox image's Python);
-   - ⬜ **The running app** (OWASP ZAP): XSS, missing headers, injection;
-   - ⬜ **A review for what tools miss**, such as a route that forgets to ask who's calling (`route-access` checks that strangers are refused everywhere; roles inside a room need the same);
-   - ⬜ **Load and races** (k6): the API under many people at once, with the data checked afterwards. The live documents have a load test (`apps/collab/test/load.mjs`);
-   - ⬜ **Edge cases** (fast-check): made-up inputs for what reads or merges other people's: paths, Markdown, Yjs trees, permissions, git's output, secrets;
-   - ⬜ **Test quality** (Stryker): which tests would pass with the code broken, starting with permissions, limits and the secret shield;
-   - ⬜ **Real dependencies** (Testcontainers): the API's queries on a real Postgres and Valkey of their own.
-3. **Security for the AI** (the owner's request, 2026-12-28). There already: keys never reach a model (ADR 0012), the agent's own limits and Undo all, budgets, and a trace of each call.
+2. **Security for the AI** (the owner's request, 2026-12-28). There already: keys never reach a model (ADR 0012), the agent's own limits and Undo all, budgets, and a trace of each call.
    - ⬜ **Tests that try to trick it**, along OWASP's list for LLM apps: instructions hidden in a file, a README, a web page or an MCP tool's answer; asking for the system prompt or another room's code; a run that never ends. Run against a stand-in model that obeys, so what's checked is what the app lets through, not how clever a model is;
    - ⬜ **After something from outside, ask first:** the agent working by itself goes back to asking before it runs a command or sends anything, once it has read a page or a tool's answer;
    - ⬜ **Links and pictures in an answer** can't carry the room's text out: checked, and shown as text where they would.
-4. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
+3. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
    - ⬜ **A security page** for an organisation's owners: wrong passwords, sign-ins from a new device, bans, big exports, keys found in code, policy changes, with what needs someone's attention on top;
    - ⬜ **Alerts** on those, in the inbox and by email;
    - ⬜ **To a company's own SIEM:** the same events as they happen, signed, over a webhook, in a shape such tools read (OCSF or ECS);
    - ⬜ **Alerts on the servers' health** that reach someone (Alertmanager), a dashboard for each service, and what to do for each alert;
    - ⬜ **A page for SOC 2:** which control is where in the product, and which are the company's own to run. It isn't a certificate: an auditor gives that.
-5. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).
-6. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
+4. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).
+5. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
    - ⬜ **Templates that start as working AI projects:** chat with your documents (search, then answer with sources), an agent with tools, and an MCP server, each on the room's gateway;
    - ⬜ **Vector search:** pgvector in the room's PostgreSQL, and finding the nearest rows to some text in the Databases tool;
    - ⬜ **From a trace to a test:** a call in Traces becomes a test case in Evals, so what went wrong once is checked from then on;
    - ⬜ **An agent step in Automations** (step 9): a model with tools, memory and an answer in a set shape;
    - ⬜ **Using a trained model on new rows** (step 13).
-7. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
+6. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
    - ⬜ **Building one:** the Android SDK, downloaded for a room that asks for it (Google's licence has to be accepted by a person, so it can't come in the image), kept between rooms, and Android projects known when a repository is opened;
    - ⬜ **A template** that starts as a working app (Kotlin and Jetpack Compose), with its tests;
    - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
    - ⬜ **React Native (Expo) and Flutter:** the web version in the room's preview, and the APK as above;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
-8. At the very end, a video explaining every feature (step 12).
+7. At the very end, a video explaining every feature (step 12).
 
 ## Your actions
 
@@ -200,7 +189,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - docker: `internal` networks publish no ports, and Caddy's image won't start with every capability dropped;
   - a dev server's preview isn't routed in production (`PREVIEW_ORIGIN`, a wildcard host). The web needs `PREVIEW_ORIGIN` too: the room's browser is a frame on that host, and the app's security policy only lets it in when the web knows it.
 - ⬜ OpenTelemetry traces
-- ⬜ End-to-end tests in CI: the first browser suite of each part (`new-room`, `editor`, `files`) crashes on its first try, then passes. The next run says with what error.
+- ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too
 - ⬜ Metrics, later:
   - `METRICS_TOKEN` and scraping in the Helm chart;
   - move from `prom-client` to `@prometheus-io/client`.
@@ -212,6 +201,8 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - `minimatch` (through `vscode-languageclient`, in the browser): a bad file pattern could slow down the tab it's in;
   - `katex` (through `mermaid`): low;
   - `esbuild` 0.18 (through `drizzle-kit`): only on a developer's machine.
+
+- ⬜ The sandbox image's npm packages with published problems, none that reaches past the room's own sandbox (`pnpm security packages` lists them): `minimatch`, `glob`, `hono`, `@hono/node-server`, `fast-xml-parser` and `zod`, in the lockfiles of promptfoo, the MCP Inspector, Lighthouse and the automation engine. Update them when the images are next built, and run those tools' suites
 
 ## Bugs to look at
 

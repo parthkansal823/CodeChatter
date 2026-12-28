@@ -1,0 +1,9 @@
+# Gitleaks' own rules, and what isn't a secret here. `pnpm security secrets` runs it over every commit (scripts/security/scan.mjs).
+# Made-up keys in the tests: .gitleaksignore for those committed before it was used, and a `gitleaks:allow` at the end of the line for new ones.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The token for the development metrics, which is in .env.example and only opens ports on this machine"
+regexTarget = "line"
+regexes = ['''codechatter-dev-metrics''']

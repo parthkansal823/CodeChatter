@@ -7,13 +7,13 @@
 | `checks` | The docs (every setting documented, every link working, every tool in the user guide, the roadmap's table agreeing with its sections), lint, TypeScript, package unit tests, and the web and collab `node:test` files tracked by Git. Turbo builds workspace dependencies first. |
 | `migrations` | Applies all SQL migrations to an empty Postgres 18 database, then runs the migrator again to check that it succeeds without reapplying them. |
 | `images` | After `checks` passes, builds `migrate`, `api`, `collab`, `runner`, `web`, and sandbox `base`. Each image has its own GitHub Actions cache. |
-| `security` | Fails on HIGH or CRITICAL production dependency advisories, or HIGH or CRITICAL vulnerabilities and leaked secrets found by Trivy. Uploads Trivy's SARIF report to code scanning even when findings fail the scan. |
+| `security` | Fails on HIGH or CRITICAL production dependency advisories; on what `pnpm security` finds (Gitleaks over every commit, OSV-Scanner, pip-audit and Semgrep: [testing.md](testing.md)); and on HIGH or CRITICAL vulnerabilities and leaked secrets found by Trivy. Uploads Trivy's SARIF report to code scanning even when findings fail the scan. |
 
 Jobs have a 30-minute limit; sandbox builds have 60 minutes. Images are built without publishing. Run **Actions → Sandbox full image → Run workflow** to build the larger sandbox `full` target manually.
 
 ## End-to-end
 
-The `End-to-end` workflow (`.github/workflows/e2e.yml`) tests the whole app, in three parts side by side, each on a machine with all of it. A fourth machine, **Rooms on gVisor**, gives its Docker [gVisor](deploy.md#gvisor) and runs the sandbox's suites again with rooms behind it. It runs on pushes to `main`, and by hand from **Actions → End-to-end → Run workflow**. It's separate from `CI`, so a slow or flaky run doesn't hold up CI's checks.
+The `End-to-end` workflow (`.github/workflows/e2e.yml`) tests the whole app, in three parts side by side, each on a machine with all of it. A fourth machine, **Rooms on gVisor**, gives its Docker [gVisor](deploy.md#gvisor) and runs the sandbox's suites again with rooms behind it. A fifth, **Security and load**, runs the tests that need Docker (`pnpm test:containers`, `pnpm test:python`), then attacks and loads the running app (`pnpm security:app`). It runs on pushes to `main`, and by hand from **Actions → End-to-end → Run workflow**. It's separate from `CI`, so a slow or flaky run doesn't hold up CI's checks.
 
 It starts the dev infrastructure, builds the sandbox's base image (sharing a cache with the `images` job), migrates and seeds the database, starts the dev servers, compiles the pages the tests open, and then runs `scripts/e2e-ci.mjs`. It needs no repository secrets: `.env` comes from `.env.example`, with secrets made for that run.
 
@@ -34,6 +34,10 @@ node scripts/e2e-ci.mjs --list
 ```
 
 The dev servers restart when their source changes, so don't edit `apps/` while it runs: a suite that loses its server fails with `ECONNREFUSED`, and may leave its files in E2ETST.
+
+## Mutation tests
+
+The `Mutation tests` workflow (`.github/workflows/mutation.yml`) breaks the code in small ways and sees whether the tests notice. It takes long and says little about a single push, so it runs on Sundays and from **Actions → Mutation tests → Run workflow**. It fails when under 85% is noticed ([testing.md](testing.md#whether-the-tests-notice)).
 
 ## Run the checks locally
 
@@ -107,10 +111,11 @@ docker build --target full -t codechatter-sandbox:full \
   -f sandbox/image/Dockerfile sandbox
 ```
 
-Run both security checks, even if the first reports findings:
+Run the security checks, even if one reports findings:
 
 ```bash
 pnpm audit --prod --audit-level=high
+pnpm security
 trivy fs --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --timeout 10m \
   --skip-dirs '.git,**/node_modules,**/.next,**/dist,client,server,spikes' \
   --format sarif --limit-severities-for-sarif --output trivy-results.sarif .
@@ -122,9 +127,11 @@ trivy fs --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --timeout
 - **Checks:** start with the first failing command and file. Package builds can fail before a dependent type check or test runs. `APP_URL` is a harmless placeholder; CI needs no application secrets.
 - **Migrations:** inspect the first SQL error and migration journal. Fix the migration and rerun against a fresh disposable database; do not test destructive repairs against the shared development database.
 - **Images:** every app target uses a shared stage that builds all applications, so an error in one app can fail every target. Sandbox builds download language toolchains; cold caches, upstream outages, and disk limits can cause failures.
-- **Security:** update a vulnerable dependency, or record a justified exception in `.trivyignore` with a comment and the finding ID on its own line. Trivy exceptions do not suppress `pnpm audit`; its advisories need a dependency fix. Remove and rotate a real leaked credential. The report is under **Security → Code scanning**; audit output is in the job log.
+- **Security, `pnpm security`:** fix what it names, or accept it with its reason ([how](testing.md#when-something-is-found)).
+- **Security and load:** the log says which of the four checks failed and with what request. Run that one here, such as `pnpm security:app api`.
+- **Security, Trivy:** update a vulnerable dependency, or record a justified exception in `.trivyignore` with a comment and the finding ID on its own line. Trivy exceptions do not suppress `pnpm audit`; its advisories need a dependency fix. Remove and rotate a real leaked credential. The report is under **Security → Code scanning**; audit output is in the job log.
 - **SARIF upload:** code scanning must be enabled and available for the repository (public repositories, or eligible private repositories with GitHub Code Security). Check repository settings if GitHub rejects the upload. No personal access token is required.
 
 The first run may reveal existing lint, type, build, test, migration, vulnerability, or secret findings; no clean baseline is assumed. Trivy scans source and lockfiles, excluding generated directories and the throwaway experiments in `spikes/` (their own old lockfiles aren't shipped); this is not a container-image scan.
 
-Trivy's action is pinned to the published `v0.36.0` release because it has no major-only `v0` tag. Other actions use major version pins. Review the Trivy release pin when updating CI tooling.
+Every action is pinned to a commit, with its version beside it, so a tag moved to other code changes nothing here. To update one, put in the new version's commit and its number.

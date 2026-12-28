@@ -24,13 +24,13 @@ jobs:
       APP_URL: http://localhost:8080
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - name: Set up pnpm from package.json
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - name: Set up Node.js 24 and the pnpm cache
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: pnpm
@@ -44,6 +44,8 @@ jobs:
         run: pnpm typecheck
       - name: Run workspace unit tests
         run: pnpm test
+      - name: Run the automations' built-in steps
+        run: node --test sandbox/image/automation/*.test.mjs
       - name: Run web unit tests with the runner's tsx
         run: |
           mapfile -d '' tests < <(git ls-files -z 'apps/web/**/*.test.ts')
@@ -84,13 +86,13 @@ jobs:
       DATABASE_URL: postgresql://codechatter:codechatter@localhost:5432/codechatter
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - name: Set up pnpm from package.json
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - name: Set up Node.js 24 and the pnpm cache
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: pnpm
@@ -142,13 +144,13 @@ jobs:
             timeout: 60
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build the image without publishing it
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -166,14 +168,15 @@ jobs:
       actions: read
       security-events: write
     steps:
-      - name: Check out the repository
-        uses: actions/checkout@v5
+      - name: Check out the repository, with every commit for the secrets' scan
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Set up pnpm from package.json
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - name: Set up Node.js 24 and the pnpm cache
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: pnpm
@@ -181,10 +184,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Audit production dependencies for high and critical vulnerabilities
         run: pnpm audit --prod --audit-level=high
+      # Each in its own container (scripts/security/scan.mjs); what's known and fine is in accepted.mjs beside it.
+      - name: Scan every commit, the packages and the code (Gitleaks, OSV-Scanner, pip-audit, Semgrep)
+        if: ${{ !cancelled() }}
+        run: node scripts/security/scan.mjs
       - name: Scan repository dependencies and secrets with Trivy
         if: ${{ !cancelled() }}
         # Trivy publishes release tags, but no major-only v0 tag.
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -199,7 +206,7 @@ jobs:
           timeout: 10m
       - name: Upload Trivy findings to GitHub code scanning
         if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: trivy-results.sarif
           category: trivy-filesystem

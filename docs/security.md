@@ -177,6 +177,21 @@ The packages with published problems were updated straight after. None rated hig
 
 *Tests:* `upgrades`, `preview-paths`, `route-access` and `api-limits`, in `apps/api/test`.
 
+## Checked on every push
+
+Scanners read the code, its packages and every commit; others attack the running app, make up requests, and have many people use it at once. What each is and how to run it: [testing.md](testing.md). Their first runs, on 28 December 2026, found these, all fixed:
+
+| What could happen | Who could do it | Now |
+|---|---|---|
+| One pattern for which files start a flow could keep the API busy for seconds, for everyone | Anyone who may edit a room | A name is followed through the pattern once, however it's written |
+| Two folders moved into each other at the same moment vanished from the room | Two people editing | Both stay |
+| A flow turned on several times at once ran several times for each event, past the room's limits | Anyone who may edit a room | The database checks the limit as it saves |
+| A request too big, or in an odd encoding, was an error of ours (500) and filled the log with them | Anyone, without signing in | It's refused with the reason |
+| Reached without the web server in front of it, the API didn't tell browsers to take an answer only as what it says it is | Nobody in the set-ups described here | The API says so itself |
+| A field called `__proto__` in an automation's Edit fields step changed every object in that step | Whoever sends the flow something, in the room's own sandbox | Refused |
+
+No key of ours is in any commit, and no injection worked.
+
 ## Before you open it to people
 
 1. Generate new secrets, and use none from development.

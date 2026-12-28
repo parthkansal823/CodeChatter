@@ -108,6 +108,7 @@ const SUITES = [
     ["api-admin", "admin"],
     ["api-prompts", "prompts"],
     ["api-route-access", "route-access"],
+    ["api-room-rights", "room-rights"],
     ["api-published", "published"],
     ["api-limits", "api-limits"],
     ["api-wrong-passwords", "wrong-passwords"],

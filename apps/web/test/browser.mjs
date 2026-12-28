@@ -81,6 +81,10 @@ export function queryEditor(page) {
 
 export async function launch({ args = [] } = {}) {
   const browser = await chromium.launch({ channel: "msedge", headless: process.env.HEADED !== "1", args });
+  // A page that crashes says only "Target crashed" to Playwright. The browser knows how it ended.
+  const session = await browser.newBrowserCDPSession();
+  session.on("Target.targetCrashed", ({ status, errorCode }) => console.log(`The browser's page crashed at ${new Date().toLocaleTimeString("en-GB")}: ${status}, code ${errorCode} (0x${(errorCode >>> 0).toString(16)})`));
+  await session.send("Target.setDiscoverTargets", { discover: true });
   // Every suite also proves the policy doesn't break what it tests.
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (...options) => {

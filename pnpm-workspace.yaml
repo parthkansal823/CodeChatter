@@ -17,6 +17,11 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
 
+# A package that comes in through another has to come from the registry, not from a git address or a tarball somewhere.
+blockExoticSubdeps: true
+# Minutes: a version is three days old before it's taken, so one that was tampered with has been found and pulled by then.
+minimumReleaseAge: 4320
+
 # pnpm holds back packages published too recently (supply-chain policy).
 # These exact versions were reviewed and pinned: @nestjs/cli 12.0.6 and the
 # Angular devkit it depends on for schematics; lucide-react icons.
