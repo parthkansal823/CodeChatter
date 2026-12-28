@@ -46,24 +46,8 @@ jobs:
         run: pnpm test
       - name: Run the automations' built-in steps
         run: node --test sandbox/image/automation/*.test.mjs
-      - name: Run web unit tests with the runner's tsx
-        run: |
-          mapfile -d '' tests < <(git ls-files -z 'apps/web/**/*.test.ts')
-          if (( ${#tests[@]} == 0 )); then
-            echo "No tracked web unit tests found."
-            exit 0
-          fi
-          cd "$GITHUB_WORKSPACE/apps/runner"
-          pnpm exec tsx --test "${tests[@]/#/$GITHUB_WORKSPACE/}"
-      - name: Run collaboration unit tests
-        run: |
-          mapfile -d '' tests < <(git ls-files -z 'apps/collab/src/**/*.test.ts')
-          if (( ${#tests[@]} == 0 )); then
-            echo "No tracked collaboration unit tests found."
-            exit 0
-          fi
-          cd "$GITHUB_WORKSPACE/apps/collab"
-          pnpm exec tsx --test "${tests[@]/#/$GITHUB_WORKSPACE/}"
+      - name: Run the web app's and collab's unit tests
+        run: node scripts/test-tsx.mjs
 
   migrations:
     runs-on: ubuntu-latest

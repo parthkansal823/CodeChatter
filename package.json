@@ -32,6 +32,7 @@
     "security:app": "node --no-warnings --env-file=.env scripts/security/running-app.mjs",
     "test:containers": "pnpm --filter @codechatter/api test:containers",
     "test:python": "node scripts/test-python.mjs",
+    "test:tsx": "node scripts/test-tsx.mjs",
     "test:monitoring": "node scripts/test-monitoring.mjs",
     "test:mutation": "pnpm --workspace-concurrency=1 --filter @codechatter/contracts --filter @codechatter/api test:mutation && node scripts/test-python.mjs --mutants",
     "k8s:images": "docker build -f infra/docker/app.Dockerfile --target migrate -t codechatter-migrate . && docker build -f infra/docker/app.Dockerfile --target api -t codechatter-api . && docker build -f infra/docker/app.Dockerfile --target collab -t codechatter-collab . && docker build -f infra/docker/app.Dockerfile --target runner -t codechatter-runner . && docker build -f infra/docker/app.Dockerfile --target web -t codechatter-web . && pnpm docker:tidy"

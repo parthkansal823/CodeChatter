@@ -58,18 +58,10 @@ pnpm typecheck
 pnpm test
 ```
 
-Run the additional tracked `node:test` files. Both lists may be empty; untracked files are excluded just as they are in CI.
+Run the web app's and collab's own unit tests (`node:test` files, which `pnpm test` doesn't cover). Add `web` or `collab` for one of them:
 
 ```bash
-workspace="$PWD"
-mapfile -d '' web_tests < <(git ls-files -z 'apps/web/**/*.test.ts')
-if ((${#web_tests[@]})); then
-  (cd apps/runner && pnpm exec tsx --test "${web_tests[@]/#/$workspace/}")
-fi
-mapfile -d '' collab_tests < <(git ls-files -z 'apps/collab/src/**/*.test.ts')
-if ((${#collab_tests[@]})); then
-  (cd apps/collab && pnpm exec tsx --test "${collab_tests[@]/#/$workspace/}")
-fi
+pnpm test:tsx
 ```
 
 Check migrations in a disposable database on port 55432. This container is separate from the shared development stack and is removed when stopped. Run the whole block; its cleanup stops only `codechatter-ci-db`.

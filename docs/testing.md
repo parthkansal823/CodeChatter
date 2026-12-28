@@ -8,7 +8,7 @@ Everything runs in containers or from the lockfile, so nothing has to be install
 
 | What | Tool | Command | Needs | On GitHub |
 |---|---|---|---|---|
-| Pieces by themselves | Vitest, `node:test` | `pnpm test` ([more](ci.md#run-the-checks-locally)) | – | every push |
+| Pieces by themselves | Vitest, `node:test` | `pnpm test`, and `pnpm test:tsx` for the web app and collab | – | every push |
 | Inputs nobody thought of | fast-check | part of `pnpm test` (`made-up.test.ts`) | – | every push |
 | The same, for the sandbox's Python | Hypothesis | `pnpm test:python` | the sandbox image | every push |
 | The API's queries on a real database | Testcontainers | `pnpm test:containers` | Docker | every push |

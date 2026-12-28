@@ -23,6 +23,7 @@ export const WEB_PAGES = [
   "/settings/members",
   "/settings/policies",
   "/settings/preferences",
+  "/settings/security",
   "/settings/sso",
   "/settings/usage",
   "/settings/webhooks",
