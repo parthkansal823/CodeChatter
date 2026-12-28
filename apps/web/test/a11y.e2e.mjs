@@ -168,6 +168,16 @@ try {
       await made.press("Delete");
       await made.waitFor({ state: "detached", timeout: 10_000 });
     }
+    // A status in words and on the pictures, then choosing one. It's gone again whatever the next lines find.
+    const status = (data) => page.request.put(`${BASE}/api/me/status`, { data, headers: { origin: BASE } });
+    await status({ kind: "dnd", message: "Heads down on the release" });
+    try {
+      await step(page, `${theme} room, People with a status`, () => page.getByTitle("Who's here").click());
+      await step(page, `${theme} room, choosing a status`, () => page.getByRole("button", { name: "Set your status" }).click());
+      await page.keyboard.press("Escape");
+    } finally {
+      await status({ kind: "available" });
+    }
     await step(page, `${theme} room, Share`, () => page.getByRole("button", { name: "Share" }).click());
     await page.keyboard.press("Escape");
     await step(page, `${theme} room, the apps list`, () => page.getByRole("navigation", { name: "Panels" }).getByRole("button", { name: "Apps", exact: true }).click());

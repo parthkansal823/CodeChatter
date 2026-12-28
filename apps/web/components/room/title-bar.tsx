@@ -16,6 +16,8 @@ import { ShareMenu } from "@/components/room/share-menu";
 import { VisibilityMenu } from "@/components/room/visibility-menu";
 import { PresenceAvatar } from "@/components/presence/presence";
 import { usePeers } from "@/components/room/hooks";
+import { StatusKeeper } from "@/components/status/status-keeper";
+import { StatusAfter } from "@/components/status/status-mark";
 import { useRoomPeople } from "@/components/room/people/use-room-people";
 import { useRoom } from "@/components/room/room-context";
 import { copyText } from "@/lib/clipboard";
@@ -55,6 +57,7 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
   // On a phone it's two rows: which room this is, then what you can do in it.
   return (
     <header className="flex h-titlebar shrink-0 items-center gap-3 border-b bg-chrome px-3 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:px-2 max-sm:pb-1">
+      <StatusKeeper />
       <Link href="/dashboard" aria-label="Back to rooms" className="grid size-6 shrink-0 place-items-center rounded-sm hover:bg-accent max-sm:size-10">
         <LogoMark className="size-4" />
       </Link>
@@ -114,18 +117,20 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
                     <PresenceAvatar
                       name={peer.user.name}
                       image={peer.user.image}
+                      personId={peer.user.id}
                       slot={peer.user.slot}
                       size={24}
                     />
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>{peer.user.name}</TooltipContent>
+                <TooltipContent>{peer.user.name}<StatusAfter personId={peer.user.id} /></TooltipContent>
               </Tooltip>
             ))}
             {peers.length > 5 && <span className="text-xs text-muted-foreground max-sm:hidden">+{peers.length - 5}</span>}
             <PresenceAvatar
               name={me.user.name}
               image={me.user.image}
+              personId={me.user.id}
               slot={mySlot}
               size={24}
               className={status !== "connected" ? "opacity-50" : undefined}
@@ -182,7 +187,7 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
           <ShareMenu />
         </div>
         <MoreMenu presenting={presenting} />
-        <NotificationsBell />
+        <NotificationsBell meId={me.user.id} />
       </div>
     </header>
   );

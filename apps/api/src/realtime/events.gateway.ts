@@ -22,6 +22,8 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
+  type OnGatewayConnection,
+  type OnGatewayDisconnect,
   type OnGatewayInit,
 } from "@nestjs/websockets";
 import { fromNodeHeaders } from "better-auth/node";
@@ -38,9 +40,11 @@ import { RoomsService } from "../rooms/rooms.service.js";
 import { queueRoomEvent, runEventOf } from "../automations/room-activity.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
 import { RoomWatchService } from "../security/room-watch.service.js";
+import { StatusService } from "../status/status.service.js";
 import { LiveSockets } from "./live-sockets.js";
 
-type SocketData = { session: AuthSession };
+// `idle`: this tab says nobody has used it for a while.
+type SocketData = { session: AuthSession; idle?: boolean };
 type RoomSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 const channel = (roomId: string) => `room:${roomId}`;
 const OPEN_ROOMS_EVERY_MS = 60 * 60_000;
@@ -56,7 +60,7 @@ const userChannel = (userId: string) => `user:${userId}`;
 // server, and engine.io would otherwise drop their upgrades after 1 s.
 // WebSocket only, as the browser asks for (lib/socket): without long polling there's no request body of someone else's to hold in memory.
 @WebSocketGateway({ path: "/socket.io", serveClient: false, destroyUpgrade: false, transports: ["websocket"] })
-export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
+export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   private readonly logger = new Logger(EventsGateway.name);
   private accessChanges: Redis | null = null;
   private openRooms: NodeJS.Timeout | null = null;
@@ -74,6 +78,7 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly calls: CallsService,
     private readonly usage: OrgUsageService,
     private readonly watch: RoomWatchService,
+    private readonly statuses: StatusService,
   ) {}
 
   /**
@@ -104,6 +109,11 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
     void this.accessChanges.subscribe(ROOM_ACCESS_CHANNEL, SESSION_ENDED_CHANNEL);
     this.notifications.setPush((userId, item) => this.server.to(userChannel(userId)).emit("notification:new", item));
     this.messages.setUnreadPush((userId, event) => this.server.to(userChannel(userId)).emit("chat:unread", event));
+    this.statuses.setLive(
+      (userIds, event) => this.server.to(userIds.map(userChannel)).emit("status:changed", event),
+      // Every server's: someone's phone may be connected to another one.
+      async (userId) => (await this.server.in(userChannel(userId)).fetchSockets()).map((socket) => (socket.data as SocketData).idle === true),
+    );
     server.use(async (socket, next) => {
       try {
         if (!this.origins.isAllowed(socket.handshake.headers.origin)) return next(new Error("forbidden origin"));
@@ -123,6 +133,22 @@ export class EventsGateway implements OnGatewayInit, OnModuleDestroy {
   onModuleDestroy() {
     if (this.openRooms) clearInterval(this.openRooms);
     this.accessChanges?.disconnect();
+  }
+
+  /** A tab opened or closed: both can change whether every tab they have is unused. */
+  handleConnection(socket: RoomSocket) {
+    if (socket.data.session) this.statuses.tabsChanged(socket.data.session.user.id);
+  }
+
+  handleDisconnect(socket: RoomSocket) {
+    if (socket.data.session) this.statuses.tabsChanged(socket.data.session.user.id);
+  }
+
+  @SubscribeMessage("status:idle")
+  idle(@ConnectedSocket() socket: RoomSocket, @MessageBody() idle: unknown) {
+    if (!socket.data.session || typeof idle !== "boolean" || idle === (socket.data.idle ?? false)) return;
+    socket.data.idle = idle;
+    this.statuses.tabsChanged(socket.data.session.user.id);
   }
 
   /** A session signed out, on this instance or another: nothing connected on it stays connected. */

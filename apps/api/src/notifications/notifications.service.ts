@@ -8,6 +8,7 @@ import type { Env } from "../config/env.js";
 import { GUEST_DOMAIN } from "../demo/guest-domain.js";
 import { DB, ENV } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
+import { notDisturbing } from "../status/status.service.js";
 
 const PAGE = 30;
 const DIGEST_ITEMS = 20;
@@ -28,7 +29,8 @@ export function openPayload(vault: Vault, userId: string, { excerpt, ...rest }: 
  * Notifications: written for the people they're for (never the one who caused them),
  * pushed live to wherever those people are signed in (their own Socket.IO channel; the
  * gateway gives this service its way to send), listed in the inbox, and, left unread for
- * an hour, emailed in a digest at most once a day to those who haven't turned it off.
+ * an hour, emailed in a digest at most once a day to those who haven't turned it off (or
+ * said not to disturb them: then it waits).
  */
 @Injectable()
 export class NotificationsService implements OnModuleInit, OnModuleDestroy {
@@ -193,6 +195,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             // Unread this long (an hour), so one seen in the app isn't emailed.
             lt(notifications.createdAt, new Date(now.getTime() - this.env.NOTIFICATION_DIGEST_AFTER_MS)),
             sql`coalesce(${userSettings.emailDigest}, true)`,
+            // Do not disturb: it waits, and what's still unread goes in the first one after.
+            notDisturbing(notifications.userId, now),
             sql`${user.email} not like ${`%${GUEST_DOMAIN}`}`,
             // No digest in the last day (a raw fragment's date goes in as text: only columns map Dates).
             sql`not exists (select 1 from ${notifications} n2 where n2.user_id = ${notifications.userId} and n2.emailed_at > ${new Date(now.getTime() - this.env.NOTIFICATION_DIGEST_EVERY_MS).toISOString()}::timestamptz)`,

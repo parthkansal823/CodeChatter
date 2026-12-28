@@ -10,21 +10,20 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-28)
 
-- Each person's status, with Do not disturb (item 2 below).
+- More for AI projects (item 2 below).
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. Each person's status, with Do not disturb (step 5).
-3. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
+2. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
    - ⬜ **Templates that start as working AI projects:** chat with your documents (search, then answer with sources), an agent with tools, and an MCP server, each on the room's gateway;
    - ⬜ **Vector search:** pgvector in the room's PostgreSQL, and finding the nearest rows to some text in the Databases tool;
    - ⬜ **From a trace to a test:** a call in Traces becomes a test case in Evals, so what went wrong once is checked from then on;
    - ⬜ **An agent step in Automations** (step 9): a model with tools, memory and an answer in a set shape;
    - ⬜ **Using a trained model on new rows** (step 13).
-4. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
+3. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
    - ⬜ **Building one:** the Android SDK, downloaded for a room that asks for it (Google's licence has to be accepted by a person, so it can't come in the image), kept between rooms, and Android projects known when a repository is opened;
    - ⬜ **A template** that starts as a working app (Kotlin and Jetpack Compose), with its tests;
    - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
@@ -107,7 +106,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - rich messages;
   - huddles;
   - slash commands and bots;
-  - each person's status: Available, Busy, Away or Do not disturb, a short message and when it ends, Away by itself after 15 minutes idle, shown on every avatar to people who share a room; Do not disturb stops pop-ups and holds the email digest;
   - search across future channels and conversations (room chat unread tracking and search are complete).
 - ⬜ **Across the suite:**
   - one command bar (Ctrl+K);

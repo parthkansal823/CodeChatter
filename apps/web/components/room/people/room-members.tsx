@@ -63,7 +63,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function Who({ person, detail }: { person: Pick<RoomPerson, "id" | "name" | "image">; detail?: string }) {
   return (
     <>
-      <PresenceAvatar name={person.name} image={person.image} slot={slotFor(person.id)} size={22} />
+      <PresenceAvatar name={person.name} image={person.image} personId={person.id} slot={slotFor(person.id)} size={22} />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{person.name}</span>
         {detail && <span className="block truncate text-xs text-muted-foreground">{detail}</span>}

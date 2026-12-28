@@ -1,12 +1,13 @@
 "use client";
 
-import { notificationPath, notificationText, type NotificationItem, type NotificationSettings } from "@codechatter/contracts";
+import { notificationPath, notificationText, statusNow, type NotificationItem, type NotificationSettings, type StatusList } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AtSign, Bell, Gauge, Hourglass, ListChecks, MessageSquare, MonitorSmartphone, ShieldAlert, UserCheck, UserCog, UserPlus, UserX, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { STATUSES } from "@/components/status/use-status";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
@@ -22,10 +23,11 @@ const ICON = { "org.security": ShieldAlert, "account.locked": ShieldAlert, "acco
 
 /**
  * The inbox: a bell with how many notifications are unread, and the list. New ones arrive
- * live (the socket's own channel) with a short message, and the list is read again every
- * minute where there's no socket. Opening one marks it read and goes to its room (or page).
+ * live (the socket's own channel) with a short message, unless you've said Do not disturb,
+ * and the list is read again every minute where there's no socket. Opening one marks it read
+ * and goes to its room (or page).
  */
-export function NotificationsBell({ className }: { className?: string }) {
+export function NotificationsBell({ meId, className }: { meId: string; className?: string }) {
   const client = useQueryClient();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -53,11 +55,12 @@ export function NotificationsBell({ className }: { className?: string }) {
     const socket = getSocket();
     const onNew = (item: NotificationItem) => {
       void client.invalidateQueries({ queryKey: KEY });
+      if (statusNow(client.getQueryData<StatusList>(STATUSES)?.[meId]).kind === "dnd") return;
       toast.message(notificationText(item), { id: `notification-${item.id}` });
     };
     socket.on("notification:new", onNew);
     return () => void socket.off("notification:new", onNew);
-  }, [client]);
+  }, [client, meId]);
 
   const unread = inbox.data?.unread ?? 0;
   const items = inbox.data?.items ?? [];

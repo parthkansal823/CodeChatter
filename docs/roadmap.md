@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Each person's status, with Do not disturb ([pending.md](pending.md), item 2), then the first item below.
+- More for AI projects, the first item below, one piece at a time.
 
 **Next, in this order**
 1. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Your status: Available, Busy, Away or Do not disturb, with a few words and an end. It's on your picture for everyone you share a room with, Away comes by itself, and Do not disturb stops pop-ups and holds the email about what you missed |
 | 28 Dec | The debugger starts an app by its npm script, and breakpoints work in every process the script starts. It also runs a file with `tsx` or another program, and stops in TypeScript that's compiled first |
 | 28 Dec | Pictures and files that nothing in their room has used for 30 days are deleted from the store. What History could bring back stays |
 | 28 Dec | A page for a SOC 2 audit: for each criterion what the product does, what's the company's to do, and where an auditor finds it ([soc2.md](soc2.md)) |
@@ -167,7 +168,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`, with `pm.sendRequest`), a cookie jar on each person's device, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
 - 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff
 - 🟡 **Diagrams** (draw.io): edited together live, in the app's look, with export. Production hosting ⬜
-- 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅; channels, threads, huddles and bots remain
+- 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅, each person's status with Do not disturb ✅; channels, threads, huddles and bots remain
 - ⬜ **Across the suite:** one command bar, one permissions model, AI everywhere
 
 ## Step 6 · Collaboration tools ✅

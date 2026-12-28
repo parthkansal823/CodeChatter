@@ -2547,7 +2547,7 @@ The **Diagrams** tool is the real draw.io editor (open source, Apache 2.0), embe
 - ⬜ **Unread tracking** per channel, notification preferences, and a mentions inbox.
 - ⬜ **Huddles:** one-click audio with screen share (LiveKit).
 - ⬜ **Slash commands and bots:** `/run`, `/ai`, `/poll`, `/remind`, plus incoming webhooks and bot users for integrations.
-- ⬜ **Presence and status:** emoji status and "Do not disturb" schedules.
+- 🟡 **Presence and status:** each person's status, with a message and an end ✅ (2026-12-28); "Do not disturb" on a schedule remains.
 - ⬜ **Search:** full-text across messages, files, docs, notes and requests (Postgres full-text search).
 
 ### Across the suite
@@ -3001,3 +3001,12 @@ A real cluster normally needs privileged containers. Those can't be given to cod
   - **Found on the way:** a breakpoint in TypeScript compiled to another folder was never hit, because js-debug wasn't told which folder to look in for the compiled files.
   - In development the bridge is mounted from the repo; a server needs the new sandbox image.
   - **Tests:** `debug-node` in `apps/runner/test` 28/28 (scripts of two commands or without Node, workers, `dist/` to `src/`, two processes paused, Stop), `debug` unchanged, `npm-scripts` in `apps/web/test` 16/16 (two people), and unit tests (`launch.test.ts`, `npm-scripts.test.ts`).
+- ✅ **Each person's status** (2026-12-28): Available, Busy, Away or Do not disturb, up to 80 characters and an end.
+  - **The rules** are in `packages/contracts/src/person-status.ts`. What's kept (`user_status`, migration 0034) is what someone chose; what it is now is worked out by whoever reads it, so a status ends on time with no job to run and nobody's page open.
+  - **Who sees it:** the people with a place in a room together (`apps/api/src/status/status.service.ts`). Someone waiting to be let in doesn't, and an interview's candidate neither sees statuses nor shows one.
+  - **Away by itself:** each tab says when it hasn't been used for 15 minutes (`status-keeper.tsx`), and the server puts all of someone's tabs and devices together, whichever server they're connected to.
+  - **Do not disturb:** the bell doesn't pop up, and the email digest leaves that person out until it's over. Then they get what's still unread.
+  - **On the page** (`apps/web/components/status`): `PresenceAvatar` shows it wherever it's given a `personId`. Each status has a shape of its own, so it isn't told by colour alone, and words for a screen reader. Someone who's just available has no mark.
+  - It's in the person's own export (**Your data**), and goes with their account.
+  - **Found on the way:** a change that arrived while a page was still opening was lost, and the page showed the old status until it was opened again. An answer that was already on its way is now dropped and asked for anew.
+  - **Tests:** `person-status` in `apps/api/test` 22/22, `status` in `apps/web/test` 21/21 (two people, one with a clock moved on an hour), the digest's wait in `notifications` 14/14, and unit tests.

@@ -1,6 +1,6 @@
 // Notifications and room activity against a second API of its own on :4012 (from the dev watcher's dist), whose email
 // digest looks every 2 seconds and doesn't wait an hour first, so the test sees one arrive in Mailpit. test1 makes a
-// room, test2 joins with its invite link and test1 hears of it; test1 tells test2 about a comment reply (someone not in
+// room, test2 (who has said not to disturb them, so the digest waits) joins with its invite link and test1 hears of it; test1 tells test2 about a comment reply (someone not in
 // the room is left out) and test2's inbox has it, with how many are unread; marking read and the digest setting; the
 // digest email, sent once (to Mailpit: the test's API sends there whatever .env says); the room's members and
 // activity. The room is deleted and both people's notifications are marked read.
@@ -83,6 +83,7 @@ try {
   const test2Id = test2.user?.id ?? test2.id;
   await two("/api/me/notifications/read", { method: "POST", body: { all: true } });
   await two("/api/me/notification-settings", { method: "PUT", body: { emailDigest: true } });
+  await two("/api/me/status", { method: "PUT", body: { kind: "dnd", message: "Heads down" } });
   const baseline = (await mails()).length;
 
   // A room of test1's; test2 joins with the invite link and test1 hears of it.
@@ -108,6 +109,11 @@ try {
   check("unreadCounted", inbox2?.unread >= 1, inbox2?.unread);
   const outsider = await two(`/api/rooms/E2ETST/notifications/comment`, { method: "POST", body: { kind: "new", threadId: "x", recipients: ["a"], path: "a", line: 1, excerpt: "x" } });
   check("roomMembersOnly", outsider.status === 204 || outsider.status === 403, outsider.status);
+
+  // Do not disturb: it's in the inbox, and the digest (which looks every two seconds here) waits.
+  await sleep(5000);
+  check("digestWaitsForDoNotDisturb", (await mails()).length === baseline);
+  await two("/api/me/status", { method: "PUT", body: { kind: "available" } });
 
   // The digest: test2's unread notification arrives by email, once (counted from what Mailpit held before).
   let digests = [];

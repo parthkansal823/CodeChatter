@@ -60,3 +60,4 @@ export * from "./security-events.js";
 export * from "./browser-name.js";
 export * from "./steering.js";
 export * from "./pipelines.js";
+export * from "./person-status.js";

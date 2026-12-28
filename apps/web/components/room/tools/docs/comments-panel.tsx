@@ -106,7 +106,7 @@ function ThreadCard({ thread, active, draft, doc, onShow, onDelete }: { thread: 
       <ul className="mt-2 grid gap-2.5">
         {thread.messages.map((message) => (
           <li key={message.id} className="flex gap-2">
-            <PresenceAvatar name={message.by.name} slot={slotFor(message.by.id)} size={20} className="mt-0.5" />
+            <PresenceAvatar name={message.by.name} personId={message.by.id} slot={slotFor(message.by.id)} size={20} className="mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="text-xs">
                 <span className="font-medium">{message.by.name}</span> <span className="text-muted-foreground">{formatRelativeTime(new Date(message.at))}</span>

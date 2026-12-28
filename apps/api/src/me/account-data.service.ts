@@ -59,12 +59,13 @@ export class AccountDataService {
   async export(user: AuthSession["user"]): Promise<Record<string, unknown>> {
     await this.limit(this.exports, user.id);
     const { db, vault } = this.handle;
-    const { account, agentTokens, aiTraces, auditEvents, githubTokens, interviewAnswers, interviews, member, messages, notifications, organization, roomMembers, rooms, scimUser, session, userSettings } = schema;
+    const { account, agentTokens, aiTraces, auditEvents, githubTokens, interviewAnswers, interviews, member, messages, notifications, organization, roomMembers, rooms, scimUser, session, userSettings, userStatus } = schema;
     const mine = await db.select({ id: interviews.id, mode: interviews.mode, name: interviews.candidateName, email: interviews.candidateEmail, status: interviews.status, joinedAt: interviews.candidateJoinedAt, finishedAt: interviews.finishedAt }).from(interviews).where(eq(interviews.candidateUserId, user.id));
-    const [signIn, sessions, settings, github, organisations, directories, roomRows, sent, notices, activity, ai, agents, answers] = await Promise.all([
+    const [signIn, sessions, settings, status, github, organisations, directories, roomRows, sent, notices, activity, ai, agents, answers] = await Promise.all([
       db.select({ with: account.providerId, since: account.createdAt }).from(account).where(eq(account.userId, user.id)),
       db.select({ startedAt: session.createdAt, expiresAt: session.expiresAt, ip: session.ipAddress, browser: session.userAgent }).from(session).where(eq(session.userId, user.id)),
       db.select({ editor: userSettings.editor, themes: userSettings.themes, updatedAt: userSettings.updatedAt }).from(userSettings).where(eq(userSettings.userId, user.id)),
+      db.select({ status: userStatus.kind, message: userStatus.message, until: userStatus.until, since: userStatus.updatedAt }).from(userStatus).where(eq(userStatus.userId, user.id)),
       db.select({ login: githubTokens.login, savedAt: githubTokens.updatedAt }).from(githubTokens).where(eq(githubTokens.userId, user.id)),
       db.select({ id: organization.id, name: organization.name, role: member.role, since: member.createdAt }).from(member).innerJoin(organization, eq(member.organizationId, organization.id)).where(eq(member.userId, user.id)),
       db.select({ organisation: organization.name, userName: scimUser.userName, email: scimUser.primaryEmail, name: scimUser.formattedName, active: scimUser.active, since: scimUser.createdAt }).from(scimUser).innerJoin(organization, eq(scimUser.provisioningDomainId, organization.id)).where(eq(scimUser.userId, user.id)),
@@ -83,6 +84,7 @@ export class AccountDataService {
       signIn,
       sessions,
       settings: settings[0] ?? null,
+      status: status[0] ?? null,
       github: github[0] ?? null,
       organisations,
       // What a company's directory says about them, where an organisation has one connected.

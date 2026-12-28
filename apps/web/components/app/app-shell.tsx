@@ -10,6 +10,7 @@ import { createContext, Fragment, useContext, useState, type ReactNode } from "r
 import { OrgSwitcher } from "@/components/app/org-switcher";
 import { UserMenu } from "@/components/app/user-menu";
 import { NotificationsBell } from "@/components/notifications/notifications-bell";
+import { StatusKeeper } from "@/components/status/status-keeper";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -83,7 +84,7 @@ function Sidebar({ me, onNavigate }: { me: Me; onNavigate?: () => void }) {
           <Logo />
         </Link>
         {/* In the phone's menu, the menu's own close button is beside it. */}
-        <NotificationsBell className={cn("ml-auto", onNavigate && "mr-9")} />
+        <NotificationsBell meId={me.user.id} className={cn("ml-auto", onNavigate && "mr-9")} />
       </div>
       <div className="px-3">
         <OrgSwitcher />
@@ -115,6 +116,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <MeContext value={me}>
+      <StatusKeeper />
       <div className="flex min-h-dvh bg-page">
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-r bg-panel md:block">
           <Sidebar me={me} />

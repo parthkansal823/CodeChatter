@@ -34,6 +34,8 @@ import { CheckpointsController } from "./history/checkpoints.controller.js";
 import { ActivityService } from "./notifications/activity.service.js";
 import { NotificationsController } from "./notifications/notifications.controller.js";
 import { NotificationsService } from "./notifications/notifications.service.js";
+import { StatusController } from "./status/status.controller.js";
+import { StatusService } from "./status/status.service.js";
 import { CheckpointsService } from "./history/checkpoints.service.js";
 import { WhenBrokeController } from "./history/when-broke.controller.js";
 import { HttpStudioController } from "./http-studio/http-studio.controller.js";
@@ -136,7 +138,7 @@ const dev = process.env.NODE_ENV !== "production";
     }),
     InfraModule,
   ],
-  controllers: [HealthController, PublishedController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, WhenBrokeController, NotificationsController, CallsController, AiController, AiGatewayController, OrgAiController, JoinByDomainController, SsoController, OrgScimController, ScimController, OrgSsoController, JudgeController, HttpStudioController, DemoController, AuditController, SecurityController, OrgPoliciesController, OrgExportController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, RunnerFilesController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController, PipelinesController],
+  controllers: [HealthController, PublishedController, MeController, TelemetryController, AgentsController, McpController, PublicApiController, GithubController, MetaController, ReferencesController, RoomsController, RoomPeopleController, MessagesController, SandboxController, DatabasesController, SqliteController, DuckdbController, NotebooksController, KubernetesController, SourceControlController, WebhookController, CheckpointsController, WhenBrokeController, NotificationsController, StatusController, CallsController, AiController, AiGatewayController, OrgAiController, JoinByDomainController, SsoController, OrgScimController, ScimController, OrgSsoController, JudgeController, HttpStudioController, DemoController, AuditController, SecurityController, OrgPoliciesController, OrgExportController, UsageReportsController, WebhooksController, DependenciesController, BlobsController, RunnerFilesController, GitController, InterviewsController, InterviewInvitesController, InterviewTestsController, InterviewRecordingsController, InterviewAiReviewController, AutomationTriggersController, AutomationHooksController, RoomEventsController, AutomationConnectionsController, AutomationInternetController, AutomationVariablesController, PipelinesController],
   providers: [
     AccountDataService,
     AgentsService, AgentDoor,
@@ -169,6 +171,7 @@ const dev = process.env.NODE_ENV !== "production";
     ReferencesService,
     CheckpointsService,
     NotificationsService,
+    StatusService,
     DemoService,
     GithubService,
     SourceControlService,

@@ -29,6 +29,13 @@ The owner sets each person's role in the People panel (the faces in the title ba
 
 A room can have several owners, and always keeps at least one.
 
+### Your status
+
+Press the smiling face beside your name in the People panel, or **Set your status** in the menu at the bottom left of the dashboard. Choose **Available**, **Busy**, **Away** or **Do not disturb**, add a few words such as "In a review", and say how long it lasts. It ends by itself. Everyone you share a room with sees it on your picture, and the words when they point at it.
+
+- **Away** also shows by itself after 15 minutes without a key or the pointer, in every tab and on every device you have open. It goes when you're back. A status you chose stays as it is.
+- **Do not disturb** stops the messages that pop up, and the email about what you haven't read waits until it ends. The bell still counts, so nothing is missed.
+
 ## Work in the same file
 
 You see everyone's cursor and name. In the People panel, **Follow** keeps your view on someone else's. **Present** (the More menu) brings everyone to yours.

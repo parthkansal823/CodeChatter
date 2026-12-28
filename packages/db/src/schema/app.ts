@@ -450,6 +450,21 @@ export const userSettings = pgTable("user_settings", {
 });
 
 /**
+ * The status a person chose (contracts: person-status.ts). A table of its own, not a column of
+ * their settings: the people they share a room with read it, and settings are theirs alone.
+ * A row past its `until` means nothing any more; the next choice replaces it.
+ */
+export const userStatus = pgTable("user_status", {
+  userId: text()
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  kind: text().$type<"available" | "busy" | "away" | "dnd">().notNull(),
+  message: text().notNull().default(""),
+  until: timestamp({ withTimezone: true }),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * A room made from a GitHub repository (api: github/), one row per room. `files` holds the
  * repository's text files as imported, gzipped JSON [{ path, content }]: collab seeds the room's
  * files document from it, and it's the base the room's changes are compared with.

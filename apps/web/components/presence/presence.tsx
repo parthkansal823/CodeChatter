@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { WithStatus } from "@/components/status/status-mark";
 import { cn } from "@/lib/utils";
 
 /**
@@ -81,18 +82,23 @@ export function Threads({ slots, className }: { slots: PresenceSlot[]; className
   );
 }
 
-/** Initials avatar with a presence ring. Images are optional. */
+/**
+ * Initials avatar with a presence ring. Images are optional. With `personId` it also carries
+ * that person's status (Busy, Away, Do not disturb), so give it wherever the id is known.
+ */
 export function PresenceAvatar({
   name,
   slot,
   size = 24,
   image,
+  personId,
   className,
 }: {
   name: string;
   slot?: PresenceSlot;
   size?: number;
   image?: string | null;
+  personId?: string | null;
   className?: string;
 }) {
   const initials = name
@@ -107,12 +113,12 @@ export function PresenceAvatar({
     fontSize: Math.max(9, Math.round(size * 0.4)),
     ...(slot && { boxShadow: `0 0 0 2px var(--background), 0 0 0 3.5px ${presenceVar(slot)}` }),
   };
-  return (
+  const avatar = (
     <span
-      title={name}
+      title={personId ? undefined : name}
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted font-medium text-foreground select-none",
-        className,
+        !personId && className,
       )}
       style={style}
     >
@@ -126,4 +132,5 @@ export function PresenceAvatar({
       )}
     </span>
   );
+  return personId ? <WithStatus personId={personId} name={name} size={size} className={className}>{avatar}</WithStatus> : avatar;
 }

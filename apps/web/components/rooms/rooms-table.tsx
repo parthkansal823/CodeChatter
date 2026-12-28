@@ -85,7 +85,7 @@ export function RoomsTable({ rooms }: { rooms: RoomSummary[] }) {
                 <td className="hidden py-3 pr-4 sm:table-cell">
                   <div className="flex items-center gap-1">
                     {room.members.slice(0, 4).map((m) => (
-                      <PresenceAvatar key={m.id} name={m.name} image={m.image} size={22} slot={slotFor(m.id)} />
+                      <PresenceAvatar key={m.id} name={m.name} image={m.image} personId={m.id} size={22} slot={slotFor(m.id)} />
                     ))}
                     {room.memberCount > 4 && <span className="ml-1 text-xs text-muted-foreground">+{room.memberCount - 4}</span>}
                   </div>

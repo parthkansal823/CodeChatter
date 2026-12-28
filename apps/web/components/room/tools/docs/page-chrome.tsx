@@ -91,7 +91,7 @@ export function PagePeers({ provider }: { provider: HocuspocusProvider }) {
   return (
     <div className="mr-1 flex items-center gap-1" aria-label={`${peers.length} ${peers.length === 1 ? "other person" : "other people"} on this page`}>
       {peers.slice(0, 4).map((peer) => (
-        <PresenceAvatar key={peer.user.id} name={peer.user.name} image={peer.user.image} slot={peer.user.slot} size={20} />
+        <PresenceAvatar key={peer.user.id} name={peer.user.name} image={peer.user.image} personId={peer.user.id} slot={peer.user.slot} size={20} />
       ))}
       {peers.length > 4 && <span className="text-xs text-muted-foreground">+{peers.length - 4}</span>}
     </div>
