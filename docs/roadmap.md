@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | A program that prints nothing for five minutes keeps running. It used to be stopped, a web server nobody visited too, and the page went on showing it as running |
 | 28 Dec | A room's owner can pick a larger sandbox, on a server that offers one, for work that needs more memory. Rooms made from the Android template get it by themselves |
 | 28 Dec | Android apps build in a room: a Kotlin and Jetpack Compose template with tests, and Google's SDK, downloaded once the room's owner has read and accepted its licence |
 | 28 Dec | Stopping the debugger ends everything the program started, in every language; before, some of it could stay running in the room. C and C++ programs get the room's `.env` in it, as they do from Run |

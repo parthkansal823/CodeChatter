@@ -27,12 +27,13 @@ describe("proxyPreviewHttp, with an answer that doesn't end", () => {
     const port = await through((req, res) => {
       res.on("close", () => left.push(req.url!));
       if (req.url === "/events") res.writeHead(200, { "content-type": "text/event-stream" }).write("data: 1\n\n");
+      // Only once it's here: hung up on sooner, the dev server never hears of it.
+      else waiting.destroy();
     });
     const reading = get(`http://127.0.0.1:${port}/events`, (answer) => answer.once("data", () => reading.destroy()));
     const waiting = get(`http://127.0.0.1:${port}/silent`);
     for (const request of [reading, waiting]) request.on("error", () => {});
-    setTimeout(() => waiting.destroy(), 100);
-    await vi.waitFor(() => expect(left.sort()).toEqual(["/events", "/silent"]));
+    await vi.waitFor(() => expect(left.sort()).toEqual(["/events", "/silent"]), { timeout: 4_000 });
   });
 
   it("ends the person's when the dev server stops in the middle", async () => {

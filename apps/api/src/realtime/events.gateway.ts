@@ -11,6 +11,7 @@ import {
   type Ack,
   type ChatMessage,
   type ClientToServerEvents,
+  type RunExit,
   type RunInfo,
   type RunSnapshot,
   type ServerToClientEvents,
@@ -259,6 +260,14 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
       // For automations listening for a Run ending: what ran, and the end of what it printed.
       let started: RunInfo | null = null;
       let printed = "";
+      let ended = false;
+      /** The runner went away mid-run, and took the program with it: without this the page would show it running for ever. */
+      const lost = () => {
+        if (!started || ended) return;
+        ended = true;
+        const durationMs = Math.max(0, Date.now() - Date.parse(started.startedAt));
+        room.emit("run:exit", { runId: started.id, code: null, reason: "error", durationMs, message: "The connection to the sandbox was lost, and the run with it. Run it again." } satisfies RunExit);
+      };
       void (async () => {
         try {
           for await (const event of this.runner.start(roomId, user, what)) {
@@ -272,6 +281,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
               else early.push(event.data);
               printed = (printed + event.data).slice(-16_000);
             } else if (event.type === "exit") {
+              ended = true;
               room.emit("run:exit", event.exit);
               void this.usage.add(roomId, user.id, "run", { ms: event.exit.durationMs });
               // What an automation is told about a run is which file it was. A page's code isn't one.
@@ -280,9 +290,11 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
               answer({ ok: false, error: event.message });
             }
           }
+          lost();
           answer({ ok: false, error: "The run didn't start." });
         } catch (error) {
           if (!(error instanceof RunnerUnavailableError)) this.logger.warn(`run ${roomId}: ${String(error)}`);
+          lost();
           answer({ ok: false, error: error instanceof RunnerUnavailableError ? error.message : "The run failed to start." });
         }
       })();

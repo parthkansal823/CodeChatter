@@ -218,7 +218,7 @@ try {
   // ---- The Tests tab's tests failing ----
   const judge = async (cases) => {
     const response = await fetch(`${BASE}/api/rooms/${ROOM}/judge`, { method: "POST", headers: { origin: BASE, cookie: cookieHeader(), "content-type": "application/json" }, body: JSON.stringify({ path: `${FOLDER}/add.py`, stateVector: stateVector(), cases }), signal: AbortSignal.timeout(120_000) });
-    return (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
+    return (await response.text()).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
   };
   const judged = await judge([{ input: "1 2\n", expected: "3\n" }, { input: "2 2\n", expected: "5\n" }]);
   check("theTestsRun", judged.at(-1)?.type === "done" && judged.at(-1).passed === 1 && judged.at(-1).total === 2, judged.at(-1));

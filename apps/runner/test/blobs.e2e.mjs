@@ -67,7 +67,7 @@ async function run(path, timeoutMs = 90000) {
   for await (const chunk of res.body) {
     buffer += decoder.decode(chunk, { stream: true });
     for (let i = buffer.indexOf("\n"); i !== -1; i = buffer.indexOf("\n")) {
-      const event = JSON.parse(buffer.slice(0, i));
+      const event = JSON.parse(buffer.slice(0, i) || "{}");
       buffer = buffer.slice(i + 1);
       if (event.type === "output") output += event.data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
       if (event.type === "exit") exit = event.exit;

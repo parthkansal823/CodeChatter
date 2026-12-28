@@ -295,6 +295,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       const session = rooms.get(roomId);
       res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
       res.flushHeaders();
+      stayOpen(res);
       const emit = (event: JudgeEvent) => res.writableEnded || res.write(`${JSON.stringify(event)}
 `);
       try {
@@ -1139,6 +1140,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     const session = rooms.get(roomId);
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
     res.flushHeaders();
+    stayOpen(res);
     const emit = (event: RunnerEvent) => res.writableEnded || res.write(`${JSON.stringify(event)}\n`);
     let runId: string | null = null;
     res.on("close", () => {
@@ -1275,6 +1277,18 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
+}
+
+/** How often an answer that has nothing to say yet sends an empty line. */
+const STILL_HERE_MS = 15_000;
+
+/**
+ * Keeps a long answer's connection open. Whoever reads it skips empty lines, and gives up on an answer that says nothing for five minutes: a program
+ * can be quiet for much longer than that, as a web server nobody visits is.
+ */
+function stayOpen(res: ServerResponse): void {
+  const beat = setInterval(() => res.writableEnded || res.destroyed || res.write("\n"), STILL_HERE_MS);
+  res.once("close", () => clearInterval(beat));
 }
 
 /** A download, streamed as it's made. The headers are long gone when one stops early: a SQL file says so in a comment, any other is broken off, so nobody takes it for whole. */

@@ -32,7 +32,7 @@ async function evals(input, { signal, onEvent } = {}) {
     buffer += decoder.decode(chunk, { stream: true });
     let index;
     while ((index = buffer.indexOf("\n")) !== -1) {
-      const event = JSON.parse(buffer.slice(0, index));
+      const event = JSON.parse(buffer.slice(0, index) || "{}");
       buffer = buffer.slice(index + 1);
       events.push(event);
       onEvent?.(event);
@@ -80,7 +80,7 @@ async function runScript(path) {
     buffer += decoder.decode(chunk, { stream: true });
     let i;
     while ((i = buffer.indexOf("\n")) !== -1) {
-      const event = JSON.parse(buffer.slice(0, i));
+      const event = JSON.parse(buffer.slice(0, i) || "{}");
       buffer = buffer.slice(i + 1);
       if (event.type === "output") output += event.data;
     }

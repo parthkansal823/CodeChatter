@@ -41,7 +41,7 @@ async function ndjson(res, onEvent) {
     buffer += decoder.decode(chunk, { stream: true });
     let i;
     while ((i = buffer.indexOf("\n")) !== -1) {
-      onEvent(JSON.parse(buffer.slice(0, i)));
+      onEvent(JSON.parse(buffer.slice(0, i) || "{}"));
       buffer = buffer.slice(i + 1);
     }
   }

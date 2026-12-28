@@ -56,7 +56,7 @@ async function run(path, { onStarted, timeoutMs = 60000 } = {}) {
       buffer += decoder.decode(chunk, { stream: true });
       let i;
       while ((i = buffer.indexOf("\n")) !== -1) {
-        const event = JSON.parse(buffer.slice(0, i));
+        const event = JSON.parse(buffer.slice(0, i) || "{}");
         buffer = buffer.slice(i + 1);
         events.push(event);
         if (event.type === "output") output += event.data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
@@ -297,6 +297,12 @@ try {
   for (let tries = 0; tries < 50 && (findByPath(doc, `${dir}/tree`) || findByPath(doc, `${dir}/emptied/two.txt`)); tries += 1) await sleep(100);
   const left = ["tree", "tree/deep", "tree/deep/one.txt", "emptied", "emptied/two.txt"].filter((path) => findByPath(doc, `${dir}/${path}`));
   record("aRemovedFolderGoesFromTheRoom", left.join() === "emptied", `left: ${left.join(", ") || "nothing"}`);
+
+  // 11e. A program that prints nothing: the answer still says something now and then, or whoever reads it would take the program for gone.
+  put("quiet.sh", "sleep 17\necho over\n");
+  const quiet = await fetch(`${RUNNER}/rooms/${ROOM}/runs`, { method: "POST", headers: { authorization: token(), "content-type": "application/json" }, body: JSON.stringify({ path: `${dir}/quiet.sh`, stateVector: stateVector() }) });
+  const said = (await quiet.text()).split("\n");
+  record("aQuietRunIsntTakenForGone", said.findIndex((line, at) => at > 0 && !line) < said.findIndex((line) => line.includes("over")) && said.some((line) => line.includes('"exit"')), said.join("|"));
 
   // 12. Unsupported files get a clear message.
   put("notes.md", "# hi\n");

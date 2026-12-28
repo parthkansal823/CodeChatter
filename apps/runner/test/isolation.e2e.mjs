@@ -76,7 +76,7 @@ async function run(roomId, doc, path) {
     buffer += decoder.decode(chunk, { stream: true });
     let i;
     while ((i = buffer.indexOf("\n")) !== -1) {
-      const event = JSON.parse(buffer.slice(0, i));
+      const event = JSON.parse(buffer.slice(0, i) || "{}");
       buffer = buffer.slice(i + 1);
       if (event.type === "output") output += event.data;
       if (event.type === "error") output += `ERROR ${event.message}`;
