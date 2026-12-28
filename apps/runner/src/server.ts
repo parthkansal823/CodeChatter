@@ -37,6 +37,8 @@ import {
   SqliteQueryInput,
   SqliteTarget,
   TablePreviewInput,
+  MeaningRunnerInput,
+  NearestRunnerInput,
   type EvalEvent,
   type PipelineRun,
   type PipelineStatus,
@@ -66,6 +68,7 @@ import { duckdbChange, duckdbFiles, duckdbPreview, duckdbQuery, duckdbSchema, du
 import type { Env } from "./env.js";
 import { judge } from "./judge.js";
 import { log, messageOf } from "./log.js";
+import { embedder, makeSearchable, MeaningError, nearest } from "./meaning.js";
 import { configureRunnerCollectors, serveMetrics } from "./metrics.js";
 import { DataSummaryError, summarizeData } from "./data-summary.js";
 import { EvalError, runEvals } from "./evals.js";
@@ -124,6 +127,8 @@ import { closeTerminals, openTerminal } from "./terminal.js";
  *   GET  /rooms/:id/databases/:kind/tables  DatabaseTable[] (the table browser)
  *   GET  /rooms/:id/databases/:kind/schema  DatabaseSchema: tables with columns, keys, indexes and rows (database-schema.ts)
  *   POST /rooms/:id/databases/:kind/change  { name, schema?, change } RowChangeResult: a row added, changed or deleted
+ *   POST /rooms/:id/databases/postgres/nearest  { name, schema?, near, offset?, filters?, model } NearestResult: rows by meaning (meaning.ts)
+ *   POST /rooms/:id/databases/postgres/meaning  { name, schema?, column, again?, model } MeaningProgress: one round of reading a text column
  *   POST /rooms/:id/lakehouse                LakehouseInput      a room's Delta tables and MLflow runs
  *   POST /rooms/:id/flow                     FlowInput           a room's dbt project: its graph, builds and data
  *   GET  /rooms/:id/pipelines/kept           ?run=&step= what a pipeline's step kept, as a zip
@@ -222,7 +227,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       return proxyPreviewHttp(rooms.get(preview[1]!), port, `${preview[3] ?? "/"}${url.search}`, req, res);
     }
 
-    const database = /^\/rooms\/([A-Z0-9]{6})\/databases(?:\/([a-z]+)(?:\/(stop|query|tables|schema|preview|change|export|dump|load|reset))?)?$/.exec(url.pathname);
+    const database = /^\/rooms\/([A-Z0-9]{6})\/databases(?:\/([a-z]+)(?:\/(stop|query|tables|schema|preview|change|export|dump|load|reset|nearest|meaning))?)?$/.exec(url.pathname);
     if (database) return handleDatabases(req, res, url, database[1]!, database[2], database[3]);
 
     const notebook = /^\/rooms\/([A-Z0-9]{6})\/notebooks\/([a-zA-Z0-9-]{8,64})\/(run|interrupt|restart|shutdown)$/.exec(url.pathname);
@@ -414,6 +419,24 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       const body = TablePreviewInput.safeParse(await readJson(req));
       if (!body.success) return json(res, 400, { error: "Invalid table." });
       return json(res, 200, await rooms.databases.preview(roomId, kind, body.data));
+    }
+    // Rows by what they mean (meaning.ts): finding them, and one round of getting a table ready for it.
+    if (kind === "postgres" && (route === "POST nearest" || route === "POST meaning")) {
+      const embed = embedder(env, roomId);
+      rooms.peek(roomId)?.touch();
+      try {
+        if (route === "POST nearest") {
+          const body = NearestRunnerInput.safeParse(await readJson(req));
+          if (!body.success) return json(res, 400, { error: body.error.issues[0]?.message ?? "Invalid search." });
+          return json(res, 200, await nearest(rooms.databases, embed, roomId, body.data, body.data.model));
+        }
+        const body = MeaningRunnerInput.safeParse(await readJson(req));
+        if (!body.success) return json(res, 400, { error: "Invalid column." });
+        return json(res, 200, await makeSearchable(rooms.databases, embed, roomId, body.data, body.data.model));
+      } catch (error) {
+        if (error instanceof MeaningError) return json(res, 409, { error: error.message });
+        throw error;
+      }
     }
     if (route === "POST change") {
       const body = RowChangeInput.safeParse(await readJson(req, MAX_CHANGE_BYTES));

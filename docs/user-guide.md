@@ -97,12 +97,37 @@ A room has no internet. When you need to install something, the room's owner ope
 **Open** shows a database:
 
 - **Rows:** pick a table on the left. Click a column's name to sort, and use **Filter** to narrow it down. The arrow beside a foreign key opens the row it means. Edit a row with its pencil, add one with **Add row**, or tick some and delete them. **Download as CSV** saves every row that matches, not only the page you see.
+- **Search by meaning**, in PostgreSQL's Rows, finds rows by what their text says in any words: "someone unhappy about a late parcel" ([below](#search-a-table-by-meaning)).
 - **Structure:** columns, keys, indexes, and which tables refer to this one.
 - **Query:** an editor that suggests your own tables and columns. Ctrl+Enter runs everything, or only what's selected. **Explain** shows how the database would run a statement, **Past queries** has the ones you ran before, and **Save** keeps a query as a file in the room.
 - **Ask AI**, in Query, turns a question into a query. It's sent the names of your tables and columns, not the rows, and you decide whether to run it. After a mistake, **Fix with AI** sends it the query and the error message.
 - **Diagram:** the tables and how they're joined, to look at or save in the room.
 
 An empty database offers **Add sample data**: a small shop to try things on. **Backup** downloads a database, **Load a file** runs a seed or a backup, and **Reset** empties it. Anyone in the room can look at rows; changing them and running queries needs the right to use terminals.
+
+#### Search a table by meaning
+
+This needs a model for embeddings on the server, and says so if there's none.
+
+1. In a PostgreSQL table's **Rows**, press **Search by meaning** and choose the text to read, such as the body of a review. **Make it searchable** has the room's AI read it in every row, and shows how far it is. You can stop, and go on later from there.
+2. Say what you're looking for. The closest rows come first, each with how close it is: 1 means the same, and near 0 it's about something else. A filter goes with it.
+
+A row whose text changes, or a new one, waits until it's read again: **Read them** under the rows does that. Adding the column needs the right to use terminals, searching the right to run code. Neither is there in an interview.
+
+The numbers are in a column of your own table, `body_embedding` for `body`, made with [pgvector](https://github.com/pgvector/pgvector), so your code can search too:
+
+```python
+import os
+import psycopg
+from openai import OpenAI
+
+# nomic-embed-text wants "search_query: " before a question. Most other models take it as it is.
+asked = OpenAI().embeddings.create(model="nomic-embed-text", input="search_query: a late parcel").data[0].embedding
+with psycopg.connect(os.environ["POSTGRES_URL"]) as db:
+    print(db.execute("select body from reviews order by body_embedding <=> %s::vector limit 5", [str(asked)]).fetchall())
+```
+
+A PostgreSQL that was running before this came has to be stopped and started once. Its data stays.
 
 ## Use the AI
 
@@ -153,6 +178,8 @@ Code in a room can use the room's AI, with no key: most libraries find it by the
 | **Chat with your documents** | Answers from the files in `documents/` (Markdown, text or PDF), with the passages they came from. Python |
 | **AI agent** | A model that looks in files, works things out, and asks before it writes one. TypeScript, with nothing to install |
 | **MCP server** | New things for Claude and other AI apps to do, ready to try in the **MCP** tool. TypeScript |
+
+To answer from a database instead of files, [make a table searchable by meaning](#search-a-table-by-meaning).
 
 To make one better, try prompts in the **Prompt Playground**, check answers in **Evals**, and see each call in **AI calls**, in the Prompts tool. When a call there went wrong, press **Make it a test** and say what a good answer has in it. It joins the prompt it fits in Evals, or gets one of its own, and is checked from then on.
 

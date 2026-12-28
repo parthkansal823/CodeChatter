@@ -145,6 +145,34 @@ export const TablePreviewInput = z.object({ name: Name, schema: z.string().max(5
 export const RowChangeInput = z.object({ name: Name, schema: z.string().max(512).optional(), change: RowChange });
 
 /**
+ * Finding PostgreSQL rows by meaning (runner: meaning.ts): a text column is read by the server's embedding model into numbers, kept in a
+ * column beside it, and the rows nearest to what's asked come first. `near.column` is the one with the numbers.
+ */
+export const NearestInput = z.object({
+  name: Name,
+  schema: z.string().max(512).optional(),
+  near: z.object({ column: Name, text: z.string().trim().min(1, "Write what to look for.").max(2_000).refine((text) => !text.includes("\0"), "That has a NUL character in it.") }),
+  offset: VIEW.offset,
+  filters: VIEW.filters,
+});
+export type NearestInput = z.infer<typeof NearestInput>;
+/** `waiting`: rows whose text hasn't been read yet, or has changed since, so they can't be found. */
+export type NearestResult = QueryResult & { waiting: number };
+/** `column` is the text to read. `again`: from the start, with the model there is now. */
+export const MeaningInput = z.object({ name: Name, schema: z.string().max(512).optional(), column: Name, again: z.boolean().optional() });
+export type MeaningInput = z.infer<typeof MeaningInput>;
+/**
+ * What one round did, and how many rows are left for the next. `wait`: the room has used its AI requests for now, so ask again after that many
+ * seconds; `left` is null when that came before the rows were counted.
+ */
+export type MeaningProgress = { column: string; done: number; left: number | null; wait?: number };
+/** The column with the numbers for a text column. */
+export const meaningColumn = (column: string) => `${column.slice(0, 50)}_embedding`;
+/** The runner is told the model too: only the API knows which one the server has. */
+export const NearestRunnerInput = NearestInput.extend({ model: z.string().min(1).max(200) });
+export const MeaningRunnerInput = MeaningInput.extend({ model: z.string().min(1).max(200) });
+
+/**
  * A SQLite database in the room (runner: sqlite.ts): a file in the sandbox, found by
  * its header, as an app makes it (Django's db.sqlite3, a Flask app's). It needs no
  * server, so the Databases tool opens it as it is.

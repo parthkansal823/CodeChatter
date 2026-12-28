@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - More for AI projects, the first item below, one piece at a time.
 
 **Next, in this order**
-1. **More for AI projects:** vector search, an agent step in Automations, and using a trained model on new rows.
+1. **More for AI projects:** an agent step in Automations, and using a trained model on new rows.
 2. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
 3. The other improvements in [pending.md](pending.md), one at a time.
 4. At the very end, a video explaining every feature (step 12).
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Search by meaning in the room's PostgreSQL: rows are found by what their text says, in any words, and the room's own code can use the same column |
 | 28 Dec | A call to the AI becomes a test in Evals: what went wrong once is checked from then on. Evals also send the model exactly what's written now, whatever is in it |
 | 28 Dec | Three templates that start as a working AI project, on the room's own AI: chat with your documents, an agent that asks before it changes a file, and an MCP server |
 | 28 Dec | Your status: Available, Busy, Away or Do not disturb, with a few words and an end. It's on your picture for everyone you share a room with, Away comes by itself, and Do not disturb stops pop-ups and holds the email about what you missed |

@@ -462,7 +462,7 @@ Off until you choose a provider. Set these in `infra/.env.production`, then run 
 | Ollama on this server | `AI_PROVIDER=ollama`, `AI_MODEL`. It has to listen on Docker's address, not only on localhost (`OLLAMA_HOST=172.17.0.1`), and never on the public one |
 
 - **What it can cost:** each person gets `AI_RATE_LIMIT` (30) questions per `AI_RATE_WINDOW_SECONDS` (600), and code in a room `AI_GATEWAY_RATE_LIMIT` (120) calls. An organisation can also set a monthly budget in Settings, Policies.
-- **Other models:** `AI_COMPLETE_MODEL` for suggestions as you type, `AI_TASK_MODEL` for automations, `AI_EMBEDDING_MODEL` for Ask the codebase. Each is optional.
+- **Other models:** `AI_COMPLETE_MODEL` for suggestions as you type, `AI_TASK_MODEL` for automations, `AI_EMBEDDING_MODEL` for Ask the codebase and for searching a database by meaning. Each is optional.
 - **An organisation's own account:** its owners and admins can put in their own provider and key for their rooms (Settings, AI account), also when the server has none. Their address has to be public, over https; name one inside your network in `AI_ORG_PRIVATE_HOSTS`.
 - **What's kept:** calls stay in a room's Traces for `AI_TRACES_DAYS` (14); 0 keeps none.
 

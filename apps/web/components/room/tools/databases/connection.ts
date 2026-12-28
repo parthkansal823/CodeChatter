@@ -1,5 +1,5 @@
 /** One database as the console sees it, whichever kind it is: a server of the room's, one of its SQLite or DuckDB files, or DuckDB over its data files. */
-import type { DatabaseKind, DatabaseSchema, DatabaseTable, QueryResult, RowChange, RowChangeResult, TableView } from "@codechatter/contracts";
+import type { DatabaseKind, DatabaseSchema, DatabaseTable, MeaningInput, MeaningProgress, NearestInput, NearestResult, QueryResult, RowChange, RowChangeResult, TableView } from "@codechatter/contracts";
 
 import { api } from "@/lib/api";
 
@@ -28,6 +28,11 @@ export type Connection = {
   /** Where a file to load is sent, and how one of the room's files is named there. Null when it can't load any. */
   load: { url: `/api/${string}`; fromRoom: (path: string) => `/api/${string}` } | null;
   resetUrl: `/api/${string}` | null;
+  /** Finding rows by what they mean, and one round of reading a table's text for it. PostgreSQL only. */
+  meaning: {
+    nearest: (table: TableRef, view: Pick<NearestInput, "near" | "offset" | "filters">) => Promise<NearestResult>;
+    read: (table: TableRef, input: Pick<MeaningInput, "column" | "again">, signal: AbortSignal) => Promise<MeaningProgress>;
+  } | null;
 };
 
 export function connect(roomId: string, target: ConsoleTarget): Connection {
@@ -50,6 +55,13 @@ export function connect(roomId: string, target: ConsoleTarget): Connection {
       backupUrl: `${base}/dump`,
       load: { url: `${base}/load`, fromRoom: (path) => `${base}/load?path=${encodeURIComponent(path)}` },
       resetUrl: `${base}/reset`,
+      meaning:
+        target.kind === "postgres"
+          ? {
+              nearest: (table, view) => api(`${base}/nearest`, { method: "POST", json: { ...named(table), ...view } }),
+              read: (table, input, signal) => api(`${base}/meaning`, { method: "POST", json: { ...named(table), ...input }, signal }),
+            }
+          : null,
     };
   }
   const engine = "sqlite" in target ? "sqlite" : "duckdb";
@@ -72,6 +84,7 @@ export function connect(roomId: string, target: ConsoleTarget): Connection {
     backupUrl: path ? `${base}/dump?path=${encodeURIComponent(path)}` : null,
     load: engine === "sqlite" ? { url: into, fromRoom: (file) => `${into}&file=${encodeURIComponent(file)}` } : null,
     resetUrl: null,
+    meaning: null,
   };
 }
 

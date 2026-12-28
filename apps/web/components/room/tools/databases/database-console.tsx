@@ -78,10 +78,7 @@ export function DatabaseConsole({ target, onBack, onClose, openFile }: { target:
   });
   const tables = schema.data?.tables;
   const table = (place.table && tables?.find((t) => sameTable(t, place.table!))) ?? null;
-  const refresh = () => {
-    void schema.refetch();
-    void queryClient.invalidateQueries({ queryKey: ["database-rows", room.id, id] });
-  };
+  const refresh = () => Promise.all([schema.refetch(), queryClient.invalidateQueries({ queryKey: ["database-rows", room.id, id] })]);
 
   const open = (next: TableRef, filters: TableFilter[] = []) => {
     setPlace({ tab: place.tab === "structure" && filters.length === 0 ? "structure" : "rows", table: { name: next.name, ...(next.schema && { schema: next.schema }) } });

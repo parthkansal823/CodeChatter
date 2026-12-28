@@ -5,11 +5,12 @@ import { databasePassword, LABEL_KIND, SPECS, type DatabaseDriver, type Observed
 import type { Env } from "./env.js";
 import { openExec, ROOM_SECRET, roomNamespace, type Kube } from "./kube-sandbox.js";
 import { log } from "./log.js";
+import { PGVECTOR } from "./pgvector.js";
 import { runtimeShape } from "./runtime.js";
 import { LABEL_CONFIG, LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, type ExecHandle, type RoomSandbox } from "./sandbox.js";
 
 /** Bumped when a database's StatefulSet changes, so those made before are made again (their data stays) on their next start. */
-const DATABASE_CONFIG = "2";
+const DATABASE_CONFIG = "3";
 /** Where a database's settings say "the password": the pod expands it from the room's Secret. */
 const PASSWORD = "$(CC_PASSWORD)";
 
@@ -191,6 +192,20 @@ export class KubeDatabases implements DatabaseDriver {
             enableServiceLinks: false,
             terminationGracePeriodSeconds: 15,
             securityContext: { runAsUser: uid, runAsGroup: gid, fsGroup: gid, runAsNonRoot: true, seccompProfile: { type: "RuntimeDefault" } },
+            // pgvector's files, from the sandbox image. One without them leaves the folder empty, and PostgreSQL starts all the same.
+            ...(kind === "postgres" && {
+              initContainers: [
+                {
+                  name: "pgvector",
+                  image: this.env.SANDBOX_IMAGE,
+                  imagePullPolicy: this.env.SANDBOX_IMAGE_PULL,
+                  command: ["sh", "-c", `cp -r ${PGVECTOR.inImage}/. ${PGVECTOR.mounted}/ 2>/dev/null || true`],
+                  securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
+                  resources: { limits: { memory: "64Mi", cpu: "1" }, requests: { memory: "16Mi", cpu: "10m" } },
+                  volumeMounts: [{ name: "pgvector", mountPath: PGVECTOR.mounted }],
+                },
+              ],
+            }),
             containers: [
               {
                 name: kind,
@@ -208,10 +223,17 @@ export class KubeDatabases implements DatabaseDriver {
                 // Quick checks while it starts (up to 3 minutes), then a slow one: Docker's health check.
                 startupProbe: probe(2, 90),
                 readinessProbe: probe(30, 3),
-                volumeMounts: [{ name: "data", mountPath: spec.data }, ...spec.tmpfs.map((path, i) => ({ name: `scratch-${i}`, mountPath: path }))],
+                volumeMounts: [
+                  { name: "data", mountPath: spec.data },
+                  ...(kind === "postgres" ? [{ name: "pgvector", mountPath: PGVECTOR.mounted, readOnly: true }] : []),
+                  ...spec.tmpfs.map((path, i) => ({ name: `scratch-${i}`, mountPath: path })),
+                ],
               },
             ],
-            volumes: spec.tmpfs.map((_, i) => ({ name: `scratch-${i}`, emptyDir: { medium: "Memory", sizeLimit: "64Mi" } })),
+            volumes: [
+              ...(kind === "postgres" ? [{ name: "pgvector", emptyDir: { sizeLimit: "16Mi" } }] : []),
+              ...spec.tmpfs.map((_, i) => ({ name: `scratch-${i}`, emptyDir: { medium: "Memory", sizeLimit: "64Mi" } })),
+            ],
           },
         },
         volumeClaimTemplates: [

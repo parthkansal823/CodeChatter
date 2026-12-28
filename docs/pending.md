@@ -18,7 +18,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 2. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
-   - ⬜ **Vector search:** pgvector in the room's PostgreSQL, and finding the nearest rows to some text in the Databases tool;
    - ⬜ **An agent step in Automations** (step 9): a model with tools, memory and an answer in a set shape;
    - ⬜ **Using a trained model on new rows** (step 13).
 3. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:

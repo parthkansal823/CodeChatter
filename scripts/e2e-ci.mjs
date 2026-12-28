@@ -38,9 +38,10 @@ const SUITES = [
     ["debug-node-runner", "debug-node"],
     ["analysis-runner", "analysis"],
     ["mcp-runner", "mcp"],
-    // These two put their own model on Ollama's port: AI_PROVIDER=ollama, and Ollama itself not running.
+    // These three put their own model on Ollama's port: AI_PROVIDER=ollama, and Ollama itself not running.
     ["werk-runner", "werk"],
     ["evals-text", "evals-text"],
+    ["meaning-runner", "meaning"],
     ["data-summary-runner", "data-summary"],
     ["flow-runner", "flow"],
     ["pipelines-runner", "pipelines"],
@@ -162,6 +163,7 @@ const SUITES = [
     "secret-shield",
     "ai-tricks",
     "ai-templates",
+    "meaning-search",
     "security",
     "agents",
     "page-errors",

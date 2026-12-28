@@ -273,6 +273,20 @@ RUN set -eu; \
 COPY image/lakehouse.py /out/lib/codechatter/lakehouse/lakehouse.py
 COPY image/lakehouse_info.py /out/lib/codechatter/lakehouse_info.py
 
+# pgvector for the rooms' PostgreSQL (apps/runner/src/pgvector.ts): built on the image they run, checked against its hash, for any processor of its kind.
+# It's only files here: PostgreSQL gets them from this image, and loads them. A new version of either changes the label below.
+FROM postgres:18-alpine AS pgvector
+ARG PGVECTOR_VERSION=0.8.7
+ARG PGVECTOR_SHA256=cac0b10c360f05b2d521200105ba3697e773d4cd3731f5a915a7e37ebe0bea85
+RUN set -eu; \
+    apk add --no-cache build-base curl; \
+    curl -fsSL --retry 5 --retry-all-errors -o /tmp/pgvector.tgz "https://github.com/pgvector/pgvector/archive/refs/tags/v${PGVECTOR_VERSION}.tar.gz"; \
+    echo "${PGVECTOR_SHA256}  /tmp/pgvector.tgz" | sha256sum -c -; \
+    mkdir -p /src /out/lib /out/extension; tar xzf /tmp/pgvector.tgz -C /src --strip-components=1; cd /src; \
+    make OPTFLAGS="" with_llvm=no; make install with_llvm=no DESTDIR=/made; \
+    cp /made/usr/local/lib/postgresql/vector.so /out/lib/; strip /out/lib/vector.so; \
+    cp /made/usr/local/share/postgresql/extension/vector* /out/extension/; cp LICENSE /out/
+
 # The base image: what every room gets by default.
 FROM core AS base
 # clangd, the C and C++ language server (apps/runner/src/lsp.ts); its own layer.
@@ -300,6 +314,8 @@ COPY --chmod=755 image/cc-tool /usr/local/bin/cc-tool
 RUN echo 'PATH="$HOME/.cc-tools/bin:$PATH"' >> /etc/bash.bashrc
 COPY --from=jail /cc-jail /usr/local/bin/cc-jail
 COPY --from=agent /out/ /opt/ccagent/
+COPY --from=pgvector /out/ /usr/local/lib/codechatter/pgvector/
+LABEL codechatter.pgvector=0.8.7-pg18
 # Marks it, so a rebuild can remove the copy it replaces (pnpm docker:tidy).
 LABEL codechatter.sandbox=1
 USER 10002
@@ -413,6 +429,8 @@ COPY --chmod=755 image/cc-tool /usr/local/bin/cc-tool
 RUN echo 'PATH="$HOME/.cc-tools/bin:$PATH"' >> /etc/bash.bashrc
 COPY --from=jail /cc-jail /usr/local/bin/cc-jail
 COPY --from=agent /out/ /opt/ccagent/
+COPY --from=pgvector /out/ /usr/local/lib/codechatter/pgvector/
+LABEL codechatter.pgvector=0.8.7-pg18
 # Marks it, so a rebuild can remove the copy it replaces (pnpm docker:tidy).
 LABEL codechatter.sandbox=1
 USER 10002

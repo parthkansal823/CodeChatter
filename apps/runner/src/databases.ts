@@ -37,6 +37,7 @@ import {
 import { MONGO_SCHEMA, mongoSchema, mysqlCounts, mysqlSchema, mysqlSchemaQuery, POSTGRES_SCHEMA, postgresSchema, REDIS_KEYS, redisSchema } from "./database-schema.js";
 import type { Env } from "./env.js";
 import { log, messageOf } from "./log.js";
+import { PGVECTOR_COMMAND } from "./pgvector.js";
 import { exitCodeOnceEnded, type ExecHandle, type RoomSandbox } from "./sandbox.js";
 import { exportCommand } from "./table-export.js";
 import { changeRows, changedFrom, mongoChange, mongoChanged, mongoRows, redisChange, RowChangeError, selectRows, tableName } from "./table-sql.js";
@@ -75,6 +76,7 @@ export const SPECS: Record<DatabaseKind, Spec> = {
     tmpfs: ["/var/run/postgresql", "/tmp"],
     memoryMb: 256,
     env: (password) => ["POSTGRES_USER=app", `POSTGRES_PASSWORD=${password}`, "POSTGRES_DB=app"],
+    cmd: () => PGVECTOR_COMMAND,
     health: "pg_isready -h 127.0.0.1 -U app -d app",
     database: "app",
     url: (password) => `postgresql://app:${password}@postgres:5432/app`,
@@ -302,7 +304,7 @@ export class Databases {
   }
 
   /** A query this code asks for itself: all of the answer, or an error. */
-  private async ask(roomId: string, kind: "postgres" | "mysql" | "mariadb", query: string): Promise<QueryResultSet[]> {
+  async ask(roomId: string, kind: "postgres" | "mysql" | "mariadb", query: string): Promise<QueryResultSet[]> {
     const { cmd, env } = queryCommand(kind, query, databasePassword(this.env.SERVICE_SECRET, roomId));
     const out = await this.exec(roomId, kind, cmd, env);
     if ("down" in out) throw new Error(out.down);

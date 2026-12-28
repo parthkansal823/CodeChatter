@@ -162,7 +162,7 @@ export class RunnerClient {
    * isn't running, or a request it can't take, comes back as the runner's own
    * words.
    */
-  async databaseTool<T>(roomId: string, user: RunnerUser, kind: DatabaseKind, action: "query" | "tables" | "schema" | "preview" | "change", body?: unknown): Promise<T> {
+  async databaseTool<T>(roomId: string, user: RunnerUser, kind: DatabaseKind, action: "query" | "tables" | "schema" | "preview" | "change" | "nearest" | "meaning", body?: unknown): Promise<T> {
     const response = await this.call(`/rooms/${roomId}/databases/${kind}/${action}`, {
       method: body === undefined ? "GET" : "POST",
       headers: this.headers(roomId, user),

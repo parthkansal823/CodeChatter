@@ -39,7 +39,7 @@ const RIGHTS = {
   // Runners too.
   "code.run": `
     POST :roomId/check  POST :roomId/lakehouse  POST :roomId/flow  POST :roomId/lighthouse  POST :roomId/data/summary  POST :roomId/mcp  POST :roomId/evals
-    POST :roomId/werk  POST :roomId/analysis  POST :roomId/kube  POST :roomId/when-broke  POST :roomId/ai/retrieve  POST :roomId/judge  POST :roomId/git
+    POST :roomId/werk  POST :roomId/analysis  POST :roomId/kube  POST :roomId/when-broke  POST :roomId/ai/retrieve  POST :roomId/databases/postgres/nearest  POST :roomId/judge  POST :roomId/git
     GET :roomId/databases/:kind/export  GET :roomId/databases/:kind/dump  GET :roomId/sqlite/export  GET :roomId/sqlite/dump  GET :roomId/duckdb/export  GET :roomId/duckdb/dump
     POST :roomId/notebooks/:fileId/run  POST :roomId/notebooks/:fileId/:action  POST :roomId/http/send  POST :roomId/http/send-files  POST :roomId/interview/run-tests
     POST :roomId/automations  GET :roomId/automations/triggers  POST :roomId/automations/triggers  PATCH :roomId/automations/triggers/:id
@@ -53,7 +53,7 @@ const RIGHTS = {
   "terminal.open": `
     POST :roomId/dev  DELETE :roomId/dev  POST :roomId/sandbox/restart
     POST :roomId/databases/:kind  POST :roomId/databases/:kind/stop  DELETE :roomId/databases/:kind  POST :roomId/databases/:kind/query  POST :roomId/databases/:kind/change
-    POST :roomId/databases/:kind/reset  POST :roomId/databases/:kind/load  POST :roomId/sqlite/change  POST :roomId/sqlite/query  POST :roomId/sqlite/load  POST :roomId/duckdb/change  POST :roomId/duckdb/query`,
+    POST :roomId/databases/postgres/meaning  POST :roomId/databases/:kind/reset  POST :roomId/databases/:kind/load  POST :roomId/sqlite/change  POST :roomId/sqlite/query  POST :roomId/sqlite/load  POST :roomId/duckdb/change  POST :roomId/duckdb/query`,
   "room.invite": `GET :id/invite-link`,
   // Owners.
   "room.manage": `

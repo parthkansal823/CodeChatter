@@ -71,7 +71,7 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 | `OLLAMA_URL` | `http://localhost:11434` | For `ollama`. |
 | `AI_COMPLETE_MODEL` | `AI_MODEL` | Suggestions as you type. A small, quick one is best. |
 | `AI_TASK_MODEL` | `AI_MODEL` | Automations' AI steps, where nobody is waiting. |
-| `AI_EMBEDDING_MODEL` | found by itself with Ollama | Ask the codebase. Without one it searches by words. |
+| `AI_EMBEDDING_MODEL` | found by itself with Ollama | Ask the codebase, which searches by words without one, and Search by meaning in PostgreSQL, which needs one. After a change, tables have to be read again: the page offers it. |
 | `AI_PLAYGROUND_MODELS` | empty | More models the Prompts tool offers, separated by commas. |
 | `AI_ORG_PRIVATE_HOSTS` | empty | Model servers inside your own network that an organisation's own AI account may use, separated by commas (`litellm.internal`, `10.0.0.5:8000`). Any other address has to be public, over https. |
 | `AI_VISION` | on; off with Ollama | Whether the model can read images: `true` or `false`. |
