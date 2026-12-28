@@ -1,5 +1,5 @@
 /** What the Flow tool works out without a server: the chart from dbt's graph, what's out of date, what to call a check, and the files new recipes and checks are. */
-import type { FlowCheck, FlowDataset, FlowGraph, FlowLive } from "@codechatter/contracts";
+import type { FlowCheck, FlowDataset, FlowGraph, FlowLive, FlowModel } from "@codechatter/contracts";
 
 export type ChartStatus = "idle" | "running" | "ok" | "warning" | "failed" | "skipped";
 /** Which picture a thing on the chart gets. */
@@ -169,6 +169,7 @@ export type RecipeForm = {
   | { kind: "group"; by: readonly string[]; measure: { how: "sum" | "avg" | "min" | "max" | "count_distinct"; column: string } | null }
   | { kind: "join"; other: FlowDataset | null; leftKey: string; rightKey: string; how: "left" | "inner" }
   | { kind: "automl"; target: string; features: readonly string[]; task: AutomlTask; seconds: number }
+  | { kind: "predict"; trained: FlowDataset | null }
 );
 
 export type AutomlTask = "classification" | "regression";
@@ -185,6 +186,11 @@ function automlSource(form: Extract<RecipeForm, { kind: "automl" }>, from: FlowD
     # An AutoML recipe: FLAML tries kinds of model for the time below, and keeps the best. This dataset is every row with what that model predicts.
     # A quarter of the rows are held back from training, so how it does on those is the number to trust. It's in the build's log, and when the
     # room has the full image, with MLflow in the Lakehouse tool. This is all of it, so change it as you like.
+    import json
+    import time
+    from pathlib import Path
+
+    import joblib
     from flaml import AutoML
     from sklearn.model_selection import train_test_split
 
@@ -202,6 +208,14 @@ function automlSource(form: Extract<RecipeForm, { kind: "automl" }>, from: FlowD
     score = ${worked}
     print(f"Best model: {automl.best_estimator}. ${measure} on the rows held back: {score:.3f}")
 
+    # The model is kept, for recipes that use it on new rows (New recipe, "Use a trained model").
+    kept = Path.home() / "flow" / "models"
+    kept.mkdir(parents=True, exist_ok=True)
+    numbers, dates = (list(train_x.select_dtypes(kind).columns) for kind in ("number", "datetime"))
+    joblib.dump({"model": automl, "features": features, "numbers": numbers, "dates": dates}, kept / f"{dbt.this.identifier}.joblib")
+    note = {"target": target, "features": features, "task": "${form.task}", "kind": automl.best_estimator, "score": score, "rows": len(train_x), "at": int(time.time() * 1000)}
+    (kept / f"{dbt.this.identifier}.json").write_text(json.dumps(note), encoding="utf-8")
+
     try:
         import mlflow
     except ImportError:
@@ -216,6 +230,52 @@ function automlSource(form: Extract<RecipeForm, { kind: "automl" }>, from: FlowD
     result["predicted_" + target] = automl.predict(frame[features])
     result["held_back"] = result.index.isin(test_x.index)
     return result
+`;
+}
+
+/** The columns a trained model learned from that a dataset doesn't have. */
+export const missingFor = (trained: FlowDataset | null, columns: readonly string[]) => (trained?.model?.features ?? []).filter((name) => !columns.includes(name));
+
+/** How well a model did on the rows held back from its training, in words. */
+export function howGood(model: FlowModel): string {
+  if (model.score === null) return "";
+  return model.task === "classification" ? `Right for ${Math.round(model.score * 100)}% of the rows held back from training` : `Off by ${Number(model.score.toPrecision(3)).toLocaleString("en")} on average, on the rows held back from training`;
+}
+
+function predictSource(trained: FlowDataset, model: FlowModel, from: FlowDataset): string {
+  const sure = model.task === "classification" ? `    result["how_sure"] = kept["model"].predict_proba(rows).max(axis=1).round(3) if len(rows) else None\n` : "";
+  return `def model(dbt, session):
+    # Uses the model ${trained.name}'s recipe trained and kept, on other rows. Building ${trained.name} again trains it again.
+    # This is all of it, so change it as you like.
+    from pathlib import Path
+
+    import joblib
+    import pandas as pd
+
+    dbt.ref("${trained.name}")
+    file = Path.home() / "flow" / "models" / "${trained.name}.joblib"
+    if not file.exists():
+        raise FileNotFoundError("Build ${trained.name} first: its recipe keeps the model this one uses.")
+    kept = joblib.load(file)
+
+    frame = ${pythonRef(from)}.df()
+    missing = [name for name in kept["features"] if name not in frame]
+    if missing:
+        raise ValueError(f"${from.name} has no column called {', '.join(missing)}, which the model learned from.")
+
+    # Each column as the kind it was learned as: what can't be read as a number or a date counts as empty.
+    rows = frame[kept["features"]].copy()
+    for name in rows:
+        if name in kept["numbers"]:
+            rows[name] = pd.to_numeric(rows[name], errors="coerce").astype("float64")
+        elif name in kept["dates"]:
+            rows[name] = pd.to_datetime(rows[name], errors="coerce")
+        else:
+            rows[name] = rows[name].astype(str).where(rows[name].notna(), None)
+
+    result = frame.copy()
+    result[${JSON.stringify(`predicted_${model.target}`)}] = kept["model"].predict(rows) if len(rows) else None
+${sure}    return result
 `;
 }
 
@@ -250,7 +310,7 @@ function filterSql(form: Extract<RecipeForm, { kind: "filter" }>): string {
 export function newRecipe(form: RecipeForm, taken: readonly string[]): { fileName: string; content: string } | { error: string } {
   if (!RECIPE_NAME.test(form.name)) return { error: "A recipe's name is lower-case letters, numbers and underscores, and doesn't start with a number." };
   if (taken.includes(form.name)) return { error: `There's already a dataset called ${form.name}.` };
-  const fileName = `${form.name}.${form.kind === "python" || form.kind === "automl" ? "py" : "sql"}`;
+  const fileName = `${form.name}.${["python", "automl", "predict"].includes(form.kind) ? "py" : "sql"}`;
   if (form.kind === "python") {
     const input = form.from ? `    frame = ${pythonRef(form.from)}.df()\n` : `    import pandas as pd\n    frame = pd.DataFrame({"a": [1, 2, 3]})\n`;
     return { fileName, content: `def model(dbt, session):\n    # Whatever this returns becomes the dataset. dbt.ref reads another dataset, and .df() makes it a pandas DataFrame.\n${input}    return frame\n` };
@@ -267,6 +327,13 @@ export function newRecipe(form: RecipeForm, taken: readonly string[]): { fileNam
     if (!features.length) return { error: "Choose at least one column to learn from." };
     if (!Number.isInteger(form.seconds) || form.seconds < 5 || form.seconds > 600) return { error: "Choose how long to try." };
     return { fileName, content: automlSource(form, form.from, features) };
+  }
+  if (form.kind === "predict") {
+    const model = form.trained?.model;
+    if (!form.trained || !model) return { error: "Choose the trained model to use." };
+    const missing = missingFor(form.trained, form.columns);
+    if (missing.length) return { error: `${form.from.name} has no column called ${missing.join(", ")}, which the model learned from.` };
+    return { fileName, content: predictSource(form.trained, model, form.from) };
   }
   const words = JSON.stringify(form);
   if (hasJinja(words)) return { error: "Values can't have {{, {% or {# in them." };

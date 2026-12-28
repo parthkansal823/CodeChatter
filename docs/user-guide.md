@@ -183,6 +183,18 @@ To answer from a database instead of files, [make a table searchable by meaning]
 
 To make one better, try prompts in the **Prompt Playground**, check answers in **Evals**, and see each call in **AI calls**, in the Prompts tool. When a call there went wrong, press **Make it a test** and say what a good answer has in it. It joins the prompt it fits in Evals, or gets one of its own, and is checked from then on.
 
+### Train a model on your own rows
+
+The **Flow** tool can learn to predict a column, such as which customers will buy, with no code to write.
+
+1. Add the rows you know the answer for as a CSV, and build that dataset.
+2. Choose it, press **New recipe from this**, and pick **AutoML: predict a column**. Choose the column, what to learn from, and how long to try. Leave out what gives the answer away, like an id.
+3. Build it. It tries several kinds of model and keeps the best. The dataset it makes has every row with its prediction, and says how often the model was right on rows it hadn't seen.
+
+**To predict for new rows,** add them as a dataset of their own with the same columns, without the answer. Choose it, press **New recipe from this**, and pick **Use a trained model**. Each row gets its prediction, and for one of a few values, how sure the model is, from 0 to 1.
+
+When only the rows have changed, build those first and then use **Only this** on the predictions: **Build this** trains the model again. A model is only as good as the rows it learned from, so train it again when things have changed.
+
 ### An AI agent in an automation
 
 In **Automations**, the step **AI agent** gives the room's AI a task to finish by itself while a flow runs, such as answering a customer's question. It asks for one tool at a time, reads what comes back, and goes on until it has an answer.

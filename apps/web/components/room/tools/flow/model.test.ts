@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import type { FlowCheck, FlowDataset } from "@codechatter/contracts";
 
-import { canRemoveCheck, chartOf, checkLabel, datasetIdOf, isRecipeId, newCheck, newRecipe, outOfDate, recipeIdOf, recipesFolder, sqlRef, statusOf, taskFor, type RecipeForm } from "./model";
+import { canRemoveCheck, chartOf, checkLabel, datasetIdOf, howGood, isRecipeId, missingFor, newCheck, newRecipe, outOfDate, recipeIdOf, recipesFolder, sqlRef, statusOf, taskFor, type RecipeForm } from "./model";
 
-const dataset = (id: string, over: Partial<FlowDataset> = {}): FlowDataset => ({ id: `model.p.${id}`, kind: "model", name: id, language: "sql", file: `models/${id}.sql`, description: "", materialized: "table", dependsOn: [], result: null, changed: false, ...over });
+const dataset = (id: string, over: Partial<FlowDataset> = {}): FlowDataset => ({ id: `model.p.${id}`, kind: "model", name: id, language: "sql", file: `models/${id}.sql`, description: "", materialized: "table", dependsOn: [], result: null, changed: false, model: null, ...over });
 const check = (over: Partial<FlowCheck> = {}): FlowCheck => ({ id: "test.p.c", name: "c", rule: null, column: null, values: null, severity: "error", of: null, file: "tests/c.sql", result: null, ...over });
 const result = (status: string) => ({ status, at: 1, ms: 1, failures: null, message: null });
 
@@ -203,6 +203,44 @@ test("AutoML asks for what it needs", () => {
   assert.ok("error" in newRecipe({ ...automl, features: [] }, []));
   assert.ok("error" in newRecipe({ ...automl, from: null }, []));
   for (const seconds of [0, 1, 601, 1.5, Number.NaN]) assert.ok("error" in newRecipe({ ...automl, seconds }, []), String(seconds));
+});
+
+test("an AutoML recipe keeps what it trained, under its dataset's name", () => {
+  const made = newRecipe(automl, []);
+  assert.ok("content" in made);
+  assert.match(made.content, /joblib\.dump\(\{"model": automl, .*\}, kept \/ f"\{dbt\.this\.identifier\}\.joblib"\)/);
+  assert.match(made.content, /"task": "classification", "kind": automl\.best_estimator, "score": score/);
+});
+
+const model = { target: "city", features: ["id", "amount"], task: "classification" as const, kind: "lgbm", score: 0.9231, rows: 1500, at: 1 };
+const trained = dataset("guessed", { language: "python", model });
+
+test("a trained model is used on other rows, and trained first", () => {
+  const made = newRecipe({ ...base, kind: "predict", trained }, []);
+  assert.ok("content" in made, JSON.stringify(made));
+  assert.equal(made.fileName, "out.py");
+  assert.equal(made.content.match(/^ {4}return /gm)?.length, 1, "dbt wants exactly one return");
+  assert.match(made.content, /^ {4}dbt\.ref\("guessed"\)$/m, "dbt builds the one that trains it first");
+  assert.match(made.content, /frame = dbt\.ref\("clean"\)\.df\(\)/);
+  assert.match(made.content, /result\["predicted_city"\]/);
+  assert.match(made.content, /how_sure/);
+  const number = newRecipe({ ...base, kind: "predict", trained: dataset("guessed", { model: { ...model, target: 'a"b', task: "regression" } }) }, []);
+  assert.ok("content" in number);
+  assert.match(number.content, /result\["predicted_a\\"b"\]/);
+  assert.doesNotMatch(number.content, /how_sure/, "a number isn't one of a few values to be sure of");
+});
+
+test("it needs a model, and the columns the model learned from", () => {
+  for (const none of [null, clean]) assert.deepEqual(newRecipe({ ...base, kind: "predict", trained: none }, []), { error: "Choose the trained model to use." });
+  assert.deepEqual(newRecipe({ ...base, columns: ["id"], kind: "predict", trained }, []), { error: "clean has no column called amount, which the model learned from." });
+  assert.deepEqual(missingFor(trained, ["amount"]), ["id"]);
+  assert.deepEqual(missingFor(null, []), []);
+});
+
+test("how good a model is, in words", () => {
+  assert.equal(howGood(model), "Right for 92% of the rows held back from training");
+  assert.equal(howGood({ ...model, task: "regression", score: 1234.567 }), "Off by 1,230 on average, on the rows held back from training");
+  assert.equal(howGood({ ...model, score: null }), "");
 });
 
 test("a column's name can't break out of the recipe's strings", () => {

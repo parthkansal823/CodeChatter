@@ -17,15 +17,13 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
-   - ⬜ **Using a trained model on new rows** (step 13).
-3. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
+2. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
    - ⬜ **Building one:** the Android SDK, downloaded for a room that asks for it (Google's licence has to be accepted by a person, so it can't come in the image), kept between rooms, and Android projects known when a repository is opened;
    - ⬜ **A template** that starts as a working app (Kotlin and Jetpack Compose), with its tests;
    - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
    - ⬜ **React Native (Expo) and Flutter:** the web version in the room's preview, and the APK as above;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
-4. At the very end, a video explaining every feature (step 12).
+3. At the very end, a video explaining every feature (step 12).
 
 ## Your actions
 
@@ -215,7 +213,6 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 - ⬜ **The AI gateway on Kubernetes:** run `apps/runner/test/gateway.e2e.mjs` on the Kubernetes driver. It hasn't been yet, as Docker Desktop's cluster doesn't have the sandbox images loaded. The agent channel it uses is the same on both drivers.
 - ⬜ **Opengrep in the Analysis tool:** only once its rules' licence is checked. Semgrep's rules don't allow SaaS use, so it may need rules of our own.
 - ⬜ **A connection to a real Databricks workspace,** for people who have one, once rooms have secrets. The lakehouse itself is done, with the same open-source tools.
-- ⬜ **Using a trained model on new rows** (a scoring recipe, as Dataiku has): an AutoML recipe predicts for the dataset it learned from, and doesn't keep the model. The Flow and AutoML themselves are done.
 - ⬜ **dbt v2, when it can:** dbt's new engine says it's the default for new installs. The Flow stays on dbt Core 1.12 (Apache-2.0), as no DuckDB adapter for v2 could be confirmed, and Python recipes need dbt-duckdb. To look at again once v2 has one.
 - ⬜ **Together:** suggestion mode, room branches, authorship shown beside every line, session recording and replay, smarter calls (captions, AI notes)
 - ⬜ **Developer tools:**

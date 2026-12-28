@@ -2,6 +2,8 @@
 // the rows a check found, a check and recipes made from the screen and built, a CSV added, stopping, and a phone. Only two failures are stood in
 // for. Its files and everything dbt made are removed.
 //   node test/flow.e2e.mjs        (from apps/web, with the dev stack running and the current sandbox images)
+import { join } from "node:path";
+
 import { BASE, ROOM, check, finish, launch, sleep, openApp } from "./browser.mjs";
 
 const ok = (promise) =>
@@ -63,6 +65,7 @@ const select = async (name) => {
   if ((await dataset(name).getAttribute("aria-pressed")) !== "true") await dataset(name).click();
   await details.getByRole("heading", { name }).waitFor({ timeout: 10_000 });
 };
+const shot = async (page, name) => process.env.SHOT_DIR && (await sleep(300), page.screenshot({ path: join(process.env.SHOT_DIR, `flow-${name}.png`) }));
 const backToBuilds = async () => {
   const back = details.getByRole("button", { name: "Back to the builds" });
   if (await back.count()) await back.click();
@@ -306,6 +309,44 @@ try {
   const experiments = await a.request.post(`${BASE}/api/rooms/${ROOM}/lakehouse`, { headers: { origin: BASE }, data: { op: "runs" } });
   const logged = experiments.ok() ? (await experiments.json()).runs.find((run) => run.experiment === "Flow: will_buy") : null;
   check("mlflowHasTheRun", !experiments.ok() || (logged?.status === "FINISHED" && logged.metrics.accuracy >= 0.85 && logged.params.target === "bought"), experiments.ok() ? (logged ?? "no such run") : experiments.status());
+
+  // The model it kept, used on rows it has never seen.
+  await select("will_buy");
+  const kept = details.getByRole("region", { name: "Its trained model" });
+  check("itsPanelSaysWhatTheModelDoes", await ok(kept.getByText(/that predicts bought from visits, area/).waitFor({ timeout: 10_000 })) && /Right for \d+% of the rows held back from training\. Learned from 225 rows/.test(await kept.innerText()), await details.innerText());
+  await shot(a, "model");
+  await select("staff_list");
+  await details.getByRole("button", { name: "New recipe from this" }).click();
+  await newRecipe.getByLabel("What it does").selectOption("predict");
+  check("aModelThatDoesntFitSaysSo", await ok(newRecipe.getByText("staff_list has no column called visits, area, which it learned from.").waitFor({ timeout: 15_000 })), await newRecipe.innerText());
+  await newRecipe.getByLabel("Name of the dataset").fill("staff_buying");
+  await newRecipe.getByRole("button", { name: "Make it" }).click();
+  check("andIsntMade", await ok(newRecipe.getByRole("alert").getByText(/no column called visits, area/).waitFor({ timeout: 5000 })));
+  await newRecipe.getByRole("button", { name: "Cancel" }).click();
+  await tool.getByLabel("A CSV file to add").setInputFiles({ name: "newcomers.csv", mimeType: "text/csv", buffer: Buffer.from("id,visits,area\n900,30,Pune\n901,2,Pune\n902,30,Agra\n903,25,Delhi\n") });
+  await select("newcomers");
+  await details.getByRole("button", { name: "Build this" }).click();
+  await details.getByRole("group", { name: "Rows of newcomers" }).waitFor({ timeout: 60_000 });
+  await details.getByRole("button", { name: "New recipe from this" }).click();
+  await newRecipe.getByLabel("What it does").selectOption("predict");
+  await newRecipe.getByLabel("Name of the dataset").fill("who_buys");
+  const offered = newRecipe.getByRole("combobox", { name: /^Trained model/ });
+  await offered.waitFor({ timeout: 15_000 });
+  check("theTrainedModelIsOffered", (await offered.locator("option").allInnerTexts()).join() === "will_buy: predicts bought" && /Learned from visits, area, .*Right for/.test(await newRecipe.innerText()), await newRecipe.innerText());
+  await shot(a, "use-a-model");
+  await newRecipe.getByRole("button", { name: "Make it" }).click();
+  await select("who_buys");
+  const trainedAt = await a.request.post(`${BASE}/api/rooms/${ROOM}/flow`, { headers: { origin: BASE }, data: { op: "graph" } }).then((r) => r.json()).then((graph) => graph.datasets.find((item) => item.name === "will_buy").model.at);
+  await details.getByRole("button", { name: "Only this" }).click();
+  const bought = details.getByRole("group", { name: "Rows of who_buys" });
+  check("itPredictsForNewRows", await ok(bought.waitFor({ timeout: 120_000 })), await details.innerText());
+  const boughtHeads = await bought.locator("thead th").allInnerTexts();
+  const boughtRows = await bought.locator("tbody tr").evaluateAll((all) => all.map((item) => [...item.cells].map((cell) => cell.textContent)));
+  check("andSaysHowSureItIs", boughtHeads.join() === "id,visits,area,predicted_bought,how_sure" && boughtRows.every((item) => Number(item[4]) > 0.3 && Number(item[4]) <= 1), { boughtHeads, boughtRows });
+  check("andItsRight", boughtRows.map((item) => `${item[0]}:${item[3]}`).sort().join() === "900:yes,901:no,902:no,903:yes", boughtRows);
+
+  const stillAt = await a.request.post(`${BASE}/api/rooms/${ROOM}/flow`, { headers: { origin: BASE }, data: { op: "graph" } }).then((r) => r.json()).then((graph) => graph.datasets.find((item) => item.name === "will_buy").model.at);
+  check("onlyThisDoesntTrainTheModelAgain", Number.isFinite(trainedAt) && stillAt === trainedAt, { trainedAt, stillAt });
 
   // Stopping, with a recipe that sleeps.
   await backToBuilds();

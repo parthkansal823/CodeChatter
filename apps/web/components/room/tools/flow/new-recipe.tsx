@@ -11,8 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 
-import { AUTOML_SECONDS, newRecipe, taskFor, type AutomlTask, type RecipeForm } from "./model";
-import { FRESH, field, type Ask } from "./shared";
+import { AUTOML_SECONDS, howGood, missingFor, newRecipe, taskFor, type AutomlTask, type RecipeForm } from "./model";
+import { FRESH, field, when, type Ask } from "./shared";
 
 type Kind = RecipeForm["kind"];
 type FilterTest = Extract<RecipeForm, { kind: "filter" }>["test"];
@@ -23,6 +23,7 @@ const KINDS: Array<{ kind: Kind; label: string; needsData: boolean }> = [
   { kind: "group", label: "Group: totals for each value", needsData: true },
   { kind: "join", label: "Join: add columns from another dataset", needsData: true },
   { kind: "automl", label: "AutoML: predict a column", needsData: true },
+  { kind: "predict", label: "Use a trained model", needsData: true },
   { kind: "sql", label: "SQL: write it yourself", needsData: false },
   { kind: "python", label: "Python: write it yourself", needsData: false },
 ];
@@ -62,6 +63,7 @@ export function NewRecipe({ from, datasets, folder, ask, onCancel, onMade }: { f
   const [leftOut, setLeftOut] = useState<string[]>([]);
   const [chosenTask, setChosenTask] = useState<AutomlTask | null>(null);
   const [seconds, setSeconds] = useState<number>(AUTOML_SECONDS[1]);
+  const [trainedName, setTrainedName] = useState("");
 
   const others = datasets.filter((item) => item.id !== from?.id);
   const other = others.find((item) => item.name === otherName) ?? null;
@@ -70,7 +72,13 @@ export function NewRecipe({ from, datasets, folder, ask, onCancel, onMade }: { f
   const otherRows = useQuery(read(other));
   const columns = fromRows.data?.columns ?? [];
   const otherColumns = otherRows.data?.columns ?? [];
+  // What's made from a form needs the columns; what's written by hand can do without.
+  const fromForm = kind !== "sql" && kind !== "python";
+  const reading = Boolean(from) && fromForm && fromRows.isPending;
   const firstColumn = column || columns[0] || "";
+  const trainedModels = datasets.filter((item) => item.model && item.id !== from?.id);
+  const trained = trainedModels.find((item) => item.name === trainedName) ?? trainedModels[0] ?? null;
+  const missing = missingFor(trained, columns);
   const needsValue = TESTS.find((item) => item.test === test)?.needsValue ?? false;
   const predicted = target || columns[0] || "";
   const task = chosenTask ?? taskFor(fromRows.data?.types[columns.indexOf(predicted)]);
@@ -86,7 +94,9 @@ export function NewRecipe({ from, datasets, folder, ask, onCancel, onMade }: { f
             ? { ...base, kind, other, leftKey: leftKey || columns[0] || "", rightKey: rightKey || otherColumns[0] || "", how: joinHow }
             : kind === "automl"
               ? { ...base, kind, target: predicted, features: columns.filter((item) => !leftOut.includes(item)), task, seconds }
-              : { ...base, kind };
+              : kind === "predict"
+                ? { ...base, kind, trained }
+                : { ...base, kind };
     const made = newRecipe(
       form,
       datasets.map((item) => item.name),
@@ -130,7 +140,8 @@ export function NewRecipe({ from, datasets, folder, ask, onCancel, onMade }: { f
         <Input className="h-7 font-mono text-xs" placeholder="orders_in_pune" value={name} onChange={(event) => setName(event.target.value)} />
       </label>
 
-      {from && kind !== "sql" && kind !== "python" && !columns.length && <p className="text-muted-foreground">Build {from.name} first, to choose from its columns.</p>}
+      {reading && <p className="text-muted-foreground">Reading its columns…</p>}
+      {from && fromForm && !reading && !columns.length && <p className="text-muted-foreground">Build {from.name} first, to choose from its columns.</p>}
 
       {kind === "filter" && columns.length > 0 && (
         <fieldset className="grid gap-1">
@@ -265,13 +276,43 @@ export function NewRecipe({ from, datasets, folder, ask, onCancel, onMade }: { f
         </>
       )}
 
+      {kind === "predict" && columns.length > 0 && (
+        <>
+          <label className="grid gap-1">
+            Trained model
+            <select className={field} disabled={!trained} value={trained?.name ?? ""} onChange={(event) => setTrainedName(event.target.value)}>
+              {!trained && <option value="">There are none yet</option>}
+              {trainedModels.map((item) => (
+                <option key={item.id} value={item.name}>
+                  {item.name}: predicts {item.model!.target}
+                </option>
+              ))}
+            </select>
+          </label>
+          {trained?.model ? (
+            <p className="text-muted-foreground">
+              Learned from {trained.model.features.join(", ")}
+              {trained.model.at ? `, ${when(trained.model.at)}` : ""}. {howGood(trained.model)}
+              {howGood(trained.model) && "."}
+            </p>
+          ) : (
+            <p className="text-muted-foreground">Make an AutoML recipe from rows where the answer is known, and build it. It keeps the model it trained.</p>
+          )}
+          {missing.length > 0 && (
+            <p className="text-warning">
+              {from!.name} has no column called {missing.join(", ")}, which it learned from.
+            </p>
+          )}
+        </>
+      )}
+
       {problem && (
         <p role="alert" className="text-destructive">
           {problem}
         </p>
       )}
       <div className="flex gap-1">
-        <Button size="xs" type="submit">
+        <Button size="xs" type="submit" disabled={reading}>
           Make it
         </Button>
         <Button size="xs" type="button" variant="ghost" onClick={onCancel}>

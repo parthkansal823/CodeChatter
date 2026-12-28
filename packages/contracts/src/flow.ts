@@ -29,6 +29,18 @@ export type FlowInput = z.infer<typeof FlowInput>;
 
 /** What dbt says happened to something: success, error and skipped, and for checks pass, warn and fail. */
 export type FlowResult = { status: string | null; at: number | null; ms: number | null; failures: number | null; message: string | null };
+/** A model an AutoML recipe trained and kept: what it predicts, from which columns, and how it did on the rows held back (accuracy, or how far off a number was). */
+export type FlowModel = {
+  target: string;
+  features: string[];
+  task: "classification" | "regression";
+  /** Which kind of model did best: lgbm, xgboost, rf or extra_tree. */
+  kind: string;
+  score: number | null;
+  /** How many rows it learned from, and when. */
+  rows: number | null;
+  at: number | null;
+};
 export type FlowDataset = {
   id: string;
   kind: "model" | "seed" | "snapshot" | "source";
@@ -41,6 +53,7 @@ export type FlowDataset = {
   result: FlowResult | null;
   /** Its file has changed since it was last built. */
   changed: boolean;
+  model: FlowModel | null;
 };
 export type FlowCheck = {
   id: string;

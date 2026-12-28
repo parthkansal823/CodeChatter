@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-import { checkLabel, checksOf, COLUMN_RULES, canRemoveCheck, hasRecipe, newCheck, statusOf, type CheckRule, type ChartStatus } from "./model";
+import { checkLabel, checksOf, COLUMN_RULES, canRemoveCheck, hasRecipe, howGood, newCheck, statusOf, type CheckRule, type ChartStatus } from "./model";
 import { FRESH, failure, field, when, type Ask } from "./shared";
 
 const STATUS_ICONS: Record<ChartStatus, { icon: typeof Check; className: string; words: string }> = {
@@ -279,7 +279,7 @@ export function DatasetPanel({ dataset, graph, building, ask, version, canEdit, 
   const rows = useQuery({ queryKey: ["flow", room.id, "preview", dataset.name, version], queryFn: () => ask<FlowRows>({ op: "preview", dataset: dataset.name }), ...FRESH, enabled: !busy });
   const columns = rows.data?.columns ?? [];
   const checks = checksOf(graph.checks, dataset.id);
-  const build = (scope: "needs" | "after") => onBuild({ op: "build", dataset: dataset.name, scope, fresh: false });
+  const build = (scope: "needs" | "after" | "only") => onBuild({ op: "build", dataset: dataset.name, scope, fresh: false });
   return (
     <section aria-label={`Dataset ${dataset.name}`} className="grid min-w-0 content-start gap-2">
       <div>
@@ -287,11 +287,27 @@ export function DatasetPanel({ dataset, graph, building, ask, version, canEdit, 
         {dataset.description && <p className="text-xs text-muted-foreground">{dataset.description}</p>}
       </div>
       {dataset.kind !== "source" && <LastRun dataset={dataset} building={building[dataset.id]} />}
+      {dataset.model && (
+        <section aria-label="Its trained model" className="grid gap-1 rounded-md border p-2 text-xs">
+          <p>
+            A trained model {dataset.model.kind && `(${dataset.model.kind}) `}that predicts <span className="font-mono">{dataset.model.target}</span> from{" "}
+            <span className="font-mono">{dataset.model.features.join(", ")}</span>.
+          </p>
+          <p className="text-muted-foreground">
+            {howGood(dataset.model) && `${howGood(dataset.model)}. `}
+            {dataset.model.rows !== null && `Learned from ${dataset.model.rows.toLocaleString("en")} rows${dataset.model.at ? `, ${when(dataset.model.at)}` : ""}. `}
+            To use it on other rows, choose their dataset, then New recipe from this.
+          </p>
+        </section>
+      )}
       <div className="flex flex-wrap gap-1">
         {dataset.kind !== "source" && canRun && (
           <>
             <Button size="xs" variant="outline" disabled={busy} title="Builds this, and whatever it's made from" onClick={() => build("needs")}>
               <Hammer /> Build this
+            </Button>
+            <Button size="xs" variant="ghost" disabled={busy} title="Builds this from what's there already, without building what it's made from again" onClick={() => build("only")}>
+              Only this
             </Button>
             <Button size="xs" variant="ghost" disabled={busy} title="Builds this, and whatever is made from it" onClick={() => build("after")}>
               And what&apos;s made from it

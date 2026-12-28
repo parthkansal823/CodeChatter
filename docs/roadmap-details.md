@@ -3041,3 +3041,11 @@ A real cluster normally needs privileged containers. Those can't be given to cod
   - **Found on the way:** a workflow imported from n8n that others call couldn't be called here. It now starts on **Called by another flow**, and an error workflow on **Another flow fails**.
   - Servers need the new sandbox image.
   - **Tests:** `automation-agent` in `apps/runner/test` 22/22 (the real engine, with a stand-in model) and in `apps/web/test` 21/21 (an imported agent, its form, a run, both themes, a phone), and unit tests on both sides.
+- ✅ **Using a trained model on new rows** (2026-12-28): an AutoML recipe in the Flow used to predict for the rows it learned from, and forget its model.
+  - **It's kept.** Building an AutoML recipe writes its model to `~/flow/models/<dataset>.joblib` in the sandbox, with a small note beside it in JSON: what it predicts, from which columns, how well it did on the rows held back, how many rows it learned from and when. The dataset's panel shows that under **Its trained model**. The Flow only ever reads the note, and checks each part of it. The model itself is opened by the recipe that uses it, in the sandbox.
+  - **It's used.** **New recipe from this** has a kind called **Use a trained model**: choose the model, and the form says what it learned from and which of those columns the dataset lacks. The new dataset is every row with `predicted_<column>`, and for one of a few values, `how_sure` from 0 to 1. It's a Python file in the project like any other recipe, so dbt trains the model first when it isn't there, and the chart shows both.
+  - **Rows it can manage:** values the model never saw, empty values, and a dataset with no rows at all.
+  - **Only this** is a new way to build a dataset, from what's there already. **Build this** also builds what a dataset is made from, which here means training again.
+  - Where: `kept_model` in `sandbox/image/flow.py`, `FlowModel` in `packages/contracts/src/flow.ts`, and `model.ts`, `new-recipe.tsx` and `dataset-panel.tsx` in `apps/web/components/room/tools/flow`.
+  - Servers need the new sandbox image.
+  - **Tests:** `flow` in `apps/runner/test` 87/87 and in `apps/web/test` 89/89 (real dbt and FLAML: a model trained, then used on new rows), `sandbox/image/tests/flow_test.py` (notes that are missing, broken or too big), and `model.test.ts`.

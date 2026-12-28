@@ -15,13 +15,12 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- More for AI projects, the first item below, one piece at a time.
+- Android apps in a room, the first item below, one piece at a time.
 
 **Next, in this order**
-1. **More for AI projects:** using a trained model on new rows.
-2. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
-3. The other improvements in [pending.md](pending.md), one at a time.
-4. At the very end, a video explaining every feature (step 12).
+1. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
+2. The other improvements in [pending.md](pending.md), one at a time.
+3. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - Choosing hosting, and legal advice before real candidates are recorded.
@@ -30,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | The Flow keeps the models it trains, and uses them on new rows, saying how sure it is of each |
 | 28 Dec | An AI agent as a step in Automations: it does a task by itself with the tools you give it (other flows, data tables, files, sums), remembers a conversation, and answers in a set shape. Agents imported from n8n become it |
 | 28 Dec | Search by meaning in the room's PostgreSQL: rows are found by what their text says, in any words, and the room's own code can use the same column |
 | 28 Dec | A call to the AI becomes a test in Evals: what went wrong once is checked from then on. Evals also send the model exactly what's written now, whatever is in it |
@@ -305,6 +305,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ A lakehouse as Databricks does it: Spark, Delta Lake and MLflow in notebooks, and a tool showing tables, every version, and runs
 - ✅ A visual Flow as Dataiku does it: datasets and recipes on a chart, on real dbt and DuckDB, with data checks and a profile of each dataset
 - ✅ AutoML recipes in the Flow: FLAML tries models and keeps the best, scored on rows it never saw, and logged to MLflow on the full image
+- ✅ Using a trained model on new rows: the model an AutoML recipe kept, on any dataset with the same columns, with how sure it is of each row
 - ✅ A layout for researchers: a paper in real LaTeX with its PDF beside it, references by DOI or arXiv id, notebooks and data
 - ⬜ Suggestion mode, room branches, authorship shown beside every line, session replay, smarter calls
 - ⬜ Test explorer, profiler, package search, room secrets, deploy previews

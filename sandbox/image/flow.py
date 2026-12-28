@@ -6,6 +6,7 @@ read with DuckDB. A build goes on after this returns, so closing the tool doesn'
 Takes {"op", ...} on stdin, and prints one JSON object. Everything here goes in ~/flow, never in the room's files.
 """
 import json
+import math
 import os
 import re
 import signal
@@ -27,6 +28,8 @@ STATUS = os.path.join(FLOW, "status.json")
 RUNS = os.path.join(FLOW, "runs")
 STOP = os.path.join(FLOW, "stop")
 LOCK = os.path.join(FLOW, "building")
+# What AutoML recipes keep: <dataset>.joblib, the trained model, and <dataset>.json, a note about it.
+MODELS = os.path.join(FLOW, "models")
 
 NOT_PROJECT_FOLDERS = {"node_modules", "venv", "dbt_packages", "target", "logs", "__pycache__"}
 MOST_DEPTH = 3
@@ -36,6 +39,7 @@ MOST_RUNS = 20
 MOST_LOG_LINES = 2000
 SHOWN_LOG_LINES = 200
 MOST_LINE_CHARS = 500
+MOST_FEATURES = 200
 MOST_ROWS = 100
 MOST_CELL_CHARS = 500
 MOST_COMMON_COLUMNS = 12
@@ -180,6 +184,26 @@ def shown_result(known):
     return {key: known.get(key) for key in ("status", "at", "ms", "failures", "message")} if known else None
 
 
+def kept_model(name):
+    """The trained model a recipe kept, from the note beside it. The room's own code writes the note, so whatever isn't as it should be is left out."""
+    note = read_json(os.path.join(MODELS, f"{name}.json"))
+    if not isinstance(note, dict) or not os.path.exists(os.path.join(MODELS, f"{name}.joblib")):
+        return None
+    features = note.get("features")
+    if not isinstance(note.get("target"), str) or not isinstance(features, list) or not all(isinstance(each, str) for each in features):
+        return None
+    number = lambda key: note[key] if isinstance(note.get(key), (int, float)) and not isinstance(note[key], bool) and math.isfinite(note[key]) else None
+    return {
+        "target": plain(note["target"], 200),
+        "features": [plain(each, 200) for each in features[:MOST_FEATURES]],
+        "task": "regression" if note.get("task") == "regression" else "classification",
+        "kind": plain(note.get("kind"), 60),
+        "score": number("score"),
+        "rows": number("rows"),
+        "at": number("at"),
+    }
+
+
 def describe(manifest, project):
     known = merge_results()["nodes"]
     file_in_room = lambda relative: in_room(os.path.join(project, relative)) if relative else None
@@ -201,6 +225,7 @@ def describe(manifest, project):
                 "dependsOn": node.get("depends_on", {}).get("nodes", []),
                 "result": shown_result(result),
                 "changed": bool(result and result.get("checksum") and result["checksum"] != checksum),
+                "model": kept_model(node.get("name")) if node.get("language") == "python" else None,
             })
         elif kind == "test":
             metadata = node.get("test_metadata") or {}
@@ -229,6 +254,7 @@ def describe(manifest, project):
             "dependsOn": [],
             "result": None,
             "changed": False,
+            "model": None,
         })
     known_ids = {item["id"] for item in datasets}
     for item in datasets:

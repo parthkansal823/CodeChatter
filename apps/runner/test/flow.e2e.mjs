@@ -365,6 +365,12 @@ try {
     automl.fit(train_x, train_y, task="classification", time_budget=8, estimator_list=["lgbm", "xgboost", "rf", "extra_tree"], seed=1, n_jobs=1, verbose=0)
     print(f"Best model: {automl.best_estimator}. accuracy: {float((automl.predict(test_x) == test_y.to_numpy()).mean()):.3f}")
     frame["predicted"] = automl.predict(x)
+    import json, joblib
+    from pathlib import Path
+    kept = Path.home() / "flow" / "models"
+    kept.mkdir(parents=True, exist_ok=True)
+    joblib.dump({"model": automl, "features": ["visits", "area"]}, kept / f"{dbt.this.identifier}.joblib")
+    (kept / f"{dbt.this.identifier}.json").write_text(json.dumps({"target": "bought", "features": ["visits", "area"], "task": "classification", "kind": automl.best_estimator, "score": 0.5, "rows": len(train_x), "at": 1}))
     return frame
 `);
   await graphWith((item) => item.datasets.some((one) => one.name === "will_buy"), 30_000);
@@ -376,6 +382,27 @@ try {
   const index = (name) => guesses.body.columns.indexOf(name);
   const right = guesses.body.rows.filter((row) => row[index("bought")] === row[index("predicted")]).length;
   check("itLearnedTheRule", guesses.body.rows.length === 100 && right >= 90, { right, of: guesses.body.rows.length });
+  // The model it kept is told of with its dataset, and a recipe elsewhere uses it on other rows.
+  const withModel = await graphWith((item) => item.datasets.some((one) => one.name === "will_buy" && one.model), 30_000);
+  const model = withModel.body.datasets?.find((one) => one.name === "will_buy")?.model;
+  check("theModelItKeptIsToldOf", model?.target === "bought" && model.features.join() === "visits,area" && model.rows === 225 && model.kind.length > 1, model ?? withModel.body);
+  check("andOnlyThere", withModel.body.datasets.filter((one) => one.model).length === 1, withModel.body.datasets.filter((one) => one.model));
+  write("models/who_buys.py", `def model(dbt, session):
+    import joblib
+    import pandas as pd
+    from pathlib import Path
+    dbt.ref("will_buy")
+    kept = joblib.load(Path.home() / "flow" / "models" / "will_buy.joblib")
+    frame = pd.DataFrame({"visits": [30, 2, 30], "area": ["Pune", "Pune", "Agra"]})
+    frame["predicted"] = kept["model"].predict(frame[kept["features"]])
+    return frame
+`);
+  await graphWith((item) => item.datasets.some((one) => one.name === "who_buys"), 30_000);
+  await ask({ op: "build", dataset: "who_buys", scope: "only" });
+  await until(() => ask({ op: "status" }), (r) => r.body.state !== "running", 120_000);
+  const bought = await ask({ op: "preview", dataset: "who_buys" });
+  check("anotherRecipeUsesItWithoutTrainingAgain", bought.body.rows?.map((row) => row[2]).join() === "yes,no,no", bought.body);
+  remove("models/who_buys.py");
   remove("models/will_buy.py");
   remove("seeds/people.csv");
   await graphWith((item) => !item.datasets.some((one) => one.name === "will_buy"), 30_000);
