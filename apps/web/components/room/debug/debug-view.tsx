@@ -20,17 +20,27 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 
 import { openRoomFile } from "@/components/room/editor/editor-opener";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 import {
   isDebuggable,
   loadChildren,
   selectFrame,
+  selectThread,
   setRevealOnStop,
   setWatches,
   step,
@@ -39,7 +49,11 @@ import {
   type Variable,
 } from "./debug-store";
 import { LAUNCH_PATH } from "./launch";
-import { addLaunchFile, launchConfigs, startPicked } from "./start";
+import { addLaunchFile, addScriptToLaunch, launchConfigs, npmScripts, startPicked } from "./start";
+
+/** Whether what you're looking at is paused: the thread, when each has its own pauses, else the program. */
+const isPaused = (s: ReturnType<typeof useDebug.getState>) =>
+  s.threads.find((thread) => thread.id === s.threadId)?.paused ?? s.session?.state === "stopped";
 
 /**
  * Run and Debug (it shares the sidebar with Files and Search): one session for the whole
@@ -57,7 +71,8 @@ export function DebugView({ activeFile }: { activeFile: TreeNode | null }) {
     return () => setRevealOnStop(false);
   }, []);
 
-  const paused = session?.state === "stopped";
+  const paused = useDebug(isPaused);
+  const stopped = session?.state === "stopped";
   const reason = session?.stopped?.reason;
   return (
     <section aria-label="Run and debug" className="flex h-full min-h-0 flex-col bg-panel">
@@ -108,7 +123,7 @@ export function DebugView({ activeFile }: { activeFile: TreeNode | null }) {
             <span className="font-mono">{session.path}</span>, started by {session.startedBy}:{" "}
             {session.state === "starting"
               ? "starting…"
-              : paused
+              : stopped
                 ? `paused${reason ? ` (${reason})` : ""}`
                 : "running"}
           </p>
@@ -135,6 +150,7 @@ export function DebugView({ activeFile }: { activeFile: TreeNode | null }) {
             <Section title="Watch">
               <Watch />
             </Section>
+            <Threads drive={drive} />
             <Section title="Call stack">
               <CallStack />
             </Section>
@@ -195,7 +211,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Variables() {
   const scopes = useDebug((s) => s.scopes);
-  const paused = useDebug((s) => s.session?.state === "stopped");
+  const paused = useDebug(isPaused);
   if (!paused)
     return <p className="px-3 text-xs text-muted-foreground">Variables show while the program is paused.</p>;
   if (!scopes.length) return <p className="px-3 text-xs text-muted-foreground">Reading…</p>;
@@ -295,7 +311,7 @@ function Node({
 function Watch() {
   const watches = useDebug((s) => s.watches);
   const values = useDebug((s) => s.watchValues);
-  const paused = useDebug((s) => s.session?.state === "stopped");
+  const paused = useDebug(isPaused);
   const [draft, setDraft] = useState("");
   return (
     <div className="text-xs">
@@ -343,6 +359,52 @@ function Watch() {
         </Button>
       </form>
     </div>
+  );
+}
+
+/**
+ * The program's threads, when it has more than one: for Node, every process and worker a script
+ * started. Looking at another is for you alone; the room stays at the one that stopped first.
+ */
+function Threads({ drive }: { drive: boolean }) {
+  const threads = useDebug((s) => s.threads);
+  const threadId = useDebug((s) => s.threadId);
+  if (threads.length < 2) return null;
+  return (
+    <Section title="Threads and processes">
+      <ul aria-label="Threads and processes" className="text-xs">
+        {threads.map((thread) => (
+          <li
+            key={thread.id}
+            className={cn("flex min-h-6 items-center pr-1 hover:bg-accent", thread.id === threadId && "bg-accent")}
+          >
+            <button
+              type="button"
+              disabled={!thread.paused}
+              aria-current={thread.id === threadId ? "true" : undefined}
+              onClick={() => selectThread(thread.id)}
+              className="flex min-h-6 min-w-0 flex-1 items-center gap-2 pl-3 text-left"
+            >
+              <span className="truncate font-mono">{thread.name}</span>
+              <span className="ml-auto shrink-0 pr-2 text-muted-foreground">
+                {thread.paused ? "paused" : "running"}
+              </span>
+            </button>
+            {drive && !thread.paused && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Pause ${thread.name}`}
+                title={`Pause ${thread.name}`}
+                onClick={() => void step("pause", thread.id)}
+              >
+                <Pause />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 
@@ -457,8 +519,8 @@ function Breakpoints() {
 }
 
 /**
- * What F5 starts: the open file, or a configuration from .vscode/launch.json (kept current
- * as the file changes); ones the room can't run are listed with why.
+ * What F5 starts: the open file, a configuration from .vscode/launch.json or a script from
+ * package.json (kept current as the files change); ones the room can't run are listed with why.
  */
 function Launch({ activeFile }: { activeFile: TreeNode | null }) {
   const { doc, me, can } = useRoom();
@@ -487,7 +549,18 @@ function Launch({ activeFile }: { activeFile: TreeNode | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [doc, activePath, version],
   );
-  const picked = launch?.configs.find((c) => c.name === configName) ?? null;
+  const scripts = useMemo(
+    () => npmScripts(doc, launch?.configs),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, launch, version],
+  );
+  const script = scripts.find((c) => c.name === configName) ?? null;
+  const picked = launch?.configs.find((c) => c.name === configName) ?? script;
+  /** Open launch.json; a file just made reaches the room's file list a moment later, so wait for it. */
+  const openLaunch = (tries = 40) => {
+    if (!openRoomFile(LAUNCH_PATH, { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 }) && tries > 0)
+      setTimeout(() => openLaunch(tries - 1), 50);
+  };
   const openFile = activeFile && isDebuggable(activeFile.path) ? activeFile : null;
   const label = picked
     ? `Debug: ${picked.name}`
@@ -496,7 +569,7 @@ function Launch({ activeFile }: { activeFile: TreeNode | null }) {
       : "Debug the open file";
   return (
     <>
-      {launch && launch.configs.length > 0 && (
+      {(scripts.length > 0 || (launch && launch.configs.length > 0)) && (
         <Select
           value={picked?.name ?? OPEN_FILE}
           onValueChange={(name) => useDebug.setState({ configName: name === OPEN_FILE ? null : name })}
@@ -506,11 +579,21 @@ function Launch({ activeFile }: { activeFile: TreeNode | null }) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={OPEN_FILE}>The open file</SelectItem>
-            {launch.configs.map((config) => (
+            {launch?.configs.map((config) => (
               <SelectItem key={config.name} value={config.name}>
                 {config.name}
               </SelectItem>
             ))}
+            {scripts.length > 0 && (
+              <SelectGroup>
+                <SelectLabel>Scripts in package.json</SelectLabel>
+                {scripts.map((config) => (
+                  <SelectItem key={config.name} value={config.name}>
+                    {config.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
           </SelectContent>
         </Select>
       )}
@@ -527,16 +610,17 @@ function Launch({ activeFile }: { activeFile: TreeNode | null }) {
           type="button"
           className="justify-self-start text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           onClick={() => {
-            addLaunchFile(doc, me.user.id);
-            // A file just made reaches the room's file list a moment later: open it once it's there.
-            const open = (tries: number) => {
-              if (!openRoomFile(LAUNCH_PATH, { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 }) && tries > 0)
-                setTimeout(() => open(tries - 1), 50);
-            };
-            open(40);
+            if (!script) addLaunchFile(doc, me.user.id);
+            else if (!addScriptToLaunch(doc, script, me.user.id))
+              toast.error("launch.json has no list of configurations to add it to. Fix that file first.");
+            openLaunch();
           }}
         >
-          {launch ? "Edit launch.json" : "Add a launch.json (arguments, environment, folder)"}
+          {script
+            ? `Add ${script.name} to launch.json (environment, folder)`
+            : launch
+              ? "Edit launch.json"
+              : "Add a launch.json (arguments, environment, folder)"}
         </button>
       )}
     </>

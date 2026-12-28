@@ -1,5 +1,5 @@
 /**
- * In development, the sandbox's own scripts that run fresh for each run or call (the automations' worker, its built-in steps, automation.py and pipeline.py) are
+ * In development, the sandbox's own scripts that run fresh for each run or call (the automations' worker, its built-in steps, automation.py, pipeline.py and the JavaScript debugger's bridge) are
  * mounted read-only from the repo over the image's copies, so changing one takes effect at once: no image build, no room restart. Off in production,
  * and with SANDBOX_DEV_SCRIPTS=off. Anything else in the image (its Dockerfile, packages, the engine) still needs `pnpm sandbox:build`.
  */
@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import type { Env } from "./env.js";
 
 /** The scripts, by their place under sandbox/image, which is also their place under the image's /usr/local/lib/codechatter. */
-export const DEV_SCRIPTS = ["automation/host.mjs", "automation/engine-call.mjs", "automation/builtins.mjs", "automation/files.mjs", "automation/runs.mjs", "automation/tables.mjs", "automation/ai-steps.mjs", "automation.py", "pipeline.py"] as const;
+export const DEV_SCRIPTS = ["js-debug-bridge.mjs", "automation/host.mjs", "automation/engine-call.mjs", "automation/builtins.mjs", "automation/files.mjs", "automation/runs.mjs", "automation/tables.mjs", "automation/ai-steps.mjs", "automation.py", "pipeline.py"] as const;
 const IMAGE_LIB = "/usr/local/lib/codechatter";
 
 export type DevMount = { Type: "bind"; Source: string; Target: string; ReadOnly: true };

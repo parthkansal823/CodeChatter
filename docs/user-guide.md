@@ -66,6 +66,15 @@ Run, Tests and Debug give your program the settings in `.env`: the one beside th
 
 Common languages work straight away. When Run doesn't know a file, it asks how to run it and can remember the answer for the room. [room.json](room-config.md) has every option.
 
+### Debug
+
+Click left of a line number (or press `F9`) for a breakpoint, then `F5`. The program stops there for everyone in the room, with its variables, its call stack and a console to try things in. It works for Python, C, C++, Go, Java, JavaScript and TypeScript.
+
+- **An app started by a script:** in **Run and debug**, pick the script from your `package.json` (`npm run dev`). Breakpoints work in every Node process it starts.
+- **Several processes:** they're listed under **Threads and processes**. Click a paused one to look at it. That's only for you: the others stay where they are.
+- **Arguments, environment, another folder:** add a `launch.json`, written as for VS Code. For Node, `runtimeExecutable` and `runtimeArgs` start your file with something else, such as `tsx`.
+- **TypeScript you compile first:** breakpoints in `src/` work when the build writes source maps (`"sourceMap": true`).
+
 ### Start your app
 
 In **Dev server**, press **Start**. If the room doesn't say how its app starts yet, it suggests commands from the files, or **Work it out with the AI** reads the project. Check the commands, then save them. The preview opens beside the code.

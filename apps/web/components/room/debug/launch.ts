@@ -8,12 +8,16 @@ export const LAUNCH_PATH = ".vscode/launch.json";
  * the room's (no /workspace/); a C or C++ program is its source file, which the room
  * compiles with debug information; a Go program is a .go file or a package's folder
  * ("." for the room's top), which the room builds; a Node program is a .js or .ts file
- * (Node runs TypeScript as it is).
+ * (Node runs TypeScript as it is), or a command: an npm script, or a program of the
+ * sandbox's or the room's packages (tsx, vitest), with a file or without.
  */
 export type LaunchConfig = {
   name: string;
   language: "python" | "c" | "cpp" | "go" | "javascript" | "java";
   program: string | null;
+  /** Node's: what runs the program, or runs instead of one ("npm", "tsx", "./scripts/dev"), and what it's given first. */
+  runtimeExecutable?: string;
+  runtimeArgs?: string[];
   /** Python's `-m` module, instead of a program. */
   module: string | null;
   args: string[];
@@ -31,6 +35,8 @@ const NATIVE = new Set(["cppdbg", "gdb", "lldb", "cppvsdbg", "c", "cpp"]);
 const GO = new Set(["go", "dlv"]);
 const NODE = new Set(["node", "pwa-node"]);
 const JAVA = new Set(["java"]);
+/** A program by name, as npm or the shell finds it. */
+const COMMAND_NAME = /^[A-Za-z0-9@_][\w.@+-]*$/;
 const NODE_PROGRAM = /\.(m|c)?(js|ts)$/i;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -60,6 +66,18 @@ function env(value: unknown, context: TaskContext): Record<string, string> {
   );
 }
 
+/**
+ * runtimeExecutable: a program's name ("npm"), or one of the room's by its path, which stays
+ * a path ("./dev.sh"), or null when it's neither (a path outside the room, a whole command line).
+ */
+function runtime(value: unknown, context: TaskContext): string | null {
+  if (typeof value !== "string") return null;
+  const text = substitute(value.trim(), context);
+  if (COMMAND_NAME.test(text)) return text;
+  const path = text.includes("/") ? roomPath(value, context) : null;
+  return path && (path.includes("/") ? path : `./${path}`);
+}
+
 /** Whether a program from launch.json is the room's top folder ("${workspaceFolder}", "/workspace" or "."). */
 function isTop(value: unknown, context: TaskContext): boolean {
   if (typeof value !== "string") return false;
@@ -73,8 +91,8 @@ const nativeLanguage = (path: string): "c" | "cpp" | null =>
  * `.vscode/launch.json`'s configurations, as VS Code writes them (comments and trailing
  * commas fine), with `${file}`, `${workspaceFolder}` and the rest filled in for the open
  * file. Python (debugpy) by program or module, C and C++ (cppdbg, gdb) by source file,
- * Go by file or package folder, Node (node, pwa-node) by a .js or .ts file, and Java by its
- * .java file (mainClass "${file}", or program); the rest are listed as skipped, with why.
+ * Go by file or package folder, Node (node, pwa-node) by a .js or .ts file, a
+ * runtimeExecutable (npm and its scripts, tsx) or both, and Java by its .java file (mainClass "${file}", or program); the rest are listed as skipped, with why.
  */
 export function readLaunch(
   text: string,
@@ -154,15 +172,39 @@ export function readLaunch(
       }
       configs.push({ ...common, language: "go", program, module: null, justMyCode: true });
     } else if (NODE.has(type)) {
-      const program = roomPath(raw.program, context);
-      if (!program || !NODE_PROGRAM.test(program)) {
+      const executable = runtime(raw.runtimeExecutable, context);
+      if (raw.runtimeExecutable && !executable) {
         skipped.push({
           name,
-          reason: "Set program to a .js or .ts file of the room (or ${file}); npm scripts and runtimeExecutable aren't supported yet.",
+          reason:
+            'Set runtimeExecutable to one program: its name ("npm", "tsx") or its path in the room. What it\'s given goes in runtimeArgs.',
         });
         continue;
       }
-      configs.push({ ...common, language: "javascript", program, module: null, justMyCode: true });
+      const program = roomPath(raw.program, context);
+      if (raw.program ? !program || !NODE_PROGRAM.test(program) : !executable) {
+        skipped.push({
+          name,
+          reason:
+            'Set program to a .js or .ts file of the room (or ${file}), or runtimeExecutable to "npm" and runtimeArgs to ["run-script", "dev"].',
+        });
+        continue;
+      }
+      configs.push({
+        ...common,
+        language: "javascript",
+        program,
+        module: null,
+        ...(executable && { runtimeExecutable: executable }),
+        ...(raw.runtimeArgs !== undefined && { runtimeArgs: args(raw.runtimeArgs, context) }),
+        justMyCode: true,
+      });
+    } else if (type === "node-terminal") {
+      skipped.push({
+        name,
+        reason:
+          'Use type "node" with the program in runtimeExecutable ("npm") and the rest in runtimeArgs (["run-script", "dev"]).',
+      });
     } else if (JAVA.has(type)) {
       // VS Code's Java configurations name a class; the room debugs a .java file, as "${file}" gives.
       const program = roomPath(raw.program ?? raw.mainClass, context);

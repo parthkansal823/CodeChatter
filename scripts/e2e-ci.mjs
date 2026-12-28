@@ -35,6 +35,7 @@ const SUITES = [
     ["network", "network"],
     ["sandbox-binary-files", "blobs"],
     ["sandbox-git-runner", "git"],
+    ["debug-node-runner", "debug-node"],
     ["analysis-runner", "analysis"],
     ["mcp-runner", "mcp"],
     // These two put their own model on Ollama's port: AI_PROVIDER=ollama, and Ollama itself not running.
@@ -223,6 +224,7 @@ const SUITES = [
     "sqlite",
     "duckdb",
     "debugger",
+    "npm-scripts",
     "notebook",
   ].map((name) => ({ name, cwd: "apps/web", file: `test/${name}.e2e.mjs`, browser: true })),
 ];

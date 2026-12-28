@@ -10,14 +10,14 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-28)
 
-- Node debugging with npm scripts and child processes (item 2 below).
+- Each person's status, with Do not disturb (item 2 below).
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).
+2. Each person's status, with Do not disturb (step 5).
 3. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
    - ⬜ **Templates that start as working AI projects:** chat with your documents (search, then answer with sources), an agent with tools, and an MCP server, each on the room's gateway;
    - ⬜ **Vector search:** pgvector in the room's PostgreSQL, and finding the nearest rows to some text in the Databases tool;
@@ -48,7 +48,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 - ⬜ Emacs key bindings, later: rectangles (`C-x r`), keyboard macros, `M-%`, and `C-s` searching as you type in the status line rather than in Monaco's find box
 - ⬜ One Java language server shared by the room's editors, to save memory
-- ⬜ Node debugging: `runtimeExecutable` and `runtimeArgs` (npm, npx, tsx, or a program in the room, never through a shell), configurations offered from `package.json`'s scripts, and the processes a program starts followed in the same session
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
 - ⬜ Languages conda-forge doesn't have, so only a room's own command runs them: Scala 3, Swift, Odin, V, Haxe
 - ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known

@@ -43,9 +43,14 @@ type Message = {
   body?: Record<string, unknown> | null;
 };
 
+/** A thread of the program, or one of the processes a script started. */
+export type Thread = { id: number; name: string; paused: boolean };
+
 type State = {
   connected: boolean;
   session: DebugSession | null;
+  threads: Thread[];
+  /** The thread you're looking at: where the program stopped, or one you picked. */
   threadId: number | null;
   frames: Frame[];
   frameId: number | null;
@@ -73,6 +78,7 @@ const readWatches = (): string[] => {
 export const useDebug = create<State>()(() => ({
   connected: false,
   session: null,
+  threads: [],
   threadId: null,
   frames: [],
   frameId: null,
@@ -154,7 +160,7 @@ export function connectDebugger(roomId: string): () => void {
       for (const resolve of pending.values())
         resolve({ type: "response", success: false, message: "The debugger connection closed." });
       pending.clear();
-      useDebug.setState({ connected: false, session: null, ...cleared });
+      useDebug.setState({ connected: false, session: null, threads: [], ...cleared });
       if (roomOf === roomId) retry = setTimeout(open, 3000);
     };
   };
@@ -164,7 +170,7 @@ export function connectDebugger(roomId: string): () => void {
     if (retry) clearTimeout(retry);
     socket?.close();
     socket = null;
-    useDebug.setState({ connected: false, session: null, output: [], ...cleared });
+    useDebug.setState({ connected: false, session: null, output: [], threads: [], ...cleared });
   };
 }
 
@@ -183,7 +189,7 @@ function receive(message: Message): void {
     if (message.event === "session") {
       const session = (message.body ?? null) as DebugSession | null;
       const was = useDebug.getState().session;
-      useDebug.setState({ session });
+      useDebug.setState({ session, ...(!session && { threads: [] }) });
       if (!session) resetPause();
       // Someone joining a paused session, or a session that paused: find where.
       else if (session.state === "stopped" && session.stopped && (!was || was.state !== "stopped"))
@@ -194,6 +200,17 @@ function receive(message: Message): void {
   }
   if (message.type !== "event") return;
   const body = (message.body ?? {}) as Record<string, unknown>;
+  if (message.event === "thread") {
+    // The process you're looking at, while the room is at another one.
+    if (body.threadId === useDebug.getState().threadId) {
+      if (body.reason === "paused") void loadStop(body.threadId as number);
+      else if (body.reason === "continued") {
+        nextPause();
+        useDebug.setState({ ...cleared, threadId: body.threadId as number });
+      }
+    }
+    readThreadsSoon();
+  }
   if (message.event === "output") {
     const category =
       body.category === "stderr"
@@ -204,18 +221,42 @@ function receive(message: Message): void {
     append(category, String(body.output ?? ""));
   } else if (message.event === "continued") {
     resetPause();
+    readThreadsSoon();
   } else if (message.event === "terminated") {
     append("console", "The program ended.\n");
   }
 }
 
+let reading: ReturnType<typeof setTimeout> | null = null;
+/** Which threads there are, and which are paused: read once things settle (a script starts several at once). */
+function readThreadsSoon(): void {
+  if (reading) clearTimeout(reading);
+  reading = setTimeout(() => void readThreads(), 150);
+}
+
+async function readThreads(): Promise<Thread[]> {
+  const state = useDebug.getState().session?.state;
+  if (state !== "running" && state !== "stopped") return [];
+  const answer = await request("threads");
+  const threads = ((answer.body?.threads as Array<{ id: number; name: string; paused?: boolean }> | undefined) ?? []).map(
+    // Most debuggers pause every thread at once; Node's processes each say for themselves.
+    ({ id, name, paused }): Thread => ({ id, name, paused: paused ?? useDebug.getState().session?.state === "stopped" }),
+  );
+  if (answer.success !== false) useDebug.setState({ threads });
+  return threads;
+}
+
+/** Look at another paused thread: its stack and variables, for you alone; the room stays where it is. */
+export function selectThread(threadId: number): void {
+  useDebug.setState({ ...cleared, threadId });
+  void loadStop(threadId);
+}
+
 /** Where the program stopped: its threads' first, the stack, the top frame's variables; the file opens there. */
 async function loadStop(threadId: number | null): Promise<void> {
-  let thread = threadId;
-  if (thread === null) {
-    const threads = await request("threads");
-    thread = ((threads.body?.threads as Array<{ id: number }> | undefined) ?? [])[0]?.id ?? null;
-  }
+  const pause = nextPause();
+  readThreadsSoon();
+  const thread = threadId ?? (await readThreads())[0]?.id ?? null;
   if (thread === null) return;
   const stack = await request("stackTrace", { threadId: thread, startFrame: 0, levels: 50 });
   const frames = (
@@ -229,6 +270,8 @@ async function loadStop(threadId: number | null): Promise<void> {
     column: frame.column,
     path: roomPath(frame.source?.path),
   }));
+  // Another thread was picked, or it carried on, while this was read.
+  if (pause !== current) return;
   useDebug.setState({ threadId: thread, frames });
   const top = frames.find((frame) => frame.path) ?? frames[0];
   if (top) await selectFrame(top.id);
@@ -314,6 +357,8 @@ export function clearConsole(): void {
 export type StartRequest = {
   path?: string;
   module?: string;
+  runtimeExecutable?: string;
+  runtimeArgs?: string[];
   name?: string;
   args?: string[];
   cwd?: string;
@@ -333,11 +378,15 @@ export function stopDebugging(): void {
   socket?.send(JSON.stringify({ type: "cc", command: "stop" }));
 }
 
-/** Continue, step over (next), step into, step out, or pause, on the stopped thread. */
-export async function step(command: "continue" | "next" | "stepIn" | "stepOut" | "pause"): Promise<void> {
+/** Continue, step over (next), step into, step out, or pause, on the stopped thread (or the one given). */
+export async function step(
+  command: "continue" | "next" | "stepIn" | "stepOut" | "pause",
+  which: number | null = null,
+): Promise<void> {
   const { threadId, session } = useDebug.getState();
   if (!session) return;
   const thread =
+    which ??
     threadId ??
     (((await request("threads")).body?.threads as Array<{ id: number }> | undefined) ?? [])[0]?.id;
   if (thread === undefined) return;

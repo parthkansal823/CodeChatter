@@ -15,7 +15,7 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Node debugging that starts with npm scripts and follows child processes ([pending.md](pending.md), item 2), then the first item below.
+- Each person's status, with Do not disturb ([pending.md](pending.md), item 2), then the first item below.
 
 **Next, in this order**
 1. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | The debugger starts an app by its npm script, and breakpoints work in every process the script starts. It also runs a file with `tsx` or another program, and stops in TypeScript that's compiled first |
 | 28 Dec | Pictures and files that nothing in their room has used for 30 days are deleted from the store. What History could bring back stays |
 | 28 Dec | A page for a SOC 2 audit: for each criterion what the product does, what's the company's to do, and where an auditor finds it ([soc2.md](soc2.md)) |
 | 28 Dec | The server watches itself: mail, Slack or Discord when a service is down, the disk is full, a backup is missing or somebody is guessing passwords, with what to do about each ([alerts.md](alerts.md)), and dashboards ([metrics.md](metrics.md)) |
@@ -80,7 +81,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 |---|---|---|
 | 1 · Foundations and live editor | ✅ | |
 | 2 · Sandbox: run, terminal, preview | ✅ | |
-| 3 · A full IDE | 🟡 | Extensions from Open VSX, Node debug extras, more for Kubernetes |
+| 3 · A full IDE | 🟡 | Extensions from Open VSX, more for Kubernetes |
 | 4 · AI copilot and agent | 🟡 | The agent's own typeface; a model for searching in an organisation's own AI account |
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
@@ -132,7 +133,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
   - ✅ IntelliSense for Python, C/C++, Go, Java (TypeScript in the browser); Problems and Check all files
   - ✅ formatters; a shared debugger for Python, C/C++, Go, JavaScript/TypeScript and Java
   - ✅ personal settings synced to your account, Vim and Emacs keys, themes, tasks and `launch.json`
-  - ⬜ one shared Java language server, Node debug extras, extensions from Open VSX
+  - ✅ npm scripts in the debugger, with every process they start
+  - ⬜ one shared Java language server, extensions from Open VSX
 - ✅ **Every language** (§14 B): 26 languages in the full image, 20 more fetched the first time a room needs them, any other by a command of the room's own; frameworks recognised from their files
 - ✅ **Room network** and **Docker housekeeping**: isolation, package installs, cleanup
 - ✅ **One-click databases** (§14 D): Postgres, MySQL, MariaDB, MongoDB, Redis; SQLite and DuckDB files; rows to sort, filter, follow and edit, a query editor that knows the tables, queries from the AI, a diagram

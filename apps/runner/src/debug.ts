@@ -31,7 +31,7 @@ type Debugger = {
   /** How long it may take to get ready and start the program (30 seconds unless said). */
   readySeconds?: number;
   /** The adapter's `launch` arguments: `file` is the source, `program` what was built from it. */
-  launch: (start: StartOptions, at: { file: string | null; cwd: string; program: string }) => Record<string, unknown>;
+  launch: (start: StartOptions, at: { file: string | null; cwd: string; program: string; runtime: string | null }) => Record<string, unknown>;
   /** Stop on these exceptions (the adapter's filter names). */
   exceptions: string[];
   /** Where "stop on entry" stops, as a function breakpoint, for adapters whose own entry is before any source. */
@@ -233,6 +233,18 @@ root=$(dirname "$1")
 if [ -n "$package" ]; then for part in $(echo "$package" | tr . ' '); do root=$(dirname "$root"); done; fi
 mkdir -p "$2" && exec javac -g -encoding UTF-8 -d "$2" -sourcepath "$root" "$1"`;
 
+/** Prints where the program `$1` is, for a session in the folder `$2`; nothing when it's nowhere. */
+const FIND_RUNTIME = `case "$1" in
+  */*) [ -f "/workspace/$1" ] && [ -x "/workspace/$1" ] && echo "/workspace/$1"; exit ;;
+esac
+dir=$2
+while :; do
+  [ -x "$dir/node_modules/.bin/$1" ] && { echo "$dir/node_modules/.bin/$1"; exit; }
+  case "$dir" in /workspace|/|.) break ;; esac
+  dir=$(dirname "$dir")
+done
+command -v "$1"`;
+
 /** The debuggers in the sandbox: debugpy for Python, gdb's own DAP mode (gdb 14+) for C and C++, Delve for Go, js-debug for JavaScript and TypeScript. */
 export const DEBUGGERS: Record<string, Debugger> = {
   python: {
@@ -311,7 +323,7 @@ export const DEBUGGERS: Record<string, Debugger> = {
   },
   javascript: {
     name: "js-debug",
-    sources: /\.(m|c)?(js|ts)$/i,
+    sources: /\.(m|c)?[jt]sx?$/i,
     needs: { have: [JS_DEBUG_BRIDGE], missing: "rebuild the sandbox image (pnpm sandbox:build) to get it." },
     // The image's js-debug and the bridge that makes its sessions one (sandbox/image/js-debug-bridge.mjs).
     adapter: ["node", JS_DEBUG_BRIDGE],
@@ -321,14 +333,21 @@ export const DEBUGGERS: Record<string, Debugger> = {
       type: "pwa-node",
       request: "launch",
       name: "CodeChatter",
-      program: at.file,
+      // A file, what runs it (npm, tsx, node with flags), or both.
+      ...(at.file && { program: at.file }),
+      ...(at.runtime && { runtimeExecutable: at.runtime }),
+      runtimeArgs: start.runtimeArgs,
       args: start.args,
       cwd: at.cwd,
       env: start.env,
       stopOnEntry: start.stopOnEntry,
       console: "internalConsole",
       outputCapture: "std",
-      skipFiles: ["<node_internals>/**"],
+      // Not npm's own code either, when a script runs through it.
+      skipFiles: ["<node_internals>/**", "/usr/local/lib/node_modules/**"],
+      // Where to look for what TypeScript was compiled to, so a breakpoint in src/ stops in dist/; and whose source maps to read.
+      __workspaceFolder: "/workspace",
+      resolveSourceMapLocations: ["/workspace/**", "!**/node_modules/**"],
     }),
     exceptions: ["uncaught"],
   },
@@ -349,6 +368,9 @@ const StartOptions = z
   .object({
     path: RoomPath.optional(),
     module: z.string().regex(/^[A-Za-z_][\w.]*$/, "That isn't a Python module name.").max(200).optional(),
+    // Node only: what runs the file, or runs instead of one ("npm", "tsx", or a program of the room's by its path, "./run.sh"), and what it's given before the file.
+    runtimeExecutable: RoomPath.refine((program) => program.includes("/") || /^[A-Za-z0-9@_][\w.@+-]*$/.test(program), "runtimeExecutable is one program: what it's given goes in runtimeArgs.").optional(),
+    runtimeArgs: z.array(z.string().max(4000)).max(200).default([]),
     name: z.string().max(200).optional(),
     args: z.array(z.string().max(4000)).max(200).default([]),
     cwd: RoomPath.optional(),
@@ -360,7 +382,8 @@ const StartOptions = z
     justMyCode: z.boolean().default(true),
     stateVector: z.string().max(4_000_000).default(""),
   })
-  .refine((start) => start.path || start.module, "Say which file (or Python module) to debug.");
+  .refine((start) => start.path || start.module || start.runtimeExecutable, "Say which file (or Python module, or npm script) to debug.")
+  .refine((start) => !(start.runtimeExecutable || start.runtimeArgs.length) || (!start.module && (!start.path || debuggerFor(start.path) === "javascript")), "runtimeExecutable and runtimeArgs are for JavaScript and TypeScript.");
 export type StartOptions = z.infer<typeof StartOptions>;
 
 /** What's in a folder of the room ("." is the top); null when it isn't a folder. */
@@ -390,7 +413,7 @@ const QUIET_EVENTS = new Set(["module", "loadedSource", "debugpySockets", "debug
 
 export type SessionInfo = {
   language: string;
-  /** The file being debugged, or `python -m module`. */
+  /** The file being debugged, or the command: `python -m module`, `npm run-script dev`. */
   path: string;
   /** The launch.json configuration it came from, if any. */
   name: string | null;
@@ -458,7 +481,7 @@ export class DebugHub {
   }
 
   private async start(start: StartOptions, by: string): Promise<void> {
-    const language = start.module ? "python" : (debuggerFor(start.path!) ?? (this.isGoPackage(start.path!) ? "go" : null));
+    const language = start.module ? "python" : !start.path ? "javascript" : (debuggerFor(start.path) ?? (this.isGoPackage(start.path) ? "go" : null));
     if (!language) return this.broadcast({ type: "cc", event: "error", body: { message: "The debugger works on Python, C, C++, Go, Java, JavaScript and TypeScript files (or a Go package's folder)." } });
     const session = new DebugSession(this.room, language, start, by, {
       broadcast: (message) => this.broadcast(message),
@@ -523,7 +546,7 @@ class DebugSession {
     private readonly hooks: Hooks,
   ) {
     this.debuggerInfo = DEBUGGERS[language]!;
-    const path = options.module ? `python -m ${options.module}` : options.path!;
+    const path = options.module ? `python -m ${options.module}` : (options.path ?? [options.runtimeExecutable, ...options.runtimeArgs, ...options.args].join(" ").slice(0, 200));
     this.info = { language, path, name: options.name ?? null, startedBy, state: "starting", stopped: null, capabilities: null };
   }
 
@@ -548,6 +571,8 @@ class DebugSession {
       const slash = path?.lastIndexOf("/") ?? -1;
       const cwd = folder ? `/workspace/${folder}` : kind === "folder" ? file! : path && slash !== -1 ? `/workspace/${path.slice(0, slash)}` : "/workspace";
       await this.checkNeeds();
+      const runtime = this.options.runtimeExecutable ? await this.findRuntime(this.options.runtimeExecutable, cwd) : null;
+      if (this.options.stopOnEntry && runtime && !file) this.output("console", "Stop on entry needs a program to stop in: set a breakpoint in the first file the script runs.\n");
       const program = `/tmp/cc-debug-${this.id}/program`;
       if (this.debuggerInfo.compile && file) await this.compile(this.debuggerInfo.compile(file, program), program);
       await this.launchAdapter(cwd, file);
@@ -565,7 +590,7 @@ class DebugSession {
         supportsRunInTerminalRequest: false,
       });
       this.info.capabilities = capabilities.body ?? {};
-      const launched = this.request("launch", this.debuggerInfo.launch(this.options, { file, cwd, program }));
+      const launched = this.request("launch", this.debuggerInfo.launch(this.options, { file, cwd, program, runtime }));
       const ready = (this.debuggerInfo.readySeconds ?? 30) * 1000;
       await withTimeout(initialized, ready, `${this.debuggerInfo.name} didn't get ready.`);
       await this.sendAllBreakpoints();
@@ -597,6 +622,22 @@ class DebugSession {
     const code = await exitCodeOnceEnded(handle);
     handle.stream.destroy();
     if (code !== 0) throw new Error(`${this.debuggerInfo.name} isn't in this sandbox: ${needs.missing}`);
+  }
+
+  /**
+   * Where a configuration's runtimeExecutable is: a program of the room's by its path, or by
+   * name, as npm finds one: the packages' own (node_modules/.bin, from the folder up), then the
+   * sandbox's. js-debug starts it as it is, never through a shell.
+   */
+  private async findRuntime(name: string, cwd: string): Promise<string> {
+    const handle = await this.room.sandbox.exec([JAIL, "sh", "-c", FIND_RUNTIME, "cc-debug", name, cwd], { tty: false });
+    const out = new Collector(8 * 1024);
+    handle.demux(out, new Collector(1024));
+    await ended(handle.stream);
+    handle.stream.destroy();
+    const found = out.text().trim();
+    if (found.startsWith("/")) return found;
+    throw new Error(name.includes("/") ? `${name} (runtimeExecutable) isn't in the room, or isn't a program it can run. If a package brings it, install that first.` : `The sandbox doesn't have ${name} (runtimeExecutable), and neither do the room's packages. If a package brings it, install that first.`);
   }
 
   /** Build the program with debug information; a compile error ends the session with the compiler's words. */

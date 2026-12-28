@@ -135,7 +135,7 @@ describe("readLaunch", () => {
         configurations: [
           { name: "Current", type: "node", request: "launch", program: "${file}", stopOnEntry: true },
           { name: "Server", type: "pwa-node", request: "launch", program: "${workspaceFolder}/src/server.ts", args: ["--port", "3000"] },
-          { name: "Script", type: "node", request: "launch", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"] },
+          { name: "Nothing to run", type: "node", request: "launch" },
           { name: "Page", type: "node", request: "launch", program: "index.html" },
         ],
       }),
@@ -151,9 +151,56 @@ describe("readLaunch", () => {
     assert.deepEqual(configs[1]!.args, ["--port", "3000"]);
     assert.deepEqual(
       skipped.map((s) => s.name),
-      ["Script", "Page"],
+      ["Nothing to run", "Page"],
     );
     assert.match(skipped[0]!.reason, /\.js or \.ts file/);
+    assert.match(skipped[1]!.reason, /"run-script", "dev"/);
+  });
+
+  it("reads runtimeExecutable and runtimeArgs: npm scripts, a runner with a file, node with flags, a program of the room's", () => {
+    const { configs, skipped } = readLaunch(
+      JSON.stringify({
+        configurations: [
+          { name: "Launch via NPM", type: "node", request: "launch", runtimeExecutable: "npm", runtimeArgs: ["run-script", "dev"], skipFiles: ["<node_internals>/**"], cwd: "${workspaceFolder}/api" },
+          { name: "tsx", type: "node", request: "launch", runtimeExecutable: "tsx", program: "${file}", runtimeArgs: ["--conditions", "${fileBasenameNoExtension}"] },
+          { name: "Flags", type: "node", request: "launch", program: "${file}", runtimeArgs: ["--trace-warnings"] },
+          { name: "Vitest", type: "pwa-node", request: "launch", runtimeExecutable: "${workspaceFolder}/node_modules/.bin/vitest", args: ["run", "${relativeFile}"] },
+          { name: "At the top", type: "node", request: "launch", runtimeExecutable: "${workspaceFolder}/dev.sh" },
+        ],
+      }),
+      { activePath: "src/app.ts" },
+    );
+    assert.deepEqual(skipped, []);
+    assert.deepEqual(
+      configs.map((c) => [c.language, c.program, c.runtimeExecutable, c.runtimeArgs, c.args, c.cwd]),
+      [
+        ["javascript", null, "npm", ["run-script", "dev"], [], "api"],
+        ["javascript", "src/app.ts", "tsx", ["--conditions", "app"], [], null],
+        ["javascript", "src/app.ts", undefined, ["--trace-warnings"], [], null],
+        ["javascript", null, "node_modules/.bin/vitest", undefined, ["run", "src/app.ts"], null],
+        ["javascript", null, "./dev.sh", undefined, [], null],
+      ],
+    );
+  });
+
+  it("says why a runtimeExecutable can't be used: outside the room, a whole command, or a terminal's", () => {
+    const { configs, skipped } = readLaunch(
+      JSON.stringify({
+        configurations: [
+          { name: "Outside", type: "node", request: "launch", runtimeExecutable: "/usr/bin/env", program: "${file}" },
+          { name: "Up", type: "node", request: "launch", runtimeExecutable: "${workspaceFolder}/../bin/x" },
+          { name: "Command", type: "node", request: "launch", runtimeExecutable: "npm run dev" },
+          { name: "Runs a page", type: "node", request: "launch", runtimeExecutable: "npm", program: "index.html" },
+          { name: "Terminal", type: "node-terminal", request: "launch", command: "npm run dev" },
+        ],
+      }),
+      { activePath: "src/app.ts" },
+    );
+    assert.deepEqual(configs, []);
+    assert.deepEqual(
+      skipped.map((s) => [s.name, /runtimeArgs/.test(s.reason)]),
+      [["Outside", true], ["Up", true], ["Command", true], ["Runs a page", true], ["Terminal", true]],
+    );
   });
 
   it("says when the file isn't JSON, and reads the starter file", () => {
