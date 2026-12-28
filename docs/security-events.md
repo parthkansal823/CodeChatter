@@ -48,7 +48,7 @@ Events start on the day you install this version: older ones are only in the aud
 
 ### Kept
 
-A member signing in from somewhere new, new passwords (`account.password`), people joining and leaving (`org.member.join`, `org.member.leave`, `org.member.remove`, `org.scim.add`, `org.scim.remove`, `org.sso.connect`), the audit log or a database being downloaded (`org.audit.export`, `database.dump`, `database.export`, `duckdb.dump`, `duckdb.export`, `sqlite.dump`, `sqlite.export`), package installs allowed (`sandbox.installs.allow`), a public room made (`room.create`), a room's new owner (`room.member.role`), a recording watched (`interview.recording.view`) and a checkpoint deleted (`checkpoint.delete`).
+A member signing in from somewhere new, new passwords (`account.password`), people joining and leaving (`org.member.join`, `org.member.leave`, `org.member.remove`, `org.scim.add`, `org.scim.remove`, `org.sso.connect`), the audit log or a database being downloaded (`org.audit.export`, `database.dump`, `database.export`, `duckdb.dump`, `duckdb.export`, `sqlite.dump`, `sqlite.export`), package installs allowed (`sandbox.installs.allow`), Google's Android SDK licence accepted for a room (`sandbox.android.accept`), a public room made (`room.create`), a room's new owner (`room.member.role`), a recording watched (`interview.recording.view`) and a checkpoint deleted (`checkpoint.delete`).
 
 ## What people are told about their own account
 

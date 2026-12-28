@@ -17,9 +17,9 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. **Android apps in a room** (the owner's request, 2026-12-28). Gradle works in a room now, in the usual 768 MB, and Google's libraries can be downloaded. There's no Android SDK yet, so an Android project can be written and not built:
-   - ⬜ **Building one:** the Android SDK, downloaded for a room that asks for it (Google's licence has to be accepted by a person, so it can't come in the image), kept between rooms, and Android projects known when a repository is opened;
-   - ⬜ **A template** that starts as a working app (Kotlin and Jetpack Compose), with its tests;
+2. **Android apps in a room** (the owner's request, 2026-12-28). A room builds one, from a template or a repository, once its owner has accepted the Android SDK's licence. What's left:
+   - ⬜ **Larger rooms:** building an app takes 1.5 GB of memory, and rooms get 768 MB unless `SANDBOX_MEMORY_MB` gives every one of them more. A size the owner can pick for one room, when the server offers it;
+   - ⬜ **A quicker first build:** the template's took 13 minutes with 2 GB and one processor. Its libraries could be kept ready for every room, as other templates' packages are (`pnpm sandbox:warm`), without the SDK, which each room accepts for itself;
    - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
    - ⬜ **React Native (Expo) and Flutter:** the web version in the room's preview, and the APK as above;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.

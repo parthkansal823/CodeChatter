@@ -296,7 +296,7 @@ RUN apt-get update  && apt-get install -y --no-install-recommends chromium fonts
 COPY --from=formatters /out/ /usr/local/bin/
 COPY --from=lsp /out/ /usr/local/
 COPY --from=jsdebug /out/js-debug /usr/local/lib/js-debug
-COPY image/js-debug-bridge.mjs /usr/local/lib/codechatter/js-debug-bridge.mjs
+COPY image/js-debug-bridge.mjs image/android.py /usr/local/lib/codechatter/
 COPY --from=duckdb /out/ /usr/local/lib/python3.13/dist-packages/
 COPY --from=analysis /out/ /usr/local/
 COPY --from=evals /out/ /usr/local/
@@ -406,7 +406,7 @@ COPY image/latex_build.py /usr/local/lib/codechatter/latex_build.py
 COPY --from=formatters /out/ /usr/local/bin/
 COPY --from=lsp /out/ /usr/local/
 COPY --from=jsdebug /out/js-debug /usr/local/lib/js-debug
-COPY image/js-debug-bridge.mjs /usr/local/lib/codechatter/js-debug-bridge.mjs
+COPY image/js-debug-bridge.mjs image/android.py /usr/local/lib/codechatter/
 COPY --from=duckdb /out/ /usr/local/lib/python3.13/dist-packages/
 COPY --from=analysis /out/ /usr/local/
 COPY --from=evals /out/ /usr/local/

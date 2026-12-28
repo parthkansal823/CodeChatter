@@ -6,6 +6,7 @@ import { Download, ExternalLink, Loader2, Play, Rocket, RotateCcw, Settings2, Sq
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { AndroidSdk } from "@/components/room/android-sdk";
 import { openPreview } from "@/components/room/open-preview";
 import { useRoom } from "@/components/room/room-context";
 import { DevSetup } from "@/components/room/setup/dev-setup";
@@ -157,6 +158,11 @@ export function DevServerPanel({ visible }: { visible: boolean }) {
       )}
       {config && "error" in config && (
         <p className="shrink-0 border-b px-3 py-2 text-xs text-destructive">{config.error}</p>
+      )}
+      {!editing && (
+        <div className="shrink-0 px-3 not-empty:pb-3">
+          <AndroidSdk visible={visible} untilAccepted />
+        </div>
       )}
       <div className="relative min-h-0 flex-1">
         {/* Only while it runs: opening the shared session would otherwise start an empty one.

@@ -114,6 +114,7 @@ const RULES: Record<string, Rule> = {
   "repo.publish": OUT_WITH_KEYS,
   "repo.gist": OUT_WITH_KEYS,
   "automation.internet.save": { level: "medium", title: "Which services a room's automations reach was changed", next: "Check that the room needs them." },
+  "sandbox.android.accept": { level: "low", title: "Google's Android SDK licence was accepted for a room", next: "Nothing, if whoever accepted it may do that for your organisation." },
   "sandbox.installs.allow": { level: "low", title: "A room was let reach package registries", next: "Nothing: it closes by itself within an hour." },
   "database.dump": TAKEN_OUT,
   "database.export": TAKEN_OUT,

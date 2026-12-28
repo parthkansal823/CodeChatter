@@ -81,6 +81,7 @@ const LABELS: Record<string, string> = {
   "room.member.role": "Changed someone's role in a room",
   "room.update": "Updated a room",
   run: "Ran code",
+  "sandbox.android.accept": "Accepted the Android SDK's licence",
   "sandbox.image": "Changed the sandbox image",
   "sandbox.installs.allow": "Allowed package installs",
   "sandbox.installs.stop": "Stopped package installs",

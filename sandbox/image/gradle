@@ -8,6 +8,8 @@
 - Java doesn't read HTTPS_PROXY, so ~/.gradle/gradle.properties sends downloads through that proxy.
 - Gradle's usual settings start up to three Java programs, which don't fit in a small room: a build that takes 20 seconds never ended there. The
   same file has it all in one, sized to the room.
+- An Android project needs Android's SDK, and somebody to accept its licence before it's downloaded: the room's owner does, in the Ports panel
+  (sandbox/image/android.py). After that Android's own Gradle plugin gets the parts the project asks for.
 """
 import fcntl
 import hashlib
@@ -26,7 +28,19 @@ RELEASE = re.compile(r"https://(?:services|downloads)\.gradle\.org/distributions
 OURS = "# Written by the room's gradle command, and again each time it runs. Take this line out to keep changes of your own."
 # The first Gradle that runs on each Java.
 RUNS_ON = {11: (5, 0), 17: (7, 3), 21: (8, 5), 25: (9, 1)}
+ANDROID_NEEDS = 1400  # MB. Turning its libraries into a phone's format ran out of memory in a 768 MB room, a quarter of an hour in; 1.5 GB did it.
+# What Gradle lets the Java it starts for a build look into (JpmsConfiguration, in Gradle 9.6). Here the build runs in the first Java, which gets
+# none of it by itself, and a project with the configuration cache on stops without.
+INSIDE = [
+    *(f"--add-opens=java.base/{name}=ALL-UNNAMED" for name in ("java.lang", "java.lang.invoke", "java.util", "java.nio.charset", "java.net", "java.util.concurrent", "java.util.concurrent.atomic", "java.time")),
+    "--add-opens=java.prefs/java.util.prefs=ALL-UNNAMED",
+    "--add-opens=java.xml/javax.xml.namespace=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+]
 USER_HOME = os.environ.get("GRADLE_USER_HOME") or os.path.join(os.path.expanduser("~"), ".gradle")
+ANDROID = re.compile(r"\bcom\.android\.(?:application|library|test|dynamic-feature|kotlin\.multiplatform\.library|tools\.build:gradle)\b")
+BUILD_FILES = ("settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", os.path.join("gradle", "libs.versions.toml"))
 
 
 class Trouble(Exception):
@@ -70,6 +84,55 @@ def wrapper_of(folder):
         if parent == folder:
             return None
         folder = parent
+
+
+def top_of(folder):
+    """The whole project's folder: the nearest one up with Gradle's settings, or the folder itself."""
+    folder = at = os.path.abspath(folder)
+    while not any(os.path.isfile(os.path.join(at, name)) for name in BUILD_FILES[:2]):
+        parent = os.path.dirname(at)
+        if parent == at:
+            return folder
+        at = parent
+    return at
+
+
+def is_android(top):
+    """Whether the project, or one of the folders right in it, is built with Android's plugin. A folder with settings of its own is another project."""
+    with os.scandir(top) as inside:
+        folders = [top, *sorted(each.path for each in inside if each.is_dir() and not each.name.startswith("."))[:50]]
+    for folder in folders:
+        if folder != top and any(os.path.isfile(os.path.join(folder, name)) for name in BUILD_FILES[:2]):
+            continue
+        for name in BUILD_FILES:
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as opened:
+                    if ANDROID.search(opened.read(262144)):
+                        return True
+            except OSError:
+                continue
+    return False
+
+
+def android_sdk(top):
+    """Where the project's Android SDK is, once someone has accepted its licence. One the project names itself is the person's own business."""
+    try:
+        with open(os.path.join(top, "local.properties"), encoding="utf-8", errors="replace") as opened:
+            named = properties(opened.read(65536)).get("sdk.dir")
+    except OSError:
+        named = None
+    if named and os.path.isdir(named):
+        return named
+    if named:
+        raise Trouble(f"local.properties says the Android SDK is in {named[:200]}, which is on somebody's own computer.\nTake its sdk.dir line out: the room has an SDK of its own.")
+    sdk = os.environ.get("ANDROID_HOME") or os.path.join(os.path.expanduser("~"), ".android-sdk")
+    try:
+        held = os.listdir(os.path.join(sdk, "licenses"))
+    except OSError:
+        held = []
+    if not held:
+        raise Trouble("This is an Android project, so it needs Google's Android SDK, and somebody has to accept its licence first.\nThe room's owner can read and accept it in the Ports panel, under Android SDK. Then run this again.")
+    return sdk
 
 
 def wanted(wrapper):
@@ -161,7 +224,7 @@ def room_size():
     return memory, cpus
 
 
-def java_options(memory):
+def java_options(memory, java=21):
     """
     One Java for all of it: half the room for the build's own data, and the rest for its classes, its tests' Java and the room. A room with the
     usual 768 MB needs more care: only Java's quick compiler (the thorough one takes 100 MB or so, and pays off in builds longer than a room's),
@@ -176,17 +239,20 @@ def java_options(memory):
         *(["-XX:+UseSerialGC"] if memory < 2048 else []),
         *(["-XX:TieredStopAtLevel=1", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25"] if small else []),
         "-Dfile.encoding=UTF-8",
+        # Java 8 has nothing to open, and stops at being asked.
+        *(INSIDE if java >= 9 else []),
     ]
 
 
-def settings(memory, cpus, javas):
+def settings(memory, cpus, javas, java=21):
+    """The same options as the first Java's, to the letter: where they differ, Gradle starts another for the build."""
     lines = [
         OURS,
         "# Downloads go through the room's package proxy, open while its owner allows package installs.",
         *(f"systemProp.{kind}.{name}={value}" for kind in ("https", "http") for name, value in (("proxyHost", "127.0.0.1"), ("proxyPort", "3128"))),
         "systemProp.http.nonProxyHosts=localhost|127.*|[::1]",
         f"# Sized to this room: {memory} MB and {cpus} processor{'' if cpus == 1 else 's'}.",
-        f"org.gradle.jvmargs={' '.join(java_options(memory))}",
+        f"org.gradle.jvmargs={' '.join(java_options(memory, java))}",
         f"org.gradle.workers.max={max(1, min(cpus, memory // 1024))}",
         "org.gradle.daemon=false",
         "org.gradle.vfs.watch=false",
@@ -250,15 +316,22 @@ def java_for(gradle, folders):
 
 
 def main(arguments):
-    link, file, version, checksum = wanted(wrapper_of(project_folder(arguments, os.getcwd())))
+    folder = project_folder(arguments, os.getcwd())
+    link, file, version, checksum = wanted(wrapper_of(folder))
+    memory, cpus = room_size()
+    top = top_of(folder)
+    android = {}
+    if is_android(top):
+        if memory < ANDROID_NEEDS:
+            raise Trouble(f"This room has {memory} MB of memory, and building an Android app takes at least 1.5 GB.\nA larger room does it: whoever runs this server sets how much rooms get (SANDBOX_MEMORY_MB).")
+        android = {"ANDROID_HOME": android_sdk(top)}
     folders = javas()
     java = java_for(version, folders)
     inside = get(link, file, checksum)
-    memory, cpus = room_size()
-    write_settings(settings(memory, cpus, folders))
+    write_settings(settings(memory, cpus, folders, java_version(java)))
     proxy = "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128"
-    options = " ".join([proxy, *java_options(memory), os.environ.get("GRADLE_OPTS", "")]).strip()
-    os.execve(os.path.join(inside, "bin", "gradle"), ["gradle", *arguments], {"MALLOC_ARENA_MAX": "2", **os.environ, "JAVA_HOME": java, "GRADLE_OPTS": options})
+    options = " ".join([proxy, *java_options(memory, java_version(java)), os.environ.get("GRADLE_OPTS", "")]).strip()
+    os.execve(os.path.join(inside, "bin", "gradle"), ["gradle", *arguments], {"MALLOC_ARENA_MAX": "2", **os.environ, **android, "JAVA_HOME": java, "GRADLE_OPTS": options})
 
 
 if __name__ == "__main__":

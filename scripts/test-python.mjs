@@ -13,7 +13,7 @@ const LEAST_NOTICED = 85;
 
 const fetched = (...packages) => `pip install --quiet --disable-pip-version-check --no-warn-conflicts --break-system-packages --target /tmp/with ${packages.join(" ")} && export PYTHONPATH=/tmp/with PYTHONDONTWRITEBYTECODE=1`;
 
-const tests = `${fetched("hypothesis==6.179.0")} && cd /tmp && python3 /repo/sandbox/image/tests/pipeline_test.py && python3 /repo/sandbox/image/tests/flow_test.py && python3 /repo/sandbox/image/tests/gradle_test.py && python3 /repo/sandbox/image/tests/made_up_test.py`;
+const tests = `${fetched("hypothesis==6.179.0")} && cd /tmp && python3 /repo/sandbox/image/tests/pipeline_test.py && python3 /repo/sandbox/image/tests/flow_test.py && python3 /repo/sandbox/image/tests/android_test.py && python3 /repo/sandbox/image/tests/gradle_test.py && python3 /repo/sandbox/image/tests/made_up_test.py`;
 
 const mutants = `${fetched("mutmut==3.10.0", "pytest==9.0.2")} && mkdir -p /tmp/work/tests && cd /tmp/work && cp /repo/sandbox/image/pipeline.py . && cp /repo/sandbox/image/tests/pipeline_test.py tests/test_pipeline.py
 printf '[mutmut]\\nsource_paths=pipeline.py\\npytest_add_cli_args_test_selection=tests/\\nmutate_only_covered_lines=true\\n' > setup.cfg

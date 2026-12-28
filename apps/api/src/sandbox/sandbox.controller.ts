@@ -1,5 +1,5 @@
 import type { AuthSession } from "@codechatter/auth";
-import { can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, WerkInput, RoomCode, SandboxImageInput, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
+import { AndroidAccept, can, DataSummaryInput, EvalInput, FlowInput, AutomationInput, INSTALLS_MINUTES, INTERNET_OFF_BY_POLICY, LatexInput, LakehouseInput, LighthouseInput, McpInput, WerkInput, RoomCode, SandboxImageInput, type AndroidLicence, type AndroidStatus, type DataSummary, type DevServerStatus, type McpOutput, type RoomAnalysis, type RoomCheck, type SandboxStatus } from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Post, Put, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
@@ -79,6 +79,30 @@ export class SandboxController {
     await this.runner.stopInstalls(room.id, session.user);
     await this.audit.record({ orgId: room.orgId, actorId: session.user.id, action: "sandbox.installs.stop", targetType: "room", targetId: room.id }, request);
     return { ok: true };
+  }
+
+  /** Whether the Android SDK's licence is accepted in this room, and which of its parts builds have downloaded. */
+  @Get("sandbox/android")
+  async android(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string): Promise<AndroidStatus> {
+    const { room } = await this.rooms.require(this.room(roomId), session.user.id, "room.view");
+    return this.runner.androidStatus(room.id, session.user);
+  }
+
+  /** What the licence says, from Google. Whoever may open the room's network may accept it, as nothing's downloaded without either. */
+  @Get("sandbox/android/licence")
+  async androidLicence(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string): Promise<AndroidLicence> {
+    const { room, policy } = await this.rooms.require(this.room(roomId), session.user.id, "sandbox.network");
+    if (!policy.internet) throw new ForbiddenException(INTERNET_OFF_BY_POLICY);
+    return this.runner.androidLicence(room.id, session.user);
+  }
+
+  @Put("sandbox/android/licence")
+  async acceptAndroid(@CurrentSession() session: AuthSession, @Param("roomId") roomId: string, @Body(new ZodPipe(AndroidAccept)) input: AndroidAccept, @Req() request: Request): Promise<AndroidStatus> {
+    const { room, policy } = await this.rooms.require(this.room(roomId), session.user.id, "sandbox.network");
+    if (!policy.internet) throw new ForbiddenException(INTERNET_OFF_BY_POLICY);
+    const status = await this.runner.acceptAndroid(room.id, input, session.user);
+    await this.audit.record({ orgId: room.orgId, actorId: session.user.id, action: "sandbox.android.accept", targetType: "room", targetId: room.id, data: { licence: "android-sdk-license", hash: input.hash } }, request);
+    return status;
   }
 
   /** The dev server from .codechatter/room.json (apps/runner/src/dev-server.ts): its settings and whether it runs. */

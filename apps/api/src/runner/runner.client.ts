@@ -1,5 +1,5 @@
 import { signServiceToken } from "@codechatter/auth/service-token";
-import type { AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
+import type { AndroidAccept, AndroidLicence, AndroidStatus, AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
 import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, PipelineRunnerInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
   RagRunnerInput, RoomCheck, RoomExportPage, RoomFilesOutput, RunnerEvent, RunnerRunInput, RunSnapshot, SandboxStatus, WhenBrokeRunnerInput } from "@codechatter/contracts";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
@@ -308,6 +308,23 @@ export class RunnerClient {
   async internet(roomId: string, hosts: string[], user: RunnerUser): Promise<void> {
     const response = await this.call(`/rooms/${roomId}/sandbox/services`, { method: "PUT", headers: this.headers(roomId, user), body: JSON.stringify({ hosts }) });
     if (!response.ok) throw new RunnerUnavailableError();
+  }
+
+  /** The Android SDK's licence in the room (apps/runner/src/android.ts): whether it's accepted, what it says, and accepting it. */
+  androidStatus(roomId: string, user: RunnerUser): Promise<AndroidStatus> {
+    return this.android(roomId, user, "", { method: "GET" });
+  }
+  androidLicence(roomId: string, user: RunnerUser): Promise<AndroidLicence> {
+    return this.android(roomId, user, "/licence", { method: "GET" });
+  }
+  acceptAndroid(roomId: string, input: AndroidAccept, user: RunnerUser): Promise<AndroidStatus> {
+    return this.android(roomId, user, "/licence", { method: "PUT", body: JSON.stringify(input) });
+  }
+  private async android<T>(roomId: string, user: RunnerUser, path: string, init: RequestInit): Promise<T> {
+    const response = await this.call(`/rooms/${roomId}/sandbox/android${path}`, { ...init, headers: this.headers(roomId, user) });
+    if (response.status === 409) throw new ConflictException(((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The Android SDK couldn't be looked at.");
+    if (!response.ok) throw new RunnerUnavailableError();
+    return (await response.json()) as T;
   }
 
   /** Lighthouse on one of the room's servers (apps/runner/src/lighthouse.ts). */

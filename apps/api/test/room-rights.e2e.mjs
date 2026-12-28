@@ -26,7 +26,7 @@ const check = (name, ok, detail = "") => {
 const RIGHTS = {
   // Everyone in the room, and visitors to a public one.
   "room.view": `
-    GET :id  GET :id/members  POST :id/leave  POST :id/fork  GET :id/messages  GET :roomId/sandbox  GET :roomId/dev  POST :roomId/latex  POST :roomId/preview
+    GET :id  GET :id/members  POST :id/leave  POST :id/fork  GET :id/messages  GET :roomId/sandbox  GET :roomId/sandbox/android  GET :roomId/dev  POST :roomId/latex  POST :roomId/preview
     GET :roomId/databases  GET :roomId/databases/:kind/tables  GET :roomId/databases/:kind/schema  POST :roomId/databases/:kind/preview
     GET :roomId/sqlite  POST :roomId/sqlite/tables  POST :roomId/sqlite/schema  POST :roomId/sqlite/preview
     GET :roomId/duckdb  POST :roomId/duckdb/tables  POST :roomId/duckdb/schema  POST :roomId/duckdb/preview
@@ -60,7 +60,7 @@ const RIGHTS = {
     PATCH :id  GET :id/people  POST :id/people/:userId/approve  PATCH :id/people/:userId  POST :id/people/:userId/handover  DELETE :id/people/:userId  POST :id/people/:userId/allow
     POST :id/invite-link  PUT :roomId/sandbox/image  POST :roomId/repo/publish  POST :roomId/repo/webhook  DELETE :roomId/repo/webhook
     PUT :roomId/automations/connections  DELETE :roomId/automations/connections/:name  PUT :roomId/automations/variables/:name  DELETE :roomId/automations/variables/:name`,
-  "sandbox.network": `PUT :roomId/sandbox/installs  DELETE :roomId/sandbox/installs  PUT :roomId/automations/internet`,
+  "sandbox.network": `PUT :roomId/sandbox/installs  DELETE :roomId/sandbox/installs  GET :roomId/sandbox/android/licence  PUT :roomId/sandbox/android/licence  PUT :roomId/automations/internet`,
   "room.delete": `DELETE :id`,
 };
 /** An interview's own: who may is in the interview, not in the room (interviews.service.ts), and any other room has none. */

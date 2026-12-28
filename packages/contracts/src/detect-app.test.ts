@@ -26,6 +26,18 @@ describe("detectApps", () => {
     expect(one({ "manage.py": "", "requirements.txt": "django" })).toMatchObject({ name: "Django", config: { port: 8000 } });
   });
 
+  it("builds an Android project from its top, however it names Android's plugin", () => {
+    const parts = { "settings.gradle.kts": 'include(":app", ":data")', "app/build.gradle.kts": 'id("com.android.application")', "data/build.gradle": "id 'com.android.library'" };
+    const config = { dev: "gradle assembleDebug" };
+    expect(project({ ...parts, "build.gradle.kts": 'id("com.android.application") version "9.5.3" apply false' })).toMatchObject([{ name: "Android", folder: "", because: "build.gradle.kts", config }]);
+    expect(project({ ...parts, "build.gradle.kts": "", "gradle/libs.versions.toml": 'agp = { id = "com.android.application" }' })).toMatchObject([{ name: "Android", folder: "", config }]);
+    expect(one({ "mobile/build.gradle": "classpath 'com.android.tools.build:gradle:8.13.0'", "mobile/app/build.gradle": "" })).toMatchObject({ name: "Android", folder: "mobile", config: { dev: "cd 'mobile' && gradle assembleDebug" } });
+    expect(one({ "build.gradle.kts": 'implementation("com.android.volley:volley:1.2.1")' })?.name).toBe("Gradle");
+    // A server with its phone app beside it: two projects, each built its own way.
+    const both = { "build.gradle.kts": 'id("org.springframework.boot")', "settings.gradle.kts": "", "phone/settings.gradle.kts": "", "phone/build.gradle.kts": 'id("com.android.application")' };
+    expect(project(both).map((app) => [app.name, app.folder])).toEqual([["Spring Boot", ""], ["Android", "phone"]]);
+  });
+
   it("starts a Gradle project with the room's own gradle, in the folder its program is in", () => {
     expect(one({ "build.gradle.kts": "application" })?.config).toEqual({ install: "gradle classes", installed: "build", dev: "gradle run" });
     // What `gradle init` makes: settings at the top, the program in app.

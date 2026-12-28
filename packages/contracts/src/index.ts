@@ -37,6 +37,7 @@ export * from "./rooms.js";
 export * from "./run.js";
 export * from "./how-to-run.js";
 export * from "./detect-app.js";
+export * from "./android.js";
 export * from "./devcontainer.js";
 export * from "./jsonc.js";
 export * from "./sandbox.js";

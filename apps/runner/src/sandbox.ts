@@ -42,6 +42,8 @@ export const USER_ENV = [
   ...["NO_PROXY", "no_proxy"].map((name) => `${name}=localhost,127.0.0.1,::1`),
   // Java doesn't read those. Maven has them in its settings and Gradle in its own (sandbox/image/maven-settings.xml and gradle); this is Scala's sbt.
   "SBT_OPTS=-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128",
+  // Where an Android project's SDK goes, once the room's owner has accepted its licence (android.ts), for gradle and gradlew alike.
+  "ANDROID_HOME=/home/ccuser/.android-sdk",
   // The room's model, for real SDKs and tools. The value isn't a secret: SDKs refuse to start without one, and the gateway ignores it.
   ...["OPENAI_BASE_URL", "OPENAI_API_BASE"].map((name) => `${name}=${AI_GATEWAY}`),
   "OPENAI_API_KEY=not-needed-in-this-room",

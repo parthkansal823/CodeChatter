@@ -28,6 +28,7 @@ import {
   Rocket,
   Server,
   Shield,
+  Smartphone,
   Triangle,
   Users,
   Wind,
@@ -217,6 +218,13 @@ export const TEMPLATES: Array<{ id: TemplateId; name: string; description: strin
     description: "New tools for Claude and other AI apps, ready in the MCP tool. TypeScript.",
     icon: Plug,
     tone: "amber",
+  },
+  {
+    id: "android",
+    name: "Android app",
+    description: "Kotlin and Jetpack Compose, with tests, built into an app for your phone.",
+    icon: Smartphone,
+    tone: "green",
   },
   {
     id: "dsa",

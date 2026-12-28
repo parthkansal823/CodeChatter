@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
+import { AndroidSdk } from "@/components/room/android-sdk";
 import { openPreview } from "@/components/room/open-preview";
 import { useRoom } from "@/components/room/room-context";
 import { Banner } from "@/components/ui/banner";
@@ -27,7 +28,7 @@ const KNOWN: Record<number, string> = {
 
 /**
  * The room's sandbox at a glance: live CPU, memory, processes and disk, package
- * installs, its image (base or full, where the server offers both), the ports
+ * installs, the Android SDK for a room with an Android project, its image (base or full, where the server offers both), the ports
  * servers listen on (each opens as a live preview on its own origin), and
  * Restart for a sandbox that's stuck.
  */
@@ -97,6 +98,7 @@ export function PortsPanel({ visible }: { visible: boolean }) {
       )}
 
       <Installs roomId={room.id} installs={data?.installs ?? null} canSwitch={can("sandbox.network")} allowed={room.policy.internet} />
+      <AndroidSdk visible={visible} />
       {data?.image.offered && <ImageChoice roomId={room.id} choice={data.image.choice} canPick={can("room.manage")} />}
 
       <h3 className="mt-5 mb-2 text-xs font-medium text-muted-foreground">Ports</h3>

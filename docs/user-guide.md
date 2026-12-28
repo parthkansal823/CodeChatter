@@ -92,6 +92,14 @@ A room has no internet. When you need to install something, the room's owner ope
 
 **Gradle projects** (Java, Kotlin): type `gradle build` or `gradle test` in a terminal. The room gets the version the project asks for, once, and runs it with settings that fit the room's memory. After that, `./gradlew` works too.
 
+**Android apps:** start from the **Android app** template, or open a project of your own. Android's tools are Google's, and Google asks that a person accepts their licence first:
+
+1. In the **Dev server** tab (or **Ports**), the room's owner presses **Read the licence** and, if they agree, **I accept the licence**. That's once for each room. It needs package installs on, which the same window offers.
+2. Press **Start**, or type `gradle assembleDebug` in a terminal. Android's build tools download what the project asks for.
+3. The app is in `app/build/outputs/apk/debug`.
+
+The first build of a room takes long: the template's took about 13 minutes with 2 GB of memory and one processor, most of it turning libraries into a phone's format. After a small change it took under two minutes. A room needs at least 1.5 GB of memory for this; one with less says so at once.
+
 ### Databases
 
 **Databases** starts PostgreSQL, MySQL, MariaDB, MongoDB or Redis in one click. Your code finds the address in its environment, for example `DATABASE_URL`, and **Example code** has a small program that connects, for Node.js, Python and (for PostgreSQL and Redis) Go. The room's SQLite and DuckDB files are listed under them, and so are its CSV, Parquet and JSON files.

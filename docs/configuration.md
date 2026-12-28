@@ -89,7 +89,7 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 
 | Setting | Default | What it does |
 |---|---|---|
-| `SANDBOX_MEMORY_MB` | 768 | Memory for each room. |
+| `SANDBOX_MEMORY_MB` | 768 | Memory for each room. Building Android apps takes 1536 or more. |
 | `SANDBOX_CPUS` | 1 | Processors for each room. |
 | `SANDBOX_PIDS` | 256 | Processes for each room. |
 | `SANDBOX_STORAGE_GB` | 5 | The size of each of a room's two volumes: its files, and its home folder with what it installs. On Docker they share twice this, and a room over it stops until it's cleaned up. |

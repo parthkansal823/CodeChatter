@@ -130,6 +130,18 @@ class ForTheRoom(unittest.TestCase):
         self.assertNotIn("UseSerialGC", big)
         self.assertIn("installations.paths=/a,/b\n", big)
 
+    def test_the_first_java_and_the_builds_get_the_same_options(self):
+        """Or Gradle starts a second one. They let the configuration cache look inside Java, which Java 8 doesn't know how to."""
+        asked = {}
+        with mock.patch.object(gradle, "get", lambda *_: "/release"), mock.patch.object(gradle, "write_settings", lambda text: asked.update(file=text)), mock.patch.object(gradle, "room_size", lambda: (768, 1)):
+            for java, opened in ((21, True), (8, False)):
+                with self.subTest(java), mock.patch.object(gradle, "javas", lambda: ["/java"]), mock.patch.object(gradle, "java_version", lambda _: java), mock.patch.object(gradle, "java_for", lambda *_: "/java"):
+                    with mock.patch.object(gradle.os, "execve", lambda _path, _arguments, environment: asked.update(environment)), mock.patch.dict(os.environ, {"GRADLE_OPTS": ""}):
+                        gradle.main(["-p", tempfile.gettempdir(), "build"])
+                    line = next(line for line in asked["file"].splitlines() if line.startswith("org.gradle.jvmargs="))
+                    self.assertTrue(asked["GRADLE_OPTS"].endswith(line.split("=", 1)[1]))
+                    self.assertEqual("--add-opens=java.base/java.util=ALL-UNNAMED" in line, opened)
+
     def test_a_persons_own_settings_are_left_alone(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(gradle, "USER_HOME", os.path.join(folder, "home")):
             file = os.path.join(folder, "home", "gradle.properties")
@@ -155,6 +167,75 @@ class ForTheRoom(unittest.TestCase):
                 gradle.java_for("7.6.4", ["new"])
             with self.assertRaisesRegex(gradle.Trouble, "no Java"):
                 gradle.java_for("9.6.0", [])
+
+
+class Android(unittest.TestCase):
+    def setUp(self):
+        self.place = tempfile.TemporaryDirectory()
+        self.addCleanup(self.place.cleanup)
+        self.top = os.path.join(self.place.name, "project")
+        self.sdk = os.path.join(self.place.name, "sdk")
+
+    def write(self, name, text):
+        file = os.path.join(self.top, name)
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        with open(file, "w") as opened:
+            opened.write(text)
+
+    def test_known_by_its_plugin_wherever_it_is_named(self):
+        for name, text in {
+            "app/build.gradle.kts": 'plugins { id("com.android.application") }',
+            "build.gradle": "buildscript { dependencies { classpath 'com.android.tools.build:gradle:9.5.3' } }",
+            "gradle/libs.versions.toml": 'android-library = { id = "com.android.library", version.ref = "agp" }',
+        }.items():
+            with self.subTest(name):
+                self.top = tempfile.mkdtemp(dir=self.place.name)
+                self.write("settings.gradle.kts", 'include(":app")')
+                self.assertFalse(gradle.is_android(self.top))
+                self.write(name, text)
+                self.assertTrue(gradle.is_android(self.top))
+
+    def test_a_phone_app_beside_a_server_is_another_project(self):
+        self.write("settings.gradle.kts", "")
+        self.write("build.gradle.kts", 'plugins { id("org.springframework.boot") }')
+        self.write("phone/settings.gradle.kts", "")
+        self.write("phone/build.gradle.kts", 'plugins { id("com.android.application") }')
+        self.assertFalse(gradle.is_android(self.top))
+        self.assertTrue(gradle.is_android(os.path.join(self.top, "phone")))
+
+    def test_the_whole_project_is_looked_at_from_a_folder_inside(self):
+        self.write("settings.gradle.kts", 'include(":app")')
+        self.write("app/build.gradle.kts", "")
+        self.assertEqual(gradle.top_of(os.path.join(self.top, "app")), self.top)
+        self.assertEqual(gradle.top_of(self.place.name), self.place.name)
+
+    def test_nothing_until_somebody_accepted_the_licence(self):
+        self.write("settings.gradle.kts", "")
+        with mock.patch.dict(os.environ, ANDROID_HOME=self.sdk):
+            with self.assertRaisesRegex(gradle.Trouble, "owner can read and accept it"):
+                gradle.android_sdk(self.top)
+            os.makedirs(os.path.join(self.sdk, "licenses"))
+            with self.assertRaisesRegex(gradle.Trouble, "licence"):
+                gradle.android_sdk(self.top)
+            open(os.path.join(self.sdk, "licenses", "android-sdk-license"), "w").close()
+            self.assertEqual(gradle.android_sdk(self.top), self.sdk)
+
+    def test_a_room_too_small_says_so_before_anything_is_downloaded(self):
+        self.write("settings.gradle.kts", "")
+        self.write("build.gradle.kts", 'plugins { id("com.android.application") }')
+        with mock.patch.object(gradle, "room_size", lambda: (768, 1)), mock.patch.object(gradle, "get", self.fail):
+            with self.assertRaisesRegex(gradle.Trouble, "768 MB of memory, and building an Android app takes at least 1.5 GB"):
+                gradle.main(["-p", self.top, "assembleDebug"])
+        with mock.patch.object(gradle, "room_size", lambda: (1536, 1)), mock.patch.dict(os.environ, ANDROID_HOME=self.sdk), mock.patch.object(gradle, "get", self.fail):
+            with self.assertRaisesRegex(gradle.Trouble, "licence"):
+                gradle.main(["-p", self.top, "assembleDebug"])
+
+    def test_an_sdk_on_somebodys_own_computer(self):
+        self.write("local.properties", "sdk.dir=C\\:\\\\Users\\\\me\\\\Android\\\\Sdk\n")
+        with self.assertRaisesRegex(gradle.Trouble, r"C:\\Users\\me\\Android\\Sdk.*own computer"):
+            gradle.android_sdk(self.top)
+        self.write("local.properties", f"sdk.dir={self.place.name}\n")
+        self.assertEqual(gradle.android_sdk(self.top), self.place.name)
 
 
 if __name__ == "__main__":

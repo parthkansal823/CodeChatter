@@ -67,6 +67,7 @@ export const CODE = [
   // SQL in the sandbox: DuckDB over the room's files, for people who can run any code there. Names are quoted all the same.
   { rule: "formatted-sql-query", path: /^sandbox\/image\/(?:flow|lakehouse_info|summarize_data)\.py$/, why: "names in the room's own data, quoted" },
   { rule: "sqlalchemy-execute-raw-query", path: /^sandbox\/image\/(?:flow|lakehouse_info|summarize_data)\.py$/, why: "names in the room's own data, quoted; there's no SQLAlchemy in it" },
+  { rule: "insecure-hash-algorithm-sha1", path: "sandbox/image/android.py", line: "usedforsecurity=False", why: "how Google's own tools name the licence somebody accepted; it protects nothing" },
   { rule: "dynamic-urllib-use-detected", path: "sandbox/image/codebase_search.py", line: "urlopen(request", why: "the AI gateway's address, from the sandbox's own settings" },
   { rule: "insecure-file-permissions", path: "sandbox/image/gradle", line: 'os.path.join(inside, "bin", "gradle"), 0o700', why: "Gradle's own program, for the room's user alone, who has to be able to run it" },
   { rule: "dangerous-os-exec-tainted-env-args", path: "sandbox/image/gradle", line: 'os.execve(os.path.join(inside, "bin", "gradle")', why: "a command in the person's own terminal, run as them with their own words: nothing it can do that they can't" },

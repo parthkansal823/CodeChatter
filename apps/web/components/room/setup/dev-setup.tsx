@@ -2,10 +2,8 @@
 "use client";
 
 import { DATABASES, DATABASE_KINDS, detectApps, portIn, ROOM_CONFIG_PATH, type DatabaseKind, type DetectedApp, type RoomConfig } from "@codechatter/contracts";
-import { flatten, listTree, textOf } from "@codechatter/workspace-model";
 import { Play, Save, Sparkles, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import type * as Y from "yjs";
 
 import { useRoom } from "@/components/room/room-context";
 import { askOnce } from "@/components/room/tools/ai/ask-once";
@@ -17,8 +15,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { setupContext, setupFrom } from "./ai-setup";
+import { filesOf, useProjectFiles, type Files } from "./project-files";
 import { readRoomConfig, toolsIn, updateRoomConfig } from "./room-config";
 
+/** The apps in the room's files. */
+const appsIn = (files: Files): DetectedApp[] => detectApps(files);
 type Form = { install: string; installed: string; dev: string; port: string; tools: string; databases: DatabaseKind[] };
 const formOf = (config: RoomConfig | null | undefined): Form => ({
   install: config?.install ?? "",
@@ -28,31 +29,6 @@ const formOf = (config: RoomConfig | null | undefined): Form => ({
   tools: config?.tools?.join(", ") ?? "",
   databases: config?.databases ?? [],
 });
-
-function filesOf(doc: Y.Doc): { paths: string[]; read: (path: string) => string } {
-  const files = new Map(flatten(listTree(doc)).filter((node) => node.kind === "file").map((node) => [node.path, node.id]));
-  // A manifest is small; nothing here needs more of a file than this.
-  return { paths: [...files.keys()], read: (path) => textOf(doc, files.get(path) ?? "")?.toString().slice(0, 100_000) ?? "" };
-}
-const appsIn = (doc: Y.Doc): DetectedApp[] => detectApps(filesOf(doc));
-
-/** The apps in the room's files, looked for again a moment after anyone changes them. */
-function useDetected(doc: Y.Doc): DetectedApp[] {
-  const [apps, setApps] = useState(() => appsIn(doc));
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onUpdate = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setApps(appsIn(doc)), 500);
-    };
-    doc.on("update", onUpdate);
-    return () => {
-      clearTimeout(timer);
-      doc.off("update", onUpdate);
-    };
-  }, [doc]);
-  return apps;
-}
 
 /** Ask the AI how the project starts: `fill` gets the settings it found. It reads the project's own words, so what it finds is only ever put in the form. */
 function useAskAi(fill: (config: RoomConfig) => void) {
@@ -96,7 +72,7 @@ function useAskAi(fill: (config: RoomConfig) => void) {
 export function DevSetup({ onSaved, onCancel }: { onSaved: (start: boolean) => void; onCancel?: () => void }) {
   const { doc, me } = useRoom();
   const id = useId();
-  const apps = useDetected(doc);
+  const apps = useProjectFiles(doc, appsIn);
   const [existing] = useState(() => readRoomConfig(doc));
   // Until someone types or picks, the form is what the files say, which may still be arriving.
   const [edited, setEdited] = useState<Form | null>(existing?.dev ? formOf(existing) : null);

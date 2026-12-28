@@ -110,4 +110,7 @@ A Python project with its own environment:
 - **`./gradlew` can't download Gradle:** run `gradle --version` in the project once, with package installs on. It puts the version the project asks for where `gradlew` looks. Rooms can't reach GitHub, where Gradle keeps its downloads, so `gradlew` can't get it by itself.
 - **"Gradle 7.6 doesn't run on Java 21":** set a newer version in `gradle/wrapper/gradle-wrapper.properties`, or add `openjdk=17` to `tools`.
 - **Gradle takes other settings than the project's:** the room's `gradle` writes `~/.gradle/gradle.properties`, which goes over the project's own, so that a build fits the room. Take its first line out and it's yours to change.
+- **"This is an Android project, so it needs Google's Android SDK":** the room's owner reads and accepts its licence in the Ports tab, once for each room.
+- **"building an Android app takes at least 1.5 GB":** rooms on this server are smaller than that. Whoever runs it can raise `SANDBOX_MEMORY_MB`.
+- **"local.properties says the Android SDK is in C:\…":** that file belongs to somebody's own computer. Take its `sdk.dir` line out.
 - **An install fails with "This room has no internet":** package installs are off. A room's owner turns them on in the Ports tab.

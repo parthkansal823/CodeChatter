@@ -3,6 +3,7 @@
  * The Dev server tab offers these for a room with no room.json yet; the person sees and can change the command before anything runs.
  * It's a head start, not a list of what works: any command does.
  */
+import { isAndroid } from "./android.js";
 import type { DatabaseKind } from "./databases.js";
 import { DEVCONTAINER_PATHS, readDevcontainer, withDevcontainer } from "./devcontainer.js";
 import type { RoomConfig } from "./room-config.js";
@@ -155,6 +156,8 @@ const BY_FILE: Array<(folder: Folder) => Found | null> = [
     const file = ["build.gradle.kts", "build.gradle"].find(f.has);
     if (!file) return null;
     const build = f.read(file);
+    // Built, not served: what it makes is an app for a phone. Its parts are built from the project's own folder.
+    if (isAndroid({ paths: f.names, read: f.read })) return { name: "Android", because: file, config: { dev: "gradle assembleDebug" } };
     const spring = /springframework\.boot/.test(build);
     const ktor = /ktor/.test(build);
     return { name: spring ? "Spring Boot" : ktor ? "Ktor" : "Gradle", because: file, config: { install: "gradle classes", installed: "build", dev: `gradle ${spring ? "bootRun" : "run"}`, ...((spring || ktor) && { port: 8080 }) } };
@@ -232,6 +235,8 @@ export function detectApps(files: ProjectFiles, most = 6): DetectedApp[] {
     const folder: Folder = { has: (file) => all.has(at(file)), read: (file) => (all.has(at(file)) ? files.read(at(file)) : ""), names: name ? paths.filter((path) => path.startsWith(`${name}/`)).map((path) => path.slice(name.length + 1)) : paths };
     const app = BY_FILE.slice(0, 2).map((one) => one(folder)).find(Boolean) ?? python(folder) ?? BY_FILE.slice(2, 3)[0]!(folder) ?? javascript(folder) ?? BY_FILE.slice(3).map((one) => one(folder)).find(Boolean) ?? (inside ? null : generic(folder));
     if (!app) continue;
+    // An Android project's folders are its parts, built from its top, unless one has settings of its own.
+    if (app.name === "Android" && inside && !folder.has("settings.gradle") && !folder.has("settings.gradle.kts")) continue;
     const databases = databasesOf(folder);
     found.push({ name: app.name, folder: name, because: at(app.because), config: { ...inFolder(app.config, name), ...(databases.length > 0 && { databases }) } });
   }
