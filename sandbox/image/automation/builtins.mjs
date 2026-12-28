@@ -6,9 +6,9 @@
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
-import { isAbsolute, posix } from "node:path";
+import { isAbsolute, posix, sep } from "node:path";
 
 import { filesMatching, MOST_FILE_BYTES, roomPathOf, typeOf } from "./files.mjs";
 import { classify, extract, sentiment, summarize } from "./ai-steps.mjs";
@@ -48,6 +48,54 @@ const roomChat = (inputs) => async (messages) => {
   const answer = await askDoor("/v1/chat/completions", { model: String(inputs.model ?? "").trim() || "task", messages, temperature: 0 }, 300);
   return { text: String(answer?.choices?.[0]?.message?.content ?? ""), model: answer?.model ?? null };
 };
+
+/** The same model, asked with tools it can call (ai-agent.mjs). */
+const roomChatWithTools = (inputs) => async (messages, tools) => {
+  const answer = await askDoor("/v1/chat/completions", { model: String(inputs.model ?? "").trim() || "task", messages, temperature: 0, ...(tools.length > 0 && { tools }) }, 300);
+  const said = answer?.choices?.[0]?.message ?? {};
+  return {
+    text: String(said.content ?? ""),
+    calls: (said.tool_calls ?? []).map((call, at) => ({ id: call.id || `call_${at}`, name: String(call.function?.name ?? ""), arguments: String(call.function?.arguments ?? "") })),
+    model: answer?.model ?? null,
+    usage: { inputTokens: answer?.usage?.prompt_tokens ?? 0, outputTokens: answer?.usage?.completion_tokens ?? 0 },
+  };
+};
+
+/** What an agent's tools can touch (exported for its tests): the flows, tables and files its step names, each through what the step of the same kind uses. */
+export const agentReach = {
+  callFlow: async (flowId, data) => (await askWorker("/v1/codechatter/call-flow", { flowId, data, wait: true })).output,
+  tableOf: (name) => withTables((tables) => tables.find(name)),
+  findRows: (name, { column, test, value, limit }) => BUILTINS.data_table({ table: name, operation: "get", column, test, value, limit }),
+  addRow: (name, row) => BUILTINS.data_table({ table: name, operation: "insert", rows: [row] }),
+  listFiles(patterns) {
+    const found = new Set();
+    for (const pattern of patterns) for (const path of filesMatching(workspaceRoot(), pattern, MOST_LISTED).paths) if (!keepsSecrets(path) && existsSync(posix.join(workspaceRoot(), path))) found.add(path);
+    return [...found].sort().slice(0, MOST_LISTED);
+  },
+  readFile(patterns, given) {
+    const path = roomPathOf(given);
+    if (!this.listFiles(patterns).includes(path)) throw new Error(`${path} isn't one of the files that can be read: list_files gives them.`);
+    // Where it really is: a link among the files mustn't lead to the passwords, or out of the room.
+    const full = realpathSync(posix.join(workspaceRoot(), path));
+    if (keepsSecrets(full) || !full.startsWith(`${realpathSync(workspaceRoot())}${sep}`)) throw new Error(`${path} leads somewhere that can't be read.`);
+    if (statSync(full).size > MOST_AGENT_FILE) throw new Error(`${path} is over ${MOST_AGENT_FILE / 1024} KB, too big to read here.`);
+    const data = readFileSync(full);
+    if (data.includes(0)) throw new Error(`${path} isn't text.`);
+    return data.toString("utf8");
+  },
+};
+const MOST_LISTED = 200;
+const MOST_AGENT_FILE = 256 * 1024;
+/** A .env is where a room keeps its passwords: no pattern reaches it, though a .env.example is only names. */
+const keepsSecrets = (path) => /^\.env(?!\.(example|sample|template)$)/i.test(path.split(/[\\/]/).at(-1));
+function withTables(work) {
+  const tables = new Tables();
+  try {
+    return work(tables);
+  } finally {
+    tables.close();
+  }
+}
 
 /** A folder in the room, for a command to run in: inside the workspace, or the workspace itself. */
 export function folderOf(folder) {
@@ -556,6 +604,16 @@ export const BUILTINS = {
   /** Summarization (n8n's): the text in brief; long text in parts, then the parts together. */
   ai_summarize(inputs) {
     return summarize(roomChat(inputs), inputs);
+  },
+
+  /**
+   * AI agent (n8n's): the room's AI does a task with the tools it's given (flows, data tables, files, sums), and answers, in a set shape when asked. With
+   * the same words in Remember, it goes on from the last runs' conversation.
+   */
+  async ai_agent(inputs) {
+    // Read when it's used: a sandbox that started before this file came still runs every other step.
+    const { agent, Memory } = await import("./ai-agent.mjs");
+    return agent({ chat: roomChatWithTools(inputs), reach: agentReach, memory: new Memory(posix.join(process.env.HOME ?? "/tmp", "automations", "memory")) }, inputs);
   },
 
   /** Post to the room's chat: a message everyone in the room sees, marked as the automations', never as a person's. 20 a minute at most. */

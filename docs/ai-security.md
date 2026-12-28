@@ -39,6 +39,18 @@ An AI reads a room's files, a program's output and the chat, and can't always te
 | **9. Misinformation** | Answers name the files and lines they're from, and one that names a file that isn't there says so. The agent says something works only after running it | It can still be wrong. Read what it writes |
 | **10. Unbounded consumption** | Limits for each person and each room, the longest answer, a monthly budget for an organisation, with a warning at 80% ([settings](configuration.md)) | |
 
+## An agent in an automation
+
+The **AI agent** step works with nobody watching, often on text from strangers: a form, an email, a webhook. Nobody is asked before it uses a tool, so what it can do is settled beforehand:
+
+- **Only the tools its author chose.** It has no command line and no way to the internet. If it needs either, someone makes a flow that does that one thing, and chooses that flow as its tool.
+- **Files are read, never changed,** and only those that were named. A `.env` isn't read, whatever is named, and a link among the files that leads elsewhere isn't followed.
+- **Keys are swapped for marks,** as everywhere: it asks through the room's AI gateway.
+- **It stops** after the rounds its author allowed, 25 at most, and the gateway's limit for a room counts its questions too.
+- **What it did is kept with the run:** each tool, with what, and what came back.
+
+**What's left:** a stranger's text can still talk it into using a tool it has. Unlike the AI panel, it doesn't point such text out. So don't give an agent that reads such text a tool that pays, deletes or sends: put that in a later step, after an approval. What it remembers of a conversation is kept for 30 days in the room's sandbox, where people with a terminal in the room can read it.
+
 ## Agents from outside
 
 An agent of yours that works in a room over [MCP](nod.md) reads the same files. When something it reads is written to steer an AI, CodeChatter says so beside it, and leaves the text itself as it is. What the agent does then is up to its own maker, so give it the least it needs: to look only, or to edit, before running commands.
@@ -52,4 +64,4 @@ An agent of yours that works in a room over [MCP](nod.md) reads the same files. 
 
 ## How it's checked
 
-`apps/api/test/ai-tricks.e2e.mjs` tries to end every kind of section from inside, and reads what a model was really sent. `apps/web/test/ai-tricks.e2e.mjs` uses a model that does everything it's told, by whoever: a README tells it to send a file away, and nothing happens without a yes. Both run on every push, with the [secret shield's own tests](adr/0012-secrets-and-ai.md).
+`apps/api/test/ai-tricks.e2e.mjs` tries to end every kind of section from inside, and reads what a model was really sent. `apps/web/test/ai-tricks.e2e.mjs` uses a model that does everything it's told, by whoever: a README tells it to send a file away, and nothing happens without a yes. `apps/runner/test/automation-agent.e2e.mjs` has an automation's agent try to read a `.env`, files it wasn't given and links that lead out, in a real sandbox. They run on every push, with the [secret shield's own tests](adr/0012-secrets-and-ai.md).

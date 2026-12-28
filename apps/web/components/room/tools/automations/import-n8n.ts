@@ -7,6 +7,9 @@
  * anything out (Edit Fields, IF and Filter with more than a path, the Code node) become code steps that run n8n's expressions as JavaScript, with $json,
  * $input, $('Node') and n8n's small helpers supplied. n8n runs most nodes once for each item; a service step here runs once, so that's said where it matters.
  */
+import { CALLED_FLOW_EVENT, ERROR_FLOW_EVENT } from "@codechatter/contracts";
+
+import type { AgentTool } from "./agent-tools";
 import { BUILTINS } from "./builtins";
 import { newBuiltinStep, newCodeStep, newLoopStep, SCHEMA_VERSION, type Branch, type Condition, type Flow, type FlowSettingValues, type FlowStep, type FlowSticky } from "./model";
 
@@ -57,6 +60,42 @@ const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []
 const textOf = (value: unknown) => (typeof value === "string" ? value : value === undefined || value === null ? "" : String(value));
 const shortType = (type: string) => type.replace(/^n8n-nodes-base\./, "").replace(/^@n8n\/n8n-nodes-langchain\./, "lc.");
 
+const JSON_TYPES: Record<string, string> = { integer: "number", number: "number", boolean: "boolean", array: "list" };
+const named = (name: string) => /^[A-Za-z]\w*$/.test(name);
+/** Lines an AI step reads as what to give or be given: customer (string, required): who it's for. */
+const attributeLine = (name: string, type: unknown, required: boolean, description: string) =>
+  `${name} (${JSON_TYPES[textOf(type)] ?? "string"}${required ? ", required" : ""})${description ? `: ${description.replace(/\s+/g, " ").trim()}` : ""}`;
+
+/** What a workflow used as a tool is sent: n8n lists its fields, and says in $fromAI('name', 'what it is') what the model is to fill in. */
+function workflowInputs(given: Record<string, unknown>): string {
+  const inputs = record(given.workflowInputs);
+  return listOf(inputs.schema)
+    .map(record)
+    .filter((field) => named(textOf(field.id)) && field.removed !== true)
+    .map((field) => {
+      const asked = /\$fromAI\(\s*(['"`])[^'"`]*\1\s*,\s*(['"`])([\s\S]*?)\2/.exec(textOf(record(inputs.value)[textOf(field.id)]));
+      return attributeLine(textOf(field.id), field.type, field.required === true, asked?.[3] ?? "");
+    })
+    .join("\n");
+}
+
+/** The shape n8n's Structured Output Parser asks for, from its example or its JSON schema; null when a name in it can't be one here. */
+function shapeOf(given: Record<string, unknown>): string | null {
+  const read = (text: unknown) => {
+    try {
+      return record(JSON.parse(textOf(text)));
+    } catch {
+      return {};
+    }
+  };
+  const schema = given.schemaType === "manual" ? read(given.inputSchema) : given.jsonSchema ? read(given.jsonSchema) : null;
+  const needed = listOf(schema?.required);
+  const lines = schema
+    ? Object.entries(record(schema.properties)).map(([name, each]) => [name, attributeLine(name, record(each).type, needed.includes(name), textOf(record(each).description))])
+    : Object.entries(read(given.jsonSchemaExample)).map(([name, each]) => [name, attributeLine(name, Array.isArray(each) ? "array" : typeof each, true, each && typeof each !== "object" ? `such as ${textOf(each)}` : "")]);
+  return lines.length && lines.every(([name]) => named(name!)) ? lines.map(([, line]) => line).join("\n") : null;
+}
+
 /** A workflow from what was pasted: n8n's export (one, or the first of several), or what its editor copies. `pieces` are the room's, for their versions. */
 export function importN8n(text: string, options: { pieces?: Record<string, { version?: string }> } = {}): N8nImport | { error: string } {
   let value: unknown;
@@ -95,7 +134,9 @@ class Converter {
   private readonly outs = new Map<string, string[][]>();
   private readonly ins = new Map<string, Array<{ from: string; output: number; input: number }>>();
   /** Nodes connected to others by n8n's AI connections (a model, memory, tools): the node they serve, by name. */
-  private readonly subNodes = new Map<string, string[]>();
+  private readonly subNodes = new Map<string, Array<{ name: string; kind: string }>>();
+  /** Those of them that did come over, into the step they serve. */
+  private readonly broughtOver = new Set<string>();
   private readonly outputs = new Map<string, Source>();
   private readonly stepOf = new Map<string, string>();
   private readonly placed = new Set<string>();
@@ -123,7 +164,7 @@ class Converter {
               (all[output] ??= []).push(to);
               this.outs.set(from, all);
               this.ins.set(to, [...(this.ins.get(to) ?? []), { from, output, input: Number(record(link).index ?? 0) }]);
-            } else if (kind.startsWith("ai_")) this.subNodes.set(to, [...(this.subNodes.get(to) ?? []), from]);
+            } else if (kind.startsWith("ai_")) this.subNodes.set(to, [...(this.subNodes.get(to) ?? []), { name: from, kind }]);
           }
         });
       }
@@ -133,7 +174,7 @@ class Converter {
 
   run(): N8nImport {
     const name = textOf(this.workflow.name).trim() || "Imported from n8n";
-    const servedAi = new Set([...this.subNodes.values()].flat());
+    const servedAi = new Set([...this.subNodes.values()].flat().map((helper) => helper.name));
     const candidates = this.workflow.nodes.filter((node) => shortType(node.type) !== "stickyNote" && !servedAi.has(node.name) && !(this.ins.get(node.name)?.length));
     const triggers = candidates.filter((node) => isTrigger(node.type));
     const start = triggers[0] ?? null;
@@ -159,7 +200,9 @@ class Converter {
     }
     for (const [served, helpers] of this.subNodes) {
       if (!this.placed.has(served)) continue;
-      this.note(served, "changed", `It uses the room's AI. What n8n gave it (${helpers.join(", ")}) isn't brought over.`);
+      this.converted += helpers.filter((helper) => this.broughtOver.has(helper.name)).length;
+      const left = helpers.map((helper) => helper.name).filter((name) => !this.broughtOver.has(name));
+      this.note(served, "changed", `It uses the room's AI.${left.length ? ` What n8n gave it (${left.join(", ")}) isn't brought over.` : ""}`);
     }
 
     const flow: Flow = { displayName: name, schemaVersion: SCHEMA_VERSION, trigger, description: "Imported from n8n." };
@@ -436,14 +479,14 @@ class Converter {
         this.note(node.name, "changed", "It summarizes the items it's given, written out as JSON.");
         return once(this.builtin(node, "ai_summarize", { text: `{{${source.list}}}`, length: "paragraph" }), objectSource(this.lastName()));
       }
-      case "lc.chainLlm":
       case "lc.agent":
+        return once(this.agent(node, p, source), objectSource(this.lastName()));
+      case "lc.chainLlm":
       case "lc.openAi": {
         const messages = listOf(record(p.messages).values ?? record(p.messages).messageValues).map(record);
         const system = messages.filter((message) => message.role === "system" || message.type === "SystemMessagePromptTemplate").map((message) => textOf(message.content ?? message.message)).join("\n");
         const said = messages.filter((message) => !(message.role === "system" || message.type === "SystemMessagePromptTemplate")).map((message) => textOf(message.content ?? message.message)).join("\n");
         const prompt = type === "lc.openAi" ? said : p.promptType === "define" ? p.text : "={{ $json.chatInput }}";
-        if (type === "lc.agent") this.note(node.name, "changed", "An agent with tools and memory isn't here yet: it asks the room's AI once.");
         return once(this.builtin(node, "ask_ai", { prompt: this.template(node, prompt, source), instructions: this.template(node, textOf(record(p.options).systemMessage) || system, source), json: Boolean(p.hasOutputParser) }), objectSource(this.lastName()));
       }
       default: {
@@ -452,6 +495,39 @@ class Converter {
         return this.standIn(node, source, piece ? `There's a ${service.charAt(0).toUpperCase()}${service.slice(1)} piece here: put its step in instead.` : `There's no step here for n8n's ${node.type}.`);
       }
     }
+  }
+
+  /** n8n's AI Agent: its task, and of what's connected to it, the memory, the sums, the workflows it calls and the shape of its answer. */
+  private agent(node: N8nNode, p: Record<string, unknown>, source: Source): FlowStep {
+    const options = record(p.options);
+    const tools: AgentTool[] = [];
+    const input: Record<string, unknown> = {
+      prompt: this.template(node, p.promptType === "define" || p.text ? p.text : "={{ $json.chatInput }}", source),
+      instructions: this.template(node, options.systemMessage, source),
+      rounds: Number(options.maxIterations) || 10,
+    };
+    for (const { name } of this.subNodes.get(node.name) ?? []) {
+      const helper = this.byName.get(name)!;
+      const given = record(helper.parameters);
+      if (helper.disabled) continue;
+      const type = shortType(helper.type);
+      if (type === "lc.toolCalculator") tools.push({ kind: "calculate" });
+      else if (type === "lc.memoryBufferWindow") {
+        input.memory = this.template(helper, given.sessionKey || "={{ $json.sessionId }}", source);
+        // n8n counts a question and its answer as one.
+        input.memory_messages = Math.min((Number(given.contextWindowLength) || 5) * 2, 100);
+      } else if (type === "lc.toolWorkflow") {
+        tools.push({ kind: "flow", flow: "", name: textOf(given.name) || name, description: textOf(given.description), inputs: workflowInputs(given) });
+        const called = textOf(record(given.workflowId).cachedResultName);
+        this.note(node.name, "left out", `Its tool ${name} calls ${called ? `the workflow "${called}"` : "another workflow"}: import that one too, and choose it among this step's tools.`);
+      } else if (type === "lc.outputParserStructured") {
+        const shape = shapeOf(given);
+        if (!shape) continue;
+        input.shape = shape;
+      } else continue;
+      this.broughtOver.add(name);
+    }
+    return this.builtin(node, "ai_agent", { ...input, tools });
   }
 
   private lastName(): string {
@@ -813,11 +889,17 @@ class Converter {
       this.note(node.name, "left out", "Its schedule couldn't be read, so it starts when it's called; set a schedule on the trigger.");
       return { step: webhook(node.name), output: called };
     }
+    // Those n8n starts from another workflow are events of the room here: what's sent is the trigger's output itself.
+    const event = type === "executeWorkflowTrigger" ? CALLED_FLOW_EVENT : type === "errorTrigger" ? ERROR_FLOW_EVENT : null;
+    if (event) {
+      this.note(node.name, "changed", event === CALLED_FLOW_EVENT ? "Another flow's Call a flow step or AI agent can start it, with what it sends." : "Choose it as another flow's error flow, in that flow's settings. What it's told has other names here than in n8n.");
+      const step = webhook(node.name);
+      step.settings = { ...step.settings, room: { event } };
+      return { step, output: { list: "trigger.output", item: "trigger.output", many: false } };
+    }
     const instead: Record<string, string> = {
       manualTrigger: "Started by hand in n8n: here, use Run, or call its address.",
       start: "Started by hand in n8n: here, use Run, or call its address.",
-      executeWorkflowTrigger: "Another flow's Call a flow step can start it, with what it sends.",
-      errorTrigger: "Make it another flow's error flow, in that flow's settings.",
       formTrigger: "Forms aren't here yet: it starts when it's called.",
       "lc.chatTrigger": "A chat trigger isn't here yet: it starts when it's called.",
     };

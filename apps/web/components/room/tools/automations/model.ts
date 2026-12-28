@@ -177,7 +177,7 @@ export function kindOf(step: FlowStep, pieces?: Record<string, PieceInfo>): stri
   return KIND_WORDS[step.type] ?? step.type;
 }
 
-export type Glyph = "trigger" | "code" | "piece" | "router" | "loop" | "data";
+export type Glyph = "trigger" | "code" | "piece" | "router" | "loop" | "data" | "ai";
 /** A box on the chart: a step, or a + where one can be added. */
 export type ChartItem = { id: string; label: string; detail: string; shape: "box" | "add"; glyph: Glyph; status: ChartStatus; description: string; muted?: boolean; note?: string; place?: Place };
 /** An arrow. `place` says where a step put on it goes; `label` is a router's branch. */
@@ -225,7 +225,7 @@ export function chartOfFlow(flow: Flow, steps: Record<string, AutomationStepResu
         label: title(step),
         detail: `${step.skip ? "Off · " : pinned ? "Pinned · " : ""}${kind}${times}`,
         shape: "box",
-        glyph: builtinOf(step) ? "data" : (GLYPHS[step.type] ?? "piece"),
+        glyph: /^(ask_ai|ai_)/.test(step.builtin ?? "") ? "ai" : builtinOf(step) ? "data" : (GLYPHS[step.type] ?? "piece"),
         status,
         ...(step.skip ? { muted: true } : {}),
         ...(note ? { note } : {}),

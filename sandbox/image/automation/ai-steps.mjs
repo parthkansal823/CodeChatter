@@ -35,7 +35,7 @@ const textOf = (value, what = "Text") => {
   return text.slice(0, MOST_TEXT);
 };
 
-/** A list given as JSON, as a list, or as lines ("name: what it means"). */
+/** A list given as JSON, as a list, or as lines ("name: what it means", or "amount (number, required): what it means"). */
 export function listOf(value) {
   if (Array.isArray(value)) return value;
   const text = String(value ?? "").trim();
@@ -43,7 +43,12 @@ export function listOf(value) {
   if (text.startsWith("[")) return JSON.parse(text);
   return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
     const at = line.indexOf(":");
-    return at < 0 ? { name: line } : { name: line.slice(0, at).trim(), description: line.slice(at + 1).trim() };
+    const said = at < 0 ? { name: line } : { name: line.slice(0, at).trim(), description: line.slice(at + 1).trim() };
+    // Only words that mean something here: a category can be called "billing (old)".
+    const [, name, words] = /^(.*\S)\s*\(([a-z, ]+)\)$/i.exec(said.name) ?? [];
+    const marks = (words ?? "").toLowerCase().split(",").map((word) => word.trim());
+    if (!name || !marks.every((word) => ATTRIBUTE_TYPES.includes(word) || word === "required" || word === "optional")) return said;
+    return { ...said, name, type: marks.find((word) => ATTRIBUTE_TYPES.includes(word)), required: marks.includes("required") };
   });
 }
 
@@ -66,7 +71,7 @@ export async function askForJson(chat, messages, check) {
 }
 
 /** An attribute's value as its type has it, or what's wrong with it. */
-function valueAs(attribute, value) {
+export function valueAs(attribute, value) {
   if (value === null || value === undefined || value === "") return { value: null };
   switch (attribute.type) {
     case "number": {

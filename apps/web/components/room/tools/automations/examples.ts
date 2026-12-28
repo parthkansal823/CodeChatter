@@ -641,6 +641,25 @@ const IN_THE_ROOM: Example[] = [
       ]),
   },
   {
+    id: "docs-agent",
+    title: "Answer questions from the room's docs, with an AI agent",
+    about: "An agent looks in the README and docs/ for the answer, does any sums exactly, and remembers what the same person asked before. It needs the room's AI set up.",
+    category: AI,
+    runsHere: false,
+    sample: { question: "How do I run the tests?", email: "asha@example.com" },
+    flow: () =>
+      chain(webhook("A question arrives"), [
+        data("answer", "ai_agent", "Find the answer", {
+          prompt: "{{trigger.output.body.question}}",
+          instructions: "You answer questions about this project. Read its files before you answer, and say which file the answer is in. If they don't say, say so.",
+          tools: [{ kind: "files", paths: "README.md\ndocs/**", description: "This project's own docs" }, { kind: "calculate" }],
+          shape: "answer (string, required): in a few sentences\nfound (boolean, required): whether the files say\nfile (string): the file it's in",
+          memory: "{{trigger.output.body.email}}",
+        }),
+        action("reply", "webhook", "return_response", "Send it back", { responseType: "json", fields: { status: 200, body: { answer: "{{answer.output.output.answer}}", file: "{{answer.output.output.file}}" } }, respond: "stop" }, false),
+      ]),
+  },
+  {
     id: "explain-failing-tests",
     title: "Explain failing tests with the room's AI",
     about: "When the Tests tab's tests fail, the room's AI says what's most likely wrong, in the chat. It needs the room's AI set up.",

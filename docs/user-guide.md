@@ -183,6 +183,29 @@ To answer from a database instead of files, [make a table searchable by meaning]
 
 To make one better, try prompts in the **Prompt Playground**, check answers in **Evals**, and see each call in **AI calls**, in the Prompts tool. When a call there went wrong, press **Make it a test** and say what a good answer has in it. It joins the prompt it fits in Evals, or gets one of its own, and is checked from then on.
 
+### An AI agent in an automation
+
+In **Automations**, the step **AI agent** gives the room's AI a task to finish by itself while a flow runs, such as answering a customer's question. It asks for one tool at a time, reads what comes back, and goes on until it has an answer.
+
+1. Add a step, and choose **AI agent** under **This room**. Write its task, usually with something the flow was sent: `Answer this customer: {{trigger.output.body.message}}`.
+2. Under **Tools**, add what it may use. It can't do anything else:
+
+| Tool | What it lets the agent do |
+|---|---|
+| **Flow** | Run another flow of the room and read what it gives back. That flow's trigger has to be **Called by another flow** |
+| **Data table** | Look for rows, and add them if you tick it |
+| **Files** | Read the files you name, such as `docs/**`. Never a `.env` |
+| **Sums** | Work out arithmetic exactly |
+
+3. Under **Answer with**, say what the next steps need, one on each line, such as `urgent (boolean, required): whether it can't wait`. The next step reads it as `{{agent.output.output.urgent}}`, with your step's name in place of `agent`. Empty, it answers in text.
+4. To carry a conversation on between runs, put what tells people apart under **Remember**, such as their email address.
+
+After a run, **What it did** on the step shows each tool it used, with what, and what came back. If a slow model runs out of time, give the flow longer: **Stop a run after**, in its settings, goes up to 900 seconds.
+
+**Be careful with text from outside.** Anyone who can send the flow text can try to talk the agent into using its tools. Give it only what you'd let the sender do, and leave anything that can't be undone to a step after it, where a person can look first.
+
+The example **Answer questions from the room's docs** starts you off, and an agent imported from n8n becomes this step.
+
 ### Your keys stay yours
 
 Keys and passwords never go to the AI. It sees a mark such as `HIDDEN_SECRET_3F9A21BC` in their place, and the names in your `.env` without the values. Under an answer, **2 secrets kept from the AI** says which.

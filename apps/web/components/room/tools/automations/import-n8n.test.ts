@@ -208,6 +208,67 @@ test("the Text Classifier's outputs are a router on its categories", () => {
   assert.ok(!result.notes.some((note) => note.node === "Model"), "the model isn't a node left out");
 });
 
+test("an AI Agent comes with its memory, sums, workflows and the shape of its answer; the rest of its tools are said", () => {
+  const ai = (kind: string) => ({ [kind]: [[{ node: "Helper", type: kind, index: 0 }]] });
+  const result = imported(
+    workflow(
+      [
+        webhook,
+        node("Helper", "@n8n/n8n-nodes-langchain.agent", { promptType: "define", text: "=Answer {{ $json.body.message }}", hasOutputParser: true, options: { systemMessage: "You help customers.", maxIterations: 6 } }),
+        node("Model", "@n8n/n8n-nodes-langchain.lmChatOpenAi"),
+        node("Memory", "@n8n/n8n-nodes-langchain.memoryBufferWindow", { sessionIdType: "customKey", sessionKey: "={{ $json.body.email }}", contextWindowLength: 8 }),
+        node("Calculator", "@n8n/n8n-nodes-langchain.toolCalculator"),
+        node("Order", "@n8n/n8n-nodes-langchain.toolWorkflow", { name: "order_status", description: "Looks up an order", workflowId: { value: "7", cachedResultName: "Order status" }, workflowInputs: { value: { order: "={{ $fromAI('order', 'its number', 'number') }}" }, schema: [{ id: "order", type: "number", required: true }, { id: "note", type: "string" }, { id: "gone", type: "string", removed: true }] } }),
+        node("Slack", "n8n-nodes-base.slackTool"),
+        node("Parser", "@n8n/n8n-nodes-langchain.outputParserStructured", { jsonSchemaExample: '{"reply": "Hello", "urgent": true, "topics": ["a"]}' }),
+        node("After", "set", { mode: "manual", includeOtherFields: true, assignments: { assignments: [{ name: "reply", value: "={{ $json.output.reply }}", type: "string" }] } }, { typeVersion: 3.4 }),
+      ],
+      { Webhook: { main: [link("Helper")] }, Helper: { main: [link("After")] }, Model: ai("ai_languageModel"), Memory: ai("ai_memory"), Calculator: ai("ai_tool"), Order: ai("ai_tool"), Slack: ai("ai_tool"), Parser: ai("ai_outputParser") },
+    ),
+  );
+  const agent = stepNamed(result, "Helper");
+  assert.equal(agent.builtin, "ai_agent");
+  assert.deepEqual(input(agent), {
+    prompt: "Answer {{trigger.output.body.message}}",
+    instructions: "You help customers.",
+    tools: [{ kind: "calculate" }, { kind: "flow", flow: "", name: "order_status", description: "Looks up an order", inputs: "order (number, required): its number\nnote (string)" }],
+    shape: "reply (string, required): such as Hello\nurgent (boolean, required): such as true\ntopics (list, required)",
+    memory: "{{trigger.output.body.email}}",
+    memory_messages: 16,
+    rounds: 6,
+    model: "",
+  });
+  assert.equal(result.converted, 7, "those that came over into the agent count; the model and Slack don't");
+  const said = result.notes.filter((note) => note.node === "Helper").map((note) => note.text);
+  assert.ok(said.some((text) => text.includes("(Model, Slack)")), said.join(" | "));
+  assert.ok(said.some((text) => text.includes('"Order status"') && text.includes("choose it")), said.join(" | "));
+  const after = input(stepNamed(result, "After"));
+  assert.equal(after.items, `{{${agent.name}.output}}`);
+  assert.deepEqual(after.fields, { reply: "$item.output.reply" }, "what comes after reads the shaped answer");
+});
+
+test("a workflow others call, and one for errors, start on those events here", () => {
+  const start = (type: string) =>
+    imported(workflow([node("Start", type), node("Tidy", "set", { mode: "manual", includeOtherFields: true, assignments: { assignments: [{ name: "id", value: "={{ $json.query.id }}", type: "string" }] } }, { typeVersion: 3.4 })], { Start: { main: [link("Tidy")] } }));
+  const called = start("executeWorkflowTrigger");
+  assert.deepEqual(called.flow.trigger.settings.room, { event: "flow.called" });
+  assert.deepEqual(input(stepNamed(called, "Tidy")), { items: "{{trigger.output}}", mode: "set", fields: { id: "$item.query.id" } });
+  assert.deepEqual(start("errorTrigger").flow.trigger.settings.room, { event: "flow.failed" });
+  assert.equal(imported(workflow([webhook], {})).flow.trigger.settings.room, undefined);
+});
+
+test("an AI Agent on its own is asked what the chat was, and a schema's names that can't be used leave its shape out", () => {
+  const result = imported(
+    workflow([webhook, node("Helper", "@n8n/n8n-nodes-langchain.agent"), node("Parser", "@n8n/n8n-nodes-langchain.outputParserStructured", { schemaType: "manual", inputSchema: '{"properties": {"first name": {"type": "string"}}}' })], {
+      Webhook: { main: [link("Helper")] },
+      Parser: { ai_outputParser: [[{ node: "Helper", type: "ai_outputParser", index: 0 }]] },
+    }),
+  );
+  assert.equal(input(stepNamed(result, "Helper")).prompt, "{{trigger.output.chatInput}}");
+  assert.equal(input(stepNamed(result, "Helper")).shape, "");
+  assert.ok(result.notes.some((note) => note.text.includes("(Parser) isn't brought over")));
+});
+
 test("two things after the trigger, and a Merge of them, come one after another and then merged", () => {
   const result = imported(
     workflow(

@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 import { builtinOf } from "./builtins";
+import { stepsTaken } from "./agent-tools";
+import { AgentTools, WhatItDid } from "./agent-tools-field";
 import { DataView, SchemaOf } from "./data-view";
 import { insertAt, previewOf } from "./expressions";
 import { addBranch, canPin, expressionsFor, isPinned, kindOf, pinStep, removeBranch, removeStep, setStepNote, toggleStep, unpinStep, updateStep, type Flow, type FlowStep, type Place } from "./model";
@@ -220,6 +222,7 @@ export function StepPanel({
   const roomEvent = isTrigger ? roomEventOf(settings) : null;
   const builtin = builtinOf(step);
   const last = result?.results.at(-1);
+  const taken = stepsTaken(last?.output);
   const handling = settings.errorHandlingOptions;
   const data = runSteps ? Object.fromEntries(Object.entries(runSteps).map(([name, each]) => [name, { output: each.output }])) : null;
   // What the steps before this one give, and the room's variables: offered as a field's {{ is typed.
@@ -371,6 +374,8 @@ export function StepPanel({
             // Call a flow chooses from the flows that can be called, rather than an id typed in.
             step.builtin === "call_flow" && name === "flow" ? (
               <CallFlowField key={name} value={input[name]} canEdit={canEdit} onChange={(value) => setInput(name, value)} />
+            ) : step.builtin === "ai_agent" && name === "tools" ? (
+              <AgentTools key={name} value={input[name]} canEdit={canEdit} onChange={(value) => setInput(name, value)} />
             ) : (
               <PieceFieldEditor key={name} name={name} spec={spec} value={input[name]} readOnly={!canEdit} onChange={(value) => setInput(name, value)} onFocusField={focusField} data={data} bases={bases} />
             ),
@@ -439,11 +444,11 @@ export function StepPanel({
       {(step.type === "PIECE" || step.type === "CODE") && (
         <section aria-label="If it fails" className="grid gap-1">
           <h4 className="font-medium">If it fails</h4>
-          <label className="flex items-center gap-2">
+          <label className="flex min-h-6 items-center gap-2">
             <input type="checkbox" disabled={!canEdit} checked={handling?.retryOnFailure?.value === true} onChange={(event) => edit((current) => void ((current.settings.errorHandlingOptions as { retryOnFailure: { value: boolean } }).retryOnFailure = { value: event.target.checked }))} />
             Try again a few times
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex min-h-6 items-center gap-2">
             <input type="checkbox" disabled={!canEdit} checked={handling?.continueOnFailure?.value === true} onChange={(event) => edit((current) => void ((current.settings.errorHandlingOptions as { continueOnFailure: { value: boolean } }).continueOnFailure = { value: event.target.checked }))} />
             Carry on with the next step
           </label>
@@ -493,6 +498,7 @@ export function StepPanel({
               {errorText(last.errorMessage)}
             </p>
           )}
+          {step.builtin === "ai_agent" && taken && <WhatItDid steps={taken} />}
           <DataView label="What went in" value={last.input} />
           <DataView label="What came out" value={last.output} base={`${step.name}.output`} />
           {canEdit && canPin(step) && !pinned && last.output !== undefined && (

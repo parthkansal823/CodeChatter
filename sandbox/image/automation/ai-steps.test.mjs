@@ -21,6 +21,8 @@ test("JSON read from an answer: fenced, whole, or the first object in words", ()
   assert.deepEqual(jsonIn('Here it is: {"a": 3} hope that helps'), { a: 3 });
   assert.throws(() => jsonIn("no json here"), /isn't JSON/);
   assert.deepEqual(listOf("bug: something broken\nfeature"), [{ name: "bug", description: "something broken" }, { name: "feature" }]);
+  assert.deepEqual(attributesOf("amount (number, required): in rupees\nnote\ndue (Date): when: at the latest").map(({ name, type, required, description }) => [name, type, required, description]), [["amount", "number", true, "in rupees"], ["note", "string", false, ""], ["due", "date", false, "when: at the latest"]]);
+  assert.deepEqual(listOf("billing (old): before 2020")[0], { name: "billing (old)", description: "before 2020" });
 });
 
 test("asked once more, saying what was wrong; twice wrong fails", async () => {

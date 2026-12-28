@@ -38,7 +38,7 @@ const SUITES = [
     ["debug-node-runner", "debug-node"],
     ["analysis-runner", "analysis"],
     ["mcp-runner", "mcp"],
-    // These three put their own model on Ollama's port: AI_PROVIDER=ollama, and Ollama itself not running.
+    // These three, and automation-agent, put their own model on Ollama's port: AI_PROVIDER=ollama, and Ollama itself not running.
     ["werk-runner", "werk"],
     ["evals-text", "evals-text"],
     ["meaning-runner", "meaning"],
@@ -66,6 +66,7 @@ const SUITES = [
     ["automation-kept", "automation-kept"],
     ["automation-notes", "automation-notes"],
     ["automation-tables-runner", "automation-tables"],
+    ["automation-agent-runner", "automation-agent"],
     ["lighthouse-runner", "lighthouse"],
   ]),
   // All five databases' images are gigabytes to fetch: only when it's named, as on CI's gVisor machine.
@@ -187,6 +188,7 @@ const SUITES = [
     "automation-versions",
     "automation-tables",
     "automation-n8n-import",
+    "automation-agent",
     "a11y",
     "interview-recording",
     "csp",

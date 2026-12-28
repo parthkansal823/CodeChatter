@@ -18,7 +18,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - More for AI projects, the first item below, one piece at a time.
 
 **Next, in this order**
-1. **More for AI projects:** an agent step in Automations, and using a trained model on new rows.
+1. **More for AI projects:** using a trained model on new rows.
 2. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
 3. The other improvements in [pending.md](pending.md), one at a time.
 4. At the very end, a video explaining every feature (step 12).
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | An AI agent as a step in Automations: it does a task by itself with the tools you give it (other flows, data tables, files, sums), remembers a conversation, and answers in a set shape. Agents imported from n8n become it |
 | 28 Dec | Search by meaning in the room's PostgreSQL: rows are found by what their text says, in any words, and the room's own code can use the same column |
 | 28 Dec | A call to the AI becomes a test in Evals: what went wrong once is checked from then on. Evals also send the model exactly what's written now, whatever is in it |
 | 28 Dec | Three templates that start as a working AI project, on the room's own AI: chat with your documents, an agent that asks before it changes a file, and an MCP server |
@@ -91,7 +92,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 | 6 · Collaboration tools | ✅ | |
 | 7 · Pro editing | ✅ | Pushing from the sandbox's git |
 | 8 · Teams and admin | ✅ | SAML, plans and billing, if they're wanted |
-| 9 · Automations and platform | 🟡 | An AI agent step, forms, OAuth for services; browser sign-in for MCP |
+| 9 · Automations and platform | 🟡 | Forms, OAuth for services; browser sign-in for MCP |
 | 10 · Hardening and launch | 🟡 | Deploying, when the owner chooses where; traces |
 | 11 · Interviews and assessments | ✅ | |
 | 12 · Recruiter kit | 🟡 | A GIF and the video |
@@ -227,8 +228,9 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
   - ✅ trying things: one step on its own, pinned data, running from a chosen step, carrying a failed run on
   - ✅ running for real: with nobody in the room, error flows, flows calling flows, timeouts, versions, tags, and Insights
   - ✅ connections and variables, sealed; the internet only for the services the owner turns on
-  - ✅ 195 examples for coding (93 run here), and importing n8n's workflows
-  - ⬜ an AI agent step, forms, signing in to services with OAuth, services calling in, more services' pieces
+  - ✅ 196 examples for coding (93 run here), and importing n8n's workflows
+  - ✅ an AI agent step: other flows, data tables, files and sums as its tools, with memory and an answer in a set shape
+  - ⬜ forms, signing in to services with OAuth, services calling in, more services' pieces
 - ✅ Public REST API and the `cc` tool: a room's files in a folder of your own, kept the same both ways, and its commands from a terminal or CI
 - ✅ Pipelines, Jenkins-style: stages and side-by-side steps in a file, live output, a question before a stage, starting by themselves, and told when they fail
 - ✅ Files kept from a pipeline's run, stages with conditions, and pipelines run from CI with `cc`
