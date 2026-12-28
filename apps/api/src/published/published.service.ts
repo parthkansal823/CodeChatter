@@ -28,9 +28,11 @@ export class PublishedService {
 
   /** Null for a link that opens nothing, whatever the reason. */
   async page(link: PageLink): Promise<PublishedPage | null> {
-    if (!(await this.isAllowed(link.roomId))) return null;
-    const page = await this.collab.published(link);
-    if (!page) return null;
+    const page = (await this.isAllowed(link.roomId)) ? await this.collab.published(link) : null;
+    if (!page) {
+      this.pictures.delete(keyOf(link));
+      return null;
+    }
     this.remember(link, publishedFiles(page.blocks));
     return withoutSecrets(page);
   }
@@ -38,7 +40,7 @@ export class PublishedService {
   /** Whether this file of the room is a picture on the page. */
   async hasPicture(link: PageLink, sha256: string): Promise<boolean> {
     const known = this.pictures.get(keyOf(link));
-    if (known && known.until > Date.now()) return known.files.has(sha256);
+    if (known && known.until > Date.now()) return known.files.has(sha256) && (await this.isAllowed(link.roomId));
     return Boolean(await this.page(link)) && Boolean(this.pictures.get(keyOf(link))?.files.has(sha256));
   }
 

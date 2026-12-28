@@ -197,7 +197,8 @@ try {
   for (const [name, off] of [["public rooms", { publicRooms: false }], ["guests", { guests: false }]]) {
     await set(off);
     const shut = (await visit(link)).status;
-    const pictureShut = (await until(`${link}/pictures/${shown.sha256}`, ({ status }) => status === 404)).status;
+    // At once, not when what's remembered of the page has run out.
+    const pictureShut = (await visit(`${link}/pictures/${shown.sha256}`)).status;
     await set({ publicRooms: true, guests: true });
     check(`an organisation without ${name} has no public pages`, shut === 404 && pictureShut === 404 && (await isOpen()), [shut, pictureShut]);
   }
@@ -211,7 +212,7 @@ try {
 
   await pages((doc) => setPublished(doc, ids.page, false));
   const back = await isShut();
-  const pictureGone = (await until(`${link}/pictures/${shown.sha256}`, ({ status }) => status === 404)).status;
+  const pictureGone = (await visit(`${link}/pictures/${shown.sha256}`)).status;
   const again = await pages((doc) => setPublished(doc, ids.page, true));
   const fresh = await until(`${room}/${ids.page}/${again}`, ({ status }) => status === 200);
   check("taken back, the link and its pictures are closed, and publishing again makes another link", back && pictureGone === 404 && again !== ids.token && fresh.status === 200 && (await visit(link)).status === 404, [back, pictureGone, fresh.status]);
