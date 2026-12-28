@@ -15,14 +15,13 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Security events and monitoring (the first item below).
+- Removing pictures and files nothing uses any more from the store, then the first item below.
 
 **Next, in this order**
-1. **Security events and monitoring:** the page, its alerts and sending the events on to a company's own security tool are finished. So are alerts on the servers' health. Next: a page for SOC 2 on which control is where.
-2. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
-3. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
-4. The other improvements in [pending.md](pending.md), one at a time.
-5. At the very end, a video explaining every feature (step 12).
+1. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
+2. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
+3. The other improvements in [pending.md](pending.md), one at a time.
+4. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - Choosing hosting, and legal advice before real candidates are recorded.
@@ -31,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | A page for a SOC 2 audit: for each criterion what the product does, what's the company's to do, and where an auditor finds it ([soc2.md](soc2.md)) |
 | 28 Dec | The server watches itself: mail, Slack or Discord when a service is down, the disk is full, a backup is missing or somebody is guessing passwords, with what to do about each ([alerts.md](alerts.md)), and dashboards ([metrics.md](metrics.md)) |
 | 28 Dec | What's typed while the database is away is saved once it's back. Before, it was lost if the document closed first |
 | 28 Dec | Security events go on to a company's own security tool (Splunk, Datadog, Elastic) as they happen, in OCSF, the shape those tools know ([webhooks.md](webhooks.md)) |

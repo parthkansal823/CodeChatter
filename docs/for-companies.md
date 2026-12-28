@@ -166,6 +166,7 @@ pnpm --filter @codechatter/api admin:grant someone@example.com
 
 - [Deploying](deploy.md): one server, or Kubernetes, with backups and restoring
 - [Settings](configuration.md): every one, and its default
+- [SOC 2](soc2.md): for an audit, what the product does and what's yours to do. It isn't a certificate
 - [Security](security.md): how rooms and data are kept apart, and what's encrypted. Code, chat, interviews and keys are, in the database and its backups, with a key only the server has.
 - [Monitoring](metrics.md): alerts by mail, Slack or Discord when something is wrong with the server, with [what to do about each](alerts.md), and dashboards
 

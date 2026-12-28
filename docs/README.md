@@ -15,6 +15,7 @@
 - [Security events](security-events.md): what's worth a look, who's told, and what to do about it
 - [Webhooks](webhooks.md): events sent to your own systems
 - [Security](security.md): how rooms and data are kept apart, and the known gaps
+- [SOC 2](soc2.md): what the product does for each criterion, what's yours to do, and what an auditor asks for
 - [Security of the AI](ai-security.md): files that tell an AI what to do, OWASP's list, and what's left
 
 **Running it**
