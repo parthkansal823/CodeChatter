@@ -1,8 +1,9 @@
 import type { RoomRole } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
 
+import { GUEST_DOMAIN } from "../demo/guest-domain.js";
 import { DB } from "../infra/tokens.js";
 
 type RoomRow = typeof schema.rooms.$inferSelect;
@@ -195,6 +196,14 @@ export class RoomsRepository {
       .from(schema.roomRepos)
       .where(inArray(schema.roomRepos.roomId, roomIds));
     return new Map(rows.map((row) => [row.roomId, `${row.owner}/${row.name}`]));
+  }
+
+  /** Those that a demo's guest made. */
+  async guestsAmong(roomIds: string[]): Promise<Set<string>> {
+    if (roomIds.length === 0) return new Set();
+    const { rooms, user } = schema;
+    const rows = await this.db.select({ id: rooms.id }).from(rooms).innerJoin(user, eq(rooms.createdBy, user.id)).where(and(inArray(rooms.id, roomIds), like(user.email, `%@${GUEST_DOMAIN}`)));
+    return new Set(rows.map(({ id }) => id));
   }
 
   membersFor(roomIds: string[]) {

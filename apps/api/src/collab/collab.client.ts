@@ -1,6 +1,6 @@
 /** The API's way to collab, which keeps the rooms' live documents: a room's pages, drawings, tasks and the rest as files. */
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { takeOutSubject, type TakenOutLine } from "@codechatter/contracts";
+import { publishedSubject, takeOutSubject, type PageLink, type PublishedPage, type TakenOutLine } from "@codechatter/contracts";
 import { Inject, Injectable } from "@nestjs/common";
 
 import type { Env } from "../config/env.js";
@@ -8,6 +8,8 @@ import { ENV } from "../infra/tokens.js";
 
 /** Collab reads one document at a time, so nothing for this long means that it's gone. */
 const SILENT_MS = 60_000;
+/** Someone is waiting for the page to open. */
+const PAGE_MS = 10_000;
 
 /** Collab's address for web requests. In production it's only known if it was set. */
 export const collabAddress = (env: Pick<Env, "COLLAB_INTERNAL_URL" | "NODE_ENV">): string | null =>
@@ -36,6 +38,18 @@ async function* linesOf(body: ReadableStream<Uint8Array>, cut: () => void): Asyn
 @Injectable()
 export class CollabClient {
   constructor(@Inject(ENV) private readonly env: Env) {}
+
+  /** A page published to the web. Null if its link opens nothing. Throws if collab can't be reached. */
+  async published({ roomId, pageId, token }: PageLink): Promise<PublishedPage | null> {
+    const address = collabAddress(this.env);
+    if (!address) throw new Error("COLLAB_INTERNAL_URL isn't set for the API.");
+    const service = signServiceToken(this.env.SERVICE_SECRET, { aud: "collab", sub: publishedSubject(roomId, pageId) });
+    const response = await fetch(`${address}/internal/rooms/${roomId}/published/${pageId}/${token}`, { headers: { authorization: `Bearer ${service}` }, signal: AbortSignal.timeout(PAGE_MS) });
+    if (response.ok) return (await response.json()) as PublishedPage;
+    await response.body?.cancel();
+    if (response.status === 404) return null;
+    throw new Error(`Collab answered ${response.status}.`);
+  }
 
   /** Throws if it can't be reached, or stops before its end. Whether this person may have the room's things is for whoever asks to check. */
   async *takeOut(roomId: string, signal: AbortSignal): AsyncGenerator<Exclude<TakenOutLine, { done: true }>> {

@@ -10,16 +10,21 @@ This page is the path from start to launch: the stages in the order they're buil
 
 Both this page and pending.md are updated after every finished piece.
 
-## Where we are (2026-12-27)
+## Where we are (2026-12-28)
 
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Step 5, the workspace suite: Docs gets Mermaid diagrams, maths, images and code that runs.
+- More kinds of testing and security checks for this project (the first item below). Gitleaks, OSV-Scanner and Semgrep have had their first run.
 
 **Next, in this order**
-1. The other improvements in [pending.md](pending.md), one at a time.
-2. At the very end, a video explaining every feature (step 12).
+1. **More kinds of testing and security checks** for this project: fuzzing the API, scanning the code, its packages and every old commit, attacking the running app, many people at once, made-up inputs, and checking the tests themselves.
+2. **Security for the AI:** tests that try to trick it (hidden instructions in a file, a page or a tool's answer), and what the agent may do after reading something from outside.
+3. **Security events and monitoring:** one page of what a security team watches, with alerts, sent on to a company's own SIEM; alerts on the servers' health; and a page for SOC 2 on which control is where.
+4. **More for AI projects:** templates that start as a working chat-with-your-documents app, an agent and an MCP server; vector search; and a call in Traces becoming a test in Evals.
+5. **Android apps in a room:** building one, a Compose template, and the app on a phone by QR code.
+6. The other improvements in [pending.md](pending.md), one at a time.
+7. At the very end, a video explaining every feature (step 12).
 
 **Waiting for the owner**
 - Choosing hosting, and legal advice before real candidates are recorded.
@@ -28,6 +33,11 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 28 Dec | Docs has diagrams (Mermaid), formulas, pictures and code that runs in the sandbox, and pages come in and go out as Markdown |
+| 28 Dec | Formulas are drawn everywhere they're written: Docs, a README's preview, interview questions and notebooks |
+| 28 Dec | Git in the sandbox works with repositories in folders too: a room with `web/` and `api/` as two repositories has each one's changes, branches and history |
+| 28 Dec | A script in API Studio can send requests of its own (`pm.sendRequest`), to fetch a token first, say; the console lists each one |
+| 28 Dec | A page in Docs can be published to the web: anyone with its link reads it as it is then, with keys hidden. Before, the link didn't open |
 | 27 Dec | People with an address at a company's own domain can join its organisation without an invitation, if its owner lets them |
 | 27 Dec | API Studio sends forms with files, connects to WebSockets, and shows server-sent events as they come |
 | 27 Dec | Automations and pipelines that start when files change no longer miss changes after a reload; and with gVisor, databases and runs come back at once |
@@ -144,9 +154,9 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 *Goal: Notion, Obsidian, Postman, Figma and Slack features inside the room.* Details: §13.
 
-- 🟡 **Docs** (like Notion): block editor with toggles and blocks moved by dragging or the keyboard, page tree, templates, comments, history. Publishing a page to the web isn't finished: its link doesn't open yet
+- 🟡 **Docs** (like Notion): block editor with toggles, blocks moved by dragging or the keyboard, diagrams, formulas, pictures and code that runs, page tree, templates, comments, history. A page can be published to the web, for anyone with its link to read
 - 🟡 **Knowledge base** (like Obsidian): links, graph view, organising, code links
-- 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`), a cookie jar on each person's device, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
+- 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`, with `pm.sendRequest`), a cookie jar on each person's device, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
 - 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff
 - 🟡 **Diagrams** (draw.io): edited together live, in the app's look, with export. Production hosting ⬜
 - 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅; channels, threads, huddles and bots remain
@@ -170,7 +180,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Language servers in the sandbox; time travel (checkpoints and restore); inline comment threads
 - ✅ Search and replace; split and diff editors; follow and present mode; palette and shortcuts
 - ✅ Secret scanning before a push
-- ✅ Source control: the GitHub API way, and **real git in the sandbox** (stage, commit, branches, history; push to a remote ⬜)
+- ✅ Source control: the GitHub API way, and **real git in the sandbox** (stage, commit, branches, history, for the room's repository and any in its folders; push to a remote ⬜)
 
 ## Step 8 · Teams and admin ✅
 
@@ -297,4 +307,4 @@ They're scheduled beside the step they need.
   - Markdown preview, Vim keys and Zen mode;
   - a task board, with TODO and FIXME comments as cards;
   - code tours: stops at lines of the room's code, with notes, played by each person on their own.
-- **Still open** (in pending.md): in-browser runner, public profile, visualizer, math in Markdown, a VS Code extension, interface languages.
+- **Still open** (in pending.md): in-browser runner, public profile, visualizer, a VS Code extension, interface languages.

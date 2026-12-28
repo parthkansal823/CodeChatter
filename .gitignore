@@ -65,11 +65,10 @@ temp/
 # Claude Code (its instructions, settings, hooks and agents)
 CLAUDE.md
 .claude/
-# ChatGPT and Codex (their instructions, settings, hooks and agents, and the prompts handed to them)
+# ChatGPT and Codex (their instructions, settings, hooks and agents)
 AGENTS.md
 AGENTS.override.md
 .codex/
-docs/handoff/
 
 # End-to-end run logs and screenshots (scripts/e2e-ci.mjs)
 e2e-logs/

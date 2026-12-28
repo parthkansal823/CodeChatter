@@ -12,7 +12,7 @@ const problems = [];
 
 function* walk(dir, extensions) {
   for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
-    if (["node_modules", "dist", ".next", "test", "handoff"].includes(entry.name)) continue;
+    if (["node_modules", "dist", ".next", "test"].includes(entry.name)) continue;
     const path = `${dir}/${entry.name}`;
     if (entry.isDirectory()) yield* walk(path, extensions);
     else if (extensions.some((end) => entry.name.endsWith(end)) && !/\.test\./.test(entry.name)) yield path;

@@ -157,9 +157,19 @@ Open them from **Apps**.
 
 A few worth knowing:
 
+- **Formulas** in a README are drawn in its preview, and in notebooks: `$a^2$` in a line, `$$` above and below one on its own.
+- **Docs** keeps the room's pages: notes, plans and guides you write together. Type `/` for everything a page can hold.
+  - **Diagrams:** choose **Diagram** and write it in Mermaid. It's drawn under its text as you type, for everyone.
+  - **Formulas:** choose **Formula** for one on its own, or type `$a^2$` in a line. Both are written in LaTeX.
+  - **Pictures:** choose **Picture**, or paste or drop one. Pick one of the room's files, or one from your device, which goes in the room's `docs/images` folder. Say what it shows, and set its width.
+  - **Code that runs:** choose **Code block** and its language, then **Run**. It runs in the room's sandbox, beside the room's files, and everyone here sees what it printed. The page keeps the code, not its output. A program that asks for something is answered in the **Output** panel. Viewers can't run code.
+  - **Markdown:** a page's **More page actions** menu has **Download as Markdown**, and **New page** has **Import Markdown**.
+  - **Publish a page to the web:** open it and choose **Share**, then **Publish to the web**. Anyone with the link can read the page as it is when they open it, without an account. They can't edit it, or see its comments or the rest of the room, and anything that looks like a key is hidden. Search engines are asked to leave it out.
+  - Turn the switch off, or put the page in the trash, and the link stops working. Publishing it again makes a new link.
+  - Your organisation can turn this off, and pages in an interview's room can't be published.
 - **Tasks** turns the code's TODO and FIXME comments into cards on a board.
 - **Tours** walks someone new through the code, one stop at a time, with your notes. Each person plays it at their own pace.
-- **API** sends requests to your server in the room (`http://localhost:3000/…`) or on the internet. It runs small scripts before and after a request, keeps cookies, and imports from cURL, OpenAPI and Postman.
+- **API** sends requests to your server in the room (`http://localhost:3000/…`) or on the internet. It runs small scripts before and after a request (`pm.sendRequest` in one fetches a token first, say, and the console lists what it sent), keeps cookies, and imports from cURL, OpenAPI and Postman.
   - **Files:** choose **Multipart** in the Body tab, then **Add file**: one from the room, or from your device. A file from your device stays with you. Others see its name and choose their own. A form can be 10 MB.
   - **WebSockets:** type a `ws://` or `wss://` address, or choose **WebSocket** as the method, and press **Connect**. Messages both ways show below, to filter and open. **Save message** keeps one with the request for everyone, with your secret values put back as `{{names}}`.
   - **Server-sent events:** send as usual. If the server answers with events, they show as they come, until you press **Stop**.
@@ -172,6 +182,17 @@ A few worth knowing:
 ## GitHub
 
 Start a room from a repository, then commit, push to a branch and open pull requests from **Source control** (`Ctrl+Shift+G`). Add your GitHub token in Settings first. Before anything is sent, the changes are checked for passwords and keys. A new `.env`, and anything your `.gitignore` names, stays in the room: the panel says what was left out.
+
+### Git without GitHub
+
+**Source control** also has **Git in the sandbox**: a real repository in the room, for a project that isn't on GitHub, or for commits you aren't ready to push.
+
+- **Initialise a repository**, then stage files, write a message and commit. The commit is in your name. With nothing staged, **Commit all** takes everything.
+- Click a file to see it against the last commit. Make a branch, switch to another, and read the **History**.
+- **More than one repository:** if folders of the room are repositories of their own, such as `web` and `api`, pick one under **Repository**. **New repository in a folder** makes another.
+- Git in the terminal works on the same repositories, and the panel follows it.
+
+It stays in the room's sandbox: it can't push to GitHub or anywhere else yet, and a commit in a folder's repository doesn't start pipelines or automations.
 
 ## Keys worth knowing
 

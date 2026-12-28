@@ -67,6 +67,16 @@ export function readOrgPolicy(stored: unknown): OrgPolicy {
   return policy as OrgPolicy;
 }
 
+/** Whether a room's pages can be read by anyone with their link, or why they can't. */
+export type PublicPages = "allowed" | "interview" | "demo" | "organisation";
+export function publicPages(policy: OrgPolicy, room: { kind: "workspace" | "interview"; guest: boolean }): PublicPages {
+  // It's about one person, who hasn't agreed to that.
+  if (room.kind === "interview") return "interview";
+  // Nobody knows who made it, and what it says would be on this site.
+  if (room.guest) return "demo";
+  return policy.publicRooms && policy.guests ? "allowed" : "organisation";
+}
+
 /** Whether who's asking makes any difference: when not, nobody needs looking up. */
 export const policyNeedsPerson = (policy: OrgPolicy): boolean => policy.requireTwoFactor || !policy.guests;
 

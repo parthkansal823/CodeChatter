@@ -83,13 +83,13 @@ const GROUPS: Array<{ title: string; rules: Rule[] }> = [
       {
         key: "guests",
         title: "People from outside",
-        description: "Invite links work for people who aren't in the organisation. Interview candidates can always join their own interview.",
+        description: "Invite links work for people who aren't in the organisation. Interview candidates can always join their own interview. When this is off, pages published to the web close too.",
         effect: (now) => (now.guests > 0 ? `${people(now.guests, "person", "people")} from outside will lose access to rooms they're in.` : null),
       },
       {
         key: "publicRooms",
         title: "Public rooms",
-        description: "Rooms can be listed in Explore, where anyone signed in can look and make a copy.",
+        description: "Rooms can be listed in Explore, where anyone signed in can look and make a copy. Pages in Docs can be published, for anyone with their link to read.",
         effect: (now) => (now.publicRooms > 0 ? `${people(now.publicRooms, "public room")} will be private while this is off.` : null),
       },
     ],

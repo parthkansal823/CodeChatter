@@ -81,7 +81,7 @@ Statuses here match the pathway. When a piece is finished, its write-up is added
   - **Tests:** the browser tests open apps with `openApp` and the More menu with `fromMore` (`test/browser.mjs`); `a11y.e2e.mjs` adds the Apps list and More, open, in both themes. Run after the change: a11y (158 checks), automations (93), analysis (24), prompts (38), task-board (21), public-rooms (15), present (14), notes (11), notifications (11).
   - read-only mode for viewers
 - ✅ Room chat: history, offline outbox, code snippets, unread badge.
-  - **Unread tracking and room search (ChatGPT 22, verified 2026-11-19):** each person's read position is stored in Postgres and advances monotonically across devices. Room and dashboard badges count other people's retained messages, cap at 99+, and exclude own, deleted, system, GitHub and automation posts. Dashboard counts are fetched in one request.
+  - **Unread tracking and room search (verified 2026-11-19):** each person's read position is stored in Postgres and advances monotonically across devices. Room and dashboard badges count other people's retained messages, cap at 99+, and exclude own, deleted, system, GitHub and automation posts. Dashboard counts are fetched in one request.
   - **Reading:** opening chat starts at the first unread message. Only visible messages in the focused conversation advance the cursor; unseen overflow and gaps in loaded history remain unread. A paused read is rescheduled when the reader returns. Delayed pages cannot restore deleted content or mark a live gap read.
   - **Search:** literal, case-insensitive AND terms, including `%` and `_`, with highlights, author/time, 50-result pages and a jump into surrounding history. Submitting the same search refreshes newly matching messages. Integration posts remain searchable.
   - **Where:** `packages/contracts/src/chat-unread.ts`, API `messages/`, web `chat-panel.tsx` and the room/dashboard unread integration. Migrations `0017` and `0018` persist read cursors and index eligible messages; both are already present locally. No new migration was needed for the final automation exclusion.
@@ -305,7 +305,7 @@ Tests:
     - size, border, background (transparent, canvas or white), the grid
     - for PDF: fit to the drawing, or A4 or Letter in portrait or landscape
   - browser test 12/12, with Design
-- ✅ **Flowchart:** Mermaid source edited together, with a live render. Written by ChatGPT:
+- ✅ **Flowchart:** Mermaid source edited together, with a live render:
   - A room file named `*.mmd` or `*.mermaid` gets Mermaid colouring and a preview, beside the code (Ctrl+K V) or on its own (Ctrl+Shift+V). The preview redraws as anyone types.
   - A mistake names its line ("Show in the code" jumps there), and the last good drawing stays up until it's fixed.
   - It uses `mermaid` 11.17.2 in the web package.
@@ -313,7 +313,7 @@ Tests:
   - Tests:
     - unit `preview-kind.test.ts` 6/6;
     - browser `mermaid.e2e.mjs` 12/12 (two people, a live update, a mistake, the full preview).
-  - **Diagrams inside Markdown** (ChatGPT 25, checked 2026-11-19): a ` ```mermaid ` block in any Markdown the app shows (a README's preview, interview questions) is drawn in place, in quotes and lists too; other code stays code.
+  - **Diagrams inside Markdown** (checked 2026-11-19): a ` ```mermaid ` block in any Markdown the app shows (a README's preview, interview questions) is drawn in place, in quotes and lists too; other code stays code.
     - **Mistakes:** a block that doesn't parse shows its code with the line marked and the mistake in words ("Line 2: Mermaid expected a closing bracket…"), counted in the block as it reads; while someone types, the last good drawing stays, faded.
     - **Many at once:** each block has its own id and draws when it comes near the screen, so a long README opens quickly; the same diagram twice draws twice. Drawings follow light and dark, a wide one scrolls inside its own box, and each has Copy code and Download SVG (not in an interview question's compact view).
     - **Safety:** a README can come from a stranger's repository. Mermaid runs at its strict level with no HTML labels, its own directives can't turn those back on (`secure`), anything that looks like HTML is refused before Mermaid sees it, and the drawing is shown as an image, where no script can run. Tried with `click A call alert(1)` and an `<img onerror>` label, raw and encoded.
@@ -334,7 +334,7 @@ Tests:
     - **In the room:** the title bar's Call button says how many are in the call ("Join call (2)", from presence). The dock shows a tile per person (their camera, or their initial, with a ring while they speak) and a shared screen large. It has microphone, camera, screen and Leave, and any video can go picture-in-picture. Leaving the room leaves the call.
 
     Tests: unit 3/3 (the token), browser `call.e2e.mjs` 10/10 (two people with the browser's fake camera and microphone; video really flows).
-  - ✅ **Production** (written by ChatGPT). LiveKit 1.13.11 runs in production Compose and in the Helm chart, with its built-in TURN on UDP 3478.
+  - ✅ **Production**. LiveKit 1.13.11 runs in production Compose and in the Helm chart, with its built-in TURN on UDP 3478.
     - **Compose:**
       - `infra/livekit/livekit.yaml` holds no keys; `LIVEKIT_KEYS` comes from `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, which Compose now requires.
       - Caddy routes `/livekit` to LiveKit, and the host publishes TCP 7881 and UDP 7882 and 3478.
@@ -349,7 +349,7 @@ Tests:
       - every chart guard fails as it should;
       - LiveKit starts with the production config (TURN up on 3478, `/` answers `OK`).
     - **Not checked here:** a real call through a server or the Kubernetes demo (the demo isn't installed now).
-  - ✅ **TURN over TLS** on port 443, for networks that only allow HTTPS (UDP TURN and TCP 7881 don't get through those). Built by ChatGPT, checked here.
+  - ✅ **TURN over TLS** on port 443, for networks that only allow HTTPS (UDP TURN and TCP 7881 don't get through those).
     - **How:** Caddy, with the pinned layer-4 module (`infra/docker/caddy.Dockerfile`), routes by the name asked for on 443. `turn.<DOMAIN>` is decrypted and passed to LiveKit's TURN with PROXY protocol, and everything else goes to the site as before. LiveKit trusts PROXY headers only from Caddy's fixed address on a private network. On Kubernetes it's a separate LoadBalancer on 443, and Helm refuses settings that couldn't work.
     - **Development:** TURN over UDP on `127.0.0.1:3478`, and `?callRelay=1` on a room's address forces relaying, which production builds ignore.
     - **Checked in a throwaway copy of production's edge** (the real Caddy image, Caddyfile and LiveKit config, with a stand-in site): TURN and the website answer on one TLS port; TURN sees the client's address, not Caddy's; LiveKit offers `turns:<domain>:443?transport=tcp` beside its UDP TURN; those credentials get a relay allocated over TLS; another name doesn't reach TURN.
@@ -456,29 +456,33 @@ Tests:
 - ✅ **Command palette and shortcuts:** one key registry (`editor/keybindings.ts`: every command's VS Code default and where it works) and one listener (`editor/shortcuts.ts`) for the editor's, the room's and the debugger's keys, which were three handlers before. Any command in the palette can be given keys, and so can Monaco's own editing commands. The shortcuts sheet (Ctrl+K Ctrl+S, the palette, or Settings) is searchable by name or key. You can add a key or a two-key chord, take one away, or reset one command or all. A key that another command had moves to the new one, with a note. Plain keys are refused, since they're for typing. Your keys are editor settings, so they follow your account. The palette and the title bar show your keys. Chords are registered in every code editor and notebook cell as well, because Monaco owns chords in there. Tests: unit 12/12, browser `shortcuts.e2e.mjs` 15/15; `editor`, `search`, `problems` and `debugger` still pass.
 - ✅ **Source Control panel:** branch, diff, commit and push through the GitHub API (section 14 E), and (2026-11-05) **real git in the sandbox**.
   - **What it is:** the Source Control view's **Git in the sandbox** section. It's open in a room that isn't on GitHub, and folded below GitHub's section in one that is.
-    - It works on a real repository at the room's top folder, kept in the sandbox's volume (`.git` never syncs into the room).
+    - It works on a real repository at the room's top folder, kept in the sandbox's volume (`.git` never syncs into the room), and since 2026-12-28 on **repositories in its folders** too.
     - Things git changes in the files, such as switching branch or discarding, reach everyone through the sandbox's file sync. Git used in a terminal shows up in the panel too.
   - **What you can do:**
     - Initialise a repository (`main`); its `.git/info/exclude` leaves out what the sync keeps in the sandbox (`node_modules`, `.venv`, build output).
     - See Staged and Changes, with each file's letter. Stage, unstage and discard (a dialog first), one file or all.
     - Commit, as the signed-in person: the API adds the author, and the browser can't. With nothing staged, it's **Commit all**.
     - Open any file against the last commit, in the editor area. Switch branch, or make one from here. See the History (the last 15 commits).
+    - Choose which **Repository** the panel shows, when the room has more than one: up to 20, at most three folders down, not in `node_modules` and the like, and not through links. The choice is kept for the room on that device. **New repository in a folder** makes one.
+    - **Commit all** in the outer repository leaves out the repositories inside it, so their files aren't committed twice.
   - **Safety:**
     - Only these operations exist (`packages/contracts/src/git.ts`), each a fixed argument list.
     - They run inside the jail like a Run, with no shell, hooks and fsmonitor off, literal pathspecs, and paths checked to stay in the room.
+    - A repository's folder is checked in the sandbox to be the very folder it names, so a link can't lead git elsewhere, and git doesn't look above it for another repository.
     - Every operation needs Run rights (a repository's config can run filters), and changes need edit rights too.
   - **Code:**
-    - runner `git.ts` (porcelain v2 parsing), route `POST /rooms/:id/git`;
+    - runner `git.ts` (porcelain v2 parsing) and `git-repositories.ts` (finding them), route `POST /rooms/:id/git`;
     - API `sandbox/git.controller.ts`;
     - web `source-control/sandbox-git-section.tsx`, `sandbox-git.ts`, `git-diff-view.tsx`.
   - **Status stays fresh:** it reloads whenever the section opens, at most 1.5 s after any change to the room's files, and every 20 s while shown.
   - **Fixed on the way:**
     - the panel didn't reload status when reopened within 2 s of the last answer, so a new file took 20 s to appear; it now asks on every open (88 ms in the test);
-    - the branch picker was too wide and pushed the section sideways.
+    - the branch picker was too wide and pushed the section sideways;
+    - (2026-12-28) in Files, **New file** from a closed folder's menu showed nowhere to type the name. The folder now opens, and the closing menu no longer takes the focus from the name.
   - **Tests:**
-    - unit: runner `git.test.ts` 4/4, contracts `git.test.ts` 3/3;
-    - runner `test/git.e2e.mjs` 20/20, in a disposable room: rights, init, stage, commit author, show, log, branches, a branch switch and a discard changing the room's files, and the errors;
-    - browser `sandbox-git.e2e.mjs` 10/10;
+    - unit: runner `git.test.ts` and `git-repositories.test.ts` 7 (one runs on Linux only), contracts `git.test.ts` 4/4;
+    - runner `test/git.e2e.mjs` 32/32, in a disposable room: rights, init, stage, commit author, show, log, branches, a branch switch and a discard changing the room's files, repositories in folders, links and paths leading out, and the errors;
+    - browser `sandbox-git.e2e.mjs` 18/18, with a second repository in a folder;
     - `source-control` 19/19 and `history` 14/14 still pass.
   - ⬜ **Next:**
     - push and pull to a remote (the sandbox has no network to GitHub; it could go through the API, as today's GitHub commits do);
@@ -500,7 +504,7 @@ How it works and what it guarantees: `docs/interviews.md`.
 - ✅ **Replay:** code, runs and chat on one line, rebuilt in the browser from `doc_updates` (`replay.ts`, `replay-view.tsx`).
 - ✅ **Report:** Markdown to copy or download (`report.ts`).
 - ✅ **No AI for candidates:** refused by the API and hidden in the room. No forking interview rooms.
-- ✅ **A reminder before an assessment closes** (ChatGPT 23, checked 2026-11-18): candidates who haven't started get one email, at the later of 24 hours before it closes and halfway through its window (from when it was made, if it has no opening time), never in its last 15 minutes. It has the assessment's title, how long is left and the time in UTC, and its length, and points to the invitation they already have, which still works (and so does a device they've already claimed): no new link or token is sent.
+- ✅ **A reminder before an assessment closes** (checked 2026-11-18): candidates who haven't started get one email, at the later of 24 hours before it closes and halfway through its window (from when it was made, if it has no opening time), never in its last 15 minutes. It has the assessment's title, how long is left and the time in UTC, and its length, and points to the invitation they already have, which still works (and so does a device they've already claimed): no new link or token is sent.
   - **Once:** the existing interview timer (`ASSESSMENT_REMINDER_SWEEP_MS`, 10 seconds) looks; each reminder is claimed in Valkey (`SET NX`) and a lasting receipt is kept, so several API servers, restarts and a later closing time send no second one; Valkey losing its data allows at most one more. Eligibility is checked again just before sending, and the database read again, so someone who has just started gets none. A mail that fails isn't tried again: the interviewer sees it as not confirmed.
   - **The interviewer sees** for each candidate whether the reminder was sent, when, or why not (`interview-detail.tsx`).
   - **Where:** `apps/api/src/interviews/assessment-reminders.ts` and `interviews.service.ts`, `apps/api/src/mail/mail.service.ts` (`sendAssessmentReminder`), `packages/emails/src/index.tsx` (`assessmentReminderEmail`), `packages/contracts/src/interviews.ts`, web `components/interviews/interview-detail.tsx`.
@@ -526,7 +530,7 @@ Found by those tests and fixed:
 - Hocuspocus's `closeConnections` detaches the document but leaves the socket open, so a candidate's editor would have gone silently stale. Revocation closes the socket.
 - A scorecard stayed on "Save" after saving, because `jsonb` returns keys in its own order. The form compares values.
 
-- ✅ **A scorecard for each interviewer** (ChatGPT's prompt 18, checked 2026-11-17). Each interviewer has their own, kept as a draft until they submit it; the last save no longer wins over someone else's.
+- ✅ **A scorecard for each interviewer** (checked 2026-11-17). Each interviewer has their own, kept as a draft until they submit it; the last save no longer wins over someone else's.
   - **Blind until you've decided:** an interviewer sees their own always, and the others' (who, and when they submitted) only once they've submitted theirs; before that, only how many have. Organisation owners and admins who aren't interviewers on it see every submitted one and can't write one. The candidate never sees any (`views.ts`, `scorecardView`).
   - **Storage:** `interview_scorecards`, one row per interview and interviewer (unique on the pair, gone with the interview). Migration `0016` moved each old non-empty scorecard to a submitted row for the interview's creator, or its interviewer when there was no creator, and dropped the old column in the same migration.
   - **Pages:** the form says Draft or Submitted, saves drafts as before, and asks before submitting (`scorecard-form.tsx`); the others' appear read-only under yours (`scorecards-review.tsx`, `scorecards-panel.tsx`), on the interview's page and in the room's interview tool. The report and the batch results show each submitted scorecard, each criterion's average, the spread of recommendations, and who hasn't submitted (`report.ts`).
@@ -551,7 +555,7 @@ What's left is in `docs/pending.md` under step 11.
   - **CI's unit tests:** a test still expected candidates to get AI help. Also, this Vitest no longer skips `dist/`, so the API's tests ran twice locally (`apps/api/vitest.config.ts`).
   - **The PDF viewer's frame:** already fixed when the run started.
 
-- ✅ **Organisations** (ChatGPT's prompt 9, checked 2026-11-06): making a team (`/orgs/new`), the members page (`/settings/members`: roles, removing, leaving, inviting up to 20 at once, pending invitations with Copy link) and the invitation page (`/invite/<id>`, under `(auth)` so signed-out visitors can reach it). In `apps/web/components/settings/members/`, with the server's rules in `packages/auth/src/index.ts`: organisation hooks, and an adapter that locks the organisation's row so two owners can't demote each other at once.
+- ✅ **Organisations** (checked 2026-11-06): making a team (`/orgs/new`), the members page (`/settings/members`: roles, removing, leaving, inviting up to 20 at once, pending invitations with Copy link) and the invitation page (`/invite/<id>`, under `(auth)` so signed-out visitors can reach it). In `apps/web/components/settings/members/`, with the server's rules in `packages/auth/src/index.ts`: organisation hooks, and an adapter that locks the organisation's row so two owners can't demote each other at once.
   - Checking it found one bug, fixed: someone removed from a team, or whose team was deleted, kept it as their session's active organisation, so New room and Interviews refused them. `/api/me`, `RoomsService.create` and `InterviewsService.orgOf` now fall back to their personal workspace.
   - Tests: `apps/web/test/org-members.e2e.mjs` (51, the pages) and `org-rules.e2e.mjs` (74, the same rules tried directly against the API, on its own API with mail going to Mailpit), both in CI. An owner invitation accepted after its inviter was demoted is refused by `beforeAcceptInvitation`, read but not run: it needs a third account.
   - roles: owner, admin, member, guest
@@ -578,28 +582,28 @@ What's left is in `docs/pending.md` under step 11.
 - ✅ **Lighthouse on the marketing page** (2026-11-07), on the production image without a CDN. Performance, accessibility, best practices and SEO:
   - phone, really throttled (`--throttling-method=devtools`): 92, 100, 100, 100; desktop, simulated: 98, 100, 100, 100. Lighthouse's simulated phone run says 86 for performance: it charges all the page's JavaScript to the largest text, though that text is painted first.
   - How: the headline was typed by a script, so the largest text wasn't painted until it finished (5.3 s). On a phone, CSS now shows it from the first paint, with no typing; a desktop still types it. Only Mona Sans is preloaded, and its italic file is gone (100 KB, for the browser's slant). A heading level that was skipped is back.
-- ✅ **Nightly backups** (ChatGPT's prompt 11, checked 2026-11-07): `infra/backup/`, a `backup` service in `infra/compose.yaml`, a CronJob in the Helm chart, and `docs/deploy.md`, "Backups". A checked `pg_dump` every night at 03:00 in `BACKUP_TZ`, with a checksum, optionally to S3 and verified there; 7 daily, 4 weekly and 6 monthly kept; `restore` into a new database by default; `last-success` and `last-failure` for alerts.
+- ✅ **Nightly backups** (checked 2026-11-07): `infra/backup/`, a `backup` service in `infra/compose.yaml`, a CronJob in the Helm chart, and `docs/deploy.md`, "Backups". A checked `pg_dump` every night at 03:00 in `BACKUP_TZ`, with a checksum, optionally to S3 and verified there; 7 daily, 4 weekly and 6 monthly kept; `restore` into a new database by default; `last-success` and `last-failure` for alerts.
   - Tests: `infra/backup/test-backup.sh` (Docker only, cleans up after itself). Checked by hand on real data: a copy of the dev database (46 MB, 28 tables, 15 migrations) restored into a throwaway Postgres, every table's rows matching but for a session written during it. The scheduler runs once after 03:00, not again after a restart, and carries on when the database is down, recording why. No password in logs, arguments or the volume.
-- ✅ **Settings pages** (ChatGPT's prompt 10, checked 2026-11-06): `/settings/account` has profile, password, two-factor sign-in (a secret and link to set up, on only once a code checks out, backup codes shown once) and where you're signed in, with Sign out for each device. `/two-factor` takes a backup code. In `apps/web/components/settings/account/`.
-- ✅ **A two-factor code works once** (ChatGPT's prompt 19, checked 2026-11-17). Better Auth accepted the same authenticator code again for as long as it was valid (up to 90 seconds: its 30-second period, and one either side), so someone who saw it, with the password, could sign in too. Now an accepted code is refused a second time for that person, from any browser or sign-in attempt, with "That code has just been used. Wait for the next one."; another person's identical code is unaffected.
+- ✅ **Settings pages** (checked 2026-11-06): `/settings/account` has profile, password, two-factor sign-in (a secret and link to set up, on only once a code checks out, backup codes shown once) and where you're signed in, with Sign out for each device. `/two-factor` takes a backup code. In `apps/web/components/settings/account/`.
+- ✅ **A two-factor code works once** (checked 2026-11-17). Better Auth accepted the same authenticator code again for as long as it was valid (up to 90 seconds: its 30-second period, and one either side), so someone who saw it, with the password, could sign in too. Now an accepted code is refused a second time for that person, from any browser or sign-in attempt, with "That code has just been used. Wait for the next one."; another person's identical code is unaffected.
   - **How:** `packages/auth/src/totp-replay.ts`, hooked before and after Better Auth's `/two-factor/verify-totp`. Before the plugin checks the code, it's claimed in Valkey with one atomic `SET NX PX` for the whole time it could be valid (the plugin's own period, times three), so two requests with the same code at the same moment can't both get in, which checking first and writing after would allow. If the plugin then refuses it as wrong, the claim is undone, and only by the request that made it (compare and delete), so a wrong code never uses up the right one. The person is found the way the plugin finds them (the session, or the signed sign-in challenge), never from what's sent.
   - **Nothing secret kept:** the key is an HMAC of the person and the code, with the server's secret, so a six-digit code can't be guessed back from it. Valkey's errors aren't passed on, as they can hold commands or addresses.
-  - **If Valkey is down,** two-factor sign-in is refused ("Try again shortly") rather than let codes be used twice; it was ChatGPT's choice and it's the safe one: Valkey down already stops sessions being kept.
+  - **If Valkey is down,** two-factor sign-in is refused ("Try again shortly") rather than let codes be used twice; it's the safe choice, since Valkey down already stops sessions being kept.
   - **Tests:** `totp-replay.test.ts`, `totp-replay-identity.test.ts` and `totp-replay-plugin.test.ts` (32 in `packages/auth` with the others: once, another device refused, another person's same code accepted, a wrong code forgotten, two at once, the key holding no code, a whole validity span across a period's edge, other periods, a late refusal not deleting a newer claim, Valkey away or slow, and the real plugin with two browsers); `apps/web/test/two-factor-replay.e2e.mjs` (16 checks: a throwaway account sets two-factor up with a real code, two browsers, the second refused with the kinder message and given no session or trusted-device cookie, the next code working, and the account deleted). Checked: auth's typecheck is clean, its 32 tests pass, and the browser test passes against the dev API.
   - **Noted:** someone with a session and a half-finished sign-in to another account in the same browser is asked to sign in again when setting two-factor up, as the two can't both be trusted; rare, and safe.
-- ✅ **Instance admin** (ChatGPT's prompt 20, checked 2026-11-18): `/admin`, for the server's own admins (Better Auth's admin role), linked from the user menu only for them. Everyone else, signed out included, gets a plain 404, from the page (`apps/web/proxy.ts` asks the API before the usual sign-in redirect, and refuses if it can't tell) and from every `api/admin` route (`InstanceAdminGuard` reads the role and any ban fresh from the database on each request).
+- ✅ **Instance admin** (checked 2026-11-18): `/admin`, for the server's own admins (Better Auth's admin role), linked from the user menu only for them. Everyone else, signed out included, gets a plain 404, from the page (`apps/web/proxy.ts` asks the API before the usual sign-in redirect, and refuses if it can't tell) and from every `api/admin` route (`InstanceAdminGuard` reads the role and any ban fresh from the database on each request).
   - **Users:** search, paged, with when they joined, a verified email, two-factor, their organisations and any ban. **Ban** (a reason and an optional end) and **unban**, which end their sessions at once and close what they had open; **sign out everywhere**; admin or not. Each asks first. An admin can't ban or demote themselves, and the last admin stays. No impersonation: it's a way into anyone's rooms and files that the audit log would have to make safe, so it's left out.
   - **Rooms:** every room, searchable by code or name, with its organisation, owner, kind, visibility, members, when it was last active, and its sandbox. Being an admin doesn't let anyone into a room: its page still needs membership, and the page says so.
   - **Health:** the database and Valkey, the runner's `/healthz` and driver, and what the runner's and collab's metrics say (sandboxes running, documents open, live connections): up, down, or couldn't tell, with when it was checked.
   - **Admins:** `pnpm seed` makes test1 one; on a real server, `pnpm --filter @codechatter/api admin:grant <email>` (and `admin:revoke`), each in the audit log, as is every change made on the page.
   - **Where:** `apps/api/src/admin/`, `apps/api/src/scripts/admin-grant.ts` and `admin-revoke.ts`, `packages/contracts/src/admin.ts`, web `app/(app)/admin/` and `components/admin/`, and `apps/web/proxy.ts` (approved for the 404).
   - **Checked:** the API's unit tests (10 for the admin rules) and typecheck; `apps/api/test/admin.e2e.mjs` (70 checks: an ordinary user's 404 from every route, lists and searches, a throwaway account banned, refused at sign-in, its open connections closed, unbanned, the self and last-admin rules, the audit log); `apps/web/test/admin.e2e.mjs` (27 checks: the three sections, searching, banning and unbanning, and an ordinary user seeing no link and a 404); `a11y.e2e.mjs` with `/admin`.
-- ✅ **More than one owner in a room, and handing it over** (ChatGPT's prompt 17, checked 2026-11-08):
+- ✅ **More than one owner in a room, and handing it over** (checked 2026-11-08):
   - An owner can make an active member an owner (asking first, and saying what an owner can do), step down, leave, or remove another owner, **as long as the room keeps an active owner**. "Hand this room to…" makes someone an owner and the one handing over an editor in one transaction. Invite links and approvals still never give `owner` (`assignableRoles`); only `assignableMemberRoles`, for an active member, by an owner, does.
   - **The server enforces it:** every change to a room's people now happens inside a transaction that locks the room's row (`RoomsRepository.withPeopleLock`), and the last active owner can't be demoted, removed or leave (409), so two owners demoting each other at the same moment leave one. The old rule in `setMember` ("never an owner's row") is gone, replaced by that check. Rights changing still closes what the person had open, ends their shells and tells them; interview rooms are still refused.
   - **Checked:** the code against the brief; contracts' 243 tests and the API's 452 pass; typecheck and lint are clean. `room-people.e2e.mjs`'s three checks of the old one-owner rule were brought up to the new one.
   - **Tests:** `packages/contracts/src/permissions.test.ts`; `apps/collab/test/room-owners.e2e.mjs` (70 checks, against the API: promoting, two owners, demoting each other, the last owner refused, two demotions at the same moment, handing over and back, invite links and approvals never giving owner, the audit log, notifications, an interview room refused); `apps/web/test/room-owners.e2e.mjs` (19, in a browser); `room-people.e2e.mjs` (62) and `room-members.e2e.mjs` (32) still pass.
-- ✅ **Preferences** (ChatGPT's prompt 16, checked 2026-11-08): `/settings/preferences`, linked from Settings, in `apps/web/components/settings/preferences/`.
+- ✅ **Preferences** (checked 2026-11-08): `/settings/preferences`, linked from Settings, in `apps/web/components/settings/preferences/`.
   - **Appearance:** Light, Dark or Match my device, each with a small preview, applied at once; and the editor's own settings (theme, font size, tabs, line numbers, whitespace, cursor, key bindings and the switches), through the same store and save as the editor in a room, so a change reaches an open room.
   - **Notifications:** the email digest, saved as it's switched, and put back with a plain message if saving fails.
   - **Connected accounts:** Password, and Google and GitHub only where the server has them, each connected or not. Connect goes to the provider and back here, saying what happened, including another email being refused. Disconnect asks first, and isn't offered for the last way to sign in.
@@ -622,7 +626,7 @@ What's left is in `docs/pending.md` under step 11.
   - profile
   - security: 2FA, active sessions
   - appearance, editor, notifications, connected accounts
-- ✅ **Audit log:** filters and CSV export. Written by ChatGPT:
+- ✅ **Audit log:** filters and CSV export:
   - **The page:** `/settings/audit` (linked from Settings) shows the organisation's events, newest first. It filters by action, person, room code and dates, and pages with Load more. Download CSV gets up to 10,000 events with the same filters.
   - **Who can see it:** only the organisation's owners and admins; anyone else gets 403.
   - **CSV safety:** a cell that starts with `= + - @` is defused, so a spreadsheet won't run it as a formula, and the file starts with a BOM so Excel reads it as UTF-8.
@@ -641,7 +645,7 @@ What's left is in `docs/pending.md` under step 11.
   - actions: run tests, AI agent, post to chat, email, Slack/Discord, HTTP request, checkpoint, GitHub PR
   - logic: conditions and delays
   - run history and retries
-- ✅ **Outgoing webhooks:** signed with HMAC, with retries and a delivery log. Written by ChatGPT:
+- ✅ **Outgoing webhooks:** signed with HMAC, with retries and a delivery log:
   - **Where they're managed:** `/settings/webhooks`, by an organisation's owners and admins.
     - Add a receiver URL, choose events (or Everything), and its secret is shown once.
     - Each webhook can send a test ping, rotate its secret, pause, or be deleted.
@@ -657,7 +661,7 @@ What's left is in `docs/pending.md` under step 11.
   - **Database:** migration `0007` adds `webhooks` and `webhook_deliveries`.
   - **Docs:** `docs/webhooks.md`, for people writing a receiver, with how to verify the signature.
   - **Fixed here:** a webhook that couldn't be queued was logged as "audit write failed"; it now has its own message, and the audit row stays recorded.
-  - **Follow-ups, written by ChatGPT and checked 2026-11-06:**
+  - **Follow-ups, checked 2026-11-06:**
     - **A lease:** the worker claims up to 20 deliveries in a short transaction (60 seconds, `locked_by` and `locked_until`, migration `0009`), sends them together outside any transaction (10 seconds each at most), and records each one on its own. One failed update no longer sends the whole batch again.
     - **Retention:** delivered and failed deliveries go after `WEBHOOK_DELIVERY_RETENTION_DAYS` (30), at most hourly, 1,000 at a time.
     - **Expiry:** when a webhook is resumed, deliveries left pending for over 24 hours fail with "Expired while the webhook was paused", shown in the log.
@@ -670,7 +674,7 @@ What's left is in `docs/pending.md` under step 11.
     - the page checked in a browser.
 - ⬜ **Public API** with personal access tokens, and a `cc` CLI that syncs a folder with a room.
 - ⬜ **CodeChatter MCP server:** Claude Code, Claude Desktop and Cursor can open rooms, read and edit files, and run code.
-- ✅ **Dependency alerts (OSV)**, written by ChatGPT: the **Dependencies** side tool.
+- ✅ **Dependency alerts (OSV)**: the **Dependencies** side tool.
   - **Reading:** it reads the room's manifests in the browser (`parseManifests` in contracts):
     - npm: `package-lock.json`, `pnpm-lock.yaml`, `package.json`;
     - PyPI: `requirements*.txt`, `poetry.lock`;
@@ -769,7 +773,7 @@ What's left is in `docs/pending.md` under step 11.
     - A scheduled backup that fails is tried again an hour later, up to three more times that day (`/backups/retry` survives a restart). It used to wait for the next day.
     - On Kubernetes the CronJob starts the backup itself, so the retry is Compose's only.
     - Tests: `infra/backup/test-backup.sh`, all 14 checks. New: a damaged archive leaves the live data as it was, the replaced database is kept with its data, a restore where there's no database yet, and the schedule retrying and then giving up.
-  - ✅ **Metrics and dashboards** (2026-11-06), written by ChatGPT. `docs/metrics.md` covers them.
+  - ✅ **Metrics and dashboards** (2026-11-06). `docs/metrics.md` covers them.
     - **What's measured:**
       - API: requests and latency by route pattern, Socket.IO connections, chat messages (`apps/api/src/metrics`);
       - collab: connections, documents, updates, bytes, store time (`extensions/metrics.ts`);
@@ -796,9 +800,9 @@ What's left is in `docs/pending.md` under step 11.
       - `prom-client` was deprecated in August 2026 for `@prometheus-io/client`;
       - `METRICS_TOKEN` and scraping in the Helm chart;
       - collab's store p95 reached 2.3 s during the end-to-end suites on this laptop, so it's worth watching on a real server.
-  - 🟡 **Nightly backups** with a restore drill: handed to ChatGPT (`docs/handoff/chatgpt-11-backups.md`).
+  - ✅ **Nightly backups** with a restore drill.
   - ⬜ **OpenTelemetry traces.**
-- ✅ **Load test:** 50 rooms × 10 people, with 95% of updates delivered in under 150 ms. Written by ChatGPT. It's `apps/collab/test/load.mjs`, a Node script with the real Hocuspocus client, because k6 can't speak Yjs.
+- ✅ **Load test:** 50 rooms × 10 people, with 95% of updates delivered in under 150 ms. It's `apps/collab/test/load.mjs`, a Node script with the real Hocuspocus client, because k6 can't speak Yjs.
   - **What it does:**
     - It makes its own rooms (never E2ETST or TEAM22).
     - It connects the people gradually, then each one writes about 2 edits a second.
@@ -809,7 +813,7 @@ What's left is in `docs/pending.md` under step 11.
     - In one process it fails at p95 228 ms, but that process's own lag is 70 ms, so it's measuring the client.
     - The same 500 connections split over five processes **pass**: p95 132–134 ms, all 538,227 updates delivered, no connections failed. The doc now shows how to split it.
 - ⬜ **Accessibility:** an axe audit with zero violations. Lighthouse score of 90+ on marketing pages.
-- 🟡 **GitHub Actions CI:** lint, types, tests, e2e, image build, vulnerability scan. Written by ChatGPT: `.github/workflows/ci.yml`, `sandbox-full.yml` (a manual build of the full sandbox image), `docs/ci.md` and `.trivyignore`. Checked here before the first push:
+- 🟡 **GitHub Actions CI:** lint, types, tests, e2e, image build, vulnerability scan: `.github/workflows/ci.yml`, `sandbox-full.yml` (a manual build of the full sandbox image), `docs/ci.md` and `.trivyignore`. Checked here before the first push:
   - every action version it names exists;
   - `pnpm lint`, `pnpm typecheck` (15 tasks) and `pnpm test` (sandbox-agent 14, workspace-model 27, contracts 93, runner 57, auth 6, API 426) pass, as do the web's 200 and collab's 5 `node:test` tests;
   - all 7 migrations apply to an empty Postgres 18, and a second run changes nothing.
@@ -1671,7 +1675,7 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - `apps/runner/test/automation-hooks.e2e.mjs` (28 checks, the whole way: turned on through the API and called from outside, with Activepieces' engine running it; the test address showing what it was sent, without cookies, and running nothing; answering when finished with the last step's output, the query and a header; the run saying a webhook started it; answering at once; a form, plain text and GET; turned off; a new address and the old one stopping; a moved file still found; wrong addresses and another room's; someone signed out; too many calls; and forgetting it)
 - `apps/web/test/automations.e2e.mjs` (87 checks), adding: turning on, the address, a test call shown and used as what to send, a call from outside running it and showing as "Webhook", and forgetting it
 
-### Code tours ✅ (ChatGPT 21, checked 2026-11-18)
+### Code tours ✅ (checked 2026-11-18)
 
 **What:** a guided walk through the room's code, as CodeTour does in VS Code: a tour is stops, each at lines of a file with a title and a note in Markdown. **Tours** is beside the code (Apps, "Beside the code").
 
@@ -1684,7 +1688,7 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - **Looked at in a browser** (2026-11-19, light and dark: the add-stop dialog, the panel, a tour playing). **Fixed then:** the stop's lines were painted solid orange, with orange code on them hard to read, as Monaco takes a decoration's class apart at "/" and `bg-brand/15` became `bg-brand`; they're now classes of their own (`cc-tour-line`, `cc-tour-gutter` in `app/globals.css`), a light tint with a line beside it. `code-tours.e2e.mjs` 20/20 after.
 - **Left** (pending.md): putting a stop whose lines are gone on other lines, import and export, undo for a deleted stop.
 
-### The task board ✅ (ChatGPT 15, checked 2026-11-08)
+### The task board ✅ (checked 2026-11-08)
 
 **What:** one board per room, with **To do**, **Doing** and **Done**. Some cards are written by hand; the rest are the `TODO`, `FIXME`, `HACK` and `XXX` comments in the room's code, which turn up by themselves and open their line when clicked.
 
@@ -1697,14 +1701,14 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 
 **Checked:** the code and the tests were read against the brief; typecheck and lint are clean.
 
-**Left for later:** all three were done by ChatGPT 27 (below).
+**Left for later:** all three are done (below).
 
 **Tests:**
 - `packages/workspace-model/src/tasks.test.ts` (17: comment styles, words in strings and names, keys when lines move, two people moving cards at once)
 - `apps/web/test/task-board.e2e.mjs` (21 checks, two people: adding, dragging, the keyboard and the Move menu, an edit and an assignment at once, filters, a typed TODO becoming a card and opening its line, Doing and Done when the comment goes, a viewer, and collab refusing a viewer's write)
 - `a11y.e2e.mjs` includes the board
 
-### The task board, next ✅ (ChatGPT 27, checked 2026-11-19)
+### The task board, next ✅ (checked 2026-11-19)
 
 **What:** the board's three loose ends.
 
@@ -2250,7 +2254,7 @@ None of these is in a phase above yet. ★ marks my recommendations.
 ### Editor power-ups
 
 29. **Vim and Emacs keybindings,** plus a zen mode.
-30. **Markdown preview** with Mermaid diagrams and math (KaTeX).
+30. ✅ **Markdown preview** with Mermaid diagrams and math (KaTeX).
 31. **Viewers:** images, PDF, and CSV as a sortable table.
 32. **Format on save** (Prettier, black, clang-format) with shared settings (`.editorconfig`).
 33. **Team snippets:** a shared snippet library with tab-triggers.
@@ -2299,13 +2303,13 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
 
 - 🟡 **Block editor on Yjs** (Tiptap), edited together live with name-flagged carets:
   - ✅ headings, lists, to-dos, callouts, quotes, dividers, code blocks, tables, links, and a `/` command menu
-  - ✅ **Toggles** (ChatGPT 28, checked 2026-11-20):
+  - ✅ **Toggles** (checked 2026-11-20):
     - a summary line with blocks inside it, from the `/` menu ("Toggle") or by typing `> ` at the start of an empty line, as Notion does (a quote is still in the `/` menu);
     - open or closed is each person's own: kept in the browser by page and toggle id, never in the shared page; a pasted copy gets a new id;
     - Enter at the end of the summary goes inside, and Backspace in an empty summary turns it back into a paragraph, keeping what was inside;
     - the arrow is a real button with `aria-expanded`;
     - Markdown export writes `<details><summary>`, and pasted `<details>` HTML becomes toggles.
-  - ✅ **Moving blocks** (ChatGPT 28):
+  - ✅ **Moving blocks**:
     - a six-dot handle at the left of the block under the pointer or the cursor;
     - dragging it moves the block (a toggle or list item with what's inside), with a line where it will land;
     - Alt+Shift+Up and Down move the block with the cursor past whole blocks;
@@ -2317,8 +2321,23 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
     - `extensions/toggle.test.ts`, `block-move.test.ts` and `markdown.test.ts` (26/26, with tsx);
     - `docs-blocks.e2e.mjs` (17/17): two people, each one's own open state kept after a reload, the arrow from the keyboard, a drag reaching the other person, Alt+Shift+Up, one Undo per move, `> `, Backspace, pasted `<details>`, the Markdown export, and axe.
   - Checked: the diff read, the tests run, the toggle and the handle looked at in light and dark, and `a11y.e2e.mjs` run.
-  - Found on the way, not ChatGPT's: `docs.e2e.mjs` left a page in E2ETST on each run. It now removes it, and the six left over were removed.
-  - ⬜ runnable code blocks, images, math, Mermaid
+  - Found on the way: `docs.e2e.mjs` left a page in E2ETST on each run. It now removes it, and the six left over were removed.
+  - ✅ **Diagrams, formulas, pictures and code that runs** (2026-12-28), live for everyone on the page:
+    - **In the page:** a diagram or a formula on its own is a code block with the language `mermaid` or `math`, so history and older pages keep working. `inlineMath` (a formula in a line) and `roomImage` are new nodes. "$5 and 10$" stays money.
+    - **Pictures** are always files of the room: one from a device goes to `docs/images/` through the blobs API, and the same picture twice is one file. A picture pasted from a website becomes a link, so nobody's browser contacts that site.
+    - **Run** sends the page's and the block's ids only. The runner reads the code from the shared page itself (`apps/runner/src/page-blocks.ts`), so nobody can run code the others can't see. It puts it in the sandbox's `/tmp` and uses the room's one shared run.
+    - **Output** shows under the block for everyone, and is never kept in the page, its history or an export.
+    - **Markdown** out and in again, with all of these; an organisation's export links the pictures to the room's files.
+    - On a phone the list of pages starts closed and goes once a page is picked: before, it left the page about 100 px.
+    - Fixed on the way: lines that came without an Enter key press (as phone keyboards can send them) were on the screen but not in the shared page; Ctrl+A in code took the whole page.
+    - **Known:** a tab that has been open since before this version drops pictures and formulas in a line from a page it has open, because it doesn't know those blocks: people should reload after the upgrade. A block's run doesn't start automations that listen for a run. A picture pasted into another room shows as missing.
+    - Where: `apps/web/components/room/tools/docs` (`block-views.tsx` first), `packages/workspace-model/src/docs`.
+    - Tests: `apps/web/test/docs-live-blocks.e2e.mjs` 68/68 (two people, axe on its screens); `page-blocks.test.ts`, `markdown-parts.test.ts`, `import-markdown.test.ts`, `run-blocks.test.ts`. `docs` 10/10, `docs-blocks` 17/17, `mermaid` 13/13, `markdown-mermaid` 30/30, `a11y` 208/208 and the runner's suite 28/28 still pass.
+  - ✅ **Formulas are drawn** (KaTeX 0.19, 2026-12-28) in Docs and its public pages, in a README's preview and an interview's question, and in notebooks: their text cells, and what a kernel prints as LaTeX (SymPy's results, say).
+    - `apps/web/components/maths`: KaTeX is loaded only when there's a formula to draw. A mistake is said in plain words beside what was written.
+    - **Safety:** a formula can't add a link, a picture or HTML (KaTeX's `trust` is off), its size, length and macros are limited, and it's cut to its own box, so it can't draw over the page.
+    - Screen readers get MathML. A wide formula scrolls by itself, with the keyboard too.
+    - Tests: `draw-maths.test.ts` 6/6, `apps/web/test/maths.e2e.mjs` 16/16, and checks in `docs-live-blocks`, `published` and `notebook` (27/27).
 - 🟡 **Page tree:**
   - ✅ pages and sub-pages, icons, favourites, drag to move, trash with restore
   - ⬜ organisation-wide pages, covers, recent pages
@@ -2331,7 +2350,14 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
   - ✅ comment threads on selected text, with replies and resolve; version history with preview and restore (the current version is saved first)
   - ⬜ suggestions
 - 🟡 **Sharing:**
-  - ✅ publish a read-only link; export to Markdown
+  - ✅ export to Markdown
+  - ✅ **Publish to the web** (2026-12-28). Until then the switch gave a link, `/p/…`, that no page answered.
+    - No copy is kept. The link opens the page as it is: `GET /api/published/:room/:page/:token` (`apps/api/src/published`, open without a session) asks collab, which reads the saved documents, checks the token beside the page it's for, and turns the page into plain blocks (`apps/collab/src/extensions/published-page.ts`, `packages/contracts/src/published.ts`). A block it doesn't know gives only its words, so a new kind can't leak what it holds.
+    - `apps/web/components/published` draws the blocks. There's no HTML in them.
+    - Keys are taken out in the API (`redactSecrets`). A link with a key in it becomes plain words.
+    - `publicPages` in `packages/contracts/src/org-policy.ts` says whether a room may have public pages, or why not (its organisation, an interview, a demo guest); the API asks it for every reading, and Docs' Share says the reason.
+    - `apps/api/src/common/log-request.ts` leaves long random parts of addresses, and what follows the `?`, out of the API's log. That covers invitations' and webhooks' addresses too.
+    - Tests: `apps/api/test/published.e2e.mjs` 22/22 (what comes, what never does, everything that closes the link, the log), `apps/web/test/published.e2e.mjs` 23/23 (published in Docs, its diagram, picture and formulas, read signed out in light, dark and on a phone, with axe), unit tests beside each part.
   - ⬜ custom slugs, PDF
 
 ### Knowledge base (like Obsidian)
@@ -2371,7 +2397,13 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
 - ✅ **Scripts** (2026-11-18), as Postman's: the Scripts tab has one to run **before sending** and one **after the response**, written together in the shared document, with snippets (set a variable, add a header, status is 200, a JSON value, save a value for the next request).
   - **What they can do:** Postman's `pm`: `pm.environment` (and `pm.variables`, `pm.globals`, `pm.collectionVariables`, all the person's own values, as values set from a response are), `pm.request` (its address, method, headers and a text body: changed for that send only, the request staying as written), `pm.response` (`json()`, `text()`, `code`, `responseTime`, headers, and `pm.response.to.have.status(200)`, `.to.be.ok`, `.to.have.header()`), `pm.test` (async too) and `pm.expect` (chai's words: `to.equal`, `eql`, `include`, `property`, `below`, `a`, `match`, `oneOf` and the rest, with chai's messages: `expected "GET" to equal "DELETE"`), and `console`.
   - **Where they show:** `pm.test` results join the Tests tab's checks (2/3 on the tab); what they log shows as **Console**, marked before or after; a script that stops says why and at which line of it. A script before sending that stops means the request isn't sent.
-  - **Safe to run someone else's:** each runs in a worker inside a hidden frame of `/frames/script`, whose policy allows no network at all (the worker inherits it), no eval, and gives it an opaque origin, so it can't read the app or its cookies; the worker also takes away `fetch`, `XMLHttpRequest`, `WebSocket`, storage and nested workers. It's stopped after 5 seconds (a loop that never ends), and what it sends back is read as untrusted. `pm.sendRequest` says plainly that scripts have no network.
+  - **Safe to run someone else's:** each runs in a worker inside a hidden frame of `/frames/script`, whose policy allows no network at all (the worker inherits it), no eval, and gives it an opaque origin, so it can't read the app or its cookies; the worker also takes away `fetch`, `XMLHttpRequest`, `WebSocket`, storage and nested workers. It's stopped after 5 seconds (a loop that never ends), and what it sends back is read as untrusted. It still has no network with `pm.sendRequest`: the page sends for it (below).
+  - ✅ **`pm.sendRequest`** (2026-12-28), as Postman's: with a callback or `await`, an address or Postman's object (`header` as an object, a list or text; `body` raw, urlencoded, formdata or graphql; `auth` bearer, basic or apikey), and variables as they are at that moment, so one set a line before works.
+    - **How it goes:** the script asks the frame, the frame asks the page, and the page sends it as it sends any request: the API's rules (no private or cloud addresses), only for people who may run code, this environment, and this person's cookie jar for that site, which keeps what comes back.
+    - **Limits:** ten for each script, and no files. A script's five seconds stop counting while it waits for an answer, and **Cancel** stops it then too. A send that fails is the callback's error (or rejects), and the script goes on.
+    - **In the console:** the page lists each one itself (method, address, status, time, or why it failed), so a shared script can't send something nobody sees. They aren't in the history.
+    - A script can now call something `response` or `request` itself; before, that was a syntax error.
+    - **Where:** `script-send.ts` (what's sent, and what the script gets back), `script-worker-source.ts`, `app/frames/script/route.ts` (passes both on; its version is in `script-sandbox.ts`), `execute.ts`. **Tests:** `script-send.test.ts` (15) and `api-studio.e2e.mjs` (26).
   - **Postman's own scripts** come with a collection only when asked: the import preview offers "Bring their scripts too" (off by default), and each request gets its collection's, folders' and own scripts in the order Postman runs them, each marked with where it came from.
   - **Fixed on the way:** the worker for this had been written but nothing ran it (`script-worker-source.ts` was dead code, and the bug list said so); the Tests tab had claimed test scripts already.
   - **Where:** `components/room/tools/api-studio/scripts.ts` (what goes in and out), `script-sandbox.ts` (the frame), `script-worker-source.ts` (the worker and `pm`), `scripts-editor.tsx` (the tab), `execute.ts` (before and after a send), `response-pane.tsx` (Console), `import-postman.ts` and `import-dialog.tsx`; `app/frames/script/route.ts` and `SCRIPT_FRAME_CSP` in `lib/csp.ts`.
@@ -2379,7 +2411,7 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
 - 🟡 **Import and export:**
   - ✅ cURL import
   - ✅ code snippets for curl, fetch, axios, Python and Go
-  - ✅ **OpenAPI 3.0 and 3.1, Swagger 2.0 and Postman v2.0 and v2.1 import** (prompt 14, ChatGPT, checked here):
+  - ✅ **OpenAPI 3.0 and 3.1, Swagger 2.0 and Postman v2.0 and v2.1 import**:
     - JSON or YAML, pasted or from a file, with the format worked out and a preview before anything changes. It all arrives in one new folder and one new environment, in one transaction, and never overwrites anything.
     - **A file can come from a stranger:** nothing is fetched or sent while importing, remote references are counted and skipped, reference cycles and deep chains stop, `__proto__` and its like can't change anything, YAML aliases are refused, and there are limits of 5 MB, 2,000 requests and 200 levels. Scripts aren't imported. Credentials become secret variables with no value.
     - **Tried on the real thing:** Swagger's own Petstore in YAML and in Swagger 2.0, as well as the tests' documents.
@@ -2389,7 +2421,7 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
       - Secrets were found by letters anywhere in a name, so `keyword` lost its value. It's now by whole words.
       - The whole preview was read aloud on each change; now just its first line.
     - **Tests:** `import-openapi.test.ts` and `import-postman.test.ts` (27), snippets in `packages/contracts`, `a11y.e2e.mjs` includes the preview.
-- ✅ **Cookies** (ChatGPT 26, checked 2026-11-20), as Postman's cookie jar:
+- ✅ **Cookies** (checked 2026-11-20), as Postman's cookie jar:
     - **The Cookies tab** on a response: each cookie it set or deleted, with its domain (host only or not), path, Secure, HttpOnly, SameSite, when it expires ("when the session ends" for a session cookie; Max-Age winning over Expires, and saying so).
     - **The jar:** cookies a response sets are kept per person and per environment, on that device only (persistent ones in local storage, session ones in the tab's session storage), never in the shared document, and sent on later requests as one `Cookie` header, matched as browsers do: host-only or the domain and its subdomains, the path prefix, Secure only over https (with `http://localhost` counting as secure), not after they expire. A public suffix such as `.com` can't own a cookie (the Public Suffix List). A `Cookie` header typed by hand wins over the jar, and says so; a switch on the request ("Use cookie jar", saved with it) turns the jar off.
     - **The Cookies dialog** (beside Environments) lists the jar by domain, and deletes one, a domain's, or all.
@@ -2422,7 +2454,7 @@ The **Design** tool. Tests:
 - 🟡 **Layers and properties:**
   - ✅ a layers panel (rename, hide, lock, reorder)
   - ✅ a properties panel; alignment and snapping
-  - ✅ **groups** (ChatGPT 24, checked 2026-11-19):
+  - ✅ **groups** (checked 2026-11-19):
     - **Making them:** Ctrl+G, or Group in the toolbar, groups what's selected, keeping their stacking order; Ctrl+Shift+G ungroups, leaving them selected. Shapes from different frames or groups aren't grouped, with a message saying why.
     - **The model:** a group is a shape (`type: "group"`) whose children have it as their `parentId`, like a frame's, but it draws nothing and doesn't clip. Its box is worked out when the canvas is read (`normalizeGroups` in `groups.ts`), never written, so two people moving its children can't leave a stale box. A group emptied (its last child deleted, here or by someone else once their changes merge) goes too. A missing or looping parent puts a shape at the top level, as a lost frame's did.
     - **Using them:** a click selects the whole group, and moving, resizing and rotating carry every child. Double-click goes in a level, shown by a dashed outline, and Escape comes back out. Hiding or locking a group hides or locks what's in it. Copy, paste, duplicate, delete and undo keep groups whole.
@@ -2435,7 +2467,7 @@ The **Design** tool. Tests:
     - **To watch:** each change (each step of a drag too) scans the whole canvas for groups left empty: fine at today's sizes, worth a cheaper check on very large canvases.
 - 🟡 **Components and styles:**
   - ✅ reusable components with instances and overrides
-  - ✅ **Shared colour and text styles** (ChatGPT 29, checked 2026-12-26), as Figma's:
+  - ✅ **Shared colour and text styles** (checked 2026-12-26), as Figma's:
     - **What:** a design's own named colours and text settings (size, weight, line height). Fill, Stroke and Text each have a **Styles** button: choose one, make one from the shape's current look, or detach. The **Styles** list beside the layers renames, changes, counts the shapes using each, and deletes. The Whiteboard keeps its plain colours: quick drawing doesn't need them.
     - **How:** a `styles` map beside `shapes` in the design's document. A shape keeps the style's id, and its look is worked out as the store reads (`resolveStyle`), so changing a style rewrites no shape.
     - **Deleting one** writes its last value onto the shapes using it and leaves a mark (a tombstone), so someone who applied it offline gets that value too. Nothing changes look.

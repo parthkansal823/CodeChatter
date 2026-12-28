@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_ORG_POLICY, OrgPolicy, policyNeedsPerson, policyRefusal, readOrgPolicy, RETENTION_CHOICES, UNUSED_ROOM_CHOICES, UNUSED_ROOM_NOTICE_DAYS } from "./org-policy.js";
+import { DEFAULT_ORG_POLICY, OrgPolicy, policyNeedsPerson, policyRefusal, publicPages, readOrgPolicy, RETENTION_CHOICES, UNUSED_ROOM_CHOICES, UNUSED_ROOM_NOTICE_DAYS } from "./org-policy.js";
 
 const member = { orgMember: true, twoFactor: false };
 const outsider = { orgMember: false, twoFactor: true };
@@ -60,5 +60,16 @@ describe("an organisation's policy", () => {
   it("refuses a rule nobody knows, or one left out, when saving", () => {
     expect(OrgPolicy.safeParse({ ai: false }).success).toBe(false);
     expect(OrgPolicy.safeParse({ ...DEFAULT_ORG_POLICY, gone: true }).success).toBe(false);
+  });
+});
+
+describe("pages published to the web", () => {
+  it("need an organisation that allows both public rooms and people from outside, and a room that isn't an interview's or a demo guest's", () => {
+    const room = { kind: "workspace", guest: false } as const;
+    expect(publicPages(DEFAULT_ORG_POLICY, room)).toBe("allowed");
+    expect(publicPages(DEFAULT_ORG_POLICY, { ...room, kind: "interview" })).toBe("interview");
+    expect(publicPages(DEFAULT_ORG_POLICY, { ...room, guest: true })).toBe("demo");
+    expect(publicPages({ ...DEFAULT_ORG_POLICY, publicRooms: false }, room)).toBe("organisation");
+    expect(publicPages({ ...DEFAULT_ORG_POLICY, guests: false }, room)).toBe("organisation");
   });
 });

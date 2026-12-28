@@ -1,0 +1,255 @@
+// A page published to the web, read by someone with only its link, on the dev stack: what they get and what never comes with it, and everything that closes
+// the link: taking it back, the bin (the page's own or one above it), archiving the room, an interview, a demo guest's room, and an organisation that keeps its rooms to itself.
+//   node --env-file=../../.env test/published.e2e.mjs        (from apps/api, with the dev stack running)
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { closeSync, openSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { signServiceToken } from "@codechatter/auth/service-token";
+import { publishedSubject } from "@codechatter/contracts";
+import { createDb, schema } from "@codechatter/db";
+import { eq, inArray } from "drizzle-orm";
+
+const API = `${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000"}/api`;
+const COLLAB = process.env.COLLAB_INTERNAL_URL ?? "ws://127.0.0.1:4100";
+const ORIGIN = process.env.APP_URL ?? "http://localhost:8080";
+let passed = 0;
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  ok ? (passed += 1) : (failed += 1);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : `\n        ${String(typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 700)}`}`);
+};
+
+/** Yjs and the live document, as collab has them: the API has neither. */
+const collab = new URL("../../collab/node_modules/", import.meta.url);
+const Y = await import(new URL("yjs/dist/yjs.mjs", collab));
+const { createBinaryFileAtPath, createFileAtPath, filesDocName, roomDocName } = await import(new URL("@codechatter/workspace-model/dist/index.js", collab));
+const { createPage, restorePage, setPublished, trashPage } = await import(new URL("@codechatter/workspace-model/dist/docs/pages-model.js", collab));
+const { HocuspocusProvider, HocuspocusProviderWebsocket } = await import(new URL("@hocuspocus/provider/dist/hocuspocus-provider.esm.js", collab));
+const { default: WebSocket } = await import("ws");
+
+const { db, close } = createDb(process.env.DATABASE_URL, { max: 2 });
+const { organization, orgPolicies, rooms, user } = schema;
+const tag = `published-${randomBytes(4).toString("hex")}`;
+/** In everything that must not come out, each with its own ending to say which did. */
+const HIDDEN = `HIDDEN${randomBytes(6).toString("hex")}`;
+const hidden = (what) => `${HIDDEN}-${what}`;
+// Built here, so that no scan of the repo finds a key in it.
+const KEY = ["sk", "proj", randomBytes(24).toString("hex")].join("-");
+
+async function signIn(email) {
+  const response = await fetch(`${API}/auth/sign-in/email`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ email, password: "codechatter123" }) });
+  if (!response.ok) throw new Error(`Couldn't sign in ${email}: ${response.status}`);
+  const cookie = response.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+  const api = async (method, path, body) => {
+    const binary = body instanceof Uint8Array;
+    const answer = await fetch(`${API}${path}`, { method, headers: { origin: ORIGIN, cookie, ...(body && { "content-type": binary ? "application/octet-stream" : "application/json" }) }, body: binary ? body : body && JSON.stringify(body) });
+    const text = await answer.text();
+    if (!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${text.slice(0, 200)}`);
+    return text ? JSON.parse(text) : null;
+  };
+  return { api, id: (await api("GET", "/me")).user.id };
+}
+/** Someone who's never signed in, with an address of their own so the limit isn't shared with whoever else is testing. */
+const visitor = `203.0.113.${1 + Math.floor(Math.random() * 250)}`;
+async function visit(path) {
+  const response = await fetch(`${API}/published/${path}`, { headers: { "x-forwarded-for": visitor } });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const text = bytes.toString("utf8");
+  return { status: response.status, headers: response.headers, bytes, text, body: text.startsWith("{") ? JSON.parse(text) : null };
+}
+
+/** Changes one of a room's live documents, as someone with it open does, and waits until it's saved. */
+async function edit(name, change) {
+  const doc = new Y.Doc();
+  const socket = new HocuspocusProviderWebsocket({ url: COLLAB, WebSocketPolyfill: WebSocket });
+  const provider = new HocuspocusProvider({ websocketProvider: socket, name, document: doc, token: () => signServiceToken(process.env.SERVICE_SECRET, { aud: "collab", sub: name }, 300) });
+  provider.attach();
+  await Promise.race([new Promise((resolve) => provider.on("synced", resolve)), sleep(15_000).then(() => Promise.reject(new Error(`${name} didn't come`)))]);
+  const answer = change(doc);
+  for (let i = 0; i < 100 && provider.hasUnsyncedChanges; i += 1) await sleep(50);
+  provider.destroy();
+  socket.destroy();
+  return answer;
+}
+/** Blocks as the editor keeps them: a string, [text, marks], or { node, attrs, of }. */
+function write(parent, nodes) {
+  for (const node of nodes) {
+    if (typeof node === "string" || Array.isArray(node)) {
+      const text = new Y.XmlText();
+      parent.push([text]);
+      typeof node === "string" ? text.insert(0, node) : text.insert(0, node[0], node[1]);
+      continue;
+    }
+    const element = new Y.XmlElement(node.node);
+    parent.push([element]);
+    for (const [key, value] of Object.entries(node.attrs ?? {})) element.setAttribute(key, value);
+    write(element, node.of ?? []);
+  }
+}
+const say = (...of) => ({ node: "paragraph", of });
+/** Asks until it's as expected, as what someone writes is saved a moment later. */
+async function until(path, right) {
+  let answer;
+  for (let i = 0; i < 40; i += 1) {
+    answer = await visit(path);
+    if (right(answer)) return answer;
+    await sleep(250);
+  }
+  return answer;
+}
+
+const made = [];
+let orgId;
+let owner;
+try {
+  owner = await signIn("test1@codechatter.local");
+  orgId = (await owner.api("POST", "/auth/organization/create", { name: "Published", slug: tag })).id;
+  await owner.api("POST", "/auth/organization/set-active", { organizationId: orgId });
+  const make = async (name) => {
+    const room = await owner.api("POST", "/rooms", { name, templateId: "blank", visibility: "private", joinPolicy: "invite" });
+    made.push(room.id);
+    return room.id;
+  };
+  const [room, other] = [await make("Published"), await make("Another")];
+  await db.update(rooms).set({ orgId }).where(inArray(rooms.id, made));
+
+  const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const [shown, secret, notOne] = await Promise.all([
+    owner.api("POST", `/rooms/${room}/blobs?name=logo.png&type=image/png`, picture),
+    owner.api("POST", `/rooms/${room}/blobs?name=salaries.png&type=image/png`, Buffer.concat([picture, randomBytes(8)])),
+    owner.api("POST", `/rooms/${room}/blobs?name=salaries.html&type=text/html`, Buffer.from(`<script>${hidden("html")}</script>`)),
+  ]);
+  const [logo, drawing, code, fake] = await edit(filesDocName(room), (doc) => {
+    const ids = [createBinaryFileAtPath(doc, "logo.png", shown), createFileAtPath(doc, "plan.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"), createFileAtPath(doc, "src/inside.ts", hidden("a-file")), createBinaryFileAtPath(doc, "salaries.html", notOne)];
+    createBinaryFileAtPath(doc, "salaries.png", secret);
+    return ids;
+  });
+  const ids = await edit(roomDocName(room, "pages"), (doc) => {
+    const top = createPage(doc, { title: "Handbook", createdBy: owner.id });
+    const page = createPage(doc, { title: "Setting up", icon: "🚀", parentId: top, createdBy: owner.id });
+    const draft = createPage(doc, { title: hidden("another-page"), createdBy: owner.id });
+    return { top, page, draft, token: setPublished(doc, page, true) };
+  });
+  await Promise.all([
+    edit(roomDocName(room, "page", ids.draft), (doc) => write(doc.getXmlFragment("content"), [say(hidden("another-page-text"))])),
+    edit(roomDocName(room, "notes"), (doc) => write(doc.getXmlFragment("content"), [say(hidden("notes"))])),
+    edit(roomDocName(room, "page", ids.page), (doc) => {
+      write(doc.getXmlFragment("content"), [
+        { node: "heading", attrs: { level: 1 }, of: ["Start here"] },
+        say("Read ", ["the site", { link: { href: "https://example.com/start" } }], " and ", ["this", { bold: {}, "comment--x": { threadId: hidden("thread") } }], " in ", { node: "wikiLink", attrs: { kind: "page", target: ids.top, label: "x" } }, "."),
+        say(`The key is ${KEY}.`),
+        say(["the dashboard", { link: { href: `https://example.com/?api_key=${KEY}` } }]),
+        { node: "codeBlock", attrs: { language: "python", blockId: hidden("block"), ranBy: hidden("person") }, of: [`API_KEY = "${KEY}"\nprint("hello")`] },
+        { node: "roomImage", attrs: { fileId: logo, sha256: shown.sha256, alt: "Our logo" } },
+        { node: "roomImage", attrs: { fileId: drawing, sha256: "", alt: "" } },
+        { node: "roomImage", attrs: { fileId: code, sha256: "", alt: "" } },
+        { node: "roomImage", attrs: { fileId: fake, sha256: notOne.sha256, alt: "" } },
+        { node: "comingLater", attrs: { data: hidden("attribute") }, of: [say("Words in a block it doesn't know")] },
+      ]);
+      doc.getMap("comments").set("t1", new Y.Map(Object.entries({ quote: "this", at: Date.now(), messages: Y.Array.from([{ id: "m1", by: owner.id, at: Date.now(), text: hidden("comment") }]) })));
+      doc.getMap("outputs").set("o1", hidden("output"));
+    }),
+  ]);
+  const link = `${room}/${ids.page}/${ids.token}`;
+
+  const read = await until(link, ({ body }) => body?.blocks.length > 0);
+  const { body } = read;
+  check("someone who isn't signed in reads the page", read.status === 200 && body?.title === "Setting up" && body.icon === "🚀" && body.blocks[0]?.content?.[0]?.text === "Start here", read.text);
+  check("with its links, and the names of the room's pages", read.text.includes("https://example.com/start") && read.text.includes('{"mention":"Handbook"}'), read.text);
+  check("no key comes with it: not in the words, a link or the code", !read.text.includes(KEY) && !read.text.includes(KEY.slice(8)) && read.text.includes('print(\\"hello\\")') && read.text.includes("the dashboard"), read.text);
+  check("no comment, output, id of a person or block, other page or file is in it", !read.text.includes(HIDDEN) && !read.text.includes(owner.id) && !read.text.includes(room) && !read.text.includes(ids.top), read.text);
+  check("a block it doesn't know gives only its words", read.text.includes("Words in a block it doesn't know"), read.text);
+  check("search engines and caches are asked to leave it", /noindex/.test(read.headers.get("x-robots-tag")) && /no-store/.test(read.headers.get("cache-control")), [...read.headers]);
+  check("it says nothing about who may read it from elsewhere", !read.headers.get("access-control-allow-origin"), read.headers.get("access-control-allow-origin"));
+
+  const image = await visit(`${link}/pictures/${shown.sha256}`);
+  check("its picture comes, as a picture", image.status === 200 && image.bytes.equals(picture) && image.headers.get("content-type") === "image/png" && image.headers.get("x-content-type-options") === "nosniff", [image.status, [...image.headers]]);
+  check("a drawing that's text in the room comes with the page", body.blocks.some((block) => block.kind === "picture" && block.svg?.startsWith("<svg")), body.blocks);
+  const others = await Promise.all([secret.sha256, notOne.sha256, "a".repeat(64), "../../x"].map((sha256) => visit(`${link}/pictures/${sha256}`)));
+  check("no other file of the room does, nor one that isn't a picture", others.every(({ status, text }) => status === 404 && !text.includes(HIDDEN)), others.map(({ status, text }) => [status, text]));
+
+  const wrong = { "another token": `${room}/${ids.page}/${"0".repeat(32)}`, "a page that isn't published": `${room}/${ids.draft}/${ids.token}`, "the page above it": `${room}/${ids.top}/${ids.token}`, "another room": `${other}/${ids.page}/${ids.token}`, "no such room": `ZZZZZZ/${ids.page}/${ids.token}`, "no token": `${room}/${ids.draft}/null`, "a longer token": `${link}0`, "someone's notes": `${room}/notes/${ids.token}`, "a room's address": `x%2F..%2Fy/${ids.page}/${ids.token}` };
+  const nothing = await Promise.all(Object.entries(wrong).map(async ([what, path]) => [what, await visit(path)]));
+  const said = new Set(nothing.map(([, { body }]) => body?.detail));
+  check("a wrong link opens nothing, and every one is answered the same", nothing.every(([, { status }]) => status === 404) && said.size === 1, nothing.map(([what, { status, text }]) => [what, status, text]));
+
+  // Collab gives a page only to the API.
+  const inside = (sub, headers = {}) => fetch(`${COLLAB.replace(/^ws/, "http")}/internal/rooms/${room}/published/${ids.page}/${ids.token}`, { headers: { ...(sub && { authorization: `Bearer ${signServiceToken(process.env.SERVICE_SECRET, { aud: "collab", sub }, 60)}` }), ...headers } }).then(({ status }) => status);
+  const subject = publishedSubject(room, ids.page);
+  const answers = await Promise.all([inside(subject), inside(null), inside(publishedSubject(other, ids.page)), inside(roomDocName(room, "pages")), inside(subject, { "x-forwarded-for": "203.0.113.9" })]);
+  check("collab answers only the API, for that page", answers.join() === "200,404,404,404,404", answers);
+
+  const pages = (change) => edit(roomDocName(room, "pages"), change);
+  const isShut = async () => (await until(link, ({ status }) => status === 404)).status === 404;
+  const isOpen = async () => (await until(link, ({ status }) => status === 200)).status === 200;
+  await edit(roomDocName(room, "page", ids.page), (doc) => write(doc.getXmlFragment("content"), [say("Added just now")]));
+  check("what's written later is there the next time it's read", (await until(link, ({ text }) => text.includes("Added just now"))).text.includes("Added just now"));
+  await pages((doc) => trashPage(doc, ids.top));
+  const binned = await isShut();
+  await pages((doc) => restorePage(doc, ids.top));
+  check("in the bin with the page above it, it's closed; brought back, it's open", binned && (await isOpen()));
+
+  const set = (fields) => owner.api("GET", `/orgs/${orgId}/policy`).then((view) => owner.api("PUT", `/orgs/${orgId}/policy`, { ...(view.policy ?? view), ...fields }));
+  for (const [name, off] of [["public rooms", { publicRooms: false }], ["guests", { guests: false }]]) {
+    await set(off);
+    const shut = (await visit(link)).status;
+    const pictureShut = (await until(`${link}/pictures/${shown.sha256}`, ({ status }) => status === 404)).status;
+    await set({ publicRooms: true, guests: true });
+    check(`an organisation without ${name} has no public pages`, shut === 404 && pictureShut === 404 && (await isOpen()), [shut, pictureShut]);
+  }
+  await db.insert(user).values({ id: tag, name: "A guest", email: `${tag}@guest.codechatter.local`, emailVerified: true });
+  for (const [name, fields, back] of [["a demo guest's room", { createdBy: tag }, { createdBy: owner.id }], ["an archived room", { archivedAt: new Date() }, { archivedAt: null }], ["an interview", { kind: "interview" }, { kind: "workspace" }]]) {
+    await db.update(rooms).set(fields).where(eq(rooms.id, room));
+    const shut = (await visit(link)).status;
+    await db.update(rooms).set(back).where(eq(rooms.id, room));
+    check(`${name} has none`, shut === 404 && (await isOpen()), shut);
+  }
+
+  await pages((doc) => setPublished(doc, ids.page, false));
+  const back = await isShut();
+  const pictureGone = (await until(`${link}/pictures/${shown.sha256}`, ({ status }) => status === 404)).status;
+  const again = await pages((doc) => setPublished(doc, ids.page, true));
+  const fresh = await until(`${room}/${ids.page}/${again}`, ({ status }) => status === 200);
+  check("taken back, the link and its pictures are closed, and publishing again makes another link", back && pictureGone === 404 && again !== ids.token && fresh.status === 200 && (await visit(link)).status === 404, [back, pictureGone, fresh.status]);
+
+  const many = [];
+  for (let i = 0; i < 16; i += 1) many.push(...(await Promise.all(Array.from({ length: 20 }, () => visit(`${room}/${ids.page}/${"1".repeat(32)}`)))).map(({ status }) => status));
+  check("someone trying links is told to wait", many.includes(429) && many.every((status) => status === 404 || status === 429), many.slice(-5));
+
+  // An API of its own, to read its log.
+  const file = join(tmpdir(), `${tag}.log`);
+  const log = openSync(file, "w");
+  const child = spawn(process.execPath, ["--env-file-if-exists=../../.env", "dist/main.js"], { env: { ...process.env, API_PORT: "4043", LOG_LEVEL: "info", APP_URL: ORIGIN }, stdio: ["ignore", log, log] });
+  try {
+    let opened;
+    for (let i = 0; i < 60 && !opened?.ok && child.exitCode === null; i += 1) {
+      await sleep(500);
+      opened = await fetch(`http://127.0.0.1:4043/api/published/${room}/${ids.page}/${again}`, { headers: { referer: `${ORIGIN}/p/${room}/${ids.page}/${again}` } }).catch(() => null);
+    }
+    await sleep(1_000);
+    const written = readFileSync(file, "utf8");
+    check("the API's log says a page was read, not the link that opens it", opened?.ok && written.includes("/api/published/") && !written.includes(again), written.split("\n").filter((line) => line.includes(again) || line.includes("rror")).slice(0, 2).join("\n") || written.slice(-600));
+  } finally {
+    child.kill();
+    await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(3_000)]);
+    closeSync(log);
+    rmSync(file, { force: true });
+  }
+} catch (error) {
+  check("no unexpected error", false, error?.stack ?? String(error));
+} finally {
+  for (const id of made) await owner.api("DELETE", `/rooms/${id}`).catch(() => {});
+  if (made.length > 0) await db.delete(rooms).where(inArray(rooms.id, made));
+  if (orgId) {
+    await db.delete(orgPolicies).where(eq(orgPolicies.orgId, orgId));
+    await db.delete(organization).where(eq(organization.id, orgId));
+  }
+  await db.delete(user).where(eq(user.id, tag));
+  await close();
+}
+console.log(`\n${passed}/${passed + failed} passed`);
+process.exit(failed ? 1 : 0);

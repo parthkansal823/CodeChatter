@@ -63,9 +63,15 @@ Room roles give a fixed set of actions, defined once in `packages/contracts/src/
 
 Organisation policies (two-factor, outsiders, public rooms, AI, internet) are enforced in the same places.
 
-What API Studio sends (requests, forms with files, event streams and WebSockets) goes through the API, and only for people who may run code in the room. It reaches the room's own servers and public addresses. Private addresses, the server's own network and cloud metadata are refused, also when a name points at them. Streams and WebSockets have limits on their size, their time and how many are open, and close when the person leaves, signs out or may no longer run code.
+A page in Docs can be published to the web by anyone who can edit the room. Its link has a random 128-bit part, and whoever has the link can read the page without signing in.
+- They get the page's words, links, code and pictures. Comments, people's names, the names of files that aren't on it, and other pages don't come with it. What looks like a key is taken out, except inside a drawing (an SVG file).
+- Only the pictures on the page can be opened with the link, and no other file of the room.
+- The link closes when the page is taken back or put in the trash, when the room is archived, and when the organisation turns off public rooms or people from outside. Interviews' rooms and demo guests' rooms have no public pages.
+- A wrong link and a closed one get the same answer. One address can try 300 a minute. The link's random part isn't written to the API's log.
 
-*Tests:* `route-access` and `api-studio-live`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
+What API Studio sends (requests, what their scripts send, forms with files, event streams and WebSockets) goes through the API, and only for people who may run code in the room. It reaches the room's own servers and public addresses. Private addresses, the server's own network and cloud metadata are refused, also when a name points at them. Streams and WebSockets have limits on their size, their time and how many are open, and close when the person leaves, signs out or may no longer run code.
+
+*Tests:* `route-access`, `api-studio-live` and `published`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
 
 ## In the browser
 

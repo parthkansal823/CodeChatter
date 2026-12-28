@@ -17,6 +17,7 @@ import {
   type RoomRole,
   type RoomSummary,
   type UpdateRoomInput,
+  publicPages,
 } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
@@ -26,6 +27,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { gzipSync } from "node:zlib";
 
 import type { Env } from "../config/env.js";
+import { isGuest } from "../demo/guest-domain.js";
 import { GithubService } from "../github/github.service.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
@@ -152,8 +154,8 @@ export class RoomsService {
   async list(userId: string): Promise<RoomSummary[]> {
     const rows = await this.rooms.listForUser(userId);
     const ids = rows.map((r) => r.room.id);
-    const [members, repos, policies] = await Promise.all([this.rooms.membersFor(ids), this.rooms.reposFor(ids), this.policies.ofMany(rows.map((r) => r.room.orgId))]);
-    return rows.map(({ room, role }) => this.summarize(room, role, members.filter((m) => m.roomId === room.id), repos.get(room.id) ?? null, policies.get(room.orgId)));
+    const [members, repos, guests, policies] = await Promise.all([this.rooms.membersFor(ids), this.rooms.reposFor(ids), this.rooms.guestsAmong(ids), this.policies.ofMany(rows.map((r) => r.room.orgId))]);
+    return rows.map(({ room, role }) => this.summarize(room, role, members.filter((m) => m.roomId === room.id), repos.get(room.id) ?? null, guests.has(room.id), policies.get(room.orgId)));
   }
 
   async create(session: AuthSession, input: CreateRoomInput): Promise<CreatedRoom> {
@@ -207,7 +209,7 @@ export class RoomsService {
           skipped: repo.skipped,
           truncated: repo.truncated,
         };
-        return { ...this.summarize(room, "owner", [me], imported?.repo ?? null, policy), inviteToken, ...(imported && { imported }) };
+        return { ...this.summarize(room, "owner", [me], imported?.repo ?? null, isGuest(session.user.email), policy), inviteToken, ...(imported && { imported }) };
       } catch (error) {
         // 31^6 ≈ 887M codes; a collision is rare, so retry a few times.
         if ((error as { code?: string }).code === "23505" && attempt < 5) continue;
@@ -340,8 +342,8 @@ export class RoomsService {
   }
 
   private async summaryFor(room: RoomRow, role: RoomRole): Promise<RoomSummary> {
-    const [members, repos, policy] = await Promise.all([this.rooms.membersFor([room.id]), this.rooms.reposFor([room.id]), this.policies.of(room.orgId)]);
-    return this.summarize(room, role, members, repos.get(room.id) ?? null, policy);
+    const [members, repos, guests, policy] = await Promise.all([this.rooms.membersFor([room.id]), this.rooms.reposFor([room.id]), this.rooms.guestsAmong([room.id]), this.policies.of(room.orgId)]);
+    return this.summarize(room, role, members, repos.get(room.id) ?? null, guests.size > 0, policy);
   }
 
   private summarize(
@@ -349,6 +351,8 @@ export class RoomsService {
     role: RoomRole,
     members: Array<{ id: string; name: string; image: string | null }>,
     repo: string | null,
+    /** Made by a demo's guest. */
+    guest: boolean,
     policy: OrgPolicy = DEFAULT_ORG_POLICY,
   ): RoomSummary {
     return {
@@ -366,7 +370,7 @@ export class RoomsService {
       updatedAt: room.updatedAt.toISOString(),
       lastActiveAt: room.lastActiveAt.toISOString(),
       forkedFrom: forkedFromOf(room),
-      policy: { publicRooms: policy.publicRooms, ai: policy.ai, aiEdits: policy.aiEdits, internet: policy.internet },
+      policy: { publicRooms: policy.publicRooms, publicPages: publicPages(policy, { kind: room.kind, guest }), ai: policy.ai, aiEdits: policy.aiEdits, internet: policy.internet },
     };
   }
 }

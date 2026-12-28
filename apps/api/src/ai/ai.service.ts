@@ -5,7 +5,7 @@ import { and, count, eq, gte, like, max, min, notLike } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import type { Env } from "../config/env.js";
-import { GUEST_DOMAIN } from "../demo/guest-domain.js";
+import { isGuest } from "../demo/guest-domain.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { aiStatus, embeddingModelOf, ollamaUrl, playableModels, resolveAiSetup, type AiSetup } from "./ai.config.js";
@@ -141,7 +141,7 @@ export class AiService {
       .where(eq(rooms.id, roomId))
       .limit(1);
     if (!row || row.archivedAt) return null;
-    return { kind: row.kind, ownerId: row.ownerId, orgId: row.orgId, guest: row.email?.endsWith(`@${GUEST_DOMAIN}`) ?? false };
+    return { kind: row.kind, ownerId: row.ownerId, orgId: row.orgId, guest: isGuest(row.email) };
   }
 
   /** Count a call: to the person who made it (for one from code or an automation, the room's owner), and to the room's organisation. */

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { RepoImport, type RepoImportSummary } from "./github.js";
+import type { PublicPages } from "./org-policy.js";
 import { ROOM_ROLES } from "./permissions.js";
 
 /** Six characters, no look-alikes (0/O, 1/I/L), easy to read aloud. */
@@ -53,7 +54,7 @@ export type RoomSummary = {
   /** The room it was forked from (it may have been deleted since). */
   forkedFrom?: { id: string; name: string } | null;
   /** What its organisation's rules leave out (contracts/org-policy.ts), for the page not to offer it. */
-  policy: { publicRooms: boolean; ai: boolean; aiEdits: boolean; internet: boolean };
+  policy: { publicRooms: boolean; publicPages: PublicPages; ai: boolean; aiEdits: boolean; internet: boolean };
 };
 
 /** Change a room's name, description, who can see it, or how people join (owners and managers). */

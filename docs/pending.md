@@ -3,23 +3,55 @@
 Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([roadmap.md](roadmap.md)). It's updated with the pathway after every finished piece. A finished piece leaves this page, and its write-up goes into [roadmap-details.md](roadmap-details.md).
 
 **Who:**
-- **ChatGPT N:** a prompt in `docs/handoff/chatgpt-N-*.md`. You paste it in and bring the answer back, and it's checked before it counts as done.
 - **You:** the owner's own actions.
 - Everything else is built in this repository, one piece at a time.
 
 🟡 means started, ⬜ not started.
 
-## In progress (2026-12-27)
+## In progress (2026-12-28)
 
-- Step 5's Docs: Mermaid diagrams, maths, images and code that runs.
+- More kinds of testing and security checks (item 2 below): each tool's first run, fixing what it finds, then a command and CI for it.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
-2. **ChatGPT**, each checked before it counts: **30** (each person's status, with Do not disturb: the only one with a migration), **31** (`pm.sendRequest` in API Studio's scripts), **34** (git repositories in subfolders) and **35** (Node debugging with npm scripts, a runtime of its own, and child processes). They touch different files, so they can go to ChatGPT side by side.
-3. At the very end, a video explaining every feature (step 12).
+2. More kinds of testing and security checks for this project, each run by a command and in CI (the owner's lists, 2026-12-28). There already: browser flows (Playwright), `pnpm audit`, and Trivy on the repository and its images.
+   - ⬜ **API fuzzing** (Schemathesis): the REST API against its own OpenAPI description, for crashes and answers that don't match it;
+   - ⬜ **Code scan** (Semgrep): injection, insecure patterns, secrets in the code;
+   - ⬜ **Secrets in every commit** (Gitleaks), old ones too;
+   - ⬜ **Dependencies** (OSV-Scanner for the lockfile, pip-audit for the sandbox image's Python);
+   - ⬜ **The running app** (OWASP ZAP): XSS, missing headers, injection;
+   - ⬜ **A review for what tools miss**, such as a route that forgets to ask who's calling (`route-access` checks that strangers are refused everywhere; roles inside a room need the same);
+   - ⬜ **Load and races** (k6): the API under many people at once, with the data checked afterwards. The live documents have a load test (`apps/collab/test/load.mjs`);
+   - ⬜ **Edge cases** (fast-check): made-up inputs for what reads or merges other people's: paths, Markdown, Yjs trees, permissions, git's output, secrets;
+   - ⬜ **Test quality** (Stryker): which tests would pass with the code broken, starting with permissions, limits and the secret shield;
+   - ⬜ **Real dependencies** (Testcontainers): the API's queries on a real Postgres and Valkey of their own.
+3. **Security for the AI** (the owner's request, 2026-12-28). There already: keys never reach a model (ADR 0012), the agent's own limits and Undo all, budgets, and a trace of each call.
+   - ⬜ **Tests that try to trick it**, along OWASP's list for LLM apps: instructions hidden in a file, a README, a web page or an MCP tool's answer; asking for the system prompt or another room's code; a run that never ends. Run against a stand-in model that obeys, so what's checked is what the app lets through, not how clever a model is;
+   - ⬜ **After something from outside, ask first:** the agent working by itself goes back to asking before it runs a command or sends anything, once it has read a page or a tool's answer;
+   - ⬜ **Links and pictures in an answer** can't carry the room's text out: checked, and shown as text where they would.
+4. **Security events and monitoring** (the owner's request, 2026-12-28). There already: an audit log with filters and CSV, webhooks, an admin page, metrics from every service, a Prometheus and Grafana set-up with a dashboard and alert rules.
+   - ⬜ **A security page** for an organisation's owners: wrong passwords, sign-ins from a new device, bans, big exports, keys found in code, policy changes, with what needs someone's attention on top;
+   - ⬜ **Alerts** on those, in the inbox and by email;
+   - ⬜ **To a company's own SIEM:** the same events as they happen, signed, over a webhook, in a shape such tools read (OCSF or ECS);
+   - ⬜ **Alerts on the servers' health** that reach someone (Alertmanager), a dashboard for each service, and what to do for each alert;
+   - ⬜ **A page for SOC 2:** which control is where in the product, and which are the company's own to run. It isn't a certificate: an auditor gives that.
+5. Two pieces, one at a time: Node debugging with npm scripts, a runtime of its own and child processes (step 3), and each person's status with Do not disturb (step 5: the only one with a migration).
+6. **More for AI projects** (the owner's request, 2026-12-28). There already: the AI gateway (chat, tools and embeddings from code in a room, with no key in it), Prompt Playground, Evals, Traces, the MCP tool, Ask the codebase, notebooks, the lakehouse with MLflow, and AutoML. Next, in this order:
+   - ⬜ **Templates that start as working AI projects:** chat with your documents (search, then answer with sources), an agent with tools, and an MCP server, each on the room's gateway;
+   - ⬜ **Vector search:** pgvector in the room's PostgreSQL, and finding the nearest rows to some text in the Databases tool;
+   - ⬜ **From a trace to a test:** a call in Traces becomes a test case in Evals, so what went wrong once is checked from then on;
+   - ⬜ **An agent step in Automations** (step 9): a model with tools, memory and an answer in a set shape;
+   - ⬜ **Using a trained model on new rows** (step 13).
+7. **Android apps in a room** (the owner's request, 2026-12-28). Today a room has Java, Kotlin and Gradle, but no Android SDK, so an Android project can be written and not built:
+   - ⬜ **Building one:** the Android SDK, downloaded for a room that asks for it (Google's licence has to be accepted by a person, so it can't come in the image), kept between rooms, and Android projects known when a repository is opened;
+   - ⬜ **A template** that starts as a working app (Kotlin and Jetpack Compose), with its tests;
+   - ⬜ **On a phone:** the built APK as a download and a QR code, for people in the room;
+   - ⬜ **React Native (Expo) and Flutter:** the web version in the room's preview, and the APK as above;
+   - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
+8. At the very end, a video explaining every feature (step 12).
 
 ## Your actions
 
@@ -37,7 +69,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 - ⬜ Emacs key bindings, later: rectangles (`C-x r`), keyboard macros, `M-%`, and `C-s` searching as you type in the status line rather than in Monaco's find box
 - ⬜ One Java language server shared by the room's editors, to save memory
-- ⬜ Node debugging: `runtimeExecutable`, npm-script configurations, processes a program starts (**ChatGPT 35**)
+- ⬜ Node debugging: `runtimeExecutable` and `runtimeArgs` (npm, npx, tsx, or a program in the room, never through a shell), configurations offered from `package.json`'s scripts, and the processes a program starts followed in the same session
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
 - ⬜ Languages conda-forge doesn't have, so only a room's own command runs them: Scala 3, Swift, Odin, V, Haxe
 - ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known
@@ -64,8 +96,9 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 5 · Workspace suite
 
 - ⬜ **Docs:**
-  - runnable code blocks, images, math, Mermaid;
-  - **Publish to the web gives a link that doesn't open** (found 2026-12-27): the page's copy is kept, but the page that shows it was never built, so `/p/…` says it isn't there. Next after the blocks above;
+  - a picture pasted into another room shows as missing: it could come along, as copying files between rooms does;
+  - a block's run starting the automations that listen for a run;
+  - publishing, later: a key written inside a drawing (an SVG file) isn't hidden on a published page;
   - typing in a block while someone else moves it can lose the typing (the moved block is a new copy in the shared document);
   - organisation-wide pages, covers, recent pages;
   - the database view UI;
@@ -77,7 +110,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - line anchors (`#L10`) and hover previews in code links;
   - offline first.
 - ⬜ **API studio:**
-  - scripts, later: `pm.sendRequest` (scripts have no network now; **ChatGPT 31**), `require` of Postman's libraries (lodash, moment, CryptoJS), and a folder's or the collection's own scripts (imported ones are copied into each request);
+  - scripts, later: `require` of Postman's libraries (lodash, moment, CryptoJS), and a folder's or the collection's own scripts (imported ones are copied into each request);
   - OAuth 2.0;
   - a mock server;
   - WebSockets, later: binary messages (only text is sent now).
@@ -96,7 +129,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - rich messages;
   - huddles;
   - slash commands and bots;
-  - presence and status (**ChatGPT 30**);
+  - each person's status: Available, Busy, Away or Do not disturb, a short message and when it ends, Away by itself after 15 minutes idle, shown on every avatar to people who share a room; Do not disturb stops pop-ups and holds the email digest;
   - search across future channels and conversations (room chat unread tracking and search are complete).
 - ⬜ **Across the suite:**
   - one command bar (Ctrl+K);
@@ -116,7 +149,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ Git in the sandbox, later:
   - push and pull to a remote (through the API, since the sandbox can't reach GitHub);
   - merges and conflicts in the panel;
-  - repositories in subfolders (**ChatGPT 34**).
+  - a commit in a folder's repository starting pipelines and automations: only the top folder's does now.
 
 ## Step 8 · Teams and admin
 
@@ -233,7 +266,8 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 - ⬜ Public profile and portfolio
 - ⬜ Code and algorithm visualizer, with AI narration
 - ⬜ Code tours, later: a way to put a stop whose lines are gone back on other lines, import and export of tours, and undo for a deleted stop
-- ⬜ Task board, later (from ChatGPT 27): an earlier one of two identical TODOs deleted hands its id to the one left (anchoring a comment to where it is would keep it); a full reload loses a deleted card's Undo
-- ⬜ Math (KaTeX) in the Markdown preview: it needs a package. Mermaid there is done (ChatGPT 25); one very slow diagram still holds up the next, as Mermaid's settings are shared, until each draws in its own worker
+- ⬜ Task board, later: an earlier one of two identical TODOs deleted hands its id to the one left (anchoring a comment to where it is would keep it); a full reload loses a deleted card's Undo
+- ⬜ Formulas in the AI's answers, drawn as they are elsewhere
+- ⬜ Mermaid in the Markdown preview: one very slow diagram still holds up the next, as Mermaid's settings are shared, until each draws in its own worker
 - ⬜ VS Code extension: join a room from VS Code
 - ⬜ More interface languages: Hindi first

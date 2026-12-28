@@ -131,7 +131,7 @@ try {
   const internet = await api(c1, `/api/rooms/${room}/automations/internet`, "PUT", { services: [], hosts: ["example.com"] });
   record("AI off: suggestions are refused", complete.status === 403, complete.body.detail);
   record("internet off: package installs and automations' hosts are refused", installs.status === 403 && internet.status === 403, installs.body.detail);
-  record("and the room says so to its page", JSON.stringify((await api(c1, `/api/rooms/${room}`)).body.policy) === JSON.stringify({ publicRooms: true, ai: false, aiEdits: false, internet: false }));
+  record("and the room says so to its page", JSON.stringify((await api(c1, `/api/rooms/${room}`)).body.policy) === JSON.stringify({ publicRooms: true, publicPages: "allowed", ai: false, aiEdits: false, internet: false }));
 
   // The month's budget for the AI, and what's been used.
   await db.insert(schema.usageDaily).values([

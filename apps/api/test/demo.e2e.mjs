@@ -61,6 +61,7 @@ try {
   const other = await start(from);
   made.push((await api(other.cookie, "GET", "/me")).body.user.id);
   check("another guest can't open it", (await api(other.cookie, "GET", `/rooms/${guest.body.roomId}`)).status === 404);
+  check("a guest's pages can't be published to the web", room.policy.publicPages === "demo", JSON.stringify(room.policy));
   check("a guest can't connect an agent", (await api(guest.cookie, "POST", "/me/agents", { name: "Nod" })).status === 403);
 
   // How many from one network.
