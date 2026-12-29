@@ -112,6 +112,8 @@ try {
   await second.page.mouse.move(p.x, p.y); await second.page.mouse.down();
   await second.page.mouse.move(p.x + 36, p.y + 24, { steps: 8 }); await second.page.mouse.up();
   await until(() => ids.slice(0, 2).every((id) => snapshot()[id].x !== before[id].x && snapshot()[id].y !== before[id].y), "peer group move");
+  // The drag arrives in steps: where it ended is known once two looks, a moment apart, agree.
+  await until(async () => { const at = JSON.stringify(snapshot()); await new Promise((resolve) => setTimeout(resolve, 400)); return JSON.stringify(snapshot()) === at; }, "the end of the peer's drag");
   const moved = snapshot();
   const dx = moved[ids[0]].x - before[ids[0]].x, dy = moved[ids[0]].y - before[ids[0]].y;
   check("peer move carries both children once and leaves the third alone", ids.slice(0, 2).every((id) => moved[id].x - before[id].x === dx && moved[id].y - before[id].y === dy) && moved[ids[2]].x === before[ids[2]].x && moved[ids[2]].y === before[ids[2]].y);

@@ -89,7 +89,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - styles, later: copied by name into another design (they're detached now), and folders for long lists;
   - variants;
   - prototype mode;
-  - "turn this frame into code" with the AI;
+  - code from a frame, later: trying it with a real model, a preview of React (it means running the code in the sandbox), and a design's pictures saved as files beside it;
   - comments on the canvas.
 - ⬜ **Diagrams:**
   - draw.io in production compose;

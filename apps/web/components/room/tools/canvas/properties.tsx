@@ -14,6 +14,7 @@ import {
   AlignRight,
   Code2,
   Copy,
+  Sparkles,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { isLinear, TYPE_LABEL, type Shape, type ShapePatch } from "@codechatter/workspace-model/canvas/shape";
@@ -47,8 +48,8 @@ const WEIGHTS = [
   { value: "700", label: "Bold" },
 ];
 
-/** The right panel: what the selection looks like, and the handoff actions. */
-export function PropertiesPanel() {
+/** The right panel: what the selection looks like, and the handoff actions. `onTurnIntoCode`: asked for the shapes selected now. */
+export function PropertiesPanel({ onTurnIntoCode }: { onTurnIntoCode: (ids: string[]) => void }) {
   const editor = useEditor();
   const ids = useAtom(editor.selection);
   const readOnly = useAtom(editor.readOnly);
@@ -59,7 +60,15 @@ export function PropertiesPanel() {
         <h2 className="text-xs font-medium">{shapes.length === 0 ? "Design" : shapes.length === 1 ? TYPE_LABEL[shapes[0]!.type] : `${shapes.length} shapes`}</h2>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {shapes.length === 0 ? <NothingSelected readOnly={readOnly} /> : <Inspector shapes={shapes} readOnly={readOnly} />}
+        {shapes.length === 0 ? (
+          <NothingSelected readOnly={readOnly} />
+        ) : (
+          <>
+            <Inspector shapes={shapes} readOnly={readOnly} />
+            {/* Outside what's off for a viewer: taking a design's code changes nothing in it. */}
+            <Handoff shapes={shapes} onTurnIntoCode={() => onTurnIntoCode(editor.topSelection())} />
+          </>
+        )}
       </div>
     </aside>
   );
@@ -220,13 +229,11 @@ function Inspector({ shapes, readOnly }: { shapes: Shape[]; readOnly: boolean })
           <TextField label="Layer name" value={single.name} onCommit={(name) => editor.update(single.id, { name })} disabled={readOnly} />
         </Section>
       )}
-
-      <Handoff shapes={shapes} />
     </fieldset>
   );
 }
 
-function Handoff({ shapes }: { shapes: Shape[] }) {
+function Handoff({ shapes, onTurnIntoCode }: { shapes: Shape[]; onTurnIntoCode: () => void }) {
   const editor = useEditor();
   const single = shapes.length === 1 ? shapes[0]! : null;
   return (
@@ -237,6 +244,9 @@ function Handoff({ shapes }: { shapes: Shape[] }) {
         </Button>
         <Button variant="outline" size="sm" disabled={single?.type !== "frame"} onClick={() => void copyHtml(editor)}>
           <Code2 /> Copy as HTML and CSS
+        </Button>
+        <Button variant="outline" size="sm" onClick={onTurnIntoCode}>
+          <Sparkles /> Turn into code with the AI
         </Button>
         {!single && <p className="text-xs text-muted-foreground">Select one shape for CSS, or one frame for HTML.</p>}
         {single && single.type !== "frame" && <p className="text-xs text-muted-foreground">HTML works on frames, with everything inside them.</p>}

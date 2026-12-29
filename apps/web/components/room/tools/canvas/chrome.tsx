@@ -118,8 +118,9 @@ export function CanvasHeader({
   actions?: ReactNode;
   onClose: () => void;
 }) {
+  // On a phone it takes as many lines as its buttons need, instead of being cut off.
   return (
-    <header className="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-2 border-b bg-chrome px-2">
+    <header className="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-2 border-b bg-chrome px-2 max-sm:flex max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1">
       <div className="flex min-w-0 items-center gap-2">
         <Button variant="ghost" size="xs" onClick={onBack} aria-label={`Back to ${backLabel.toLowerCase()}`}>
           <ChevronLeft /> {backLabel}
@@ -128,7 +129,7 @@ export function CanvasHeader({
         <div className="flex min-w-0 items-center">{name}</div>
       </div>
       <div className="flex items-center gap-0.5">{children}</div>
-      <div className="flex items-center justify-end gap-1.5">
+      <div className="flex items-center justify-end gap-1.5 max-sm:ml-auto max-sm:flex-wrap">
         {actions}
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
           <X />

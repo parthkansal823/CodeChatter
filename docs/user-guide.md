@@ -285,6 +285,10 @@ A few worth knowing:
   - **Publish a page to the web:** open it and choose **Share**, then **Publish to the web**. Anyone with the link can read the page as it is when they open it, without an account. They can't edit it, or see its comments or the rest of the room, and anything that looks like a key is hidden. Search engines are asked to leave it out.
   - Turn the switch off, or put the page in the trash, and the link stops working. Publishing it again makes a new link.
   - Your organisation can turn this off, and pages in an interview's room can't be published.
+- **Design** turns what you draw into code. Select a frame or a few shapes, then choose **Turn into code with the AI** at the bottom of the properties. Pick React with Tailwind, or HTML and CSS.
+  - The code comes beside the picture of your design. Change it, or say what to change and press **Try again**, then **Save as a file**.
+  - A web page has a preview, without its scripts. For React, save it and open it in your app.
+  - If a design is too big for the AI, select a part of it. For the exact positions without the AI, use **Copy as HTML and CSS** on a frame.
 - **Tasks** turns the code's TODO and FIXME comments into cards on a board.
 - **Tours** walks someone new through the code, one stop at a time, with your notes. Each person plays it at their own pace.
 - **API** sends requests to your server in the room (`http://localhost:3000/…`) or on the internet. It runs small scripts before and after a request (`pm.sendRequest` in one fetches a token first, say, and the console lists what it sent), keeps cookies, and imports from cURL, OpenAPI and Postman.

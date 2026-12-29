@@ -223,6 +223,7 @@ const SUITES = [
     "canvas",
     "canvas-groups",
     "canvas-styles",
+    "design-to-code",
     "preview",
     "room-browser",
     "room-welcome",

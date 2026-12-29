@@ -2516,7 +2516,16 @@ The **Design** tool. Tests:
   - ✅ generated CSS for a shape, a frame as HTML and CSS
   - ✅ the export dialog: PNG, JPEG, SVG and PDF, with a page per frame
   - ✅ the eraser (E) for pen strokes and shapes
-  - ⬜ "turn this frame into code" with the AI
+  - ✅ **Turn into code with the AI** (2026-12-28):
+    - **What:** select a frame, a component or a few shapes, then **Turn into code with the AI** in Properties. It writes a React component with Tailwind or one HTML page, whichever the room's files suggest. The code arrives as it's written, beside the design's picture. Change it by hand, or say what to change and try again; an error or Stop keeps what was there. **Save as a file** picks a free name (`src/LoginScreen.jsx`, `login-screen-2.html`), opens it, and can be undone. Viewers can copy the code but not save it.
+    - **What the AI is given:** an outline, one line a shape: size, place, fill, type, radius, layout, shared styles by name, and each component once with what its instances change. Pictures are a name and a size. A design that's too big says by how much, from what the room's model takes.
+    - **Text in a design is data:** the outline goes in a marked section like any file, so the server looks for orders to an AI in it and hides keys. The dialog points out orders in the design, and scripts and unknown addresses in the code.
+    - **The preview** is for HTML only: a frame with an empty `sandbox` and a policy that allows no script and no network, with what loads or runs taken out first. React isn't previewed, as that would mean running it; the dialog says so, and what else isn't exact.
+    - **On a phone:** the design canvas had no room at 390px. Its side panels now start closed and open one at a time, and the tools' header takes as many lines as it needs (Whiteboard and Diagrams too).
+    - **Viewers** can now use Copy CSS and Copy as HTML and CSS.
+    - **Where:** `apps/web/components/room/tools/design/to-code/`, `canvas/properties.tsx`, `canvas/chrome.tsx`, `design/design-editor.tsx`, `ai/ask-once.ts`. No API change: it uses the assistant's mode.
+    - **Tests:** `to-code/*.test.ts` 31/31, `apps/web/test/design-to-code.e2e.mjs` 44/44 (two people, the model stood in for), and `canvas`, `canvas-groups`, `canvas-styles`, `ai-diagram` and `diagrams` again.
+    - **Not tried yet:** what a real model writes.
 - ⬜ **Comments** pinned on the canvas.
 
 ### Diagrams (draw.io) ✅
