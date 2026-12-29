@@ -80,7 +80,9 @@ function javascript(folder: Folder): Found | null {
   const json = parse(folder.read("package.json"));
   const dependencies = { ...textMap(json.dependencies), ...textMap(json.devDependencies) };
   const scripts = textMap(json.scripts);
-  const script = ["dev", "develop", "start:dev", "serve", "start"].find((name) => typeof scripts[name] === "string");
+  // A phone app's "start" waits for a phone, which can't reach the room. Its "web" is the one the preview shows, once it has what that needs.
+  const forWeb = Object.hasOwn(dependencies, "expo") && Object.hasOwn(dependencies, "react-native-web") ? ["web"] : [];
+  const script = [...forWeb, "dev", "develop", "start:dev", "serve", "start"].find((name) => typeof scripts[name] === "string");
   const framework = JS.find(([dependency]) => Object.hasOwn(dependencies, dependency));
   const entry = [typeof json.main === "string" ? json.main : "", "server.js", "index.js", "app.js", "src/index.js", "src/server.js"].find((name) => name && folder.has(name));
   if (!script && !entry) return null;

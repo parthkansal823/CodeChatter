@@ -31,6 +31,7 @@ const SUITES = [
     ["sandbox-size-runner", "size"],
     // Without ANDROID_LICENCE it stops before the licence is accepted, and builds nothing: accepting it is for a person.
     ["android-runner", "android"],
+    ["react-native", "react-native"],
     ["judge", "judge"],
     ["judge-isolated", "judge-isolated"],
     ["when-broke-runner", "when-broke"],

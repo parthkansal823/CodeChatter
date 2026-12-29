@@ -15,7 +15,7 @@ const RUNNER = process.env.RUNNER_URL ?? "http://127.0.0.1:4200";
 const COLLAB = process.env.COLLAB_INTERNAL_URL ?? "ws://127.0.0.1:4100";
 const SECRET = process.env.SERVICE_SECRET;
 if (!SECRET) throw new Error("SERVICE_SECRET missing (run with --env-file=../../.env)");
-const VERSION = "9.6.0";
+const VERSION = "9.8.2"; // Not one that a template uses: a server that keeps those ready has their Gradle already.
 const PROJECT = {
   "settings.gradle.kts": 'rootProject.name = "hello"\n',
   "build.gradle.kts": 'plugins {\n    kotlin("jvm") version "2.3.0"\n    application\n}\nrepositories { mavenCentral() }\ndependencies { testImplementation(kotlin("test")) }\napplication { mainClass = "MainKt" }\ntasks.test { useJUnitPlatform() }\n',
@@ -116,7 +116,7 @@ echo "none $(curl -s -m 20 -w ' %{http_code}' "$P/gradle/gradle-9.99.9-bin.zip")
 
   const wrong = await sh(`rm -rf /tmp/wrong && cp -r . /tmp/wrong && cd /tmp/wrong && rm -rf ~/.gradle/wrapper && echo distributionSha256Sum=${"0".repeat(64)} >> gradle/wrapper/gradle-wrapper.properties && gradle --version`);
   record("notADifferentFile", wrong.code === 1 && /isn't what gradle-wrapper\.properties says it should be/.test(wrong.output), wrong.output);
-  const old = await sh("cd /tmp/wrong && sed -i 's/gradle-9.6.0/gradle-7.6.4/; /Sha256/d' gradle/wrapper/gradle-wrapper.properties && gradle --version; sed -i 's#https.*#https\\://mirror.example/gradle-9.6.0-bin.zip#' gradle/wrapper/gradle-wrapper.properties; gradle --version");
+  const old = await sh(`cd /tmp/wrong && sed -i 's/gradle-${VERSION}/gradle-7.6.4/; /Sha256/d' gradle/wrapper/gradle-wrapper.properties && gradle --version; sed -i 's#https.*#https\\\\://mirror.example/gradle-9.6.0-bin.zip#' gradle/wrapper/gradle-wrapper.properties; gradle --version`);
   record("saysWhenItCantRun", /Gradle 7\.6\.4 doesn't run on Java 21/.test(old.output) && /comes from https:\/\/mirror\.example/.test(old.output), old.output);
 
   // A server's usual room has 768 MB and one processor (SANDBOX_MEMORY_MB, SANDBOX_CPUS), whatever this one has: the same build from nothing in a

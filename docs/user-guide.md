@@ -5,7 +5,7 @@ A room is a project that several people work in at once: the same files, a compu
 ## Start a room
 
 1. Open the dashboard and choose **New room**.
-2. Start from a template, a GitHub repository, or an empty room. A framework template (React, Vue, Svelte, Next.js, FastAPI, Django, Spring Boot and more) comes ready to start. Three start as [an AI project](#build-an-ai-app).
+2. Start from a template, a GitHub repository, or an empty room. A framework template (React, Vue, Svelte, Next.js, FastAPI, Django, Spring Boot and more) comes ready to start, and so do [phone apps](#phone-apps) in Kotlin and React Native. Three start as [an AI project](#build-an-ai-app).
 3. The room opens. What you type is saved as you type; there's no Save to remember.
 
 ## Your company's organisation
@@ -92,6 +92,8 @@ A room has no internet. When you need to install something, the room's owner ope
 
 **Gradle projects** (Java, Kotlin): type `gradle build` or `gradle test` in a terminal. The room gets the version the project asks for, once, and runs it with settings that fit the room's memory. After that, `./gradlew` works too.
 
+### Phone apps
+
 **Android apps:** start from the **Android app** template, or open a project of your own. Android's tools are Google's, and Google asks that a person accepts their licence first:
 
 1. In the **Dev server** tab (or **Ports**), the room's owner presses **Read the licence** and, if they agree, **I accept the licence**. That's once for each room. It needs package installs on, which the same window offers.
@@ -110,6 +112,8 @@ Interviews and demo rooms have no such links, nor do organisations that don't al
 The first build of a room downloads Google's SDK, and turns the app's libraries into a phone's format. The template's took two to three minutes with 1.5 GB of memory and one processor, on a server that keeps its libraries ready, and about 13 on one that doesn't. Your own libraries, or other versions of the template's, take their time once per room. After a small change a build takes a minute or two.
 
 A room needs at least 1.5 GB of memory for this; one with less says so at once. A room made from the template gets this server's larger size, if it has one. For any other room, its owner can pick **Large** under **Sandbox size** in the **Ports** tab. The sandbox restarts, and files are kept.
+
+**React Native apps:** the **React Native (Expo)** template is one app for Android, iPhone and the web. **Start** shows its web version in the preview, which updates as you type. For the app itself, type `npm run apk` in a terminal: it's built and listed as above, once the licence is accepted. The room needs 2 GB of memory (**Sandbox size**, in **Ports**). The first build can take twenty minutes, later ones two or three. In a project of your own, the same is `npx expo prebuild --platform android`, then `gradle assembleRelease` in its `android` folder. An iPhone app needs a Mac: download the files, and run `npx expo run:ios` there.
 
 ### Databases
 

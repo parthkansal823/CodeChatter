@@ -40,6 +40,10 @@ const IGNORED_DIRS = new Set([
   ".stack-work",
   "nimcache",
   ".bsp",
+  // An Android build's C++ and Kotlin parts, and what Expo notes about its last start.
+  ".cxx",
+  ".kotlin",
+  ".expo",
   // Composer's packages (and Go's, vendored).
   "vendor",
 ]);

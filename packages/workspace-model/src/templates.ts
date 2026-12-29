@@ -1,10 +1,12 @@
 /**
  * Starter files for each room template. Written for v2 (informed by v1's
  * templates in server/database.py), kept small: enough to run and to show
- * what the template is for, nothing to delete first. The AI ones are in ai-templates.ts, and Android's in android-template.ts.
+ * what the template is for, nothing to delete first. The AI ones are in ai-templates.ts, and the phone apps in
+ * android-template.ts and expo-template.ts.
  */
 import { AI_TEMPLATES } from "./ai-templates.js";
 import { ANDROID_TEMPLATES } from "./android-template.js";
+import { EXPO_TEMPLATES } from "./expo-template.js";
 import { lines, type TemplateFile } from "./template-lines.js";
 
 export type { TemplateFile };
@@ -39,7 +41,8 @@ export type TemplateId =
   | "spring-boot"
   | "laravel"
   | keyof typeof AI_TEMPLATES
-  | keyof typeof ANDROID_TEMPLATES;
+  | keyof typeof ANDROID_TEMPLATES
+  | keyof typeof EXPO_TEMPLATES;
 
 const RESEARCH_NOTEBOOK = JSON.stringify(
   {
@@ -60,6 +63,7 @@ const RESEARCH_NOTEBOOK = JSON.stringify(
 export const TEMPLATE_FILES: Record<TemplateId, TemplateFile[]> = {
   ...AI_TEMPLATES,
   ...ANDROID_TEMPLATES,
+  ...EXPO_TEMPLATES,
   blank: [
     {
       path: "README.md",

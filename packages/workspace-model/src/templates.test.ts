@@ -1,4 +1,4 @@
-/** The templates hold together: files that can be made, settings that can be read, and the AI agent's own tests. */
+/** The templates hold together: files that can be made, settings that can be read, and the tests that the AI agent and the React Native app come with. */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +23,7 @@ test.each(ids)("%s can be made into a room", (id) => {
 });
 
 test("a README names only files its template has", () => {
-  for (const id of ["docs-chat", "ai-agent", "mcp-server", "android"] as const) {
+  for (const id of ["docs-chat", "ai-agent", "mcp-server", "android", "expo"] as const) {
     const files = templateFiles(id);
     const readme = files.find(({ path }) => path === "README.md")!.content;
     const table = readme.split("\n").filter((line) => line.startsWith("| `"));
@@ -34,15 +34,15 @@ test("a README names only files its template has", () => {
   }
 });
 
-test("the AI agent's own tests pass", () => {
-  const folder = mkdtempSync(join(tmpdir(), "ai-agent-"));
+test.each([["ai-agent", 7], ["expo", 4]] as const)("%s's own tests pass", (id, passing) => {
+  const folder = mkdtempSync(join(tmpdir(), `${id}-`));
   try {
-    for (const { path, content } of templateFiles("ai-agent")) {
+    for (const { path, content } of templateFiles(id)) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), content);
     }
     const said = execFileSync(process.execPath, ["--test", "--test-reporter=tap"], { cwd: folder, encoding: "utf8" });
-    expect(said).toMatch(/^# pass 7$/m);
+    expect(said).toMatch(new RegExp(`^# pass ${passing}$`, "m"));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

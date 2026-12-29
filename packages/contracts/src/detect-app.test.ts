@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ANDROID_MEMORY_MB, androidMemory, REACT_NATIVE_MEMORY_MB } from "./android.js";
 import { detectApps, portIn } from "./detect-app.js";
 import { RoomConfig } from "./room-config.js";
 
@@ -15,6 +16,13 @@ describe("detectApps", () => {
     expect(one({ "package.json": pkg({ scripts: { start: "node a.js" }, dependencies: { express: "5" } }) })?.config).toEqual({ install: "npm install", installed: "node_modules", dev: "npm run start" });
     expect(one({ "package.json": pkg({ main: "server.js" }), "server.js": "" })?.config).toEqual({ dev: "node --watch server.js" });
     expect(one({ "package.json": pkg({ scripts: { dev: "bun --hot index.ts" } }) })?.config.tools).toEqual(["bun"]);
+  });
+
+  it("shows an Expo app's web version, once it has what that needs", () => {
+    const scripts = { start: "expo start", android: "expo start --android", web: "expo start --web" };
+    expect(one({ "package.json": pkg({ scripts, dependencies: { expo: "58", "react-native-web": "0.21" } }) })).toMatchObject({ name: "Expo", config: { dev: "npm run web", port: 8081 } });
+    expect(one({ "package.json": pkg({ scripts, dependencies: { expo: "58" } }) })?.config.dev).toBe("npm run start");
+    expect(one({ "package.json": pkg({ scripts: { web: "node web.js", dev: "vite" }, dependencies: { vite: "7" } }) })?.config.dev).toBe("npm run dev");
   });
 
   it("reads Python's from the code, wherever its entry is", () => {
@@ -36,6 +44,15 @@ describe("detectApps", () => {
     // A server with its phone app beside it: two projects, each built its own way.
     const both = { "build.gradle.kts": 'id("org.springframework.boot")', "settings.gradle.kts": "", "phone/settings.gradle.kts": "", "phone/build.gradle.kts": 'id("com.android.application")' };
     expect(project(both).map((app) => [app.name, app.folder])).toEqual([["Spring Boot", ""], ["Android", "phone"]]);
+  });
+
+  it("knows how much memory building an Android project takes", () => {
+    const needs = (files: Record<string, string>) => androidMemory({ paths: Object.keys(files), read: (path) => files[path] ?? "" });
+    const android = { "android/build.gradle": "classpath('com.android.tools.build:gradle')" };
+    expect(needs(android)).toBe(ANDROID_MEMORY_MB);
+    expect(needs({ ...android, "package.json": pkg({ dependencies: { "react-native": "0.88.2" } }) })).toBe(REACT_NATIVE_MEMORY_MB);
+    // Expo makes the android folder when it's asked for an app, and until then nothing here is Android's.
+    expect(needs({ "package.json": pkg({ dependencies: { "react-native": "0.88.2" } }) })).toBe(0);
   });
 
   it("starts a Gradle project with the room's own gradle, in the folder its program is in", () => {

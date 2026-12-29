@@ -1,7 +1,7 @@
 /** The Android SDK in a room with an Android project: its licence, which the room's owner reads and accepts here before Google's SDK is downloaded, the parts builds have got since, and whether the room is large enough to build in. */
 "use client";
 
-import { ANDROID_MEMORY_MB, hasAndroid, type AndroidLicence, type AndroidStatus, type SandboxStatus } from "@codechatter/contracts";
+import { androidMemory, type AndroidLicence, type AndroidStatus, type SandboxStatus } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, FileText, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
 /** The licence's part and the apps that were built. `untilAccepted` is for where the licence is only in the way once it's accepted. */
 export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolean; untilAccepted?: boolean }) {
   const { room, doc, can } = useRoom();
-  const android = useProjectFiles(doc, hasAndroid);
+  const needs = useProjectFiles(doc, androidMemory);
+  const android = needs > 0;
   const [reading, setReading] = useState(false);
   const status = useQuery({
     queryKey: ["android", room.id],
@@ -34,7 +35,7 @@ export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolea
   const built = <AndroidApps apps={apps} />;
   const size = sandbox.data?.size;
   const memory = size ? (size.choice === "large" && size.large ? size.large : size.usual).memoryMb : null;
-  const small = memory !== null && memory < ANDROID_MEMORY_MB;
+  const small = memory !== null && memory < needs;
   if (accepted && untilAccepted && !small) return built;
   const owner = can("sandbox.network");
   return (
@@ -68,8 +69,8 @@ export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolea
         </div>
         {small && (
           <Banner kind="warning" title="This room is too small to build an Android app" className="mt-2">
-            It has {memory} MB of memory, and a build needs 1.5 GB.{" "}
-            {!size?.large || size.large.memoryMb < ANDROID_MEMORY_MB
+            It has {memory} MB of memory, and a build needs {Math.ceil(needs / 500) / 2} GB.{" "}
+            {!size?.large || size.large.memoryMb < needs
               ? "Whoever runs this server sets how much rooms get."
               : can("room.manage")
                 ? "Pick Large under Sandbox size, in the Ports tab."

@@ -30,6 +30,7 @@ const CASES = [
   { id: "gin", name: "Gin (Go)", port: 8080, heading: "Hello from Gin", cold: true },
   { id: "axum", name: "Axum (Rust)", port: 3000, heading: "Hello from Axum", cold: true },
   { id: "spring-boot", name: "Spring Boot", port: 8080, heading: "Hello from Spring Boot", cold: true },
+  { id: "expo", name: "React Native (Expo)", port: 8081, heading: "Packing list", text: "2 of 3 left to pack" },
   { id: "laravel", name: "Laravel", port: 8000, heading: "Hello from Laravel" },
   { id: "express-postgres", name: "Express and PostgreSQL", port: 3000, heading: "Hello from Express and PostgreSQL", text: "0 notes" },
   { id: "fastapi", name: "FastAPI", port: 8000, text: "Hello from FastAPI" },

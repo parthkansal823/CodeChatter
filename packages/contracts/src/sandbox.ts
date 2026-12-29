@@ -103,6 +103,8 @@ export const PACKAGE_REGISTRIES = [
   { name: "crates.io", hosts: ["index.crates.io", "static.crates.io", "crates.io"] },
   { name: "RubyGems", hosts: ["rubygems.org", "index.rubygems.org"] },
   { name: "Maven Central", hosts: ["repo.maven.apache.org", "repo1.maven.org", "repo.clojars.org"] },
+  // Maven Central sends requests for React Native's Android libraries on to here: a mirror of those and nothing else, that takes no uploads.
+  { name: "React Native", hosts: ["repo.reactnative.dev"] },
   // Gradle's own releases aren't here: the proxy fetches those itself, as they're on GitHub (sandbox/agent/src/gradle.ts).
   { name: "Gradle plugins", hosts: ["plugins.gradle.org", "plugins-artifacts.gradle.org"] },
   // Android's libraries and build tools (Gradle's google() repository), and the Android SDK's own parts.

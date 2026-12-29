@@ -227,6 +227,13 @@ export const TEMPLATES: Array<{ id: TemplateId; name: string; description: strin
     tone: "green",
   },
   {
+    id: "expo",
+    name: "React Native (Expo)",
+    description: "One app for Android, iPhone and the web: Start, then the preview updates as you type.",
+    icon: Smartphone,
+    tone: "blue",
+  },
+  {
     id: "dsa",
     name: "DSA practice",
     description: "A problem, starter code in your language and tests.",

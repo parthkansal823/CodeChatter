@@ -92,7 +92,7 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 | `SANDBOX_MEMORY_MB` | 768 | Memory for each room. |
 | `SANDBOX_CPUS` | 1 | Processors for each room. |
 | `SANDBOX_PIDS` | 256 | Processes for each room. |
-| `SANDBOX_LARGE_MEMORY_MB` | empty | Memory for a larger size, which a room's owner can pick in the Ports tab. Building Android apps takes 1536 or more. Empty: every room is the usual size. |
+| `SANDBOX_LARGE_MEMORY_MB` | empty | Memory for a larger size, which a room's owner can pick in the Ports tab. Building Android apps takes 1536 or more, and React Native ones 2048. Empty: every room is the usual size. |
 | `SANDBOX_LARGE_CPUS` | as `SANDBOX_CPUS` | Processors for the larger size. |
 | `SANDBOX_LARGE_PIDS` | 512 | Processes for the larger size. |
 | `SANDBOX_STORAGE_GB` | 5 | The size of each of a room's two volumes: its files, and its home folder with what it installs. On Docker they share twice this, and a room over it stops until it's cleaned up. |

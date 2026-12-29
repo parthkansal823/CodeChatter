@@ -12,12 +12,15 @@
   libraries, and what a build made of them. An Android app's first build is minutes then, not a quarter of an hour.
 - An Android project needs Android's SDK, and somebody to accept its licence before it's downloaded: the room's owner does, in the Ports panel
   (sandbox/image/android.py). After that Android's own Gradle plugin gets the parts the project asks for.
+- A React Native app's Android side builds with one Java alone, not the room's. That one is added to the room's tools the first time.
 """
 import fcntl
 import hashlib
 import os
+import random
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import urllib.error
@@ -43,7 +46,13 @@ INSIDE = [
     "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
 ]
 USER_HOME = os.environ.get("GRADLE_USER_HOME") or os.path.join(os.path.expanduser("~"), ".gradle")
+# MB. React Native's bundler and the C++ compiler run beside Gradle. 2 GB did it, in twelve minutes.
+REACT_NATIVE_NEEDS = 1900
 ANDROID = re.compile(r"\bcom\.android\.(?:application|library|test|dynamic-feature|kotlin\.multiplatform\.library|tools\.build:gradle)\b")
+# Where React Native's Gradle plugin says which Java it's built with, from the folder that has node_modules.
+REACT_NATIVE = os.path.join("node_modules", "@react-native", "gradle-plugin", "settings-plugin", "build.gradle.kts")
+# How a project says that some of it is C or C++, which Android's tools compile with CMake or ndk-build.
+NATIVE = re.compile(r"\bexternalNativeBuild\b")
 BUILD_FILES = ("settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", os.path.join("gradle", "libs.versions.toml"))
 
 
@@ -101,8 +110,8 @@ def top_of(folder):
     return at
 
 
-def is_android(top):
-    """Whether the project, or one of the folders right in it, is built with Android's plugin. A folder with settings of its own is another project."""
+def names(top, pattern):
+    """Whether a build file of the project, or of one of the folders right in it, has this in it. A folder with settings of its own is another project."""
     with os.scandir(top) as inside:
         folders = [top, *sorted(each.path for each in inside if each.is_dir() and not each.name.startswith("."))[:50]]
     for folder in folders:
@@ -111,11 +120,16 @@ def is_android(top):
         for name in BUILD_FILES:
             try:
                 with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as opened:
-                    if ANDROID.search(opened.read(262144)):
+                    if pattern.search(opened.read(262144)):
                         return True
             except OSError:
                 continue
     return False
+
+
+def is_android(top):
+    """Whether the project is built with Android's plugin."""
+    return names(top, ANDROID)
 
 
 def android_sdk(top):
@@ -278,24 +292,40 @@ def room_size():
     return memory, cpus
 
 
-def java_options(memory, java=21):
+def java_options(memory, java=21, company=False):
     """
     One Java for all of it: half the room for the build's own data, and the rest for its classes, its tests' Java and the room. A room with the
     usual 768 MB needs more care: only Java's quick compiler (the thorough one takes 100 MB or so, and pays off in builds longer than a room's),
     and memory given back when it's free. Without the first, a Kotlin project's first build there was ended for taking too much.
+    With company, which is React Native's bundler and the C++ compiler, it leaves more to them: a 2 GB room ran out without.
     """
     small = memory < 1536
-    heap = max(256, min(4096, memory * 2 // 5 if small else memory // 2))
+    heap = max(256, min(4096, memory * 3 // 8 if company else memory * 2 // 5 if small else memory // 2))
+    careful = memory < (3072 if company else 2048)
     return [
         "-Xms64m",
         f"-Xmx{heap}m",
         f"-XX:MaxMetaspaceSize={max(384, min(1024, memory // 2))}m",
-        *(["-XX:+UseSerialGC"] if memory < 2048 else []),
-        *(["-XX:TieredStopAtLevel=1", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25"] if small else []),
+        *(["-XX:+UseSerialGC"] if careful else []),
+        *(["-XX:TieredStopAtLevel=1"] if small else []),
+        *(["-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25"] if small or (company and careful) else []),
         "-Dfile.encoding=UTF-8",
         # Java 8 has nothing to open, and stops at being asked.
         *(INSIDE if java >= 9 else []),
     ]
+
+
+def keep_to(cpus):
+    """
+    Everything started from here sees as many processors as the room has. The C++ compiler's own tool counts the whole server's and starts one
+    compiler for each: 26 of them in a 2 GB room got nowhere. Which ones is chance, so that rooms spread out over the server.
+    """
+    try:
+        there = sorted(os.sched_getaffinity(0))
+        if cpus < len(there):
+            os.sched_setaffinity(0, random.sample(there, cpus))
+    except (AttributeError, OSError):
+        pass  # Slower, then, and it needs a larger room.
 
 
 def names_caching(top):
@@ -307,7 +337,7 @@ def names_caching(top):
         return False
 
 
-def settings(memory, cpus, javas, java=21, caching=False):
+def settings(memory, cpus, javas, java=21, caching=False, company=False):
     """The same options as the first Java's, to the letter: where they differ, Gradle starts another for the build."""
     lines = [
         OURS,
@@ -315,7 +345,7 @@ def settings(memory, cpus, javas, java=21, caching=False):
         *(f"systemProp.{kind}.{name}={value}" for kind in ("https", "http") for name, value in (("proxyHost", "127.0.0.1"), ("proxyPort", "3128"))),
         "systemProp.http.nonProxyHosts=localhost|127.*|[::1]",
         f"# Sized to this room: {memory} MB and {cpus} processor{'' if cpus == 1 else 's'}.",
-        f"org.gradle.jvmargs={' '.join(java_options(memory, java))}",
+        f"org.gradle.jvmargs={' '.join(java_options(memory, java, company))}",
         f"org.gradle.workers.max={max(1, min(cpus, memory // 1024))}",
         "org.gradle.daemon=false",
         "org.gradle.vfs.watch=false",
@@ -355,13 +385,45 @@ def java_version(folder):
 
 
 def javas():
-    """The Javas there are, the one to use first: the person's JAVA_HOME, the room's own, and one from room.json's tools."""
+    """The Javas there are, the one to use first: the person's JAVA_HOME, the one on the PATH, one from room.json's tools, and the image's."""
     found = [os.environ.get("JAVA_HOME")]
     program = shutil.which("javac") or shutil.which("java")
     if program:
         found.append(os.path.dirname(os.path.dirname(os.path.realpath(program))))
     found.append(os.path.expanduser("~/.cc-tools/envs/openjdk/lib/jvm"))
+    # One from the tools comes first on the PATH, and hides the image's.
+    image = shutil.which("javac", path="/usr/local/bin:/usr/bin:/bin")
+    if image:
+        found.append(os.path.dirname(os.path.dirname(os.path.realpath(image))))
     return [folder for at, folder in enumerate(found) if folder and folder not in found[:at] and java_version(folder)]
+
+
+def react_native_java(top):
+    """The one Java that a React Native app's build asks for, by its number, or None when the project isn't one's Android side."""
+    at = top
+    while not os.path.isfile(os.path.join(at, REACT_NATIVE)):
+        at, below = os.path.dirname(at), at
+        if at == below:
+            return None
+    with open(os.path.join(at, REACT_NATIVE), encoding="utf-8", errors="replace") as opened:
+        found = re.search(r"jvmToolchain\((\d{1,3})\)", opened.read(262144))
+    return int(found[1]) if found else None
+
+
+def with_java(asked, folders):
+    """The Javas there are, once the one that's asked for is among them. Gradle would look for it itself, at an address that rooms can't reach."""
+    if asked not in map(java_version, folders):
+        folders = add_java(asked)
+    # Gradle itself stays with the room's own Java, before and after: another one would make it start over.
+    return sorted(folders, key=lambda folder: java_version(folder) == asked)
+
+
+def add_java(asked):
+    """The Javas there are, with this one, from conda-forge."""
+    say(f"React Native builds with Java {asked}, which this room doesn't have yet.")
+    if subprocess.run(["cc-tool", "add", f"openjdk={asked}"], stdin=subprocess.DEVNULL, check=False).returncode != 0:
+        raise Trouble(f"This build needs Java {asked}. Once downloads work, run this again.")
+    return javas()
 
 
 def java_for(gradle, folders):
@@ -385,17 +447,23 @@ def main(arguments):
     link, file, version, checksum = wanted(wrapper_of(folder))
     memory, cpus = room_size()
     top = top_of(folder)
-    android = {}
+    android, asked = {}, None
     if is_android(top):
-        if memory < ANDROID_NEEDS:
-            raise Trouble(f"This room has {memory} MB of memory, and building an Android app takes at least 1.5 GB.\nIts owner can pick a larger size in the Ports tab, if this server has one. Whoever runs the server sets that (SANDBOX_LARGE_MEMORY_MB).")
+        asked = react_native_java(top)
+        if memory < (REACT_NATIVE_NEEDS if asked else ANDROID_NEEDS):
+            raise Trouble(f"This room has {memory} MB of memory, and building {'a React Native app takes at least 2 GB' if asked else 'an Android app takes at least 1.5 GB'}.\nIts owner can pick a larger size in the Ports tab, if this server has one. Whoever runs the server sets that (SANDBOX_LARGE_MEMORY_MB).")
         android = {"ANDROID_HOME": android_sdk(top)}
     folders = javas()
+    if asked:
+        folders = with_java(asked, folders)
+    company = bool(asked) or (bool(android) and names(top, NATIVE))
+    if company:
+        keep_to(cpus)
     java = java_for(version, folders)
     inside = get(link, file, checksum)
     # Turning an app's libraries into a phone's format is most of its first build, and the build cache is where that's kept ready.
     caching = bool(android) and not names_caching(top)
-    write_settings(settings(memory, cpus, folders, java_version(java), caching))
+    write_settings(settings(memory, cpus, folders, java_version(java), caching, company))
     ready = {}
     if tuple(int(part) for part in re.match(r"(\d+)\.(\d+)", version).groups()) >= WARM_SINCE:
         if os.path.isdir(os.path.join(WARM, "modules", "modules-2")):
@@ -403,7 +471,7 @@ def main(arguments):
         if caching:
             builds_kept_ready()
     proxy = "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128"
-    options = " ".join([proxy, *java_options(memory, java_version(java)), os.environ.get("GRADLE_OPTS", "")]).strip()
+    options = " ".join([proxy, *java_options(memory, java_version(java), company), os.environ.get("GRADLE_OPTS", "")]).strip()
     os.execve(os.path.join(inside, "bin", "gradle"), ["gradle", *arguments], {"MALLOC_ARENA_MAX": "2", **ready, **os.environ, **android, "JAVA_HOME": java, "GRADLE_OPTS": options})
 
 

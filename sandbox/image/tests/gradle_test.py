@@ -240,6 +240,58 @@ class Android(unittest.TestCase):
         self.write("local.properties", f"sdk.dir={self.place.name}\n")
         self.assertEqual(gradle.android_sdk(self.top), self.place.name)
 
+    def test_react_native_says_which_java_it_builds_with(self):
+        self.write("android/settings.gradle", "")
+        android = os.path.join(self.top, "android")
+        self.assertIsNone(gradle.react_native_java(android))
+        self.write("node_modules/@react-native/gradle-plugin/settings-plugin/build.gradle.kts", "group = 1\nkotlin { jvmToolchain(17) }\n")
+        self.assertEqual(gradle.react_native_java(android), 17)
+        # In a repository of several apps, node_modules is further up.
+        self.assertEqual(gradle.react_native_java(os.path.join(self.top, "apps", "phone", "android")), 17)
+
+    def test_react_native_takes_a_larger_room_and_leaves_more_of_it(self):
+        self.write("settings.gradle", "")
+        self.write("build.gradle", "classpath('com.android.tools.build:gradle')")
+        self.write("node_modules/@react-native/gradle-plugin/settings-plugin/build.gradle.kts", "kotlin { jvmToolchain(17) }")
+        with mock.patch.object(gradle, "room_size", lambda: (1536, 1)), self.assertRaisesRegex(gradle.Trouble, "building a React Native app takes at least 2 GB"):
+            gradle.main(["-p", self.top, "assembleRelease"])
+        alone, beside = gradle.java_options(2048), gradle.java_options(2048, company=True)
+        self.assertIn("-Xmx1024m", alone)
+        self.assertNotIn("-XX:+UseSerialGC", alone)
+        self.assertIn("-Xmx768m", beside)
+        self.assertIn("-XX:+UseSerialGC", beside)
+        self.assertNotIn("-XX:TieredStopAtLevel=1", beside)
+
+    def test_that_java_is_added_once(self):
+        had = {"room": 21}
+        def add(command, **_):
+            had["added"] = int(command[2].removeprefix("openjdk="))
+            return mock.Mock(returncode=0)
+        with mock.patch.object(gradle, "java_version", had.get), mock.patch.object(gradle, "javas", lambda: list(had)), mock.patch.object(gradle.subprocess, "run", side_effect=add) as ran:
+            self.assertEqual(gradle.with_java(17, ["room"]), ["room", "added"])
+            # Once it's there it's the first one on the PATH, and Gradle still runs in the room's.
+            self.assertEqual(gradle.with_java(17, ["added", "room"]), ["room", "added"])
+            self.assertEqual(ran.call_count, 1)
+        with mock.patch.object(gradle.subprocess, "run", return_value=mock.Mock(returncode=1)), self.assertRaisesRegex(gradle.Trouble, "needs Java 17"):
+            gradle.with_java(17, [])
+
+    def test_c_plus_plus_is_known_by_what_builds_it(self):
+        self.write("settings.gradle.kts", "")
+        self.write("app/build.gradle.kts", 'plugins { id("com.android.application") }')
+        self.assertFalse(gradle.names(self.top, gradle.NATIVE))
+        self.write("app/build.gradle.kts", 'plugins { id("com.android.application") }\nandroid { externalNativeBuild { cmake { path = file("CMakeLists.txt") } } }')
+        self.assertTrue(gradle.names(self.top, gradle.NATIVE))
+
+    def test_no_more_compilers_than_the_room_has_processors(self):
+        kept = []
+        with mock.patch.object(gradle.os, "sched_getaffinity", lambda _: set(range(22)), create=True), mock.patch.object(gradle.os, "sched_setaffinity", lambda _, to: kept.append(to), create=True):
+            gradle.keep_to(2)
+            gradle.keep_to(22)
+            self.assertEqual([len(set(to)) for to in kept], [2])
+            self.assertTrue(set(kept[0]) <= set(range(22)))
+        with mock.patch.object(gradle.os, "sched_getaffinity", side_effect=OSError, create=True):
+            gradle.keep_to(2)
+
 
 class KeptReady(unittest.TestCase):
     """What the server keeps ready for every room (pnpm sandbox:warm)."""
