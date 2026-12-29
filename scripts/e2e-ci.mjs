@@ -117,6 +117,7 @@ const SUITES = [
     ["person-status", "person-status"],
     ["api-source-control", "source-control"],
     ["api-interview-ai-review", "interview-ai-review"],
+    ["api-interview-access", "interview-access"],
     ["api-assessment-reminders", "assessment-reminders"],
     ["api-admin", "admin"],
     ["api-prompts", "prompts"],

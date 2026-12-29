@@ -13,6 +13,7 @@ import { SecretBox } from "../vault/secret-box.js";
 import { privateHosts } from "../ai/internet-fetch.js";
 import { loadEnv, type Env } from "../config/env.js";
 import { AuthEvents } from "../auth/auth-events.js";
+import { InvitationLimit } from "../mail/invitation-limit.js";
 import { MailService } from "../mail/mail.service.js";
 import { ServerHealthService } from "../metrics/server-health.service.js";
 import { PreviewHosts } from "../preview/preview-proxy.js";
@@ -35,6 +36,7 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
       useFactory: (env: Env) => new Redis(env.VALKEY_URL, { maxRetriesPerRequest: 3 }),
     },
     MailService,
+    InvitationLimit,
     ServerHealthService,
     AuthEvents,
     { provide: PREVIEW_HOSTS, inject: [ENV], useFactory: (env: Env) => new PreviewHosts(env.PREVIEW_ORIGIN) },
@@ -55,8 +57,8 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
     },
     {
       provide: AUTH,
-      inject: [ENV, DB, VALKEY, MailService, ORIGINS, SecretBox, AuthEvents],
-      useFactory: (env: Env, db: DbHandle, redis: Redis, mail: MailService, origins: OriginPolicy, secrets: SecretBox, events: AuthEvents): Auth =>
+      inject: [ENV, DB, VALKEY, MailService, ORIGINS, SecretBox, AuthEvents, InvitationLimit],
+      useFactory: (env: Env, db: DbHandle, redis: Redis, mail: MailService, origins: OriginPolicy, secrets: SecretBox, events: AuthEvents, invitations: InvitationLimit): Auth =>
         createAuth({
           db: db.db,
           redis,
@@ -70,6 +72,7 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
           onLeft: (left) => events.left(left),
           onMemberRemoved: (input) => events.removed(input),
           onAccount: (event) => events.account(event),
+          mayInvite: (person) => invitations.refusal(person),
           oauth: {
             ...(env.GOOGLE_CLIENT_ID && {
               google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
@@ -100,7 +103,7 @@ async function sessionEnded(redis: Redis, sessionId: string): Promise<void> {
         }),
     },
   ],
-  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, SCIM, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService, ServerHealthService, AuthEvents],
+  exports: [ENV, DB, SecretBox, ResealService, VALKEY, AUTH, SCIM, ORIGINS, PREVIEW_HOSTS, ROOM_FILES, MailService, InvitationLimit, ServerHealthService, AuthEvents],
 })
 export class InfraModule implements OnApplicationShutdown {
   constructor(

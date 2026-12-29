@@ -87,10 +87,16 @@ function setup() {
       return 1;
     }),
   };
+  // A few at a time, as Valkey does, with other keys left out of each answer.
+  const scan = vi.fn(async (cursor: string, _match: string, pattern: string) => {
+    const keys = [...values.keys()];
+    const from = Number(cursor);
+    return [from + 2 < keys.length ? String(from + 2) : "0", keys.slice(from, from + 2).filter((key) => key.startsWith(pattern.slice(0, -1)))];
+  });
   const reload = vi.fn(async (): Promise<ReminderAssessment | null> => assessment());
   const send = vi.fn(async () => {});
   const failed = vi.fn();
-  const instance = () => new AssessmentReminders(redis as never, { reload, send, failed });
+  const instance = () => new AssessmentReminders({ ...redis, scan } as never, { reload, send, failed });
   return { redis, values, reload, send, failed, instance };
 }
 
@@ -202,6 +208,24 @@ describe("AssessmentReminders", () => {
     await one.forget("assessment-1");
     expect(values.size).toBe(0);
     expect(await one.state("assessment-1")).toBeNull();
+  });
+
+  it("forgets the receipts of interviews that went with their room or organisation, and no others", async () => {
+    const { instance, values } = setup();
+    for (const id of ["here", "gone-1", "gone-2"]) values.set(assessmentReminderReceiptKey(id), "{}");
+    values.set(assessmentReminderKey("gone-1"), "{}");
+    values.set("something-else", "kept");
+    const asked: string[] = [];
+    const existing = async (ids: string[]) => {
+      asked.push(...ids);
+      return new Set(ids.filter((id) => id === "here"));
+    };
+    // What's deleted meanwhile can move the rest along: the next time round finds them.
+    while (await instance().forgetGone(existing));
+    expect([...values.keys()].sort()).toEqual([assessmentReminderReceiptKey("here"), "something-else"].sort());
+    expect(asked).not.toContain("something-else");
+    expect(await instance().forgetGone(async () => { throw new Error("The database is away"); }).catch(() => "kept")).toBe("kept");
+    expect(values.has(assessmentReminderReceiptKey("here"))).toBe(true);
   });
 
   it("keeps an accepted send suppressed if saving its receipt fails", async () => {

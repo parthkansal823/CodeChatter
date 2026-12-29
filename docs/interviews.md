@@ -155,7 +155,11 @@ The replay reads the room's edit log (`doc_updates`), which is only deleted with
 
 ## Who sees what
 
-An interview or a candidate's sitting: the people with the `interviewer` role in its room, and the organisation's owners and admins. An interviewer can bring a colleague in as a second interviewer. A batch's results: whoever made it, and the organisation's owners and admins. Deleting one (not while it's running) deletes its rooms, files, answers, runs, scorecards and replays.
+An interview or a candidate's sitting: the people with the `interviewer` role in its room, and the organisation's owners and admins. An interviewer can bring a colleague in as a second interviewer. A batch's results: whoever made it, while they're still in the organisation, and the organisation's owners and admins. Deleting one (not while it's running) deletes its rooms, files, answers, runs, scorecards and replays.
+
+A candidate's **History** starts when the interview does. What the interviewers wrote before that, and took out again, isn't in it.
+
+One person can send 1,000 invitations by email in a day. After that everything is still scheduled, with links to pass on by hand. Guests of the demo can't send any.
 
 **In the database** the questions, right answers, hidden tests, candidates' answers, what their code printed and interviewers' notes are encrypted ([Security](security.md#secrets)). Someone with a copy of it sees titles, names, times, marks and recommendations.
 

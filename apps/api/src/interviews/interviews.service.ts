@@ -21,7 +21,7 @@ import {
   type InterviewScorecards,
   type ScorecardInterviewer,
 } from "@codechatter/contracts";
-import { plainLength, schema, type DbHandle } from "@codechatter/db";
+import { plainLength, schema, type Db, type DbHandle } from "@codechatter/db";
 import { BadRequestException, ConflictException, ForbiddenException, GoneException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -30,6 +30,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { RoomFiles } from "../blobs/room-files.js";
 import type { Env } from "../config/env.js";
 import { DB, ENV, ROOM_FILES, VALKEY } from "../infra/tokens.js";
+import { InvitationLimit } from "../mail/invitation-limit.js";
 import { MailService } from "../mail/mail.service.js";
 import { UNREADABLE_MESSAGE } from "../messages/messages.helpers.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
@@ -44,11 +45,15 @@ import { candidateInterview, candidateRun, interviewerInterview, interviewerRun,
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const SYSTEM: RunnerUser = { id: "interview-timer", name: "Interview timer" };
 const SWEEP_MS = 10_000;
+/** How often reminders' receipts are looked through for interviews that went with their room, organisation or account. */
+const FORGET_MS = 60 * 60_000;
 const KEEP_OUTPUT = 16 * 1024;
 const RUNS_SHOWN = 20;
 const MOMENTS = 300;
 /** More text than a person types in one go: pasting, or a program writing a file. */
 const BIG_EDIT_BYTES = 1500;
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Everything one sitting starts with. */
 export type NewSitting = {
@@ -89,6 +94,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   private readonly testing = new Set<string>();
   private readonly reminders: AssessmentReminders;
   private reminding = false;
+  private forgotAt = 0;
   /** For the services beside this one too: rows are opened here after they're read, and sealed before they're written. */
   readonly vault: InterviewVault;
 
@@ -100,6 +106,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     private readonly repo: RoomsRepository,
     private readonly runner: RunnerClient,
     private readonly mail: MailService,
+    private readonly invitations: InvitationLimit,
     private readonly events: EventsGateway,
     @Inject(VALKEY) redis: Redis,
   ) {
@@ -238,6 +245,10 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
 
   // Interviews.
 
+  isOrgMember(orgId: string, userId: string): Promise<boolean> {
+    return this.repo.isOrgMember(orgId, userId);
+  }
+
   async isOrgAdmin(orgId: string, userId: string): Promise<boolean> {
     const [member] = await this.db
       .select({ role: schema.member.role })
@@ -274,6 +285,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   async schedule(session: AuthSession, input: ScheduleInterviewData): Promise<ScheduledInterview> {
     const question = input.questionId ? await this.questionRow(session, input.questionId) : null;
     if (input.sendEmail && !input.candidateEmail) throw new BadRequestException("Add the candidate's email to send them the link.");
+    const mayEmail = input.sendEmail && (await this.mayEmail(session));
     const token = randomBytes(24).toString("base64url");
     const direct = question?.kind === "coding";
     const sitting = sittingFrom(question && !direct ? [question] : [], secureRandom, "interview");
@@ -303,7 +315,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       sha256(token),
     );
     let emailed = false;
-    if (input.sendEmail && input.candidateEmail) {
+    if (mayEmail && input.candidateEmail) {
       try {
         await this.mail.sendInterviewInvitation({
           email: input.candidateEmail,
@@ -319,6 +331,14 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return { ...interviewListItem(row, session.user.name), candidateToken: token, emailed };
+  }
+
+  /** Whether one more invitation may be emailed. Past the day's limit, what's scheduled is still made, with a link to pass on by hand. */
+  async mayEmail(session: AuthSession): Promise<boolean> {
+    const refused = await this.invitations.refusal(session.user);
+    if (refused?.status === 403) throw new ForbiddenException(refused.message);
+    if (refused) this.logger.warn(`${session.user.id} has sent as many invitations as a day allows`);
+    return !refused;
   }
 
   /** A room and its sitting, with whoever scheduled it as the interviewer. */
@@ -500,24 +520,37 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     this.events.interviewChanged(row.roomId);
   }
 
-  private async setCandidateRole(row: Pick<InterviewRow, "roomId" | "candidateUserId">, role: "candidate" | "viewer"): Promise<void> {
+  /** Always in a transaction that holds the interview's own row, so one that's ending and someone opening its link can't cross. */
+  private async setCandidateRole(tx: Tx, row: Pick<InterviewRow, "roomId" | "candidateUserId">, role: "candidate" | "viewer"): Promise<void> {
     if (!row.candidateUserId) return;
-    await this.db
+    await tx
       .insert(schema.roomMembers)
       .values({ roomId: row.roomId, userId: row.candidateUserId, role, status: "active" })
       .onConflictDoUpdate({ target: [schema.roomMembers.roomId, schema.roomMembers.userId], set: { role, status: "active", updatedAt: new Date() } });
   }
 
+  /** The candidate back into an interview that's running. What was read of it before may be out of date: it can have ended since. */
+  private async letCandidateIn(id: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(schema.interviews).where(eq(schema.interviews.id, id)).for("update");
+      if (row?.status !== "live") throw new GoneException("This interview has finished.");
+      await this.setCandidateRole(tx, row, "candidate");
+    });
+  }
+
   /** The clock starts: the only code that does this. */
   private async begin(row: InterviewRow): Promise<InterviewRow> {
     const now = new Date();
-    const [started] = await this.db
-      .update(schema.interviews)
-      .set({ status: "live", startedAt: now, endsAt: new Date(now.getTime() + row.durationMinutes * 60_000), updatedAt: now })
-      .where(and(eq(schema.interviews.id, row.id), eq(schema.interviews.status, "scheduled")))
-      .returning();
+    const started = await this.db.transaction(async (tx) => {
+      const [begun] = await tx
+        .update(schema.interviews)
+        .set({ status: "live", startedAt: now, endsAt: new Date(now.getTime() + row.durationMinutes * 60_000), updatedAt: now })
+        .where(and(eq(schema.interviews.id, row.id), eq(schema.interviews.status, "scheduled")))
+        .returning();
+      if (begun) await this.setCandidateRole(tx, begun, "candidate");
+      return begun;
+    });
     if (!started) throw new ConflictException(`This interview is ${row.status === "live" ? "already running" : row.status}.`);
-    await this.setCandidateRole(started, "candidate");
     // Nobody's rights shrink, and the candidate had no connection to close.
     await this.announce(started, false);
     return this.vault.interview(started);
@@ -537,7 +570,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     if (row.mode !== "assessment") throw new ConflictException("Your interviewer starts the interview.");
     if (row.candidateUserId !== userId) throw new ForbiddenException("This link belongs to someone else.");
     if (row.status === "live") {
-      await this.setCandidateRole(row, "candidate");
+      await this.letCandidateIn(row.id);
       return { roomId: row.roomId, interviewId: row.id, waiting: false };
     }
     const now = new Date();
@@ -664,13 +697,16 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
   /** End one: the only code that does. Whoever wins the conditional update does the rest. */
   async closeSitting(id: string, user: RunnerUser): Promise<InterviewRow | null> {
     const now = new Date();
-    const [row] = await this.db
-      .update(schema.interviews)
-      .set({ status: "finished", finishedAt: now, endsAt: now, updatedAt: now })
-      .where(and(eq(schema.interviews.id, id), eq(schema.interviews.status, "live")))
-      .returning();
+    const row = await this.db.transaction(async (tx) => {
+      const [ended] = await tx
+        .update(schema.interviews)
+        .set({ status: "finished", finishedAt: now, endsAt: now, updatedAt: now })
+        .where(and(eq(schema.interviews.id, id), eq(schema.interviews.status, "live")))
+        .returning();
+      if (ended) await this.setCandidateRole(tx, ended, "viewer");
+      return ended;
+    });
     if (!row) return null;
-    await this.setCandidateRole(row, "viewer");
     await this.announce(row, true);
     // Ends their terminals and programs. A viewer can't open another.
     await this.runner.restart(row.roomId, user).catch((error: unknown) => this.logger.warn(`interview ${row.id}: sandbox restart: ${String(error)}`));
@@ -699,7 +735,16 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     let closed = 0;
     for (const { id } of due) if (await this.closeSitting(id, SYSTEM)) closed += 1;
     await this.remindAssessments();
+    if (Date.now() - this.forgotAt >= FORGET_MS) {
+      this.forgotAt = Date.now();
+      await this.forgetGoneReminders();
+    }
     return closed;
+  }
+
+  /** Reminders' receipts, in Valkey, of interviews that aren't in the database any more. */
+  async forgetGoneReminders(): Promise<number> {
+    return this.reminders.forgetGone(async (ids) => new Set((await this.db.select({ id: schema.interviews.id }).from(schema.interviews).where(inArray(schema.interviews.id, ids))).map(({ id }) => id)));
   }
 
   /** Closing stays ahead of mail; the Valkey claim also coordinates other API instances. */
@@ -859,7 +904,7 @@ export class InterviewsService implements OnModuleInit, OnModuleDestroy {
     if (current.candidateUserId !== userId) throw new ConflictException("This link has been used already. Only the person who used it can get back in.");
     if (claimed) this.events.interviewChanged(row.roomId);
     if (current.status !== "live") return { roomId: current.roomId, interviewId: current.id, waiting: true };
-    await this.setCandidateRole(current, "candidate");
+    await this.letCandidateIn(current.id);
     return { roomId: current.roomId, interviewId: current.id, waiting: false };
   }
 

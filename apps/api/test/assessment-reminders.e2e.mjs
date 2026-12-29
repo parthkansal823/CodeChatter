@@ -30,9 +30,10 @@ if (process.argv.includes("--api-worker")) {
     NestFactory.create = create;
     const interviews = app.get(InterviewsService);
     process.on("message", async (message) => {
-      if (message?.action !== "sweep") return;
+      if (message?.action !== "sweep" && message?.action !== "forget") return;
       try {
-        await Promise.all([interviews.sweep(), interviews.sweep()]);
+        if (message.action === "forget") await interviews.forgetGoneReminders();
+        else await Promise.all([interviews.sweep(), interviews.sweep()]);
         process.send?.({ id: message.id, ok: true });
       } catch (error) {
         const name = /^[A-Za-z]+$/.test(error?.name ?? "") ? error.name : "Error";
@@ -128,7 +129,7 @@ async function run() {
     });
   }
 
-  async function sweep(child) {
+  async function sweep(child, action = "sweep") {
     const id = randomUUID();
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => finish(new Error("SweepTimeout")), 20_000);
@@ -147,7 +148,7 @@ async function run() {
       }
       child.on("message", onMessage);
       child.once("exit", onExit);
-      child.send({ id, action: "sweep" }, (error) => { if (error) finish(new Error("IpcFailed")); });
+      child.send({ id, action }, (error) => { if (error) finish(new Error("IpcFailed")); });
     });
   }
 
@@ -291,6 +292,15 @@ async function run() {
     await sleep(1_200);
     check("API restarts and a later deadline do not send again", (await mails()).length === 3);
     check("the receipt survives API restarts", (await owner(`/api/interviews/${due.interviewId}`)).json?.assessmentReminder?.sentAt === receipt.sentAt);
+
+    stage = "a room deleted with its organisation";
+    // As the database does it when an organisation or an account goes: nothing tells the API which interviews went.
+    const goneReceipt = `assessment-reminder-receipt:${claimed.interviewId}`;
+    check("another candidate's reminder has a receipt", (await redis.exists(goneReceipt)) === 1);
+    await database.db.delete(schema.rooms).where(inArray(schema.rooms.id, database.db.select({ id: schema.interviews.roomId }).from(schema.interviews).where(eq(schema.interviews.id, claimed.interviewId))));
+    check("the interview went with its room", (await database.db.select({ id: schema.interviews.id }).from(schema.interviews).where(eq(schema.interviews.id, claimed.interviewId))).length === 0);
+    await sweep(first, "forget");
+    check("its receipt goes too, and those of the others stay", (await redis.exists(...reminderKeys(claimed.interviewId))) === 0 && (await redis.exists(`assessment-reminder-receipt:${due.interviewId}`)) === 1);
 
     stage = "Valkey forgetting on running instances";
     await redis.del(...reminderKeys(due.interviewId));

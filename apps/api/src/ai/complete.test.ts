@@ -15,6 +15,12 @@ import { AnthropicProvider, OpenAiCompatibleProvider } from "./providers.js";
 import { RateLimiter } from "./rate-limit.js";
 import { nothingToHide } from "./secret-shield.js";
 
+/** How long it takes, in milliseconds. */
+const timed = (work: () => unknown) => {
+  const began = performance.now();
+  work();
+  return performance.now() - began;
+};
 const around = (prefix: string, suffix = "\n", language = "python") => ({ prefix, suffix, language });
 const clean = (raw: string, prefix: string, suffix = "\n", language = "python") => cleanCompletion(raw, around(prefix, suffix, language));
 
@@ -87,6 +93,15 @@ describe("cleanCompletion", () => {
   it("drops thinking, and gives nothing when the model only thought", () => {
     expect(clean("<think>They want the sum.</think>\nreturn a + b", "def add(a, b):\n    ")).toBe("return a + b");
     expect(clean("<think>Hmm, let me consider", "def add(a, b):\n    ")).toBe("");
+    expect(clean("<think>One.</think> a <think>Two.</think>\n\n+ b", "return ")).toBe("a + b");
+    expect(clean("return a<think>One.</think><think>And", "def add(a, b):\n    ")).toBe("");
+  });
+
+  // One process answers everyone, and an organisation's own AI is a server of somebody else's.
+  it("isn't held up by an answer that's far too long", () => {
+    expect(timed(() => clean("<think>".repeat(40_000), "x = "))).toBeLessThan(500);
+    expect(timed(() => clean(`a${" ".repeat(100_000)}b`, "x = "))).toBeLessThan(500);
+    expect(clean(`1\n${"y = 2\n".repeat(100_000)}`, "x = ")).toBe("1\ny = 2\ny = 2\ny = 2\ny = 2\ny = 2");
   });
 
   it("removes what the model repeated from before the cursor", () => {

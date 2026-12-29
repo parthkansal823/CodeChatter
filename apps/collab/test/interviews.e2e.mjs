@@ -72,7 +72,7 @@ function connect(roomId, call, attempts = 1) {
   const doc = new Y.Doc();
   const socket = new HocuspocusProviderWebsocket({ url: WS, WebSocketPolyfill: CookieSocket, maxAttempts: attempts });
   const provider = new HocuspocusProvider({ websocketProvider: socket, name: `room:${roomId}:files`, document: doc, token: "cookie" });
-  const state = { doc, closed: 0, synced: 0, close: () => (provider.destroy(), socket.destroy()) };
+  const state = { doc, closed: 0, synced: 0, say: (message) => provider.sendStateless(JSON.stringify(message)), close: () => (provider.destroy(), socket.destroy()) };
   provider.on("close", () => (state.closed += 1));
   provider.on("synced", () => (state.synced += 1));
   provider.attach();
@@ -281,11 +281,37 @@ try {
   check("signed in under their own name", session.body?.user?.name === "Guest Candidate", session.body?.user?.name);
   check("the link is theirs now", (await candidate(`/interview-invites/${second.body.candidateToken}/claim`, { method: "POST" })).status === 409);
   check("no account is given a question early", (await guest(`/rooms/${second.body.roomId}/interview`)).status === 404);
+
+  // What the interviewer tries out in the room before it starts is in its History, and not for the candidate to look back at.
+  const history = `/rooms/${second.body.roomId}/checkpoints`;
+  const preparing = connect(second.body.roomId, interviewer);
+  open.push(preparing);
+  await preparing.outcome;
+  /** The checkpoint with that name, once it's there. */
+  const saved = async (label) => {
+    preparing.say({ type: "checkpoint", request: label, kind: "manual", label });
+    return until(async () => (await interviewer(history)).body?.checkpoints?.find((one) => one.label === label));
+  };
+  setFileText(preparing.doc, findByPath(preparing.doc, "main.py").id, "# PREPARED-SECRET\n");
+  const before = await saved("Before it starts");
+  setFileText(preparing.doc, findByPath(preparing.doc, "main.py").id, STARTER);
+  check("the interviewer's preparing is kept in the room's History", Boolean(before), JSON.stringify(before));
+  check("waiting, the candidate can't open History", (await guest(history)).status === 404);
+
   await interviewer(`/interviews/${second.body.id}/start`, { method: "POST" });
   const inRoom = await guest(`/rooms/${second.body.roomId}/interview`);
+  const since = await saved("Since it started");
+  /** What they're shown, and what they get by asking for one they've been told of some other way. */
+  const lookBack = async () => ({ list: (await guest(history)).body?.checkpoints?.map((one) => one.label) ?? [], early: (await guest(`${history}/${before?.id}/state`)).status, late: (await guest(`${history}/${since?.id}/state`)).status });
+  const during = await lookBack();
+  check("the candidate isn't shown what's from before it started", !during.list.includes("Before it starts") && during.early === 404, JSON.stringify(during));
+  check("and sees what's from since then, their own work", during.list.includes("Since it started") && during.late === 200, JSON.stringify(during));
+  check("its interviewer sees both", (await interviewer(history)).body.checkpoints.filter((one) => ["Before it starts", "Since it started"].includes(one.label)).length === 2);
   check("once it starts, they're in", inRoom.status === 200 && inRoom.body.role === "candidate", inRoom.status);
   const ended = await interviewer(`/interviews/${second.body.id}/finish`, { method: "POST" });
   check("finishing by hand works", ended.body.status === "finished" && (await guest(`/rooms/${second.body.roomId}`)).body?.role === "viewer");
+  const afterwards = await lookBack();
+  check("nor once it's over, when they look on as a viewer", !afterwards.list.includes("Before it starts") && afterwards.early === 404 && afterwards.late === 200, JSON.stringify(afterwards));
 
   // A new link, and cancelling.
   const third = await interviewer("/interviews", { method: "POST", json: { questionId, candidateName: "Third" } });

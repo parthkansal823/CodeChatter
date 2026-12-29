@@ -161,6 +161,8 @@ export interface CreateAuthOptions {
   origins?: OriginPolicy;
   /** A session ended, however it ended: whatever is still connected on it should stop. */
   onSessionEnded?: (sessionId: string) => void | Promise<void>;
+  /** Before someone's invitation to an organisation is emailed, new or again: why it can't be, or null when it can. */
+  mayInvite?: (person: { id: string; email: string }) => Promise<{ status: 403 | 429; message: string } | null>;
   /** Something happened that whoever looks after an account or an organisation should be able to see: account-watch.ts. */
   onAccount?: (event: AccountEvent) => void | Promise<void>;
   oauth?: {
@@ -346,6 +348,8 @@ export function createAuth(options: CreateAuthOptions) {
         if (!membership) return;
         const organisation = await db.query.organization.findFirst({ where: eq(schema.organization.id, id) });
         if (organisation) requireSharedOrganisation(organisation);
+        const refused = await options.mayInvite?.({ id: session.user.id, email: session.user.email });
+        if (refused) throw new APIError(refused.status === 403 ? "FORBIDDEN" : "TOO_MANY_REQUESTS", { message: refused.message });
       }),
       after: createAuthMiddleware(async (ctx) => {
         await totpReplay.after(ctx, ctx.context.returned);

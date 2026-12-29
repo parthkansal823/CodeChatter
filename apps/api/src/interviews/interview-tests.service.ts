@@ -9,7 +9,9 @@ import type { z } from "zod";
 
 import type { AuthSession } from "@codechatter/auth";
 import type { Env } from "../config/env.js";
+import { isGuest } from "../demo/guest-domain.js";
 import { DB, ENV, ROOM_FILES } from "../infra/tokens.js";
+import { GUESTS_CANT_INVITE } from "../mail/invitation-limit.js";
 import { MailService } from "../mail/mail.service.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { InterviewsService } from "./interviews.service.js";
@@ -52,6 +54,8 @@ export class InterviewTestsService {
     if ((input.recordWebcam || input.recordScreen) && !this.files) {
       throw new ServiceUnavailableException("Recording needs file storage, which isn't set up on this server (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY).");
     }
+    // Said before anything's made.
+    if (input.sendEmail && isGuest(session.user.email)) throw new ForbiddenException(GUESTS_CANT_INVITE);
     const orgId = await this.interviews.orgOf(session);
     const bank = await this.interviews.bankOf(orgId);
     let sittings;
@@ -112,7 +116,7 @@ export class InterviewTestsService {
         Array.from({ length: EMAILS_AT_ONCE }, async () => {
           for (let next = queue.shift(); next; next = queue.shift()) {
             const { row, token } = next;
-            if (!row.candidateEmail) continue;
+            if (!row.candidateEmail || !(await this.interviews.mayEmail(session))) continue;
             try {
               await this.mail.sendInterviewInvitation({ email: row.candidateEmail, candidateName: row.candidateName, interviewerName: session.user.name, minutes: row.durationMinutes, when, url: `${this.env.APP_URL}/interview/${token}`, mode: input.mode, title: input.title });
               emailed.add(row.id);
@@ -176,7 +180,9 @@ export class InterviewTestsService {
   private async batchFor(id: string, userId: string) {
     const [batch] = await this.db.select().from(schema.interviewBatches).where(eq(schema.interviewBatches.id, id)).limit(1);
     if (!batch) throw new NotFoundException("That doesn't exist.");
-    if (batch.createdBy !== userId && !(await this.interviews.isOrgAdmin(batch.orgId, userId))) throw new ForbiddenException("You don't have access to this.");
+    // Whoever made it, while they're still in the organisation it's for.
+    const theirs = batch.createdBy === userId && (await this.interviews.isOrgMember(batch.orgId, userId));
+    if (!theirs && !(await this.interviews.isOrgAdmin(batch.orgId, userId))) throw new ForbiddenException("You don't have access to this.");
     return batch;
   }
 

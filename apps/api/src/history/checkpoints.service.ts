@@ -1,7 +1,7 @@
-import type { CheckpointSummary } from "@codechatter/contracts";
+import { can, type CheckpointSummary, type RoomRole } from "@codechatter/contracts";
 import { plainLength, schema, type DbHandle } from "@codechatter/db";
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 
 import { DB } from "../infra/tokens.js";
 
@@ -27,22 +27,33 @@ export class CheckpointsService {
     size: plainLength(schema.checkpoints.state),
   };
 
-  async list(roomId: string): Promise<CheckpointSummary[]> {
+  /**
+   * From when someone may look back; null for everything. An interview's room was prepared by its
+   * interviewers, and what they tried and took out again is in there: anyone else sees what's from
+   * since it started, and nothing before that.
+   */
+  async since(room: { id: string; kind: string }, role: RoomRole | null): Promise<Date | null> {
+    if (room.kind !== "interview" || can(role, "interview.rubric")) return null;
+    const [interview] = await this.handle.db.select({ startedAt: schema.interviews.startedAt }).from(schema.interviews).where(eq(schema.interviews.roomId, room.id));
+    return interview?.startedAt ?? new Date();
+  }
+
+  async list(roomId: string, since: Date | null): Promise<CheckpointSummary[]> {
     const rows = await this.handle.db
       .select(this.columns)
       .from(schema.checkpoints)
       .leftJoin(schema.user, eq(schema.checkpoints.createdBy, schema.user.id))
-      .where(eq(schema.checkpoints.roomId, roomId))
+      .where(and(eq(schema.checkpoints.roomId, roomId), since ? gte(schema.checkpoints.createdAt, since) : undefined))
       .orderBy(desc(schema.checkpoints.createdAt))
       .limit(LIST_LIMIT);
     return rows.map(toSummary);
   }
 
-  async state(roomId: string, id: string): Promise<Uint8Array> {
+  async state(roomId: string, id: string, since: Date | null): Promise<Uint8Array> {
     const [row] = await this.handle.db
       .select({ state: schema.checkpoints.state })
       .from(schema.checkpoints)
-      .where(and(eq(schema.checkpoints.roomId, roomId), eq(schema.checkpoints.id, id)));
+      .where(and(eq(schema.checkpoints.roomId, roomId), eq(schema.checkpoints.id, id), since ? gte(schema.checkpoints.createdAt, since) : undefined));
     if (!row) throw new NotFoundException("That checkpoint isn't in this room (it may have been deleted).");
     return this.handle.vault.openBytes("checkpoint", roomId, row.state);
   }

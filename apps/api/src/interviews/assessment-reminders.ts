@@ -11,6 +11,7 @@ export type AssessmentReminderState = { status: "sending" | "sent" | "failed"; a
 export const assessmentReminderKey = (id: string) => `assessment-reminder:${id}`;
 /** Retained until the interview is deleted, so any later deadline still refers to the same attempt. */
 export const assessmentReminderReceiptKey = (id: string) => `assessment-reminder-receipt:${id}`;
+const RECEIPTS = assessmentReminderReceiptKey("");
 
 /** All dates come from the server; a claimed invitation is still eligible until the candidate starts. */
 export function isAssessmentReminderDue(row: ReminderAssessment, now: Date): boolean {
@@ -47,7 +48,7 @@ export class AssessmentReminders {
   /** Also suppress repeated ticks after Valkey loses its keys while this API stays alive. */
   private readonly observed = new Map<string, { expires: number; state?: AssessmentReminderState }>();
 
-  constructor(private readonly redis: Pick<Redis, "get" | "set" | "eval" | "del">, private readonly dependencies: Dependencies) {}
+  constructor(private readonly redis: Pick<Redis, "get" | "set" | "eval" | "del" | "scan">, private readonly dependencies: Dependencies) {}
 
   prune(now = new Date()): void {
     for (const [id, claim] of this.observed) if (claim.expires <= now.getTime()) this.observed.delete(id);
@@ -65,6 +66,27 @@ export class AssessmentReminders {
   async forget(id: string): Promise<void> {
     this.observed.delete(id);
     await this.redis.del(assessmentReminderKey(id), assessmentReminderReceiptKey(id));
+  }
+
+  /**
+   * Forgets every receipt whose interview isn't there any more, and says how many. Interviews go with their room, and rooms with their organisation or
+   * account, in the database alone: nobody is left to say which reminders they had.
+   */
+  async forgetGone(existing: (ids: string[]) => Promise<ReadonlySet<string>>): Promise<number> {
+    let gone = 0;
+    let cursor = "0";
+    do {
+      const [next, keys] = await this.redis.scan(cursor, "MATCH", `${RECEIPTS}*`, "COUNT", 500);
+      cursor = next;
+      const ids = keys.map((key) => key.slice(RECEIPTS.length));
+      const here = ids.length ? await existing(ids) : new Set<string>();
+      for (const id of ids) {
+        if (here.has(id)) continue;
+        await this.forget(id);
+        gone += 1;
+      }
+    } while (cursor !== "0");
+    return gone;
   }
 
   private async release(id: string, initial: string): Promise<void> {

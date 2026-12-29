@@ -178,7 +178,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 - ⬜ The AI on real recordings: tried on real-looking stills only. `gemma4:e4b` on this laptop found about half of what was there (16 of 30, 6 false alarms), so stills are notes that say which moment to watch, and finding nothing there means nothing. Try a stronger or cloud model when there's a reason to rely on them
 - ⬜ Negative marking, and sections with a time each
 - ⬜ Showing Diagrams and Boards in the replay (files only now)
-- ⬜ Assessment reminders, later: removing their receipts when a room or an organisation is deleted (only an interview's removal does now), tests that make mail fail on purpose, and delivery monitoring
+- ⬜ Assessment reminders, later: tests that make mail fail on purpose, and delivery monitoring
 - ⬜ Hidden tests on the Kubernetes driver (a one-off pod, as the Docker driver's throwaway container); **Run tests** refuses there until then
 - ⬜ The report as a PDF (Markdown now)
 

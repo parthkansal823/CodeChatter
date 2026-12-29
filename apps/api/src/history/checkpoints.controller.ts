@@ -16,7 +16,7 @@ const CheckpointId = z.uuid();
 
 /**
  * A room's checkpoints (web: the History view). Anyone who can read the room can look back
- * at its files; naming and deleting need edit rights. Collab makes them (a browser asks it
+ * at its files (an interview's candidate, since it started); naming and deleting need edit rights. Collab makes them (a browser asks it
  * over its connection), so there's no route to make one here.
  */
 @Controller("rooms/:roomId/checkpoints")
@@ -29,8 +29,8 @@ export class CheckpointsController {
 
   @Get()
   async list(@CurrentSession() session: AuthSession, @Param("roomId", new ZodPipe(RoomCode)) roomId: string) {
-    await this.rooms.require(roomId, session.user.id, "room.view");
-    return { checkpoints: await this.checkpoints.list(roomId) };
+    const { room, role } = await this.rooms.require(roomId, session.user.id, "room.view");
+    return { checkpoints: await this.checkpoints.list(roomId, await this.checkpoints.since(room, role)) };
   }
 
   /** The files document's Yjs state at the checkpoint, gzipped; it never changes, so it's cached. */
@@ -41,8 +41,8 @@ export class CheckpointsController {
     @Param("id", new ZodPipe(CheckpointId)) id: string,
     @Res() response: Response,
   ) {
-    await this.rooms.require(roomId, session.user.id, "room.view");
-    const state = await this.checkpoints.state(roomId, id);
+    const { room, role } = await this.rooms.require(roomId, session.user.id, "room.view");
+    const state = await this.checkpoints.state(roomId, id, await this.checkpoints.since(room, role));
     response
       .set({
         "content-type": "application/octet-stream",

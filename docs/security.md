@@ -195,9 +195,15 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | One odd answer from a program in a room stopped the runner, and with it every room's runs and terminals | Anyone who may run code in a room | A page says that the answer can't be shown |
 | Something that isn't a notebook, written into a room's files by a program of someone's own, stopped the runner, and again each time the room was opened | Anyone who may edit a room | It's shown as a notebook that can't be read |
 | A small compressed page, or one with thousands of tags left open, filled the API's memory or kept it busy for seconds. So did some answers from a room's database | Anyone who may run code in a room | Pages are unpacked up to 10 MB, and everything is read once from start to end |
+| A candidate could read the room's checkpoints from before the interview, with what the interviewers had tried and taken out | An interview's candidate | Their History starts when the interview does |
+| Results of candidates could be read and deleted | Whoever made an assessment, after leaving the organisation | Only while they're a member |
+| An interview's candidate could keep editing after it ended | A candidate who opened the link again at the very moment | Ending and joining take turns |
+| A link to our sign-in page could send you to another site straight afterwards | Whoever sent you the link | It only goes to this site's own pages |
+| This server could be made to email any number of strangers | Anyone with an account, by scheduling interviews. A guest of the demo too | 1,000 invitations a day for each person, and none for guests |
+| An AI's answer could keep the API busy for seconds | An organisation, with an AI server of its own | An answer is read once from start to end |
 | Another room's page could use a room's preview as you | Whoever controls such a page, if you had both open | Refused |
 
-*Tests:* `preview-doors` and `table-previews` in `apps/runner/test`, and unit tests beside the code.
+*Tests:* `preview-doors` and `table-previews` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
 
 ## Checked on every push
 

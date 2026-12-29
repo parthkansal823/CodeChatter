@@ -25,6 +25,9 @@ export const COMPLETION = {
   windowSeconds: 60,
 } as const;
 
+/** As much of an answer as is looked at, once its thinking is out: with that, no model writes more than about half of it. */
+const MOST_CHARS = 10_000;
+
 export const CURSOR = "<CURSOR>";
 
 export type CompletionRequest = {
@@ -81,6 +84,11 @@ export function buildCompletionRequest(input: FileAround): CompletionRequest {
  */
 export function cleanCompletion(raw: string, input: Pick<AiCompleteInput, "prefix" | "suffix" | "language">, options: { truncated?: boolean } = {}): string {
   let text = withoutThinking(raw.replace(/\r\n?/g, "\n"));
+  // Far more than ever goes in at the cursor. What's done to it from here on isn't meant for more.
+  if (text.length > MOST_CHARS) {
+    text = text.slice(0, MOST_CHARS);
+    options = { ...options, truncated: true };
+  }
   // In Markdown a fence can be what belongs at the cursor.
   if (input.language !== "markdown") text = unfence(text);
   text = text.split(CURSOR).join("");
@@ -93,10 +101,22 @@ export function cleanCompletion(raw: string, input: Pick<AiCompleteInput, "prefi
   return text.trim() ? text : "";
 }
 
+/**
+ * Looked for by hand: an expression would look for the end of each "<think>" again through all that's left, and
+ * a model's answer can be megabytes of them (an organisation's own AI is somebody else's server).
+ */
 function withoutThinking(text: string): string {
-  const done = text.replace(/<think>[\s\S]*?<\/think>\s*/g, "");
-  // Still thinking when the token limit hit: nothing to insert.
-  return done.includes("<think>") ? "" : done;
+  let kept = "";
+  for (let at = 0; ; ) {
+    const start = text.indexOf("<think>", at);
+    if (start === -1) return kept + text.slice(at);
+    const end = text.indexOf("</think>", start);
+    // Still thinking when the token limit hit: nothing to insert.
+    if (end === -1) return "";
+    kept += text.slice(at, start);
+    at = end + "</think>".length;
+    while (at < text.length && /\s/.test(text[at]!)) at++;
+  }
 }
 
 /** The code inside a fenced block, when the model used one anyway. */
