@@ -52,13 +52,17 @@ export function usePeers(): Peer[] {
       const s = state as Partial<PresenceState>;
       // Not me, in this tab or any other; one person with two tabs shows once.
       if (clientId === awareness.clientID || !s.user || s.user.id === me.user.id) return;
-      if (!peers.has(s.user.id))
+      const other = peers.get(s.user.id);
+      // Whichever of their tabs it works in.
+      if (other) other.agent ||= s.agent === true;
+      else
         peers.set(s.user.id, {
           user: s.user,
           activeFileId: s.activeFileId ?? null,
           presenting: s.presenting ?? null,
           following: s.following ?? null,
           inCall: s.inCall === true,
+          agent: s.agent === true,
           clientId,
         });
     });

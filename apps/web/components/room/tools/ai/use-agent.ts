@@ -252,6 +252,12 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
     useAiRequests.getState().setWorking(working);
   }, [kind, text, working, visible]);
   useEffect(() => () => useAiRequests.getState().setWorking(false), []);
+  // The others see it too, as files change and code runs without anyone typing.
+  const byItself = kind === "working";
+  useEffect(() => {
+    provider.setAwarenessField("agent", byItself);
+    return () => provider.setAwarenessField("agent", false);
+  }, [provider, byItself]);
 
   const undoable = answers.flatMap((entry) => stepsOf(entry).flatMap(({ index }) => (entry.steps?.[index]?.fileId ? [{ entryId: entry.id, index, state: entry.steps[index]! }] : [])));
 

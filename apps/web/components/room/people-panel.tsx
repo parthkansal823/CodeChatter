@@ -1,7 +1,7 @@
 "use client";
 
 import { flatten, type TreeNode } from "@codechatter/workspace-model";
-import { Eye, SmilePlus } from "lucide-react";
+import { Eye, SmilePlus, Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { PresenceAvatar, presenceVar } from "@/components/presence/presence";
@@ -57,6 +57,11 @@ export function PeoplePanel({ tree, onOpen }: { tree: TreeNode[]; onOpen: (node:
                       {file && <span aria-hidden className="h-3 w-thread rounded-full" style={{ backgroundColor: presenceVar(peer.user.slot) }} />}
                       {file ? file.path : "Looking around"}
                     </span>
+                    {peer.agent && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Sparkles aria-hidden className="size-3 text-brand" /> The AI is working for them
+                      </span>
+                    )}
                     <StatusLine personId={peer.user.id} />
                   </span>
                 </button>

@@ -195,6 +195,8 @@ Choose **Agent** at the top of the AI panel, and say what you want done: "Find o
 
 While it works, the bar over the message box says what it's doing. **Stop** ends it, and the program it's running. Afterwards, **See change** on a step shows what it did, **Undo** puts one change back, and **Undo all** puts back the whole task. History has the files from before, too.
 
+The others see a spark on your picture while it works by itself, and "The AI is working for them" under your name in **People**.
+
 You can look at the chat while it works: it tells you when it's done, or needs you. If you close the panel it stops, and offers to **Carry on** when you open it again.
 
 Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations, pipelines), or one somebody else has open, and before it adds an address you haven't mentioned. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
@@ -296,7 +298,7 @@ Open them from **Apps**.
 A few worth knowing:
 
 - **Formulas** in a README are drawn in its preview, in the AI's answers and in notebooks: `$a^2$` in a line, `$$` above and below one on its own.
-- **Docs** keeps the room's pages: notes, plans and guides you write together. Type `/` for everything a page can hold.
+- **Docs** keeps the room's pages: notes, plans and guides you write together. Type `/` for everything a page can hold. **Search pages** (`Ctrl+K` in Docs) starts with the pages you opened lately, so pressing Enter goes back to the last one.
   - **Diagrams:** choose **Diagram** and write it in Mermaid. It's drawn under its text as you type, for everyone.
   - **Formulas:** choose **Formula** for one on its own, or type `$a^2$` in a line. Both are written in LaTeX.
   - **Pictures:** choose **Picture**, or paste or drop one. Pick one of the room's files, or one from your device, which goes in the room's `docs/images` folder. Say what it shows, and set its width. Copy part of a page into another room and its pictures come too, in the same browser and from a room you can see.

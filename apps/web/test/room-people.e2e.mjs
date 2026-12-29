@@ -54,6 +54,9 @@ const terminalMatchesPage = () =>
     const parse = (c) => (c.match(/[\d.]+/g) ?? []).map(Number);
     const light = (c) => {
       const [r, g, b] = parse(c);
+      // Edge gives a mixed colour as it was mixed: lightness first, from 0 to 1 in oklab and to 100 in lab.
+      if (c.startsWith("oklab(")) return r > 0.5;
+      if (c.startsWith("lab(")) return r > 50;
       return 0.2126 * r + 0.7152 * g + 0.0722 * b > 127;
     };
     const term = [...document.querySelectorAll(".xterm")].find((el) => el.offsetParent);
@@ -65,7 +68,7 @@ const terminalMatchesPage = () =>
       .map((el) => getComputedStyle(el).backgroundColor)
       .find((c) => !/rgba\(.*,\s*0\)$/.test(c) && c !== "transparent");
     const pageColour = getComputedStyle(document.body).backgroundColor;
-    return { ok: Boolean(painted) && light(painted) === light(pageColour.startsWith("lab(") ? (parse(pageColour)[0] > 50 ? "rgb(255,255,255)" : "rgb(0,0,0)") : pageColour), painted, pageColour };
+    return { ok: Boolean(painted) && light(painted) === light(pageColour), painted, pageColour };
   });
 const before = await terminalMatchesPage();
 await fromMore(page, (await page.evaluate(() => document.documentElement.classList.contains("dark"))) ? "Light theme" : "Dark theme");

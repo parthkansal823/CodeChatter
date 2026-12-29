@@ -23,6 +23,8 @@ export type PresenceState = {
   following?: string | null;
   /** In the room's call (call/call-dock.tsx). */
   inCall?: boolean;
+  /** The AI's agent is working through a task for them by itself (tools/ai/use-agent.ts). */
+  agent?: boolean;
 };
 
 type RoomContextValue = {

@@ -268,7 +268,8 @@ Tests:
   - **Organisations:** a new rule, "The AI changing files without asking" (`aiEdits`).
   - **Fixed on the way:** opening Chat while the AI was answering cut the answer off, and closing its panel lost the question too.
   - **Where:** `tools/ai/agent-auto.ts` (every decision, no React), `use-agent.ts` (carries them out), `agent-bar.tsx`, `agent-steps.tsx`, `agent-runner.ts`; `AGENT_LEVELS` in `packages/contracts/src/ai.ts`; the agent's instructions for each level in `apps/api/src/ai/prompts.ts`.
-  - **Tests:** `agent-auto.test.ts` (14), `prompts.test.ts`, and `apps/web/test/ai-agent.e2e.mjs` (35/35; two people, real files and runs, the model stood in for). It hasn't been tried with a real model yet.
+  - **Tests:** `agent-auto.test.ts` (14), `prompts.test.ts`, and `apps/web/test/ai-agent.e2e.mjs` (39/39; two people, real files and runs, the model stood in for). It hasn't been tried with a real model yet.
+  - **The others see it at work** (2026-12-29): a spark on that person's picture in the title bar, and a line under their name in People, while the agent works by itself. It's a field of the live presence (`agent`), as being in the call is, so nothing is stored, and it goes when the agent stops, waits or finishes.
 - ⬜ Agent-written code is shown in its own typeface (Monaspace Krypton).
 
 **Also:**
@@ -508,7 +509,7 @@ How it works and what it guarantees: `docs/interviews.md`.
   - **The interviewer sees** for each candidate whether the reminder was sent, when, or why not (`interview-detail.tsx`).
   - **Receipts go with the interview** (2026-12-29): once an hour each API removes those of interviews that aren't in the database any more, as interviews go with their room, organisation or account inside the database. If the database can't be asked, they stay.
   - **Where:** `apps/api/src/interviews/assessment-reminders.ts` and `interviews.service.ts`, `apps/api/src/mail/mail.service.ts` (`sendAssessmentReminder`), `packages/emails/src/index.tsx` (`assessmentReminderEmail`), `packages/contracts/src/interviews.ts`, web `components/interviews/interview-detail.tsx`.
-  - **Tests:** `assessment-reminders.test.ts` (29: the timing, its edges and exclusions, the claim, restarts, Valkey forgetting, a changed window, failures), `apps/api/test/assessment-reminders.e2e.mjs` (23: two APIs of its own with real sign-in and Mailpit; who gets one and who doesn't, the email's content, the original invitation still working, no duplicates from overlapping timers, restarts or a later deadline, cleanup). Run here: the API's 548 unit tests, the e2e 23/23, typechecks and lint; the code read through; the interviewer's line looked at in a browser in every state, light and dark. **Changed when checking it:** that line's wording, made short and plain ("Reminder mail failed 18 Nov 2026, 14:30 UTC" rather than "Reminder could not be confirmed sent; attempted…", which also pushed Delete onto a line of its own), with "yet" while the assessment is still to come.
+  - **Tests:** `assessment-reminders.test.ts` (29: the timing, its edges and exclusions, the claim, restarts, Valkey forgetting, a changed window, failures), `apps/api/test/assessment-reminders.e2e.mjs` (30: two APIs of its own with real sign-in and Mailpit, and a mail server that refuses one address: one try, the interviewer told, the other candidate's reminder sent; who gets one and who doesn't, the email's content, the original invitation still working, no duplicates from overlapping timers, restarts or a later deadline, cleanup). Run here: the API's 548 unit tests, the e2e 23/23, typechecks and lint; the code read through; the interviewer's line looked at in a browser in every state, light and dark. **Changed when checking it:** that line's wording, made short and plain ("Reminder mail failed 18 Nov 2026, 14:30 UTC" rather than "Reminder could not be confirmed sent; attempted…", which also pushed Delete onto a line of its own), with "yet" while the assessment is still to come.
 
 Tests: `apps/api/src/interviews/views.test.ts` (6), `apps/web/components/interviews/{replay,report}.test.ts` (11), `apps/collab/src/extensions/revocation.test.ts` (2), `apps/runner/test/judge-isolated.e2e.mjs` (9), `apps/collab/test/interviews.e2e.mjs` (78, including the timer taking rights from an open editor), `apps/web/test/interviews.e2e.mjs` (32, the whole flow with a guest). All three end-to-end suites are in `scripts/e2e-ci.mjs`.
 
@@ -2418,7 +2419,7 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
   - ✅ **Publish to the web** (2026-12-28). Until then the switch gave a link, `/p/…`, that no page answered.
     - No copy is kept. The link opens the page as it is: `GET /api/published/:room/:page/:token` (`apps/api/src/published`, open without a session) asks collab, which reads the saved documents, checks the token beside the page it's for, and turns the page into plain blocks (`apps/collab/src/extensions/published-page.ts`, `packages/contracts/src/published.ts`). A block it doesn't know gives only its words, so a new kind can't leak what it holds.
     - `apps/web/components/published` draws the blocks. There's no HTML in them.
-    - Keys are taken out in the API (`redactSecrets`). A link with a key in it becomes plain words.
+    - Keys are taken out in the API (`redactSecrets`). A link with a key in it becomes plain words. In a drawing (an SVG file, `packages/contracts/src/svg-secrets.ts`, 2026-12-29) they go from its words, comments and attributes' values, and its tags stay whole, so it still draws; a private key written a line at a time goes too. Words in a photo or a screenshot can't be read.
     - `publicPages` in `packages/contracts/src/org-policy.ts` says whether a room may have public pages, or why not (its organisation, an interview, a demo guest); the API asks it for every reading, and Docs' Share says the reason.
     - `apps/api/src/common/log-request.ts` leaves long random parts of addresses, and what follows the `?`, out of the API's log. That covers invitations' and webhooks' addresses too.
     - Tests: `apps/api/test/published.e2e.mjs` 22/22 (what comes, what never does, everything that closes the link, the log), `apps/web/test/published.e2e.mjs` 23/23 (published in Docs, its diagram, picture and formulas, read signed out in light, dark and on a phone, with axe), unit tests beside each part.
@@ -2437,7 +2438,7 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
 - ✅ **Organising:**
   - `#tags`: Ctrl+click one, or pick it in the sidebar, to filter the page list
   - daily notes with a month calendar
-  - a quick switcher (Ctrl+K) and page templates
+  - a quick switcher (Ctrl+K) and page templates. Before anything's typed, the last five pages you opened are first (2026-12-29), so Ctrl+K and Enter goes back. They're kept in your browser, as your favourites are (`docs/recent.ts`; `recent.test.ts`, and `docs.e2e.mjs` 14/14)
 - 🟡 **Code links:**
   - ✅ `[[src/app.py]]` opens the file
   - ⬜ line anchors (`#L10`) and hover previews

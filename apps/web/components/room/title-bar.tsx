@@ -1,7 +1,7 @@
 "use client";
 
 import { chatUnreadLabel } from "@codechatter/contracts";
-import { ChevronRight, GitFork, Moon, MoreHorizontal, Presentation, Search, Sun, type LucideIcon } from "lucide-react";
+import { ChevronRight, GitFork, Moon, MoreHorizontal, Presentation, Search, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useState, type ReactNode } from "react";
@@ -113,7 +113,12 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
             {peers.slice(0, 5).map((peer) => (
               <Tooltip key={peer.user.id}>
                 <TooltipTrigger asChild>
-                  <span className="max-sm:hidden">
+                  <span className="relative max-sm:hidden">
+                    {peer.agent && (
+                      <span role="img" aria-label={`The AI is working for ${peer.user.name}`} className="absolute -top-1.5 -right-1.5 z-10 grid size-3.5 place-items-center rounded-full bg-chrome text-brand">
+                        <Sparkles className="size-3" />
+                      </span>
+                    )}
                     <PresenceAvatar
                       name={peer.user.name}
                       image={peer.user.image}
@@ -123,7 +128,11 @@ export function TitleBar({ actions, side }: { actions?: ReactNode; side?: SidePa
                     />
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>{peer.user.name}<StatusAfter personId={peer.user.id} /></TooltipContent>
+                <TooltipContent>
+                  {peer.user.name}
+                  <StatusAfter personId={peer.user.id} />
+                  {peer.agent && ". The AI is working for them"}
+                </TooltipContent>
               </Tooltip>
             ))}
             {peers.length > 5 && <span className="text-xs text-muted-foreground max-sm:hidden">+{peers.length - 5}</span>}

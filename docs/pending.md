@@ -61,16 +61,15 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 4 · AI copilot and agent
 
 - ⬜ An organisation's own AI account, later: a model for embeddings (Ask the codebase searches by words with one now), and one for work nobody waits on
-- ⬜ The agent, later: carrying on with its panel closed or on a phone (it stops and offers to carry on), terminal commands as steps, a cost limit for one task, and telling the others in the room that it's at work
+- ⬜ The agent, later: carrying on with its panel closed or on a phone (it stops and offers to carry on), terminal commands as steps, and a cost limit for one task
 - ⬜ Agent-written code in its own typeface (Monaspace Krypton)
 
 ## Step 5 · Workspace suite
 
 - ⬜ **Docs:**
   - a block's run starting the automations that listen for a run;
-  - publishing, later: a key written inside a drawing (an SVG file) isn't hidden on a published page;
   - typing in a block while someone else moves it can lose the typing (the moved block is a new copy in the shared document);
-  - organisation-wide pages, covers, recent pages;
+  - organisation-wide pages, covers;
   - the database view UI;
   - embeds;
   - suggestions;
@@ -178,7 +177,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 - ⬜ The AI on real recordings: tried on real-looking stills only. `gemma4:e4b` on this laptop found about half of what was there (16 of 30, 6 false alarms), so stills are notes that say which moment to watch, and finding nothing there means nothing. Try a stronger or cloud model when there's a reason to rely on them
 - ⬜ Negative marking, and sections with a time each
 - ⬜ Showing Diagrams and Boards in the replay (files only now)
-- ⬜ Assessment reminders, later: tests that make mail fail on purpose, and delivery monitoring
+- ⬜ Assessment reminders, later: delivery monitoring
 - ⬜ Hidden tests on the Kubernetes driver (a one-off pod, as the Docker driver's throwaway container); **Run tests** refuses there until then
 - ⬜ The report as a PDF (Markdown now)
 

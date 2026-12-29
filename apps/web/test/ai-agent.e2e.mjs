@@ -168,6 +168,14 @@ try {
   await ask("Wait for it", `${change("create", "slow.py", "import time\nprint('up', flush=True)\ntime.sleep(100)")}\n<run path="slow.py"/>`);
   await a.getByRole("log", { name: "AI conversation" }).getByText("Running…").waitFor();
   check("it says what it's doing", await settled("Running slow.py"), await bar.innerText());
+  // The other person sees that it's at work, and for whom.
+  const forWhom = b.locator('[aria-label^="The AI is working for "]');
+  check("the others see it's at work", await ok(forWhom.waitFor({ timeout: 10_000 })));
+  await b.locator("header").getByRole("button", { name: /people here|waiting to join/ }).click();
+  const inPeople = b.getByText("The AI is working for them");
+  check("and in the list of who's here", await ok(inPeople.first().waitFor({ timeout: 10_000 })));
+  if (process.env.SHOTS) await b.screenshot({ path: `${process.env.SHOTS}/agent-others.png` });
+  check("nobody's told it about themselves", (await a.locator('[aria-label^="The AI is working for "]').count()) === 0);
 
   // Looking at the chat doesn't stop it, and Stop does.
   await panelTab("Chat").click();
@@ -176,6 +184,7 @@ try {
   check("another panel in front doesn't stop it", await bar.getByText("Running slow.py").isVisible(), await bar.innerText());
   const sent = asked.length;
   await bar.getByRole("button", { name: "Stop the agent" }).click();
+  check("and that it has stopped", (await ok(forWhom.waitFor({ state: "detached", timeout: 10_000 }))) && (await inPeople.count()) === 0);
   check("Stop ends the program too", await ok(card("Run slow.py").getByText("stopped by a person").waitFor()), await card("Run slow.py").innerText());
   await sleep(1_000);
   check("and nothing more is asked", asked.length === sent && (await bar.innerText()).startsWith("Stopped."), await bar.innerText());
