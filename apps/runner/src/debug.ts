@@ -12,7 +12,7 @@ import { frame, LspFrames } from "./lsp.js";
 import { roomEnvFor } from "./dev-server.js";
 import { giveEnv, JAIL, quote } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
-import { exitCodeOnceEnded } from "./sandbox.js";
+import { exitCodeOnceEnded, OURS } from "./sandbox.js";
 
 type Dap = { seq?: number; type: string; command?: string; event?: string; request_seq?: number; success?: boolean; message?: string; body?: Record<string, unknown>; arguments?: Record<string, unknown> };
 
@@ -393,6 +393,9 @@ const StartOptions = z
   .refine((start) => !(start.runtimeExecutable || start.runtimeArgs.length) || (!start.module && (!start.path || debuggerFor(start.path) === "javascript")), "runtimeExecutable and runtimeArgs are for JavaScript and TypeScript.");
 export type StartOptions = z.infer<typeof StartOptions>;
 
+/** For the program being debugged: it isn't marked as ours, though the debugger that starts it is (launchAdapter). */
+const NOT_OURS = { [OURS.split("=")[0]!]: "" };
+
 /** What's in a folder of the room ("." is the top); null when it isn't a folder. */
 function folderChildren(doc: Y.Doc, path: string): TreeNode[] | null {
   if (path === ".") return listTree(doc);
@@ -604,7 +607,7 @@ class DebugSession {
         supportsRunInTerminalRequest: false,
       });
       this.info.capabilities = capabilities.body ?? {};
-      const launched = this.request("launch", this.debuggerInfo.launch(this.options, { file, cwd, program, runtime }));
+      const launched = this.request("launch", this.debuggerInfo.launch({ ...this.options, env: { ...this.options.env, ...NOT_OURS } }, { file, cwd, program, runtime }));
       const ready = (this.debuggerInfo.readySeconds ?? 30) * 1000;
       await withTimeout(initialized, ready, `${this.debuggerInfo.name} didn't get ready.`);
       await this.sendAllBreakpoints();
@@ -673,8 +676,10 @@ class DebugSession {
     // The program gets its settings from the debugger, which has them from here: the room's .env, as Run gives it. launch.json's own come on top.
     const own = this.debuggerInfo.givesItsOwnEnv ? Object.entries(this.options.env).map(([name, value]) => `export ${name}=${quote(value.replace(/\0/g, ""))}; `).join("") : "";
     const env = giveEnv(roomEnvFor(this.room, this.options.path ?? "")) + own;
-    const script = `umask 002; echo $$ > ${this.pidFile}; export ${this.mark}; ${env}cd "$1"; shift; exec "$@"`;
-    const handle = await this.room.sandbox.exec([JAIL, "sh", "-c", script, "cc-debug", cwd, ...adapter], { tty: false, stdin: true });
+    // Its port runs whatever it's sent, so it's marked as ours; gdb has none, and gives the program its own environment.
+    const ours = this.debuggerInfo.givesItsOwnEnv ? "" : `export ${OURS}; `;
+    const script = `umask 002; echo $$ > ${this.pidFile}; export ${this.mark}; ${env}${ours}cd "$1"; shift; exec "$@"`;
+    const handle = await this.room.sandbox.exec([JAIL, "sh", "-c", script, "cc-debug", cwd, ...adapter], { tty: false, stdin: true, program: true });
     this.stream = handle.stream;
     const stdout = new PassThrough();
     handle.demux(stdout, this.adapterErrors);

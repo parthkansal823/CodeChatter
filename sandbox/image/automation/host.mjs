@@ -12,7 +12,7 @@ import { zstdDecompressSync } from "node:zlib";
 
 import { Server } from "socket.io";
 
-import { dispositionOf, FILE_ID, fileNameOf, filesHere, MOST_FILE_BYTES, RUN_ID, stepFileUrl, typeOf, wholeSteps } from "./files.mjs";
+import { dispositionOf, FILE_ID, fileNameOf, filesHere, fromTheEngine, MOST_FILE_BYTES, RUN_ID, stepFileUrl, typeOf, wholeSteps } from "./files.mjs";
 import { flowKeyOf, keepRunsOf, MOST_ROOM_RUNS, runsToDrop } from "./runs.mjs";
 
 // What flows write in the room's files (Write a file, a command, a code step) stays group-writable, as the agent's own (sandbox/agent/src/agent.ts): the agent
@@ -212,14 +212,21 @@ async function runJob(job) {
   let stopTimer = null;
   let beat = null;
   const store = readJson(STORE, {});
+  // What the engine shows it's the engine with, here and on its socket.
+  const token = randomBytes(32).toString("hex");
 
   const http = createServer(async (req, res) => {
-    const raw = await readBody(req);
-    const url = new URL(req.url, "http://localhost");
     const send = (code, value) => {
       res.writeHead(code, { "content-type": "application/json" });
       res.end(JSON.stringify(value ?? {}));
     };
+    const url = URL.canParse(req.url, "http://localhost") ? new URL(req.url, "http://localhost") : null;
+    // A step's file is read by its address alone (a piece fetches it as any other): its id is random and long.
+    if (!url || !((req.method === "GET" && url.pathname.startsWith("/v1/step-files/")) || fromTheEngine(req, url, token))) {
+      req.resume();
+      return send(401, { message: "Only this run's engine can ask that." });
+    }
+    const raw = await readBody(req);
     const path = url.pathname;
     const port = http.address().port;
     if (path.startsWith("/v1/files/")) {
@@ -403,7 +410,6 @@ async function runJob(job) {
     return send(404, { message: `An automation can't use ${path} here yet.` });
   });
 
-  const token = randomBytes(32).toString("hex");
   const io = new Server(http, { path: "/worker/ws", maxHttpBufferSize: 64 * 1024 * 1024 });
   io.use((socket, next) => (socket.handshake.auth?.connectionToken === token ? next() : next(new Error("refused"))));
   await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
@@ -503,7 +509,7 @@ async function runJob(job) {
       const operation = {
         projectId: "room",
         platformId: "room",
-        engineToken: "room",
+        engineToken: token,
         internalApiUrl: `http://127.0.0.1:${port}/`,
         publicApiUrl: `http://127.0.0.1:${port}/api/`,
         timeoutInSeconds: job.seconds,

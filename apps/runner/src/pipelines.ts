@@ -17,7 +17,7 @@ const MOST_MISSES = 5;
 export class PipelineError extends Error {}
 
 export async function askPipelines(sandbox: RoomSandbox, input: PipelineRunnerInput, by: string): Promise<unknown> {
-  const done = await runScript(sandbox, SCRIPT, { ...input, by }, { seconds: 30, maxOutput: 4 * 1024 * 1024 });
+  const done = await runScript(sandbox, SCRIPT, { ...input, by }, { seconds: 30, maxOutput: 4 * 1024 * 1024, program: true });
   if (done.missing) throw new PipelineError("This room's sandbox doesn't have pipelines yet. Restarting the sandbox brings it up to date.");
   if (done.code === 124) throw new PipelineError("That took too long and was stopped.");
   if (done.cut) throw new PipelineError("The answer was too big to read back.");

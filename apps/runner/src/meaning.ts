@@ -39,6 +39,8 @@ const vector = (numbers: number[]) => `[${numbers.map((number) => Number(number.
 const comment = (column: string, model: string) => `Meaning of "${column}", by ${model}. Kept by CodeChatter.`;
 /** What a column's comment says it was made from, if it was made here. */
 export function madeFrom(said: string): { column: string; model: string } | null {
+  // Anyone may have written a comment, of any length. Ours are two short names in a sentence.
+  if (said.length > 1000) return null;
   const [, column, model] = /^Meaning of "(.+)", by (.+)\. Kept by CodeChatter\.$/s.exec(said) ?? [];
   return column && model ? { column, model } : null;
 }

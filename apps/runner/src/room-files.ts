@@ -241,7 +241,7 @@ async function command(session: RoomSession, input: Extract<RoomFilesInput, { op
 
 async function execute(session: RoomSession, input: Extract<RoomFilesInput, { op: "command" }>): Promise<RoomFilesOutput> {
   const script = `umask 002; ${ROOM_TOOLS_PATH}cd "/workspace/$1" || exit 1; exec timeout -k 5 ${AGENT_LIMITS.commandSeconds} bash -c "$2"`;
-  const handle = await session.sandbox.exec([JAIL, "sh", "-c", script, "cc-agent", input.folder ?? "", input.command], { tty: false });
+  const handle = await session.sandbox.exec([JAIL, "sh", "-c", script, "cc-agent", input.folder ?? "", input.command], { tty: false, program: true });
   const output = new Collector(2 * 1024 * 1024);
   handle.demux(output, output);
   await ended(handle.stream);

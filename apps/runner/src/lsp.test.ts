@@ -61,6 +61,27 @@ describe("LspFrames", () => {
     expect(out).toEqual(["{}"]);
   });
 
+  it("keeps no more than it needs of something that never says how long it is", () => {
+    const { out, frames } = collect();
+    const started = Date.now();
+    const chunk = Buffer.alloc(64 * 1024, "x");
+    for (let i = 0; i < 1600; i++) frames.push(chunk);
+    expect((frames as unknown as { size: number }).size).toBeLessThan(64 * 1024);
+    frames.push(frame("[]"));
+    expect(out).toEqual(["[]"]);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("carries on after a message that can't be used", () => {
+    const out: string[] = [];
+    const frames = new LspFrames((json) => {
+      if (json === "null") throw new TypeError("not a message");
+      out.push(json);
+    });
+    frames.push(Buffer.concat([frame("null"), frame("[]")]));
+    expect(out).toEqual(["[]"]);
+  });
+
   it("skips something that isn't a frame and goes on", () => {
     const { out, frames } = collect();
     frames.push(Buffer.concat([Buffer.from("a stray line\r\n\r\n"), frame("[]")]));

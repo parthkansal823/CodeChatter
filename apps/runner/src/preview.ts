@@ -1,7 +1,7 @@
 import { Agent, request, type IncomingMessage, type ServerResponse } from "node:http";
 import { pipeline, type Duplex } from "node:stream";
 
-import { log } from "./log.js";
+import { log, messageOf } from "./log.js";
 import type { RoomSession } from "./room-session.js";
 import { SandboxUnavailableError } from "./sandbox.js";
 
@@ -73,8 +73,40 @@ class TunnelAgent extends Agent {
   }
 }
 
+/**
+ * Passes on how a dev server's answer starts, or says why it can't. Whatever program is on that port may say anything, and Node throws on what HTTP doesn't
+ * allow (a status of 099): thrown in a listener, nothing would catch that, and the runner would end for every room.
+ */
+function startAnswer(answer: IncomingMessage, res: ServerResponse, port: number): boolean {
+  // Trailers don't go through here, so what names them doesn't either: Node throws on it for an answer that isn't in chunks.
+  const { trailer: _trailer, ...headers } = answer.headers;
+  try {
+    res.writeHead(answer.statusCode ?? 502, headers);
+    return true;
+  } catch (error) {
+    explain(res, 502, { title: `Port ${port}`, heading: "That answer can't be shown", text: `What port ${port} answered isn't one a browser can be given.`, reason: error instanceof Error ? error.message : "" });
+    return false;
+  }
+}
+
+/** What someone asked to see. `mayRun`: they can run code in the room, so every port is theirs. */
+export type Asked = { port: number; mayRun: boolean };
+
+/** Why a port isn't shown to someone who can't run code here, or null when it is (preview-ports.ts). */
+async function whyNot(session: RoomSession, { port, mayRun }: Asked): Promise<"kept" | "busy" | null> {
+  if (mayRun) return null;
+  try {
+    const kind = await session.previewPorts.kind(port);
+    return kind === "page" || kind === "nobody" ? null : kind === "busy" ? "busy" : "kept";
+  } catch (error) {
+    log.warn(`room ${session.roomId}: port ${port} not shown, as it couldn't be looked at: ${messageOf(error)}`);
+    return "busy";
+  }
+}
+
 /** HTTP request to a dev server inside the sandbox, over the agent tunnel. */
-export async function proxyPreviewHttp(session: RoomSession, port: number, path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function proxyPreviewHttp(session: RoomSession, asked: Asked, path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { port } = asked;
   try {
     await session.ready();
   } catch (error) {
@@ -82,6 +114,9 @@ export async function proxyPreviewHttp(session: RoomSession, port: number, path:
     return explain(res, 503, { title: "The sandbox can't start", heading: "The room's sandbox can't start", text: error.message });
   }
   session.touch();
+  const why = await whyNot(session, asked);
+  if (why === "kept") return explain(res, 403, { title: `Port ${port}`, heading: "This port isn't a page to look at", text: `A debugger or one of the room's tools is on port ${port}. Only people who can run code in this room can open it.` });
+  if (why === "busy") return explain(res, 503, { title: `Waiting for port ${port}`, heading: `Port ${port} is taking its time`, text: "This page reloads by itself." }, { refresh: "3" });
   let tunnel: Duplex;
   try {
     tunnel = await session.tunnels.open(port);
@@ -99,8 +134,7 @@ export async function proxyPreviewHttp(session: RoomSession, port: number, path:
   // An answer may never end (an event stream): each side goes when the other does, or the tunnel stays open for nobody.
   res.on("close", () => upstream.destroy());
   upstream.on("response", (answer) => {
-    res.writeHead(answer.statusCode ?? 502, answer.headers);
-    pipeline(answer, res, () => {});
+    if (startAnswer(answer, res, port)) pipeline(answer, res, () => {});
   });
   upstream.on("error", (error) => {
     if (res.destroyed) return;
@@ -111,8 +145,14 @@ export async function proxyPreviewHttp(session: RoomSession, port: number, path:
 }
 
 /** WebSocket upgrade (hot reload in Vite, Next, webpack) passed through byte for byte. */
-export async function proxyPreviewUpgrade(session: RoomSession, port: number, path: string, req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+export async function proxyPreviewUpgrade(session: RoomSession, asked: Asked, path: string, req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+  const { port } = asked;
   await session.ready();
+  const why = await whyNot(session, asked);
+  if (why) {
+    socket.end(`HTTP/1.1 ${why === "kept" ? "403 Forbidden" : "503 Service Unavailable"}\r\nConnection: close\r\n\r\n`);
+    return;
+  }
   let tunnel: Duplex;
   try {
     tunnel = await session.tunnels.open(port);
@@ -120,6 +160,8 @@ export async function proxyPreviewUpgrade(session: RoomSession, port: number, pa
     socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
     return;
   }
+  // They left while the sandbox was starting: nothing would ever close this one.
+  if (socket.destroyed) return void tunnel.destroy();
   const lines = [`${req.method} ${path} HTTP/1.1`];
   for (let i = 0; i < req.rawHeaders.length; i += 2) {
     const name = req.rawHeaders[i]!;

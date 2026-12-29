@@ -4,18 +4,19 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Env } from "./env.js";
-import { Sandbox } from "./sandbox.js";
+import { OURS, Sandbox } from "./sandbox.js";
 
 vi.mock("./log.js", () => ({ log: { info() {}, warn() {}, error() {} } }));
 
 /** A sandbox that's up, whose programs exit with `code`. Docker says the container runs for `noticed` more looks at it, or for good. */
 function up({ runtime = "runsc", code = 128, noticed = Infinity, answers = false }) {
   let looks = 0;
+  const asked: { Cmd: string[]; Env?: string[] }[] = [];
   const container = {
     inspect: async () => ({ State: { Running: ++looks <= noticed, OOMKilled: true } }),
-    exec: async ({ Cmd }: { Cmd: string[] }) => ({
+    exec: async (options: { Cmd: string[]; Env?: string[] }) => (asked.push(options), {
       start: async () => {
-        if (Cmd[0] === "cat" && !answers) throw new Error("OCI runtime exec failed: executing processes for container");
+        if (options.Cmd[0] === "cat" && !answers) throw new Error("OCI runtime exec failed: executing processes for container");
         const stream = new PassThrough();
         stream.end("0.00 0.00 0.00 1/5 72\n");
         return stream;
@@ -27,8 +28,18 @@ function up({ runtime = "runsc", code = 128, noticed = Infinity, answers = false
   const sandbox = new Sandbox(docker as unknown as Docker, "ABC123", { SANDBOX_NAMESPACE: "unit", SANDBOX_RUNTIME: runtime } as Env);
   const agent = { alive: true, close: vi.fn() };
   Object.assign(sandbox, { container, agent });
-  return { sandbox, agent, looks: () => looks };
+  return { sandbox, agent, asked, looks: () => looks };
 }
+
+describe("a program in a sandbox", () => {
+  it("is marked as started for the room, unless it's the room's own", async () => {
+    const { sandbox, asked } = up({ answers: true, code: 0 });
+    await sandbox.exec(["node", "debugger.mjs"], { tty: false, env: ["A=1"] });
+    await sandbox.exec(["node", "app.js"], { tty: false, env: ["A=1"], program: true });
+    expect(asked.map(({ Env }) => Env!.includes(OURS))).toEqual([true, false]);
+    expect(asked.every(({ Env }) => Env!.includes("A=1"))).toBe(true);
+  });
+});
 
 describe("a sandbox that ends under a program", () => {
   it("is let go of once Docker has noticed, so that the next use starts it again", async () => {

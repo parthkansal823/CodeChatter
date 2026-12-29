@@ -121,20 +121,29 @@ export class DocSync {
   /** Point at a (new) sandbox agent and bring its workspace in line with the room. */
   async attach(agent: AgentChannel): Promise<void> {
     await this.synced();
+    const filled = this.pushing.then(() => this.fill(agent));
+    this.pushing = filled.catch(() => undefined);
+    await filled;
+    // Only now is it the room's: one that couldn't be filled isn't, and the next to ask for the sandbox fills it.
     this.agent = agent;
+    if (this.treeDirty || this.dirtyTexts.size) await this.flush();
+  }
+
+  private async fill(agent: AgentChannel): Promise<void> {
+    // The files, and the note of what the sandbox has, from one moment: an edit made while they're on their way is still to push.
     const { files, blobs, dirs } = this.snapshot();
-    await this.ask(agent, { op: "reconcile", files: [...files.keys(), ...blobs.keys()], dirs: [...dirs] }, 60_000);
-    this.written = files;
+    this.written = new Map(files);
     this.writtenBlobs = new Map([...blobs].map(([path, blob]) => [path, blob.sha256]));
-    this.dirs = dirs;
+    this.dirs = new Set(dirs);
+    this.dirtyTexts.clear();
+    this.treeDirty = false;
+    await this.ask(agent, { op: "reconcile", files: [...files.keys(), ...blobs.keys()], dirs: [...dirs] }, 60_000);
     // Sent back to back; the agent applies them in order.
     await Promise.all([
       ...[...dirs].sort().map((path) => this.ask(agent, { op: "mkdir", path })),
       ...[...files].map(([path, content]) => this.ask(agent, { op: "write", path, content })),
       ...[...blobs].map(([path, blob]) => this.writeBlob(agent, path, blob)),
     ]);
-    this.dirtyTexts.clear();
-    this.treeDirty = false;
   }
 
   isAttachedTo(agent: AgentChannel | null): boolean {

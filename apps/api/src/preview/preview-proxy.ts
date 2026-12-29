@@ -1,5 +1,5 @@
 import { signServiceToken, verifyServiceToken } from "@codechatter/auth/service-token";
-import { RoomCode } from "@codechatter/contracts";
+import { can, RoomCode, type RoomRole } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { Logger } from "@nestjs/common";
 import { and, eq, gt } from "drizzle-orm";
@@ -42,14 +42,21 @@ function safePath(to: string | null): string {
   return to && to.startsWith("/") && !to.startsWith("//") && !to.includes("\\") && to.length <= 2000 ? to : "/";
 }
 
+/**
+ * Where the page's first tag of this kind ends, or -1. Its end is looked for once: a pattern for the whole tag starts over at each one that never ends, and a
+ * page made of those would hold up the API, which is everyone's, for hours.
+ */
+function endOfTag(html: string, start: RegExp): number {
+  const tag = start.exec(html);
+  return tag ? html.indexOf(">", tag.index + tag[0].length - 1) + 1 || -1 : -1;
+}
+
 /** A page with the bridge in its head, so it runs before the page's own scripts. */
 export function withBridge(html: string): string {
   const tag = `<script src="${BRIDGE}"></script>`;
-  const head = /<head(\s[^>]*)?>/i.exec(html);
-  if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
-  const top = /<html(\s[^>]*)?>/i.exec(html);
-  if (top) return html.slice(0, top.index + top[0].length) + tag + html.slice(top.index + top[0].length);
-  return tag + html;
+  const head = endOfTag(html, /<head[\s>]/i);
+  const at = head > 0 ? head : Math.max(0, endOfTag(html, /<html[\s>]/i));
+  return html.slice(0, at) + tag + html.slice(at);
 }
 
 /** A framed page's headers: the room's site may frame it, and nothing else; its own frame rules would stop the room showing it. */
@@ -70,18 +77,45 @@ export function framedHeaders(headers: IncomingHttpHeaders, appOrigin: string): 
   return out;
 }
 
+/** Null for one that can't be read, or that's bigger unpacked than a page may be: a few kilobytes can hold gigabytes, and this is everyone's API. */
 function decoded(body: Buffer, encoding: string | undefined): Buffer | null {
+  const most = { maxOutputLength: MOST_PAGE_BYTES };
   try {
     if (!encoding || encoding === "identity") return body;
-    if (encoding === "gzip" || encoding === "x-gzip") return gunzipSync(body);
-    if (encoding === "br") return brotliDecompressSync(body);
-    if (encoding === "deflate") return inflateSync(body);
+    if (encoding === "gzip" || encoding === "x-gzip") return gunzipSync(body, most);
+    if (encoding === "br") return brotliDecompressSync(body, most);
+    if (encoding === "deflate") return inflateSync(body, most);
     return null;
   } catch {
     return null;
   }
 }
+
+/**
+ * How an answer starts, as the room's program gave it. That can be anything, and Node throws on what HTTP doesn't allow (a status of 099): thrown in a listener,
+ * nothing would catch it, and the API would end for everyone. False when it couldn't be passed on, and has been answered.
+ */
+function startAnswer(res: Response, status: number | undefined, { trailer: _trailer, ...headers }: IncomingHttpHeaders): boolean {
+  try {
+    // Trailers don't go through here, so what names them doesn't either: Node throws on it for an answer that isn't in chunks.
+    res.writeHead(status ?? 502, headers);
+    return true;
+  } catch {
+    res.status(502).type("text/plain").send("What that port answered isn't one a browser can be given.");
+    return false;
+  }
+}
+
 const COOKIE = "cc_preview";
+
+/**
+ * Whether what's asked for is refused by a server that compares the page's Origin with Host alone. The runner gives Host as localhost, since Vite and others
+ * serve no name they don't know, so to such a server the room's own page looks like another site. These are the ones we know: Flutter's connection to the open
+ * page, without which its web version never starts, and Django's forms. Others compare with X-Forwarded-Host (Rails, React Router), and would refuse the reverse.
+ */
+export function comparesWithHost(url: string | undefined, cookies: string | undefined): boolean {
+  return (url ?? "").split("?")[0]!.endsWith("/$dwdsSseHandler") || /(?:^|;\s*)csrftoken=/.test(cookies ?? "");
+}
 const HOST = /^p(\d{2,5})-([a-z0-9]{6})\.(.+)$/;
 
 export type PreviewTarget = { roomId: string; port: number };
@@ -116,12 +150,23 @@ export class PreviewHosts {
   get secure(): boolean {
     return this.origin?.protocol === "https:";
   }
+
+  /**
+   * Whether a request comes from another room's page. Every preview is on the same site to a browser, so one room's page can have it send another room's
+   * cookie, and use that room's servers as whoever is looking. A page can't change what the browser says here, and none of the app's own is one of these.
+   */
+  fromAnotherRoom(origin: string | undefined, target: PreviewTarget): boolean {
+    const from = origin ? this.parse(URL.parse(origin)?.host) : null;
+    return from !== null && from.roomId !== target.roomId;
+  }
 }
 
 type Deps = { env: Env; hosts: PreviewHosts; rooms: RoomsService; runner: RunnerClient; redis: Redis; live: LiveSockets; db: DbHandle["db"] };
-type Viewer = { id: string; name: string; sessionId: string };
+type Opener = { id: string; name: string; sessionId: string };
+/** `mayRun`: they may run code in the room. The runner shows anyone else only what the room's own programs listen on (preview-ports.ts there). */
+type Viewer = Opener & { mayRun: boolean };
 
-export function createPreviewTicket(deps: Pick<Deps, "env" | "hosts">, target: PreviewTarget, user: Viewer, options: { path?: string; frame?: boolean } = {}): string {
+export function createPreviewTicket(deps: Pick<Deps, "env" | "hosts">, target: PreviewTarget, user: Opener, options: { path?: string; frame?: boolean } = {}): string {
   const ticket = signServiceToken(deps.env.SERVICE_SECRET, { aud: "preview", sub: `${target.roomId}:${target.port}`, uid: user.id, name: user.name, sid: user.sessionId }, 60);
   const extra = `${options.path && options.path !== "/" ? `&to=${encodeURIComponent(safePath(options.path))}` : ""}${options.frame ? "&frame=1" : ""}`;
   return deps.hosts.url(target, `/__cc/auth?t=${encodeURIComponent(ticket)}${extra}`);
@@ -146,7 +191,7 @@ function withoutOurCookie(header: string | undefined): string | undefined {
 
 export function previewProxy(deps: Deps) {
   const logger = new Logger("PreviewProxy");
-  const access = new Map<string, { roomId: string; userId: string; sessionId: string; until: number }>();
+  const access = new Map<string, { roomId: string; userId: string; sessionId: string; mayRun: boolean; until: number }>();
   /** Counts what may have made an answer out of date while it was being asked for. */
   let changes = 0;
   const forget = (outdated: (remembered: { roomId: string; userId: string; sessionId: string }) => boolean) => {
@@ -168,28 +213,35 @@ export function previewProxy(deps: Deps) {
     const claims = verifyServiceToken(deps.env.SERVICE_SECRET, readCookie(req.headers.cookie, COOKIE), "preview");
     if (!claims || claims.sub !== `${target.roomId}:${target.port}` || !claims.uid || !claims.sid) return null;
     const key = `${claims.sid}:${target.roomId}`;
-    if ((access.get(key)?.until ?? 0) < Date.now()) {
+    const remembered = access.get(key);
+    let mayRun = remembered?.mayRun ?? false;
+    if ((remembered?.until ?? 0) < Date.now()) {
       const asked = changes;
       if (!(await signedIn(claims.sid, claims.uid))) return null;
       try {
-        await deps.rooms.require(target.roomId, claims.uid, "room.view");
+        mayRun = can((await deps.rooms.require(target.roomId, claims.uid, "room.view")).role, "code.run");
       } catch {
         return null;
       }
       if (access.size > 10_000) access.clear();
-      if (asked === changes) access.set(key, { roomId: target.roomId, userId: claims.uid, sessionId: claims.sid, until: Date.now() + 30_000 });
+      if (asked === changes) access.set(key, { roomId: target.roomId, userId: claims.uid, sessionId: claims.sid, mayRun, until: Date.now() + 30_000 });
     }
-    return { id: claims.uid, name: claims.name ?? "Someone", sessionId: claims.sid };
+    return { id: claims.uid, name: claims.name ?? "Someone", sessionId: claims.sid, mayRun };
   }
 
-  function forwardHeaders(req: IncomingMessage, target: PreviewTarget, user: { id: string; name: string }) {
+  /** Someone who could run code when this opened, and can't now, may have a port open that isn't theirs any more. */
+  const stillTheirs = (user: Viewer) => (role: RoomRole) => !user.mayRun || can(role, "code.run");
+
+  function forwardHeaders(req: IncomingMessage, target: PreviewTarget, user: Viewer, socket = false) {
     const headers: Record<string, string | string[]> = {};
     for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers[name] = value;
     // Node rejects a header set to undefined, so drop Cookie when ours was the only one.
     const cookie = withoutOurCookie(req.headers.cookie);
     if (cookie) headers.cookie = cookie;
     else delete headers.cookie;
-    headers.authorization = deps.runner.headers(target.roomId, user).authorization!;
+    headers.authorization = deps.runner.headers(target.roomId, user, user).authorization!;
+    // Servers check a WebSocket's Origin against Host, or for localhost. One from anywhere else goes on as it came, for the server to refuse.
+    if (headers.origin === deps.hosts.url(target, "") && (socket || comparesWithHost(req.url, cookie))) headers.origin = `http://localhost:${target.port}`;
     return headers;
   }
 
@@ -226,7 +278,7 @@ export function previewProxy(deps: Deps) {
         res.redirect(302, safePath(url.searchParams.get("to")));
         return;
       }
-      const user = await viewer(req, target);
+      const user = deps.hosts.fromAnotherRoom(req.headers.origin, target) ? null : await viewer(req, target);
       if (!user) {
         res.status(403).type("text/plain").send("Open this preview from the room (you need access to the room).");
         return;
@@ -249,16 +301,19 @@ export function previewProxy(deps: Deps) {
         headers,
       });
       // Some answers never end (server-sent events, a long download), so they stop when the person may no longer look.
-      const unwatch = deps.live.watch(target.roomId, user.id, () => true, () => {
+      const unwatch = deps.live.watch(target.roomId, user.id, stillTheirs(user), () => {
         upstream.destroy();
         res.destroy();
       }, user.sessionId);
-      res.once("close", unwatch);
+      // It goes when they do, answered in full or not: an event stream would otherwise stay open for nobody, here and in the sandbox.
+      res.once("close", () => {
+        unwatch();
+        upstream.destroy();
+      });
       upstream.on("response", (answer) => {
         const html = /^text\/html\b/i.test(String(answer.headers["content-type"] ?? ""));
         if (!framed || !html) {
-          res.writeHead(answer.statusCode ?? 502, framed ? framedHeaders(answer.headers, appOrigin) : answer.headers);
-          answer.pipe(res);
+          if (startAnswer(res, answer.statusCode, framed ? framedHeaders(answer.headers, appOrigin) : answer.headers)) answer.pipe(res);
           return;
         }
         const chunks: Buffer[] = [];
@@ -271,7 +326,7 @@ export function previewProxy(deps: Deps) {
           // Too big to hold: what's come so far, then the rest, as it is.
           if (size > MOST_PAGE_BYTES) {
             passed = true;
-            res.writeHead(answer.statusCode ?? 502, framedHeaders(answer.headers, appOrigin));
+            if (!startAnswer(res, answer.statusCode, framedHeaders(answer.headers, appOrigin))) return;
             res.write(Buffer.concat(chunks));
             answer.pipe(res);
           }
@@ -282,16 +337,14 @@ export function previewProxy(deps: Deps) {
           const body = decoded(raw, typeof answer.headers["content-encoding"] === "string" ? answer.headers["content-encoding"].toLowerCase() : undefined);
           const out = framedHeaders(answer.headers, appOrigin);
           if (!body) {
-            res.writeHead(answer.statusCode ?? 502, out);
-            res.end(raw);
+            if (startAnswer(res, answer.statusCode, out)) res.end(raw);
             return;
           }
           const page = Buffer.from(withBridge(body.toString("utf8")), "utf8");
           delete out["content-encoding"];
           delete out["transfer-encoding"];
           out["content-length"] = String(page.length);
-          res.writeHead(answer.statusCode ?? 502, out);
-          res.end(page);
+          if (startAnswer(res, answer.statusCode, out)) res.end(page);
         });
         answer.on("error", () => res.destroy());
       });
@@ -316,7 +369,7 @@ export function previewProxy(deps: Deps) {
       const target = deps.hosts.parse(req.headers.host);
       if (!target) return; // not a preview host: Socket.IO or the terminal proxy handle it
       void (async () => {
-        const user = await viewer(req, target);
+        const user = deps.hosts.fromAnotherRoom(req.headers.origin, target) ? null : await viewer(req, target);
         if (!user) {
           socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
           return;
@@ -332,9 +385,12 @@ export function previewProxy(deps: Deps) {
           port: runnerUrl.port,
           method: req.method,
           path,
-          headers: forwardHeaders(req, target, user),
+          headers: forwardHeaders(req, target, user, true),
         });
+        // They may leave while the sandbox is still starting: then there's nobody to keep the way open for.
+        socket.once("close", () => upstream.destroy());
         upstream.on("upgrade", (answer, upstreamSocket, upstreamHead) => {
+          if (socket.destroyed) return void upstreamSocket.destroy();
           const lines = [`HTTP/1.1 ${answer.statusCode ?? 101} ${answer.statusMessage ?? "Switching Protocols"}`];
           for (let i = 0; i < answer.rawHeaders.length; i += 2) lines.push(`${answer.rawHeaders[i]}: ${answer.rawHeaders[i + 1]}`);
           socket.write(`${lines.join("\r\n")}\r\n\r\n`);
@@ -348,10 +404,11 @@ export function previewProxy(deps: Deps) {
           socket.on("error", close);
           upstreamSocket.on("error", close);
           // Hot reload's socket stays open, so it ends when they can't look any more.
-          const unwatch = deps.live.watch(target.roomId, user.id, () => true, close, user.sessionId);
+          const unwatch = deps.live.watch(target.roomId, user.id, stillTheirs(user), close, user.sessionId);
           socket.once("close", unwatch);
         });
-        upstream.on("response", (answer) => socket.end(`HTTP/1.1 ${answer.statusCode ?? 502} Bad Gateway\r\nConnection: close\r\n\r\n`));
+        // Not read any further, so it's let go: left half read, it would stay open.
+        upstream.on("response", (answer) => socket.end(`HTTP/1.1 ${answer.statusCode ?? 502} Bad Gateway\r\nConnection: close\r\n\r\n`, () => answer.destroy()));
         upstream.on("error", () => socket.destroy());
         upstream.end();
       })().catch(() => socket.destroy());

@@ -61,6 +61,9 @@ const roomChatWithTools = (inputs) => async (messages, tools) => {
   };
 };
 
+/** Which of these texts are written to steer an AI. The API knows how such text looks (packages/contracts/src/steering.ts), so there's one list of it. */
+const steeringIn = async (texts) => (await askDoor("/codechatter/steering", { texts }, 15)).places ?? [];
+
 /** What an agent's tools can touch (exported for its tests): the flows, tables and files its step names, each through what the step of the same kind uses. */
 export const agentReach = {
   callFlow: async (flowId, data) => (await askWorker("/v1/codechatter/call-flow", { flowId, data, wait: true })).output,
@@ -105,10 +108,13 @@ export function folderOf(folder) {
   return posix.join(workspaceRoot(), text);
 }
 
-/** What a command is given: the flow's own environment less the engine's (its worker's port and token stay with the engine). */
+/**
+ * What a command is given: the flow's own environment less the engine's (its worker's port and token stay with the engine) and the mark on what CodeChatter
+ * itself starts (apps/runner/src/preview-ports.ts): a server it starts is the room's own.
+ */
 export function commandEnv(env = process.env) {
   const out = {};
-  for (const [name, value] of Object.entries(env)) if (!name.startsWith("AP_") && name !== "SANDBOX_ID" && value !== undefined) out[name] = value;
+  for (const [name, value] of Object.entries(env)) if (!name.startsWith("AP_") && name !== "SANDBOX_ID" && name !== "CC_SERVICE" && value !== undefined) out[name] = value;
   return out;
 }
 
@@ -121,7 +127,7 @@ async function askWorker(path, ask) {
   if (!port) throw new Error("This step only works in a run.");
   const body = JSON.stringify(ask);
   const { status, text } = await new Promise((resolve, reject) => {
-    const request = httpRequest({ host: "127.0.0.1", port: Number(port), path, method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, (response) => {
+    const request = httpRequest({ host: "127.0.0.1", port: Number(port), path, method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), authorization: `Bearer ${process.env.AP_SANDBOX_WS_TOKEN ?? ""}` } }, (response) => {
       let got = "";
       response.setEncoding("utf8");
       response.on("data", (chunk) => (got += chunk));
@@ -613,7 +619,7 @@ export const BUILTINS = {
   async ai_agent(inputs) {
     // Read when it's used: a sandbox that started before this file came still runs every other step.
     const { agent, Memory } = await import("./ai-agent.mjs");
-    return agent({ chat: roomChatWithTools(inputs), reach: agentReach, memory: new Memory(posix.join(process.env.HOME ?? "/tmp", "automations", "memory")) }, inputs);
+    return agent({ chat: roomChatWithTools(inputs), reach: agentReach, look: steeringIn, memory: new Memory(posix.join(process.env.HOME ?? "/tmp", "automations", "memory")) }, inputs);
   },
 
   /** Post to the room's chat: a message everyone in the room sees, marked as the automations', never as a person's. 20 a minute at most. */

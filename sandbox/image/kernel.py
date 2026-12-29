@@ -26,6 +26,9 @@ from jupyter_client.manager import KernelManager
 
 _out = threading.Lock()
 
+# A cell shows the first 100,000 characters it prints (notebook.ts); more than this in one go isn't worth sending.
+MOST_TEXT = 200_000
+
 
 def send(message):
     line = json.dumps(message)
@@ -63,7 +66,7 @@ def run(km, kc, request):
         if kind == "execute_input":
             send({"type": "count", "id": cell, "count": content.get("execution_count")})
         elif kind == "stream":
-            send({"type": "output", "id": cell, "output": {"output_type": "stream", "name": content["name"], "text": content["text"]}})
+            send({"type": "output", "id": cell, "output": {"output_type": "stream", "name": content["name"], "text": content["text"][:MOST_TEXT]}})
         elif kind in ("display_data", "execute_result"):
             output = {"output_type": kind, "data": content.get("data", {}), "metadata": content.get("metadata", {})}
             if kind == "execute_result":

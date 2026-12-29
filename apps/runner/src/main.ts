@@ -38,6 +38,10 @@ else {
   }
 }
 
+server.on("error", (error) => {
+  log.error("the runner can't listen", error);
+  process.exit(1);
+});
 server.listen(env.RUNNER_PORT, env.RUNNER_HOST, () => log.info(`listening on ${env.RUNNER_HOST}:${env.RUNNER_PORT}`));
 
 async function shutdown() {
@@ -49,3 +53,4 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 // One room's stray failure must not stop every room's sandboxes: say what it was and carry on.
 process.on("unhandledRejection", (reason) => log.error("unhandled rejection", reason));
+process.on("uncaughtException", (error) => log.error("uncaught exception", error?.stack ?? error));

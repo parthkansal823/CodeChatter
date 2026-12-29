@@ -1,7 +1,8 @@
 /**
  * The AI gateway's runner side: HTTP requests from code in the sandbox, arriving over the agent's stdio, passed to the API as this
  * room. The room comes from which sandbox's channel it arrived on, never from anything the code sent, and only the API holds a key.
- * Beside the model's addresses is one for the room's chat (/codechatter/chat), which a flow's "Post to the room's chat" step uses.
+ * Beside the model's addresses is one for the room's chat (/codechatter/chat), which a flow's "Post to the room's chat" step uses, and one that says whether
+ * a text is written to steer an AI (/codechatter/steering), which a flow's AI agent asks about what it reads.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Duplex, Readable } from "node:stream";
@@ -12,7 +13,7 @@ import type { AgentEvent } from "@codechatter/contracts";
 
 import type { AgentChannel } from "./agent-channel.js";
 
-const ROUTES = new Set(["GET /v1/models", "POST /v1/chat/completions", "POST /v1/embeddings", "POST /codechatter/chat"]);
+const ROUTES = new Set(["GET /v1/models", "POST /v1/chat/completions", "POST /v1/embeddings", "POST /codechatter/chat", "POST /codechatter/steering"]);
 /** Where on the API each goes: the model's through the AI gateway, the chat's to the room's own services. */
 const upstreamOf = (path: string) => (path.startsWith("/codechatter/") ? `/api/internal/automations/${path.slice("/codechatter/".length)}` : `/api/internal/ai-gateway${path}`);
 const MOST_BODY_BYTES = 5 * 1024 * 1024;

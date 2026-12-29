@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { dispositionOf, fileNameOf, filesHere, filesMatching, patternOf, roomPathOf, stepFileUrl, typeOf, wholeSteps } from "./files.mjs";
+import { dispositionOf, fileNameOf, filesHere, filesMatching, fromTheEngine, patternOf, roomPathOf, stepFileUrl, typeOf, wholeSteps } from "./files.mjs";
 
 test("a file's name, its type, and how it's given back", () => {
   assert.equal(fileNameOf("report.csv"), "report.csv");
@@ -25,6 +25,14 @@ test("a file's name, its type, and how it's given back", () => {
   const read = /filename\*=UTF-8''([\w%\-.]+)(?:; ?|$)/i.exec(disposition);
   assert.equal(decodeURIComponent(read[1]), "My report (final)!.csv");
   assert.equal(stepFileUrl(4100, "run-1", "f1", "a b.csv"), "http://127.0.0.1:4100/v1/step-files/run-1/f1/a%20b.csv");
+});
+
+test("a worker answers its own engine, by its token, and nobody else who reaches its port", () => {
+  const ask = (path, authorization) => fromTheEngine({ headers: { authorization } }, new URL(path, "http://localhost"), "the-token");
+  assert.equal(ask("/v1/worker/app-connections/shop", "Bearer the-token"), true);
+  assert.equal(ask("/v1/files/logs-1?token=the-token"), true, "in the address, as the engine sends it for a file");
+  for (const given of [undefined, "", "Bearer ", "Bearer room", "Bearer the-toke", "the-token"]) assert.equal(ask("/v1/worker/project", given), false);
+  assert.equal(ask("/v1/worker/project?token=room"), false);
 });
 
 test("files from an earlier worker are read from this one", () => {

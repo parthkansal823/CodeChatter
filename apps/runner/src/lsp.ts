@@ -48,6 +48,8 @@ export const LANGUAGE_SERVERS: Record<string, LanguageServer> = {
 
 /** Biggest message either way (a file's whole text, a long completion list). */
 export const MAX_LSP_MESSAGE = 8 * 1024 * 1024;
+/** A message's headers, with whatever a server printed before them. */
+const MAX_HEADERS = 64 * 1024;
 
 /**
  * LSP over stdio frames each message with headers (`Content-Length: N`, a blank line)
@@ -55,26 +57,48 @@ export const MAX_LSP_MESSAGE = 8 * 1024 * 1024;
  * whole message.
  */
 export class LspFrames {
-  private buffer: Buffer = Buffer.alloc(0);
+  private chunks: Buffer[] = [];
+  private size = 0;
+  /** How much there has to be before it's worth looking again: a whole message, once its length is known. */
+  private wanted = 0;
 
   constructor(private readonly onMessage: (json: string) => void) {}
 
   push(chunk: Buffer): void {
-    this.buffer = this.buffer.length ? Buffer.concat([this.buffer, chunk]) : chunk;
+    this.chunks.push(chunk);
+    this.size += chunk.length;
+    if (this.size < this.wanted) return;
+    const rest = this.read(this.chunks.length === 1 ? chunk : Buffer.concat(this.chunks, this.size));
+    this.chunks = rest.length ? [rest] : [];
+    this.size = rest.length;
+  }
+
+  /** Hands on each whole message, and answers with what's left. */
+  private read(buffer: Buffer): Buffer {
+    this.wanted = 0;
     for (;;) {
-      const headerEnd = this.buffer.indexOf("\r\n\r\n");
-      if (headerEnd === -1) return;
-      const headers = this.buffer.subarray(0, headerEnd).toString("ascii");
+      const headerEnd = buffer.indexOf("\r\n\r\n");
+      // Something that never says how long it is isn't a language server: only the end of it, where a frame could be starting, is kept.
+      if (headerEnd === -1) return buffer.length > MAX_HEADERS ? Buffer.from(buffer.subarray(-1024)) : buffer;
+      const start = headerEnd + 4;
+      const headers = buffer.subarray(Math.max(0, headerEnd - 1024), headerEnd).toString("ascii");
       const length = Number(/content-length:\s*(\d+)/i.exec(headers)?.[1]);
       if (!Number.isFinite(length) || length > MAX_LSP_MESSAGE) {
         // Not a frame (a stray log line): skip past it.
-        this.buffer = this.buffer.subarray(headerEnd + 4);
+        buffer = buffer.subarray(start);
         continue;
       }
-      const start = headerEnd + 4;
-      if (this.buffer.length < start + length) return;
-      this.onMessage(this.buffer.subarray(start, start + length).toString("utf8"));
-      this.buffer = this.buffer.subarray(start + length);
+      if (buffer.length < start + length) {
+        this.wanted = start + length;
+        return buffer;
+      }
+      try {
+        this.onMessage(buffer.subarray(start, start + length).toString("utf8"));
+      } catch (error) {
+        // It comes from a sandbox, where a program can write in the server's place: one that can't be used doesn't end the runner.
+        log.error("a message from a sandbox couldn't be used", error);
+      }
+      buffer = buffer.subarray(start + length);
     }
   }
 }

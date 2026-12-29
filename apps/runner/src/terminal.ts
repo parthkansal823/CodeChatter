@@ -49,6 +49,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
       cols: options.cols,
       rows: options.rows,
       whileFull: true,
+      program: true,
       ...(session.sandbox.full && { env: cleaningEnv(session.sandbox.full) }),
     });
   } catch (error) {

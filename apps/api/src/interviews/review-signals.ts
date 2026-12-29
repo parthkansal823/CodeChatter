@@ -26,7 +26,7 @@ const AT_THE_AI = [
 
 const DEFINED = /\b(?:def|function|func|fn)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 const SNAKE = /^[a-z]+(?:_[a-z0-9]+)+$/;
-const CAMEL = /^[a-z]+[a-z0-9]*[A-Z][A-Za-z0-9]*$/;
+const CAMEL = /^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/;
 
 const signal = (level: AiReviewFinding["level"], title: string, detail: string, at: Date | null): AiReviewFinding => ({ source: "signals", level, title, detail, at: at ? at.toISOString() : null });
 

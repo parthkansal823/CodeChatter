@@ -81,7 +81,8 @@ What API Studio sends (requests, what their scripts send, forms with files, even
 
 - Every page has a Content-Security-Policy with a new nonce for each response. Injected scripts don't run.
 - On the pages people sign in with, the form can't be sent before the page's script has loaded. The browser would send it itself, and a password in the address goes into the history and the servers' logs. Every other form outside a room goes by POST, which the linter checks.
-- An app's preview is on an address of its own, so its pages can't read your session. What it asks for only ever reaches the dev server it names: a path that climbs out ("/../../terminal") is refused, by the API and again by the runner.
+- An app's preview is on an address of its own, so its pages can't read your session. What it asks for only ever reaches the dev server it names: a path that climbs out ("/../../terminal") is refused, by the API and again by the runner. Nor can one room's page use another room's preview with your cookie.
+- Someone who may look at a room but not run code in it can open what the room's own programs listen on, and nothing else in its sandbox: not a debugger, nor what CodeChatter runs there for automations and tools.
 - A request that changes something has to come from one of the app's own pages. One from another website is refused, even with your session's cookie on it.
 - A picture in an AI's answer is shown as a link and never loaded by itself. Its address could otherwise carry what's in the room to someone else, if a file the AI read told it to write one. A link with an address long enough for that isn't one that can be followed, and every other says where it goes.
 - An HTML file's preview runs in a sandboxed frame with no access to the app.
@@ -183,6 +184,20 @@ It covered the API's public routes and WebSockets, live documents, the runner, p
 The packages with published problems were updated straight after. None rated high is left, and CI fails if one appears.
 
 *Tests:* `upgrades`, `preview-paths`, `route-access` and `api-limits`, in `apps/api/test`.
+
+## The check of the whole code
+
+On 29 December 2026 all of the code was read again, with every scanner we have beside it. Each of these was shown to happen first, then fixed with a test that failed before:
+
+| What could happen | Who could do it | Now |
+|---|---|---|
+| The keys an automation uses could be read from its worker, and code run through an open debugger or a notebook's kernel, by way of a preview's address | Anyone who may look at a room, a public one included, where previews are on | They only reach what the room's own programs listen on. The worker answers its own run alone |
+| One odd answer from a program in a room stopped the runner, and with it every room's runs and terminals | Anyone who may run code in a room | A page says that the answer can't be shown |
+| Something that isn't a notebook, written into a room's files by a program of someone's own, stopped the runner, and again each time the room was opened | Anyone who may edit a room | It's shown as a notebook that can't be read |
+| A small compressed page, or one with thousands of tags left open, filled the API's memory or kept it busy for seconds. So did some answers from a room's database | Anyone who may run code in a room | Pages are unpacked up to 10 MB, and everything is read once from start to end |
+| Another room's page could use a room's preview as you | Whoever controls such a page, if you had both open | Refused |
+
+*Tests:* `preview-doors` and `table-previews` in `apps/runner/test`, and unit tests beside the code.
 
 ## Checked on every push
 

@@ -230,8 +230,9 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     const preview = PREVIEW_PATH.exec(url.pathname);
     if (preview) {
       const port = Number(preview[2]);
-      if (!authorize(req, preview[1]!) || port < 1 || port > 65535) return json(res, 401, { error: "Not allowed." });
-      return proxyPreviewHttp(rooms.get(preview[1]!), port, `${preview[3] ?? "/"}${url.search}`, req, res);
+      const claims = authorize(req, preview[1]!);
+      if (!claims || port < 1 || port > 65535) return json(res, 401, { error: "Not allowed." });
+      return proxyPreviewHttp(rooms.get(preview[1]!), { port, mayRun: claims.run === true }, `${preview[3] ?? "/"}${url.search}`, req, res);
     }
 
     const database = /^\/rooms\/([A-Z0-9]{6})\/databases(?:\/([a-z]+)(?:\/(stop|query|tables|schema|preview|change|export|dump|load|reset|nearest|meaning))?)?$/.exec(url.pathname);
@@ -1252,11 +1253,12 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     }
     const preview = PREVIEW_PATH.exec(url.pathname);
     if (preview) {
-      if (!authorize(req, preview[1]!)) {
+      const claims = authorize(req, preview[1]!);
+      if (!claims) {
         socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
         return;
       }
-      void proxyPreviewUpgrade(rooms.get(preview[1]!), Number(preview[2]), `${preview[3] ?? "/"}${url.search}`, req, socket, head).catch(() => socket.destroy());
+      void proxyPreviewUpgrade(rooms.get(preview[1]!), { port: Number(preview[2]), mayRun: claims.run === true }, `${preview[3] ?? "/"}${url.search}`, req, socket, head).catch(() => socket.destroy());
       return;
     }
     const match = /^\/rooms\/([A-Z0-9]{6})\/terminal$/.exec(url.pathname);

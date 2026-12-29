@@ -9,6 +9,8 @@ import {
   kernelOf,
   listTree,
   maps,
+  MAX_STREAM_CHARS,
+  normaliseOutput,
   notebookOf,
   notebooks,
   pathOf,
@@ -22,6 +24,7 @@ import {
 import { PassThrough } from "node:stream";
 import type * as Y from "yjs";
 
+import { Lines } from "./lines.js";
 import { log, messageOf } from "./log.js";
 import { JAIL } from "./plans.js";
 import type { ExecHandle, RoomSandbox } from "./sandbox.js";
@@ -32,10 +35,16 @@ const DRIVER = "/usr/local/lib/codechatter/kernel.py";
 const START_MS = 120_000;
 /** A notebook's file text follows its cells this long after they change. */
 const TEXT_DELAY_MS = 600;
+/** The longest thing a kernel may say at once: more than a cell shows of it (MAX_RICH_CHARS). */
+const MAX_MESSAGE = 8 * 1024 * 1024;
+/** What a cell prints goes into the document this often, and less often the more it has printed. */
+const PRINT_MS = 100;
 /** Writes this module makes to the room's files document. */
 const ORIGIN = "notebook-kernel";
 
 export class NotebookError extends Error {}
+
+type Printed = Extract<NotebookOutput, { output_type: "stream" }>;
 
 type Message =
   | { type: "ready" }
@@ -75,10 +84,11 @@ export class NotebookKernels {
     // Notebooks edited while the runner was away catch up once the files have arrived,
     // and a kernel a previous runner left "busy" or "idle" is gone: say so.
     void synced.then(() => {
-      notebooks(doc).forEach((nb, id) => {
+      for (const id of notebooks(doc).keys()) {
         this.changed.add(id);
-        if (!this.kernels.has(id) && kernelOf(nb).state !== "off") doc.transact(() => setKernel(nb, { ...kernelOff, detail: "The kernel stopped. Run a cell to start a new one." }), ORIGIN);
-      });
+        const nb = notebookOf(doc, id);
+        if (nb && !this.kernels.has(id) && kernelOf(nb).state !== "off") doc.transact(() => setKernel(nb, { ...kernelOff, detail: "The kernel stopped. Run a cell to start a new one." }), ORIGIN);
+      }
       this.schedule();
     });
   }
@@ -134,7 +144,14 @@ export class NotebookKernels {
       this.timer = null;
       const ids = [...this.changed];
       this.changed.clear();
-      for (const id of ids) this.writeText(id);
+      for (const id of ids) {
+        try {
+          this.writeText(id);
+        } catch (error) {
+          // Whatever is wrong with one notebook, the others are kept up, and the runner stays up for every room.
+          log.error(`the file of notebook ${id} couldn't be written`, error);
+        }
+      }
     }, TEXT_DELAY_MS);
   }
 
@@ -154,7 +171,9 @@ const kernelOff: KernelStatus = { state: "off", running: null, queued: [] };
 class Kernel {
   private handle: ExecHandle | null = null;
   private starting: Promise<void> | null = null;
-  private buffer = "";
+  /** What the cell running has printed that isn't in the document yet. */
+  private printed: { id: string; output: Printed } | null = null;
+  private printing: NodeJS.Timeout | null = null;
   private queue: string[] = [];
   private running: string | null = null;
   private state: KernelStatus["state"] = "off";
@@ -194,6 +213,7 @@ class Kernel {
   }
 
   async restart(): Promise<KernelStatus> {
+    this.showPrinted();
     this.queue = [];
     if (!this.handle) {
       this.state = "off";
@@ -236,11 +256,10 @@ class Kernel {
       this.publish();
       const path = pathOf(this.doc, this.fileId) ?? "";
       const dir = path.includes("/") ? `/workspace/${path.slice(0, path.lastIndexOf("/"))}` : "/workspace";
-      const handle = await this.sandbox.exec([JAIL, "python3", DRIVER, dir], { tty: false, stdin: true });
-      const out = new PassThrough();
-      out.on("data", (chunk: Buffer) => this.receive(chunk.toString("utf8")));
+      const handle = await this.sandbox.exec([JAIL, "python3", DRIVER, dir], { tty: false, stdin: true, program: true });
+      const lines = new Lines((line) => this.receive(line), { max: MAX_MESSAGE, onDropped: () => this.tooLong() });
       // Its stderr is the kernel's own chatter (warnings): not part of any cell.
-      handle.demux(out, new PassThrough().resume());
+      handle.demux(lines, new PassThrough().resume());
       const ended = () => {
         if (this.handle === handle) this.ended();
       };
@@ -298,20 +317,45 @@ class Kernel {
     this.publish();
   }
 
-  private receive(chunk: string): void {
-    this.buffer += chunk;
-    for (let newline = this.buffer.indexOf("\n"); newline !== -1; newline = this.buffer.indexOf("\n")) {
-      const line = this.buffer.slice(0, newline).trim();
-      this.buffer = this.buffer.slice(newline + 1);
-      if (!line.startsWith("{")) continue;
-      let message: Message;
-      try {
-        message = JSON.parse(line) as Message;
-      } catch {
-        continue;
-      }
-      this.onMessage(message);
+  private receive(line: string): void {
+    if (!line.startsWith("{")) return;
+    let message: Message;
+    try {
+      message = JSON.parse(line) as Message;
+    } catch {
+      return;
     }
+    this.onMessage(message);
+  }
+
+  /** Text for a cell. It waits a moment for more: every change to the document goes to everyone in the room, and holds the cell's whole text again. */
+  private print(id: string, output: Printed): void {
+    if (this.printed && (this.printed.id !== id || this.printed.output.name !== output.name)) this.showPrinted();
+    if (this.printed) this.printed.output.text += output.text;
+    else this.printed = { id, output };
+    if (this.printed.output.text.length > MAX_STREAM_CHARS) return this.showPrinted();
+    this.printing ??= setTimeout(() => this.showPrinted(), PRINT_MS + this.shown(id) / 100);
+  }
+
+  /** How much text the cell shows already. */
+  private shown(id: string): number {
+    const nb = notebookOf(this.doc, this.fileId);
+    const cell = nb ? findCell(nb, id)?.cell : undefined;
+    return cell ? cellOutputs(cell).toArray().reduce((sum, one) => sum + (one?.output_type === "stream" ? one.text.length : 0), 0) : 0;
+  }
+
+  private showPrinted(): void {
+    if (this.printing) clearTimeout(this.printing);
+    this.printing = null;
+    const printed = this.printed;
+    this.printed = null;
+    const nb = printed && notebookOf(this.doc, this.fileId);
+    const cell = nb ? findCell(nb, printed!.id)?.cell : undefined;
+    if (cell) this.doc.transact(() => appendOutput(cell, printed!.output), ORIGIN);
+  }
+
+  private tooLong(): void {
+    if (this.running) this.print(this.running, { output_type: "stream", name: "stderr", text: "[An output was too long to show here: save it to a file instead.]\n" });
   }
 
   private onMessage(message: Message): void {
@@ -323,14 +367,18 @@ class Kernel {
       this.waiting?.settle(new Error(message.message));
       return;
     }
+    const output = message.type === "output" ? normaliseOutput(message.output) : null;
+    if (output?.output_type === "stream") return this.print(message.id, output);
+    // In the order it came.
+    this.showPrinted();
     const nb = notebookOf(this.doc, this.fileId);
     const cell = nb ? findCell(nb, message.id)?.cell : undefined;
     if (cell) {
       this.doc.transact(() => {
         if (message.type === "count" || message.type === "done") {
-          if (message.count !== null && message.count !== undefined) cell.set("count", message.count);
+          if (typeof message.count === "number") cell.set("count", message.count);
         } else if (message.type === "output") {
-          appendOutput(cell, message.output);
+          if (output) appendOutput(cell, output);
         } else if (message.type === "clear") {
           const outputs = cellOutputs(cell);
           if (outputs.length) outputs.delete(0, outputs.length);
@@ -353,6 +401,7 @@ class Kernel {
 
   /** The driver ended: shut down, crashed, or the sandbox reset. */
   private ended(): void {
+    this.showPrinted();
     this.handle = null;
     this.waiting?.settle(new Error("The kernel stopped while starting."));
     this.queue = [];
@@ -366,6 +415,7 @@ class Kernel {
   }
 
   private failRunning(evalue: string): void {
+    this.showPrinted();
     const nb = notebookOf(this.doc, this.fileId);
     const cell = nb && this.running ? findCell(nb, this.running)?.cell : undefined;
     if (cell) this.doc.transact(() => appendOutput(cell, { output_type: "error", ename: "KernelStopped", evalue, traceback: [] }), ORIGIN);

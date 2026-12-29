@@ -11,6 +11,8 @@
 set -euo pipefail
 
 BIN=/usr/local/lib/k8s
+# Its servers trust whoever reaches them, so people who can't run code here can't open their ports (apps/runner/src/preview-ports.ts).
+export CC_SERVICE=1
 NAME=playground
 running() { kubectl --request-timeout=3s get --raw /readyz >/dev/null 2>&1; }
 

@@ -7,11 +7,11 @@ export type ScriptResult = { code: number | null; stdout: string; stderr: string
 const MISSING = "cc-script: missing";
 
 /** `missing` is true when this sandbox's image doesn't have the script. */
-export async function runScript(sandbox: RoomSandbox, script: string, input: unknown, options: { seconds: number; maxOutput: number }): Promise<ScriptResult & { missing: boolean }> {
+export async function runScript(sandbox: RoomSandbox, script: string, input: unknown, options: { seconds: number; maxOutput: number; program?: boolean }): Promise<ScriptResult & { missing: boolean }> {
   const request = Buffer.from(JSON.stringify(input), "utf8");
   // The exec's stdin can't be closed on its own on every Docker, so the request is read by its size.
   const command = `[ -f "$2" ] || { echo "${MISSING}" >&2; exit 127; }; head -c "$1" | timeout ${options.seconds} python3 "$2"`;
-  const handle = await sandbox.exec([JAIL, "sh", "-c", command, "cc-script", String(request.length), script], { tty: false, stdin: true });
+  const handle = await sandbox.exec([JAIL, "sh", "-c", command, "cc-script", String(request.length), script], { tty: false, stdin: true, program: options.program });
   const stdout = new Collector(options.maxOutput);
   const stderr = new Collector(16 * 1024);
   handle.demux(stdout, stderr);

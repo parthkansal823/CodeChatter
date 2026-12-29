@@ -110,6 +110,25 @@ describe("parseMysqlXml", () => {
   });
 });
 
+describe("an answer made to be slow to read", () => {
+  /** Four megabytes, as much as is read of one. */
+  const many = (text: string) => text.repeat((4 * 1024 * 1024) / text.length);
+  const dashes = "-".repeat(14);
+  const answer = (statement: string, body: string) => `${dashes}\n${statement}\n${dashes}\n${body}\n`;
+
+  it("is read at once: every room waits for the runner", () => {
+    const started = performance.now();
+    expect(parseMysqlXml(answer("select 1", `<resultset>\n${many("<row>\n")}`))).toMatchObject([{ type: "rows", rows: [] }]);
+    parseMysqlXml(answer("select 1", `<resultset>\n<row>\n${many('<field name="a">\n')}</row>`));
+    parseMysqlXml(answer("select 1", `<resultset>\n<row>\n${many('<field name="a')}</row>`));
+    parseMysqlXml(answer(`select${"\n".repeat(100_000)}1`, "ok"));
+    parseMysqlXml(answer(`select ${"/* ".repeat(33_000)}1`, "ok"));
+    parseMongo(many("{\n"), "", 1);
+    mongoEval(`${";".repeat(100_000)}x`);
+    expect(performance.now() - started).toBeLessThan(4_000);
+  });
+});
+
 describe("parseMongo", () => {
   const answer = (json: string, printed = "") => `${printed}\x01cc-answer\n${json}\n`;
 

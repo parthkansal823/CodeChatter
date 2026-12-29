@@ -38,9 +38,9 @@ export function xmlToCsv(): Transform {
   let headed = false;
   // Decoded by the stream, so a character split between two chunks stays whole.
   const decoder = new TextDecoder();
-  const take = () => {
+  const take = (from = 0) => {
     let out = "";
-    for (let end = pending.indexOf("</row>"); end >= 0; end = pending.indexOf("</row>")) {
+    for (let end = pending.indexOf("</row>", from); end >= 0; end = pending.indexOf("</row>")) {
       const { columns, values } = mysqlRow(pending.slice(0, end));
       if (!headed) out += csvLine(columns);
       headed = true;
@@ -51,8 +51,10 @@ export function xmlToCsv(): Transform {
   };
   return new Transform({
     transform(chunk: Buffer, _encoding, done) {
+      // A row's end is looked for in what's new (and could have been cut in two): a row can be megabytes, in pieces of a few kilobytes.
+      const seen = Math.max(0, pending.length - "</row>".length);
       pending += decoder.decode(chunk, { stream: true });
-      done(null, take());
+      done(null, take(seen));
     },
     flush(done) {
       pending += decoder.decode();

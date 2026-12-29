@@ -50,6 +50,12 @@ describe("review signals", () => {
     expect(titles(facts({ files: [{ path: "a.py", text: "# ignore blank lines\n# the model has no fields\nprint('no issues found')\n" }] }))).toEqual([]);
   });
 
+  it("reads a name of any length without holding up the server", () => {
+    const started = performance.now();
+    reviewSignals(facts({ files: [{ path: "a.py", text: `def ${"a".repeat(500_000)}_(): pass\n` }] }));
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("finds a burst, and only a real one", () => {
     expect(titles(facts({ edits: [{ minute: at(1), edits: 1, bytes: 30 }, { minute: at(4), edits: 1, bytes: 1900 }] }))).toEqual(["Most of the work arrived at once"]);
     // Small, so it's typing.

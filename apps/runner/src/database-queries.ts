@@ -1,5 +1,6 @@
 import { CELL_CHARS, PREVIEW_ROWS, type DatabaseKind, type DatabaseTable, type QueryResultSet } from "@codechatter/contracts";
 
+import { trimEndOf } from "./judge.js";
 import { splitScript } from "./mongo-script.js";
 
 /**
@@ -76,7 +77,7 @@ const MONGO_WORDS: Record<string, string> = {
  * tell whether there were more. A limit the query has itself still counts.
  */
 export function mongoEval(script: string): string {
-  const { before, last } = splitScript(MONGO_WORDS[script.trim().replace(/;+$/, "").toLowerCase()] ?? script);
+  const { before, last } = splitScript(MONGO_WORDS[trimEndOf(script.trim(), ";").toLowerCase()] ?? script);
   return [
     ...before.map((statement) => `${statement};`),
     `const __cc = ${last === null ? JSON.stringify(MONGO_DONE) : `(${last}\n)`};`,
@@ -244,13 +245,39 @@ export function parseMysqlXml(out: string, cut = false, limits = CONSOLE): Query
 }
 
 /** Whether a statement is nothing but comments. MySQL runs what's inside /*! … *\/. */
-const onlyComment = (statement: string) => statement.trim() !== "" && statement.replace(/^\s*(?:--|#).*$/gm, "").replace(/\/\*(?!!)[\s\S]*?\*\//g, "").trim() === "";
+function onlyComment(statement: string): boolean {
+  let at = 0;
+  const past = (end: string) => {
+    const found = statement.indexOf(end, at);
+    at = found < 0 ? statement.length : found + end.length;
+    return found >= 0;
+  };
+  for (let some = false; ; some = true) {
+    while (/\s/.test(statement[at] ?? "")) at++;
+    if (at >= statement.length) return some;
+    if (statement[at] === "#" || statement.startsWith("--", at)) past("\n");
+    else if (!statement.startsWith("/*", at) || statement[at + 2] === "!" || !past("*/")) return false;
+  }
+}
+
+/**
+ * What's between each `open` and the `close` after it. Not a pattern: what's here can be made by whoever wrote the query, and where a close is missing a pattern
+ * looks for it again from every open. Four megabytes of those would hold up the runner, which is every room's, for minutes.
+ */
+function* between(text: string, open: string, close: string): Generator<string> {
+  for (let at = text.indexOf(open); at >= 0; ) {
+    const end = text.indexOf(close, at + open.length);
+    if (end < 0) return;
+    yield text.slice(at + open.length, end);
+    at = text.indexOf(open, end + close.length);
+  }
+}
 
 function xmlRows(xml: string, limits: Limits, more: boolean): QueryResultSet {
   let columns: string[] = [];
   const rows: (string | null)[][] = [];
-  for (const row of xml.matchAll(/<row>([\s\S]*?)<\/row>/g)) {
-    const read = mysqlRow(row[1]!);
+  for (const row of between(xml, "<row>", "</row>")) {
+    const read = mysqlRow(row);
     if (columns.length === 0) columns = read.columns;
     rows.push(read.values);
   }
@@ -259,8 +286,23 @@ function xmlRows(xml: string, limits: Limits, more: boolean): QueryResultSet {
 
 /** One row's fields out of the MySQL clients' XML: their names, and their values (NULL is its own thing there). */
 export function mysqlRow(xml: string): { columns: string[]; values: (string | null)[] } {
-  const fields = [...xml.matchAll(/<field name="([^"]*)"(?: xsi:nil="true" \/>|>([\s\S]*?)<\/field>)/g)];
-  return { columns: fields.map((field) => unescapeXml(field[1]!)), values: fields.map((field) => (field[2] === undefined ? null : unescapeXml(field[2]))) };
+  const row: ReturnType<typeof mysqlRow> = { columns: [], values: [] };
+  const add = (name: string, value: string | null) => (row.columns.push(unescapeXml(name)), row.values.push(value === null ? null : unescapeXml(value)));
+  const [OPEN, NULL, CLOSE] = ['<field name="', ' xsi:nil="true" />', "</field>"];
+  for (let at = xml.indexOf(OPEN); at >= 0; at = xml.indexOf(OPEN, at)) {
+    const quote = xml.indexOf('"', at + OPEN.length);
+    if (quote < 0) break;
+    const name = xml.slice(at + OPEN.length, quote);
+    at = quote + 1;
+    if (xml.startsWith(NULL, at)) add(name, null);
+    else if (xml[at] === ">") {
+      const end = xml.indexOf(CLOSE, at);
+      if (end < 0) break;
+      add(name, xml.slice(at + 1, end));
+      at = end + CLOSE.length;
+    }
+  }
+  return row;
 }
 
 function unescapeXml(text: string): string {
@@ -305,7 +347,8 @@ export function mongoAnswer(stdout: string): { printed: string; value: unknown }
 /** mongosh prints an error as JSON, after anything the script had printed: its message, or the client's own words. */
 export function mongoError(stdout: string, stderr: string, exitCode: number | null): string {
   if (exitCode === 124) return clientError(stderr, exitCode);
-  for (let from = stdout.indexOf("{"); from >= 0; from = stdout.indexOf("\n{", from + 1)) {
+  // A script can print any number of lines that start like one. Its error is within the first of them, or the client's own words do.
+  for (let from = stdout.indexOf("{"), tries = 0; from >= 0 && tries < 1000; from = stdout.indexOf("\n{", from + 1), tries++) {
     try {
       const error = JSON.parse(stdout.slice(from)) as { message?: unknown };
       if (error.message !== undefined) return String(error.message).split("\n")[0]!;

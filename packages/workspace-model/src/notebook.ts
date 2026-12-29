@@ -53,7 +53,11 @@ const DEFAULT_METADATA = {
 
 export const isNotebookName = (name: string) => name.toLowerCase().endsWith(".ipynb");
 export const notebooks = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("notebooks");
-export const notebookOf = (doc: Y.Doc, fileId: string): Y.Map<unknown> | undefined => notebooks(doc).get(fileId);
+/** Anyone who may edit the room can write in its document with a program of their own: what isn't a notebook isn't taken for one. */
+export function notebookOf(doc: Y.Doc, fileId: string): Y.Map<unknown> | undefined {
+  const nb: unknown = notebooks(doc).get(fileId);
+  return nb instanceof Y.Map && nb.get("cells") instanceof Y.Array ? nb : undefined;
+}
 
 export const cellsOf = (nb: Y.Map<unknown>) => nb.get("cells") as Y.Array<Y.Map<unknown>>;
 export const cellId = (cell: Y.Map<unknown>) => cell.get("id") as string;
@@ -62,14 +66,18 @@ export const cellSource = (cell: Y.Map<unknown>) => cell.get("source") as Y.Text
 export const cellOutputs = (cell: Y.Map<unknown>) => cell.get("outputs") as Y.Array<NotebookOutput>;
 export const cellCount = (cell: Y.Map<unknown>) => (cell.get("count") as number | null | undefined) ?? null;
 
+/** One with what a cell has, as ensureNotebook makes them (see notebookOf for the others). */
+const isCell = (cell: unknown): cell is Y.Map<unknown> => cell instanceof Y.Map && cell.get("source") instanceof Y.Text && cell.get("outputs") instanceof Y.Array;
+
 export function findCell(nb: Y.Map<unknown>, id: string): { cell: Y.Map<unknown>; index: number } | null {
   const cells = cellsOf(nb).toArray();
-  const index = cells.findIndex((cell) => cellId(cell) === id);
+  const index = cells.findIndex((cell) => isCell(cell) && cellId(cell) === id);
   return index === -1 ? null : { cell: cells[index]!, index };
 }
 
 export function kernelOf(nb: Y.Map<unknown>): KernelStatus {
-  return (nb.get("kernel") as KernelStatus | undefined) ?? { state: "off", running: null, queued: [] };
+  const kernel = nb.get("kernel") as KernelStatus | undefined;
+  return kernel && Array.isArray(kernel.queued) ? kernel : { state: "off", running: null, queued: [] };
 }
 
 export function setKernel(nb: Y.Map<unknown>, status: KernelStatus): void {
@@ -206,6 +214,7 @@ const joined = (value: unknown) => (Array.isArray(value) ? value.join("") : type
 export function toIpynb(nb: Y.Map<unknown>): string {
   const cells = cellsOf(nb)
     .toArray()
+    .filter(isCell)
     .map((cell) => {
       const base = { cell_type: cellType(cell), id: cellId(cell), metadata: {}, source: lines(cellSource(cell).toString()) };
       if (cellType(cell) !== "code") return base;
@@ -241,9 +250,9 @@ export function parseIpynb(text: string): ParsedNotebook | null {
   return { cells, metadata: notebook.metadata && typeof notebook.metadata === "object" ? notebook.metadata : {} };
 }
 
-/** An output from a file, with multi-line strings joined (Jupyter writes them as lists). */
-function normaliseOutput(output: Record<string, unknown>): NotebookOutput | null {
-  switch (output.output_type) {
+/** An output from a file or a kernel, with multi-line strings joined (Jupyter writes them as lists); null for what isn't one. */
+export function normaliseOutput(output: Record<string, unknown> | null | undefined): NotebookOutput | null {
+  switch (output?.output_type) {
     case "stream":
       return { output_type: "stream", name: output.name === "stderr" ? "stderr" : "stdout", text: joined(output.text) };
     case "display_data":

@@ -4,48 +4,17 @@
  * Every run is a fresh one that keeps nothing; what it says and does is passed on as it happens (readWerkLine).
  */
 import { randomBytes } from "node:crypto";
-import { Writable } from "node:stream";
-import { StringDecoder } from "node:string_decoder";
 
 import { readWerkLine, WERK_LIMITS, werkPrompt, type WerkEvent, type WerkInput } from "@codechatter/contracts";
 
 import { Collector, ended } from "./databases.js";
+import { Lines } from "./lines.js";
 import { log } from "./log.js";
 import { JAIL, ROOM_TOOLS_PATH } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
 import { exitCodeOnceEnded } from "./sandbox.js";
 
 export class WerkError extends Error {}
-
-/** A line is one event; a step that read a big file can be a long one. Past this it's dropped, not kept in memory. */
-const MAX_LINE = 4 * 1024 * 1024;
-
-/** Whole lines out of a stream of bytes. */
-export class Lines extends Writable {
-  private readonly decoder = new StringDecoder("utf8");
-  private rest = "";
-  private skipping = false;
-
-  constructor(private readonly onLine: (line: string) => void) {
-    super();
-  }
-
-  override _write(chunk: Buffer, _encoding: BufferEncoding, done: () => void): void {
-    const parts = this.decoder.write(chunk).split("\n");
-    for (const [index, part] of parts.entries()) {
-      if (!this.skipping) this.rest += part;
-      if (this.rest.length > MAX_LINE) {
-        this.rest = "";
-        this.skipping = true;
-      }
-      if (index === parts.length - 1) break;
-      if (!this.skipping && this.rest.trim()) this.onLine(this.rest);
-      this.rest = "";
-      this.skipping = false;
-    }
-    done();
-  }
-}
 
 /** One at a time in a room: two would edit the same files under each other. */
 const busy = new WeakSet<RoomSession>();
@@ -73,7 +42,7 @@ export async function runWerk(session: RoomSession, input: WerkInput, signal: Ab
       "wait $!",
       'exit "$?"',
     ].join("\n");
-    const handle = await sandbox.exec([JAIL, "sh", "-c", script, "cc-werk", String(prompt.length), folder, input.mode === "change" ? "yolo" : "read-only"], { tty: false, stdin: true });
+    const handle = await sandbox.exec([JAIL, "sh", "-c", script, "cc-werk", String(prompt.length), folder, input.mode === "change" ? "yolo" : "read-only"], { tty: false, stdin: true, program: true });
     const last: { event?: WerkEvent } = {};
     const stdout = new Lines((line) => {
       const event = readWerkLine(line);

@@ -11,6 +11,8 @@ import { dirname, join } from "node:path";
 
 import { Server } from "socket.io";
 
+import { fromTheEngine } from "./files.mjs";
+
 const ROOT = new URL(".", import.meta.url).pathname;
 const ENGINE = join(ROOT, "engine", "main.js");
 const ENGINE_HEAP_MB = 256;
@@ -56,13 +58,20 @@ export async function engineCall(call) {
   const store = storeFile ? readJson(storeFile, {}) : {};
   const seconds = Math.min(Math.max(Number(call.seconds) || 60, 5), 300);
 
+  // What the engine shows it's the engine with, here and on its socket.
+  const token = randomBytes(32).toString("hex");
+
   const http = createServer(async (req, res) => {
-    const raw = await readBody(req);
-    const url = new URL(req.url, "http://localhost");
     const send = (code, value) => {
       res.writeHead(code, { "content-type": "application/json" });
       res.end(JSON.stringify(value ?? {}));
     };
+    const url = URL.canParse(req.url, "http://localhost") ? new URL(req.url, "http://localhost") : null;
+    if (!url || !fromTheEngine(req, url, token)) {
+      req.resume();
+      return send(401, { message: "Only the engine can ask that." });
+    }
+    const raw = await readBody(req);
     const path = url.pathname;
     if (path.startsWith("/v1/store-entries")) {
       if (!storeFile) return send(404);
@@ -92,7 +101,6 @@ export async function engineCall(call) {
     }
     return send(404, { message: `The engine can't use ${path} here.` });
   });
-  const token = randomBytes(32).toString("hex");
   const io = new Server(http, { path: "/worker/ws", maxHttpBufferSize: 16 * 1024 * 1024 });
   io.use((socket, next) => (socket.handshake.auth?.connectionToken === token ? next() : next(new Error("refused"))));
   await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
@@ -131,7 +139,7 @@ export async function engineCall(call) {
       const operation = {
         projectId: "room",
         platformId: "room",
-        engineToken: "room",
+        engineToken: token,
         internalApiUrl: `http://127.0.0.1:${port}/`,
         publicApiUrl: `http://127.0.0.1:${port}/api/`,
         timeoutInSeconds: seconds,

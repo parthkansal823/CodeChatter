@@ -158,7 +158,7 @@ function tmux(session: RoomSession, args: string[]): Promise<number | null> {
 
 /** A command as the sandbox user, in /workspace and inside the jail; its exit code. */
 async function inWorkspace(session: RoomSession, cmd: string[]): Promise<number | null> {
-  const handle = await session.sandbox.exec([JAIL, ...cmd], { tty: false, stdin: false });
+  const handle = await session.sandbox.exec([JAIL, ...cmd], { tty: false, stdin: false, program: true });
   await drained(handle.stream);
   return handle.exitCode();
 }

@@ -55,6 +55,8 @@ export const USER_ENV = [
   "PIP_BREAK_SYSTEM_PACKAGES=1",
   "npm_config_prefix=/home/ccuser/.local",
 ];
+/** In the environment of whatever is started in a sandbox that isn't the room's own program (ExecOptions.program), and so of all that comes of it. */
+export const OURS = "CC_SERVICE=1";
 const USER = "10001";
 const AGENT_USER = "10002";
 /** Each room network is a /26 of SANDBOX_SUBNET: the sandbox, the room's services and room to spare. */
@@ -76,6 +78,11 @@ export type ExecOptions = {
   stdin?: boolean;
   /** Also in a room that's over its disk limit, where it can delete and not write (disk-limit.ts). Everything else is refused there. */
   whileFull?: boolean;
+  /**
+   * The room's own: a Run, a terminal, its dev server. What it listens on is a page for everyone who can open the room. Anything else is marked (OURS), and
+   * what it listens on is only for people who can run code here (preview-ports.ts).
+   */
+  program?: boolean;
 };
 
 /**
@@ -210,7 +217,7 @@ export class Sandbox implements RoomSandbox {
       Cmd: this.full ? readOnly(cmd) : cmd,
       User: USER,
       WorkingDir: "/workspace",
-      Env: [...USER_ENV, ...this.roomEnv, ...(options.env ?? [])],
+      Env: [...USER_ENV, ...this.roomEnv, ...(options.program ? [] : [OURS]), ...(options.env ?? [])],
       AttachStdin: stdin,
       AttachStdout: true,
       AttachStderr: true,

@@ -89,6 +89,8 @@ export function changeRows(dialect: Dialect, table: Table, change: RowChange): s
 
 /** How many rows a change changed, from what the client or the file's driver said about it. */
 export function changedFrom(said: string): number {
+  // A line of the client's own, which is short. What a trigger or a procedure says isn't.
+  if (said.length > 1000) return 0;
   // MySQL counts a row set to what it already was as matched, not as affected.
   const matched = /Rows matched: (\d+)/.exec(said);
   const count = matched ?? /(?:INSERT \d+|UPDATE|DELETE) (\d+)/.exec(said) ?? /(\d+) rows? (?:affected|changed)/.exec(said);

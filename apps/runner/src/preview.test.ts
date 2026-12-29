@@ -1,8 +1,9 @@
 import { createServer, get, type RequestListener, type Server } from "node:http";
-import { connect, type AddressInfo } from "node:net";
+import { connect, createServer as createTcpServer, type AddressInfo, type Server as TcpServer } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { proxyPreviewHttp, requestUrl } from "./preview.js";
+import { proxyPreviewHttp, proxyPreviewUpgrade, requestUrl } from "./preview.js";
+import type { PortKind } from "./preview-ports.js";
 import type { RoomSession } from "./room-session.js";
 
 describe("proxyPreviewHttp, with an answer that doesn't end", () => {
@@ -19,7 +20,7 @@ describe("proxyPreviewHttp, with an answer that doesn't end", () => {
   async function through(dev: RequestListener) {
     const port = await listen(dev);
     const session = { ready: () => Promise.resolve(), touch: () => {}, tunnels: { open: () => Promise.resolve(connect(port, "127.0.0.1")) } } as unknown as RoomSession;
-    return listen((req, res) => void proxyPreviewHttp(session, port, req.url!, req, res));
+    return listen((req, res) => void proxyPreviewHttp(session, { port, mayRun: true }, req.url!, req, res));
   }
 
   it("lets the dev server go when the person does, answered or not", async () => {
@@ -43,6 +44,82 @@ describe("proxyPreviewHttp, with an answer that doesn't end", () => {
     });
     const ended = await new Promise((resolve) => get(`http://127.0.0.1:${port}/`, (answer) => answer.resume().on("error", () => resolve("broken")).on("end", () => resolve("whole"))));
     expect(ended).toBe("broken");
+  });
+});
+
+describe("proxyPreviewHttp, with an answer Node wouldn't send", () => {
+  const servers: Array<Server | TcpServer> = [];
+  const portOf = async (server: Server | TcpServer) => {
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return (server.address() as AddressInfo).port;
+  };
+  afterEach(() => servers.splice(0).forEach((server) => server.close()));
+
+  /** What someone gets when the program on that port says exactly this. */
+  async function answerTo(raw: string): Promise<{ status: number | undefined; body: string }> {
+    const dev = await portOf(createTcpServer((socket) => void socket.on("error", () => {}).once("data", () => socket.end(raw))));
+    const session = { ready: () => Promise.resolve(), touch: () => {}, tunnels: { open: () => Promise.resolve(connect(dev, "127.0.0.1")) } } as unknown as RoomSession;
+    const port = await portOf(createServer((req, res) => void proxyPreviewHttp(session, { port: dev, mayRun: true }, req.url!, req, res)));
+    return new Promise((resolve, reject) => {
+      const asked = get({ port, host: "127.0.0.1", agent: false, timeout: 3_000 }, (answer) => {
+        let body = "";
+        answer.setEncoding("utf8").on("data", (chunk: string) => (body += chunk)).on("end", () => resolve({ status: answer.statusCode, body }));
+      });
+      asked.on("timeout", () => asked.destroy(new Error("no answer"))).on("error", reject);
+    });
+  }
+
+  it("says so for a status that isn't one, rather than ending the runner for every room", async () => {
+    const { status, body } = await answerTo("HTTP/1.1 099 Odd\r\nContent-Length: 2\r\n\r\nok");
+    expect(status).toBe(502);
+    expect(body).toContain("isn't one a browser can be given");
+  });
+
+  it("passes on an answer that names trailers and has none", async () => {
+    expect(await answerTo("HTTP/1.1 200 OK\r\nTrailer: X-Sum\r\nContent-Length: 2\r\n\r\nok")).toEqual({ status: 200, body: "ok" });
+    expect((await answerTo("HTTP/1.1 204 No Content\r\nTrailer: X-Sum\r\n\r\n")).status).toBe(204);
+  });
+});
+
+describe("a port that isn't a page", () => {
+  const servers: Server[] = [];
+  const listen = async (server: Server) => {
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return (server.address() as AddressInfo).port;
+  };
+  afterEach(() => servers.splice(0).forEach((server) => (server.closeAllConnections(), server.close())));
+
+  /** What someone gets from a port of this kind: a page, and a WebSocket. */
+  async function opening(mayRun: boolean, kind: () => Promise<PortKind>) {
+    const dev = createServer((_req, res) => res.end("inside"));
+    dev.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"));
+    const port = await listen(dev);
+    const session = { roomId: "TEAM22", ready: () => Promise.resolve(), touch: () => {}, previewPorts: { kind }, tunnels: { open: () => Promise.resolve(connect(port, "127.0.0.1")) } } as unknown as RoomSession;
+    const runner = createServer((req, res) => void proxyPreviewHttp(session, { port, mayRun }, req.url!, req, res));
+    runner.on("upgrade", (req, socket, head) => void proxyPreviewUpgrade(session, { port, mayRun }, req.url!, req, socket, head));
+    const door = await listen(runner);
+    const ask = (headers: Record<string, string>) =>
+      new Promise<number | undefined>((resolve, reject) => {
+        const asked = get({ port: door, host: "127.0.0.1", agent: false, timeout: 3_000, headers }, (answer) => (answer.resume(), resolve(answer.statusCode)));
+        asked.on("upgrade", (answer, socket) => (socket.destroy(), resolve(answer.statusCode))).on("timeout", () => asked.destroy(new Error("no answer"))).on("error", reject);
+      });
+    return [await ask({}), await ask({ connection: "Upgrade", upgrade: "websocket" })];
+  }
+
+  it("is shown to nobody who can't run code in the room", async () => {
+    expect(await opening(false, () => Promise.resolve("ours"))).toEqual([403, 403]);
+    expect(await opening(false, () => Promise.resolve("debugger"))).toEqual([403, 403]);
+    expect(await opening(false, () => Promise.resolve("busy"))).toEqual([503, 503]);
+    expect(await opening(false, () => Promise.reject(new Error("no processes left")))).toEqual([503, 503]);
+  });
+
+  it("is shown to people who can, without looking, and a page is everyone's", async () => {
+    const kind = vi.fn(() => Promise.resolve<PortKind>("ours"));
+    expect(await opening(true, kind)).toEqual([200, 101]);
+    expect(kind).not.toHaveBeenCalled();
+    expect(await opening(false, () => Promise.resolve("page"))).toEqual([200, 101]);
   });
 });
 

@@ -25,6 +25,8 @@ export interface ServiceClaims {
   name?: string;
   /** Preview: the sign-in it was opened from. It ends with it. */
   sid?: string;
+  /** Runner, for a preview: they may run code in the room, so every port in its sandbox is theirs to see. Without it, only what the room's own programs listen on. */
+  run?: true;
   /** Runner: the sandbox image the room's owner picked ("default" is the server's). */
   img?: "base" | "full" | "default";
   /** Runner: how large the room's owner wants its sandbox. */

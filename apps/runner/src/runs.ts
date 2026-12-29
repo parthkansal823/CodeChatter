@@ -31,6 +31,8 @@ export class RunError extends Error {}
  */
 export class RunManager {
   private active: Active | null = null;
+  /** The last start asked for: they're taken one at a time. */
+  private starting: Promise<unknown> = Promise.resolve();
   private last: { info: RunInfo; output: string; exit: RunExit | null } | null = null;
 
   constructor(
@@ -53,11 +55,18 @@ export class RunManager {
    * of the room's files: `prepare` says where it put the code, and what to set
    * before running it.
    */
-  async start(
+  async start(...asked: Parameters<RunManager["begin"]>): Promise<RunExit> {
+    // Two at once would both find nothing running, and the room would lose sight of one of them.
+    const begun = this.starting.then(() => this.begin(...asked));
+    this.starting = begun.catch(() => undefined);
+    return (await begun).done;
+  }
+
+  private async begin(
     request: { roomId: string; path: string; user: { id: string; name: string } } | { roomId: string; block: RunBlock; user: { id: string; name: string } },
     prepare: () => Promise<{ fileExists: boolean; context?: RunContext; placed?: { name: string; file: string; before: string } }>,
     emit: (event: RunnerEvent) => void,
-  ): Promise<RunExit> {
+  ): Promise<Active> {
     if (this.active) await this.stop("stopped");
 
     const { fileExists, context, placed } = await prepare();
@@ -77,7 +86,7 @@ export class RunManager {
       startedBy: request.user,
       startedAt: new Date().toISOString(),
     };
-    const handle = await this.sandbox.exec(commandFor(placed ? { ...plan, script: placed.before + plan.script } : plan, placed?.file ?? path, id), { tty: true, cols: 120, rows: 30 });
+    const handle = await this.sandbox.exec(commandFor(placed ? { ...plan, script: placed.before + plan.script } : plan, placed?.file ?? path, id), { tty: true, cols: 120, rows: 30, program: true });
     this.last = { info, output: "", exit: null };
     emit({ type: "started", run: info });
 
@@ -89,11 +98,11 @@ export class RunManager {
       bytes: 0,
       stopReason: null,
       done: new Promise((resolve) => (resolveDone = resolve)),
-      timeout: setTimeout(() => void this.stop("timeout"), this.timeoutMs),
+      timeout: setTimeout(() => void this.end(active, "timeout"), this.timeoutMs),
     };
     this.active = active;
     this.pump(active, handle.stream, emit, resolveDone);
-    return active.done;
+    return active;
   }
 
   /** Keystrokes for the running program. Only the person who started it may type. */
@@ -111,10 +120,12 @@ export class RunManager {
     this.active.message = message;
   }
 
-  /** Ctrl-C first (programs can clean up), then kill the process group, then give up on it. */
   async stop(reason: RunExitReason = "stopped"): Promise<void> {
-    const active = this.active;
-    if (!active) return;
+    if (this.active) await this.end(this.active, reason);
+  }
+
+  /** Ctrl-C first (programs can clean up), then kill the process group, then give up on it. */
+  private async end(active: Active, reason: RunExitReason): Promise<void> {
     active.stopReason ??= reason;
     active.handle.stream.write("\x03");
     if (await settlesWithin(active.done, 1500)) return;
@@ -152,7 +163,7 @@ export class RunManager {
       pending += decoder.decode(chunk, { stream: true });
       if (active.bytes > OUTPUT_LIMIT) {
         pending += "\r\n\x1b[33m[CodeChatter] Output limit reached (2 MB). Stopping the run.\x1b[0m\r\n";
-        void this.stop("output-limit");
+        void this.end(active, "output-limit");
       }
       if (pending.length > 16_384) flush();
       else timer ??= setTimeout(flush, FLUSH_MS);

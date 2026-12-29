@@ -17,14 +17,17 @@ export type JudgePlan = { build?: string; run: string; env?: string };
 /** Same languages and commands as Run (plans.ts), with the judge's own binary. */
 export const judgePlanFor = (path: string, context?: RunContext): JudgePlan | null => judgeStepsFor(path, context);
 
+/** `text` without these characters at its end. A pattern like / +$/ starts over at every one of them when something else comes last: a line of spaces would hold up the runner for seconds. */
+export function trimEndOf(text: string, characters: string): string {
+  let end = text.length;
+  while (end > 0 && characters.includes(text[end - 1]!)) end--;
+  return text.slice(0, end);
+}
+
 /** Compare like online judges do: trailing spaces on each line and trailing blank lines don't matter. */
 export function normalizeOutput(text: string): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line) => line.replace(/[ \t]+$/, ""))
-    .join("\n")
-    .replace(/\n+$/, "");
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  return trimEndOf(lines.map((line) => trimEndOf(line, " \t")).join("\n"), "\n");
 }
 
 type ExecResult = { stdout: string; stderr: string; exitCode: number | null; timeMs: number };

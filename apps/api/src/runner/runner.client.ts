@@ -44,10 +44,11 @@ export class RunnerClient {
     this.sandboxes.set(roomId, { ...this.sandboxes.get(roomId), ...sandbox });
   }
 
-  headers(roomId: string, user: RunnerUser): Record<string, string> {
+  /** `mayRun`: for a preview, that they may run code here (ServiceClaims.run). */
+  headers(roomId: string, user: RunnerUser, { mayRun = false }: { mayRun?: boolean } = {}): Record<string, string> {
     // The room's image and size go with every call: the runner starts its sandbox from them.
     const { image: img, size } = this.sandboxes.get(roomId) ?? {};
-    const token = signServiceToken(this.env.SERVICE_SECRET, { aud: "runner", sub: roomId, uid: user.id, name: user.name, img, size });
+    const token = signServiceToken(this.env.SERVICE_SECRET, { aud: "runner", sub: roomId, uid: user.id, name: user.name, img, size, ...(mayRun && { run: true }) });
     return { authorization: `Bearer ${token}`, "content-type": "application/json" };
   }
 

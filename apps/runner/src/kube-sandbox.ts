@@ -16,6 +16,7 @@ import {
   LABEL_ROLE,
   LABEL_ROOM,
   type MayStart,
+  OURS,
   SandboxUnavailableError,
   USER_ENV,
   type ContainerStats,
@@ -136,7 +137,7 @@ export class KubeSandbox implements RoomSandbox {
     const { pids } = this.size();
     const nproc = `--nproc=${pids}:${pids}`;
     const script = `ulimit -n ${OPEN_FILES} 2>/dev/null; exec env -i ${COPIED_ENV} "$@"`;
-    const command = ["sh", "-c", script, "sh", ...USER_ENV, ...(options.env ?? []), "prlimit", nproc, "--", ...cmd];
+    const command = ["sh", "-c", script, "sh", ...USER_ENV, ...(options.program ? [] : [OURS]), ...(options.env ?? []), "prlimit", nproc, "--", ...cmd];
     return openExec(this.kube, this.namespace, POD, POD, command, { tty: options.tty, stdin: options.stdin ?? true, cols: options.cols, rows: options.rows }).catch(
       async (error: unknown) => {
         // Usually the pod ended a moment ago (out of memory kills the whole container) and the

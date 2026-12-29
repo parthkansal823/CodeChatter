@@ -1,6 +1,7 @@
 // Files in automations, for host.mjs and builtins.mjs: what a step makes (File Helper's Create File, a CSV file, a zip) is kept with its run and read back from
 // the worker at an address of its own, and outputs the engine keeps apart (over 32 KB) are put back into a run's details. Also the room's files, for the Read
-// files and Write a file steps: paths inside the workspace only, and patterns such as reports/**/*.csv.
+// files and Write a file steps: paths inside the workspace only, and patterns such as reports/**/*.csv. And who a worker answers (fromTheEngine).
+import { timingSafeEqual } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join, posix } from "node:path";
 
@@ -49,6 +50,16 @@ const TYPES = {
 };
 /** A file's type by its name, for whoever reads it next. */
 export const typeOf = (name) => TYPES[String(name).split(".").at(-1)?.toLowerCase() ?? ""] ?? "application/octet-stream";
+
+/**
+ * Whether a request carries the worker's own token, as the engine sends it (a bearer token, or `token` in a file's address). A worker listens on loopback,
+ * and that isn't private to it: a preview reaches any port there, for whoever can look at the room, and what's asked for is the room's connections.
+ */
+export function fromTheEngine(req, url, token) {
+  const given = Buffer.from(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? url.searchParams.get("token") ?? "");
+  const wanted = Buffer.from(token);
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
 
 /** Where a step's file is read from, while the worker on `port` runs. Its name is the last part, as the engine takes a file's name from an address. */
 export const stepFileUrl = (port, runId, fileId, name) => `http://127.0.0.1:${port}/v1/step-files/${runId}/${fileId}/${encodeURIComponent(name)}`;

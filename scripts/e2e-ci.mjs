@@ -36,6 +36,7 @@ const SUITES = [
     ["judge-isolated", "judge-isolated"],
     ["when-broke-runner", "when-broke"],
     ["isolation", "isolation"],
+    ["preview-doors", "preview-doors"],
     ["network", "network"],
     ["sandbox-binary-files", "blobs"],
     ["sandbox-git-runner", "git"],
@@ -73,8 +74,8 @@ const SUITES = [
     ["automation-agent-runner", "automation-agent"],
     ["lighthouse-runner", "lighthouse"],
   ]),
-  // All five databases' images are gigabytes to fetch: only when it's named, as on CI's gVisor machine.
-  ...service("apps/runner", [["databases-runner", "databases"]]).map((suite) => ({ ...suite, onlyNamed: true })),
+  // All five databases' images are gigabytes to fetch: only when they're named, as on CI's gVisor machine.
+  ...service("apps/runner", [["databases-runner", "databases"], ["table-previews", "table-previews"]]).map((suite) => ({ ...suite, onlyNamed: true })),
   ...service("apps/collab", [
     ["collab", "collab"],
     ["checkpoints", "checkpoints"],

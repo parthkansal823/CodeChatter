@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Lines } from "./werk.js";
+import { Lines } from "./lines.js";
 
 const collect = () => {
   const lines: string[] = [];

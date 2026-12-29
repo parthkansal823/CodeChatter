@@ -15,6 +15,7 @@ import { JAIL, type RunContext } from "./plans.js";
 import { KubeEgress } from "./kube-egress.js";
 import type { Env } from "./env.js";
 import { log, messageOf } from "./log.js";
+import { PreviewPorts } from "./preview-ports.js";
 import { RunManager } from "./runs.js";
 import { KubeSandbox, roomNamespace, type Kube } from "./kube-sandbox.js";
 import { DebugHub } from "./debug.js";
@@ -41,6 +42,8 @@ export class RoomSession {
   readonly runs: RunManager;
   readonly notebooks: NotebookKernels;
   readonly tunnels: TunnelHub;
+  /** Which of its ports people who can't run code may open (preview-ports.ts). */
+  readonly previewPorts: PreviewPorts;
   private readonly gateway: GatewayHub;
   get gatewayChats(): number {
     return this.gateway.chats;
@@ -89,11 +92,14 @@ export class RoomSession {
     this.runs = new RunManager(this.sandbox, env.RUN_TIMEOUT_MINUTES * 60_000);
     this.notebooks = new NotebookKernels(this.sandbox, this.sync.doc, this.sync.synced(60_000).catch(() => {}));
     this.tunnels = new TunnelHub(() => this.sandbox.agent);
+    this.previewPorts = new PreviewPorts(this.sandbox);
     this.gateway = new GatewayHub(roomId, { apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, () => this.sandbox.agent);
     this.debugger = new DebugHub(this);
     this.sandbox.onAgentEvent = (event) => {
-      if (event.ev === "ports") this.ports = event.ports;
-      else if (event.ev === "tcp_connected" || event.ev === "tcp_data" || event.ev === "tcp_closed") this.tunnels.handle(event);
+      if (event.ev === "ports") {
+        this.ports = event.ports;
+        this.previewPorts.forget();
+      } else if (event.ev === "tcp_connected" || event.ev === "tcp_data" || event.ev === "tcp_closed") this.tunnels.handle(event);
       else if (event.ev === "gw_open" || event.ev === "gw_data" || event.ev === "gw_closed") this.gateway.handle(event);
       else if (event.ev === "git") sendCommits({ apiUrl: env.API_INTERNAL_URL, secret: env.SERVICE_SECRET }, roomId, event);
       else this.sync.applyFromSandbox(event);
@@ -102,6 +108,7 @@ export class RoomSession {
       this.tunnels.closeAll();
       this.gateway.closeAll();
       this.ports = [];
+      this.previewPorts.forget();
     };
   }
 
