@@ -15,7 +15,7 @@ const page: PublishedPage = {
     { kind: "bullets", items: [[{ kind: "picture", file: hash("b"), svg: null, alt: "", width: 50 }]] },
     { kind: "tasks", items: [{ done: true, blocks: [{ kind: "picture", file: hash("c"), svg: null, alt: "", width: null }] }] },
     { kind: "table", rows: [[{ heading: true, columns: 1, rows: 1, blocks: [{ kind: "picture", file: hash("d"), svg: null, alt: "", width: null }] }]] },
-    { kind: "picture", file: null, svg: "<svg/>", alt: "", width: null },
+    { kind: "picture", file: null, svg: `<svg><text>${key}</text></svg>`, alt: "", width: null },
     { kind: "code", language: "bash", code: `export GITHUB_TOKEN=${key}\nnpm start` },
   ],
 };
@@ -25,11 +25,12 @@ describe("a published page", () => {
     expect([...publishedFiles(page.blocks)]).toEqual([hash("a"), hash("b"), hash("c"), hash("d")]);
   });
 
-  it("goes out without keys, in words, code or links", () => {
+  it("goes out without keys, in words, code, links or drawings", () => {
     const safe = withoutSecrets(page);
     expect(JSON.stringify(safe)).not.toContain(key);
     expect(safe.blocks[0]).toEqual({ kind: "paragraph", content: [{ text: "Use " }, { text: REMOVED_SECRET, code: true }, { text: "the console" }, { text: "docs", href: "https://example.com/docs" }] });
     expect(JSON.stringify(safe.blocks.at(-1))).toContain("npm start");
+    expect(safe.blocks.at(-2)).toMatchObject({ svg: `<svg><text>${REMOVED_SECRET}</text></svg>` });
     // The hashes are addresses of pictures, and stay.
     expect(publishedFiles(safe.blocks)).toEqual(publishedFiles(page.blocks));
   });

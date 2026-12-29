@@ -129,7 +129,7 @@ try {
     owner.api("POST", `/rooms/${room}/blobs?name=salaries.html&type=text/html`, Buffer.from(`<script>${hidden("html")}</script>`)),
   ]);
   const [logo, drawing, code, fake] = await edit(filesDocName(room), (doc) => {
-    const ids = [createBinaryFileAtPath(doc, "logo.png", shown), createFileAtPath(doc, "plan.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"), createFileAtPath(doc, "src/inside.ts", hidden("a-file")), createBinaryFileAtPath(doc, "salaries.html", notOne)];
+    const ids = [createBinaryFileAtPath(doc, "logo.png", shown), createFileAtPath(doc, "plan.svg", `<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><!-- ${KEY} --><text class='a' data-key='${KEY}'>Use ${KEY}</text></svg>`), createFileAtPath(doc, "src/inside.ts", hidden("a-file")), createBinaryFileAtPath(doc, "salaries.html", notOne)];
     createBinaryFileAtPath(doc, "salaries.png", secret);
     return ids;
   });
@@ -165,7 +165,7 @@ try {
   const { body } = read;
   check("someone who isn't signed in reads the page", read.status === 200 && body?.title === "Setting up" && body.icon === "🚀" && body.blocks[0]?.content?.[0]?.text === "Start here", read.text);
   check("with its links, and the names of the room's pages", read.text.includes("https://example.com/start") && read.text.includes('{"mention":"Handbook"}'), read.text);
-  check("no key comes with it: not in the words, a link or the code", !read.text.includes(KEY) && !read.text.includes(KEY.slice(8)) && read.text.includes('print(\\"hello\\")') && read.text.includes("the dashboard"), read.text);
+  check("no key comes with it: not in the words, a link, the code or a drawing", !read.text.includes(KEY) && !read.text.includes(KEY.slice(8)) && read.text.includes('print(\\"hello\\")') && read.text.includes("the dashboard"), read.text);
   check("no comment, output, id of a person or block, other page or file is in it", !read.text.includes(HIDDEN) && !read.text.includes(owner.id) && !read.text.includes(room) && !read.text.includes(ids.top), read.text);
   check("a block it doesn't know gives only its words", read.text.includes("Words in a block it doesn't know"), read.text);
   check("search engines and caches are asked to leave it", /noindex/.test(read.headers.get("x-robots-tag")) && /no-store/.test(read.headers.get("cache-control")), [...read.headers]);
@@ -173,7 +173,8 @@ try {
 
   const image = await visit(`${link}/pictures/${shown.sha256}`);
   check("its picture comes, as a picture", image.status === 200 && image.bytes.equals(picture) && image.headers.get("content-type") === "image/png" && image.headers.get("x-content-type-options") === "nosniff", [image.status, [...image.headers]]);
-  check("a drawing that's text in the room comes with the page", body.blocks.some((block) => block.kind === "picture" && block.svg?.startsWith("<svg")), body.blocks);
+  const plan = body.blocks.find((block) => block.kind === "picture" && block.svg)?.svg;
+  check("a drawing that's text in the room comes with the page, whole but for the key in it", plan?.startsWith("<svg") && /<text class='a' data-key='\[removed[^'<]*'>Use \[removed[^<]*<\/text><\/svg>$/.test(plan), plan ?? body.blocks);
   const others = await Promise.all([secret.sha256, notOne.sha256, "a".repeat(64), "../../x"].map((sha256) => visit(`${link}/pictures/${sha256}`)));
   check("no other file of the room does, nor one that isn't a picture", others.every(({ status, text }) => status === 404 && !text.includes(HIDDEN)), others.map(({ status, text }) => [status, text]));
 

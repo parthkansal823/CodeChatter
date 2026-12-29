@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
 
-import { createBinaryFileAtPath } from "@codechatter/workspace-model";
+import { createBinaryFileAtPath, createFileAtPath } from "@codechatter/workspace-model";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import * as Y from "yjs";
 
@@ -89,7 +89,9 @@ try {
     return doc;
   };
   const blob = await (await owner.context.request.post(`${BASE}/api/rooms/${room}/blobs?name=dot.png&type=image%2Fpng`, { headers: { origin: BASE, "content-type": "application/octet-stream" }, data: DOT })).json();
-  const picture = createBinaryFileAtPath(await connect("files"), "dot.png", blob);
+  const files = await connect("files");
+  const picture = createBinaryFileAtPath(files, "dot.png", blob);
+  const drawing = createFileAtPath(files, "plan.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="30"><!-- ${KEY} --><text x="4" y="20" data-key="${KEY}">Key: ${KEY}</text></svg>`);
 
   await page.goto(`${BASE}/rooms/${room}`);
   await page.getByRole("tree", { name: "Files" }).waitFor({ timeout: 60_000 });
@@ -117,6 +119,7 @@ try {
     { node: "toggle", of: [{ node: "toggleSummary", of: ["If it doesn't start"] }, { node: "toggleBody", of: [say("Look at the log.")] }] },
     { node: "table", of: [row("tableHeader", "Command", "What it does"), row("tableCell", "dev", "Starts it")] },
     { node: "roomImage", attrs: { fileId: picture, sha256: blob.sha256, alt: "A green dot", width: 20 } },
+    { node: "roomImage", attrs: { fileId: drawing, sha256: "", alt: "The plan", width: 60 } },
   ]);
 
   // The room's title bar has a Share too; the page's follows it.
@@ -169,6 +172,8 @@ try {
   check("and its picture", await until(() => image.evaluate((img) => img.complete && img.naturalWidth > 0)));
   await reader.getByText("If it doesn't start").click();
   check("what's folded opens", await reader.getByText("Look at the log.").isVisible());
+  const plan = reader.getByRole("img", { name: "The plan" });
+  check("and its drawing, without the key that was in it", (await until(() => plan.evaluate((img) => img.complete && img.naturalWidth > 0))) && !decodeURIComponent(await plan.getAttribute("src")).includes(KEY.slice(8)), await plan.getAttribute("src"));
   check("the key in it is hidden", !(await reader.locator("body").innerText()).includes(KEY.slice(8)));
   check("nothing on it can be written in, and no editor or room is loaded", (await reader.locator("[contenteditable=true], textarea").count()) === 0 && !asked.some((path) => path.startsWith("/collab") || /^\/api\/(rooms|me)/.test(path)), asked.filter((path) => path.startsWith("/api")).join(" "));
   const robots = await reader.locator("meta[name=robots]").getAttribute("content");

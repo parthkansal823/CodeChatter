@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { RoomCode } from "./rooms.js";
 import { redactSecrets } from "./secrets.js";
+import { redactSvg } from "./svg-secrets.js";
 
 export type PublishedText =
   | { text: string; bold?: true; italic?: true; strike?: true; code?: true; href?: string }
@@ -59,11 +60,10 @@ export function publishedFiles(blocks: readonly PublishedBlock[]): Set<string> {
   return found;
 }
 
-/** The page with whatever looks like a key or a password taken out of its words, its code and its links. */
+/** The page with whatever looks like a key or a password taken out of its words, its code, its links and its drawings. */
 export function withoutSecrets(page: PublishedPage): PublishedPage {
   const clean = <T>(value: T, name?: string): T => {
-    // A drawing's own numbers can look like a key.
-    if (typeof value === "string") return (name === "file" || name === "kind" || name === "svg" ? value : redactSecrets(value)) as T;
+    if (typeof value === "string") return (name === "file" || name === "kind" ? value : name === "svg" ? redactSvg(value) : redactSecrets(value)) as T;
     if (Array.isArray(value)) return value.map((one) => clean(one)) as T;
     if (value === null || typeof value !== "object") return value;
     const cleaned = Object.fromEntries(Object.entries(value).map(([key, one]) => [key, clean(one, key)]));
