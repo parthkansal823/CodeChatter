@@ -15,10 +15,10 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Android apps in a room, the first item below, one piece at a time. A room builds one now, and puts it on a phone. A quicker first build is next.
+- Android apps in a room, the first item below, one piece at a time. A room builds one in minutes now, and puts it on a phone. React Native (Expo) is next.
 
 **Next, in this order**
-1. **Android apps in a room:** a quicker first build, then React Native and Flutter.
+1. **Android apps in a room:** React Native, then Flutter.
 2. The other improvements in [pending.md](pending.md), one at a time.
 3. At the very end, a video explaining every feature (step 12).
 
@@ -29,6 +29,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 29 Dec | The first build of an Android app takes two to three minutes in a room, where it took a quarter of an hour: the server keeps the template's libraries ready, already in a phone's format ([how](deploy.md#first-deploy)) |
 | 28 Dec | Turn a frame of a design into code: the AI writes a React component or a web page from what's drawn, beside the design's picture, to change and save as a file |
 | 28 Dec | On Kubernetes, each part of the app reaches only what it uses: the databases connect to nothing, and rooms and the app never meet. The chart also has a token for your own Prometheus ([how](../infra/helm/codechatter/README.md#the-apps-network)) |
 | 28 Dec | On a slow connection, what someone types on the sign-in pages before the page is ready is kept, and can no longer end up in the page's address, a password among it |

@@ -38,6 +38,19 @@ export function warmArchive(config: RoomConfig, manifests: ReadonlyMap<string, s
   return `${WARM_MOUNT}/${warmKey(config.install, manifests)}.tar`;
 }
 
+/** The files that decide what a Gradle build fetches and makes of it. */
+const GRADLE_FILES = /(?:^|\/)(?:[^/]+\.gradle(?:\.kts)?|gradle\.properties|libs\.versions\.toml|gradle-wrapper\.properties)$/;
+
+/**
+ * The note a kept Gradle build leaves in the volume, beside its gradle folder (scripts/warm-gradle.py), so the same one isn't made again.
+ * It isn't an archive a room unpacks: the room's gradle command looks in the folder itself (sandbox/image/gradle).
+ */
+export function warmGradle(build: string, files: readonly { path: string; content: string }[]): string {
+  const hash = createHash("sha256").update(build).update("\0");
+  for (const { path, content } of files.filter((file) => GRADLE_FILES.test(file.path)).sort((a, b) => (a.path < b.path ? -1 : 1))) hash.update(path).update("\0").update(content).update("\0");
+  return `gradle-${hash.digest("hex").slice(0, 32)}.warm`;
+}
+
 /**
  * Which archives the volume holds, for a room whose sandbox isn't up to look (a new room's
  * Dev server tab, in its first seconds). Listing takes a throwaway container, so the answer

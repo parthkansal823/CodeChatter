@@ -8,6 +8,8 @@
 - Java doesn't read HTTPS_PROXY, so ~/.gradle/gradle.properties sends downloads through that proxy.
 - Gradle's usual settings start up to three Java programs, which don't fit in a small room: a build that takes 20 seconds never ended there. The
   same file has it all in one, sized to the room.
+- What the server keeps ready for its templates (`pnpm sandbox:warm`, apps/runner/scripts/warm-gradle.py) is used from there: Gradle itself, the
+  libraries, and what a build made of them. An Android app's first build is minutes then, not a quarter of an hour.
 - An Android project needs Android's SDK, and somebody to accept its licence before it's downloaded: the room's owner does, in the Ports panel
   (sandbox/image/android.py). After that Android's own Gradle plugin gets the parts the project asks for.
 """
@@ -24,6 +26,8 @@ import zipfile
 
 DOOR = "http://127.0.0.1:3128/gradle/"
 RECENT = "9.9.4"  # for a project with no wrapper
+WARM = "/usr/local/share/cc-warm/gradle"  # What the server keeps ready, the same for every room, which can only read it.
+WARM_SINCE = (7, 0)  # The first Gradle that can use it. Libraries kept elsewhere came in 6.2, and were a trial until 7.
 RELEASE = re.compile(r"https://(?:services|downloads)\.gradle\.org/distributions/(gradle-(\d+(?:\.\d+){1,2}(?:-(?:rc|milestone)-\d+)?)-(?:bin|all)\.zip)")
 OURS = "# Written by the room's gradle command, and again each time it runs. Take this line out to keep changes of your own."
 # The first Gradle that runs on each Java.
@@ -174,6 +178,46 @@ def fetch(file, to=None):
         raise Trouble(f"The download broke off ({error}). Try again.")
 
 
+def kept_ready(file, checksum):
+    """The release's folder, when the server keeps it ready. It was checked against Gradle's SHA-256 as it was fetched, and the project may ask for one."""
+    name = file.removesuffix(".zip")
+    inside = os.path.join(WARM, "dists", name, re.sub(r"-(?:bin|all)$", "", name))
+    try:
+        with open(os.path.join(WARM, "dists", name, "sha256"), encoding="ascii") as opened:
+            published = opened.read().strip()
+    except OSError:
+        return None
+    if checksum and published != checksum.lower():
+        return None
+    return inside if os.path.isfile(os.path.join(inside, "bin", "gradle")) else None
+
+
+def builds_kept_ready():
+    """
+    What a template's build made of its libraries, put in the room's own build cache: Gradle insists on one it can write to. Each is named after
+    all that went into it, so a build takes only the ones that are exactly what it would make. Those already there stay.
+    """
+    there = os.path.join(WARM, "builds")
+    here = os.path.join(USER_HOME, "caches", "build-cache-1")
+    try:
+        names = os.listdir(there)
+        os.makedirs(here, exist_ok=True)
+        for name in names:
+            if os.path.exists(os.path.join(here, name)):
+                continue
+            with tempfile.NamedTemporaryFile(dir=USER_HOME, delete=False) as copy:
+                try:
+                    with open(os.path.join(there, name), "rb") as kept:
+                        shutil.copyfileobj(kept, copy)
+                except OSError:
+                    os.unlink(copy.name)
+                    continue
+            os.replace(copy.name, os.path.join(here, name))
+    except OSError:
+        # Without them a build takes longer, and is the same.
+        pass
+
+
 def get(link, file, checksum):
     """The release's folder, fetched the first time."""
     place = place_of(link, file)
@@ -184,6 +228,15 @@ def get(link, file, checksum):
     with open(os.path.join(place, ".room-lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if os.path.exists(ready) and os.path.isfile(os.path.join(inside, "bin", "gradle")):
+            return inside
+        if os.path.islink(inside):
+            os.unlink(inside)
+        kept = kept_ready(file, checksum)
+        if kept:
+            # Linked where the project's ./gradlew looks for it.
+            shutil.rmtree(inside, ignore_errors=True)
+            os.symlink(kept, inside)
+            open(ready, "w").close()
             return inside
         say(f"Getting {file.removesuffix('.zip')}. This is once per room for each version.")
         published = fetch(f"{file}.sha256")
@@ -198,7 +251,8 @@ def get(link, file, checksum):
             shutil.rmtree(inside, ignore_errors=True)
             os.rename(os.path.join(folder, "out", os.path.basename(inside)), inside)
         os.chmod(os.path.join(inside, "bin", "gradle"), 0o700)
-        open(ready, "w").close()
+        with open(ready, "w", encoding="ascii") as opened:
+            opened.write(got)  # Its SHA-256, for whoever keeps this copy ready for others (apps/runner/scripts/warm-gradle.py).
         return inside
 
 
@@ -244,7 +298,16 @@ def java_options(memory, java=21):
     ]
 
 
-def settings(memory, cpus, javas, java=21):
+def names_caching(top):
+    """Whether the project says for itself if builds are cached."""
+    try:
+        with open(os.path.join(top, "gradle.properties"), encoding="utf-8", errors="replace") as opened:
+            return "org.gradle.caching" in properties(opened.read(65536))
+    except OSError:
+        return False
+
+
+def settings(memory, cpus, javas, java=21, caching=False):
     """The same options as the first Java's, to the letter: where they differ, Gradle starts another for the build."""
     lines = [
         OURS,
@@ -258,6 +321,8 @@ def settings(memory, cpus, javas, java=21):
         "org.gradle.vfs.watch=false",
         "kotlin.compiler.execution.strategy=in-process",
     ]
+    if caching:
+        lines.append("org.gradle.caching=true")
     if javas:
         lines.append(f"org.gradle.java.installations.paths={','.join(javas)}")
     return "\n".join(lines) + "\n"
@@ -328,10 +393,18 @@ def main(arguments):
     folders = javas()
     java = java_for(version, folders)
     inside = get(link, file, checksum)
-    write_settings(settings(memory, cpus, folders, java_version(java)))
+    # Turning an app's libraries into a phone's format is most of its first build, and the build cache is where that's kept ready.
+    caching = bool(android) and not names_caching(top)
+    write_settings(settings(memory, cpus, folders, java_version(java), caching))
+    ready = {}
+    if tuple(int(part) for part in re.match(r"(\d+)\.(\d+)", version).groups()) >= WARM_SINCE:
+        if os.path.isdir(os.path.join(WARM, "modules", "modules-2")):
+            ready = {"GRADLE_RO_DEP_CACHE": os.path.join(WARM, "modules")}
+        if caching:
+            builds_kept_ready()
     proxy = "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128"
     options = " ".join([proxy, *java_options(memory, java_version(java)), os.environ.get("GRADLE_OPTS", "")]).strip()
-    os.execve(os.path.join(inside, "bin", "gradle"), ["gradle", *arguments], {"MALLOC_ARENA_MAX": "2", **os.environ, **android, "JAVA_HOME": java, "GRADLE_OPTS": options})
+    os.execve(os.path.join(inside, "bin", "gradle"), ["gradle", *arguments], {"MALLOC_ARENA_MAX": "2", **ready, **os.environ, **android, "JAVA_HOME": java, "GRADLE_OPTS": options})
 
 
 if __name__ == "__main__":

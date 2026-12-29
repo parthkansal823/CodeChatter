@@ -3,6 +3,7 @@
 //   node --env-file=../../.env test/android.e2e.mjs      (from apps/runner, with `pnpm dev` running)
 // With ANDROID_LICENCE=accepted, which says that you have read and accept the licence yourself (https://developer.android.com/studio/terms), it goes on:
 // accepts it in the test room, builds the Android template, takes the app out and runs its tests. Real downloads, about 1.5 GB, and some fifteen minutes on one processor.
+// Where the server keeps the template's build ready (ANDROID_LICENCE=accepted pnpm sandbox:warm android), it also checks that the room starts from it: a few minutes.
 import { createHash } from "node:crypto";
 
 import { signServiceToken } from "@codechatter/auth/service-token";
@@ -113,10 +114,16 @@ echo '{"applicationId":"com.example.split","elements":[{"outputFile":"app-debug.
   if (ACCEPTED) {
     const accepted = await call("PUT", "sandbox/android/licence", { hash: licence.body.hash });
     record("accepted", accepted.status === 200 && accepted.body.accepted === true, JSON.stringify(accepted));
+    const ready = Number((await sh("ls /usr/local/share/cc-warm/gradle/builds 2>/dev/null | wc -l")).output) > 0;
     const started = Date.now();
     const built = await sh("gradle --console=plain assembleDebug 2>&1 && ls -la app/build/outputs/apk/debug");
     record("theTemplateBuilds", built.code === 0 && built.output.includes("BUILD SUCCESSFUL") && built.output.includes("app-debug.apk"), built.output);
-    console.log(`      (${Math.round((Date.now() - started) / 1000)} seconds, downloads and all)`);
+    console.log(`      (${Math.round((Date.now() - started) / 1000)} seconds, downloads and all${ready ? ", from what the server keeps ready" : ""})`);
+    if (ready) {
+      const held = await sh("[ -d ~/.gradle/caches/modules-2/files-2.1 ] && du -sm ~/.gradle/caches/modules-2/files-2.1 | cut -f1 || echo 0; readlink ~/.gradle/wrapper/dists/*/*/gradle-*[0-9]");
+      const [megabytes, release] = held.output.trim().split(/\s+/);
+      record("fromWhatTheServerKeepsReady", !built.output.includes("Getting gradle-") && (built.output.match(/FROM-CACHE/g) ?? []).length >= 10 && Number(megabytes) < 20 && release?.startsWith("/usr/local/share/cc-warm/gradle/dists/"), `${held.output}\n${built.output}`);
+    }
     const [app] = await ours();
     const real = await appAt(app?.path ?? "none.apk");
     record("theAppCanBeTakenOut", app?.id === "com.example.split" && app.version === "1.0" && real.bytes.length === app.bytes && real.bytes.subarray(0, 2).toString() === "PK" && real.bytes.includes("AndroidManifest.xml"), `${JSON.stringify(app)} ${real.status} ${real.bytes.length}`);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { devScript } from "./dev-server.js";
-import { WARM_MOUNT, warmArchive, warmFolder, WarmIndex, warmKey } from "./warm-cache.js";
+import { WARM_MOUNT, warmArchive, warmFolder, warmGradle, WarmIndex, warmKey } from "./warm-cache.js";
 
 const npm = { install: "npm install", installed: "node_modules/.bin/vite", dev: "npm run dev", port: 5173 };
 const manifests = (json: string) => new Map([["package.json", json]]);
@@ -25,6 +25,18 @@ describe("warm cache", () => {
     expect(warmFolder({ ...npm, installed: "target/classes" })).toBeNull();
     expect(warmArchive({ dev: "x" }, manifests("{}"))).toBeNull();
     expect(warmArchive(npm, manifests("{}"))).toMatch(new RegExp(`^${WARM_MOUNT}/[0-9a-f]{32}\\.tar$`));
+  });
+
+  it("names a Gradle build by its command and the files that decide what it fetches", () => {
+    const files = [{ path: "app/build.gradle.kts", content: "plugins {}" }, { path: "gradle/libs.versions.toml", content: "[versions]" }, { path: "README.md", content: "hi" }];
+    const name = warmGradle("gradle assembleDebug", files);
+    expect(name).toMatch(/^gradle-[0-9a-f]{32}\.warm$/);
+    expect(warmGradle("gradle assembleDebug", [...files].reverse())).toBe(name);
+    expect(warmGradle("gradle build", files)).not.toBe(name);
+    const changed = (path: string) => files.map((file) => (file.path === path ? { ...file, content: "other" } : file));
+    expect(warmGradle("gradle assembleDebug", changed("app/build.gradle.kts"))).not.toBe(name);
+    expect(warmGradle("gradle assembleDebug", changed("gradle/libs.versions.toml"))).not.toBe(name);
+    expect(warmGradle("gradle assembleDebug", changed("README.md"))).toBe(name);
   });
 
   it("unpacks a warmed install before installing, and installs only if that didn't do it", () => {

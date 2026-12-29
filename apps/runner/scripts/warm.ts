@@ -7,15 +7,21 @@
  * internet access (never in a room), at /workspace as rooms have it, and what it puts in
  * place (node_modules, .venv) is archived in the warm volume. Rooms see that volume
  * read-only and unpack the archive whose dependency files match theirs (warm-cache.ts).
+ *
+ * An Android app's packages come with its first build, so for the android template that's built once here, and Gradle, the libraries and what the
+ * build made of them are kept in the volume's gradle folder (warm-gradle.py), where rooms' gradle command finds them. It takes Google's Android SDK,
+ * whose licence somebody has to accept: whoever runs this says so with ANDROID_LICENCE=accepted, and without that it's skipped. The SDK isn't kept.
  */
+import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 
 import { ROOM_CONFIG_PATH, RoomConfig } from "@codechatter/contracts";
 import { TEMPLATE_FILES, templateFiles } from "@codechatter/workspace-model";
 import Docker from "dockerode";
 
+import { EGRESS_HOSTS } from "../src/egress.js";
 import { loadEnv } from "../src/env.js";
-import { MANIFESTS, warmArchive, warmFolder, warmVolume } from "../src/warm-cache.js";
+import { MANIFESTS, warmArchive, warmFolder, warmGradle, warmVolume } from "../src/warm-cache.js";
 
 const env = loadEnv();
 const docker = new Docker();
@@ -60,9 +66,57 @@ if (!image) throw new Error(`The sandbox image ${env.SANDBOX_IMAGE} isn't built.
 await run("setup", "0", "chown 10001:10001 /out && chmod 755 /out");
 const existing = new Set((await run("setup", "10001", "ls -1 /out")).out.split("\n").map((line) => line.trim()));
 
+/** Writes the template's files as a room has them, from CC_FILES. */
+const WRITE = `node -e 'const fs=require("fs"),path=require("path");for(const f of JSON.parse(Buffer.from(process.env.CC_FILES,"base64").toString())){const p=path.join("/workspace",f.path);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,f.content)}'`;
+const base64 = (text: string) => Buffer.from(text).toString("base64");
+
+/** What builds each Gradle template: the app and its tests, so both start quickly. */
+const GRADLE_BUILDS: Record<string, string> = { android: "gradle --console=plain assembleDebug testDebugUnitTest" };
+const keep = readFileSync(new URL("warm-gradle.py", import.meta.url), "utf8");
+
+/** Whether the template's build is kept now, or was already; null when there's a reason not to try. */
+async function warmBuild(id: string, build: string, files: { path: string; content: string }[]): Promise<boolean | null> {
+  const name = warmGradle(`${build}\0${keep}`, files);
+  if (existing.has(name) && !force) {
+    console.log(`${id}: already warm (${name})`);
+    return true;
+  }
+  if (process.env.ANDROID_LICENCE !== "accepted") {
+    console.log(`${id}: skipped. Building it takes Google's Android SDK: read its licence (https://developer.android.com/studio/terms), and if you accept it, run this again with ANDROID_LICENCE=accepted.`);
+    return null;
+  }
+  console.log(`${id}: building (${build})…`);
+  const started = Date.now();
+  const script = [
+    "set -e",
+    WRITE,
+    // The same proxy as a room's, for the gradle command: it gets Gradle through it, and checks what it gets.
+    "node /opt/ccagent/egress.mjs >/tmp/proxy.log 2>&1 &",
+    "until (echo >/dev/tcp/127.0.0.1/3128) 2>/dev/null; do sleep 0.2; done",
+    "sdk=/usr/local/lib/codechatter/android.py",
+    `hash=$(echo '{"op":"licence"}' | python3 -I $sdk | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["hash"])')`,
+    `echo "{\\"op\\":\\"accept\\",\\"hash\\":\\"$hash\\"}" | python3 -I $sdk`,
+    "echo",
+    // The libraries kept before are known to this build too, so they stay useful to the rooms that have them.
+    "if [ -d /out/gradle/modules/modules-2 ]; then mkdir -p ~/.gradle/caches; cp -r /out/gradle/modules/modules-2 ~/.gradle/caches/; fi",
+    `cd /workspace && ${build}`,
+    'echo "$CC_KEEP" | base64 -d | python3 -I - ~/.gradle ~/.android-sdk /out/gradle',
+    // One note: what was kept from an older template's build is gone. (Another Gradle template would need what each one's build made kept apart.)
+    `rm -f /out/gradle-*.warm && touch /out/${name}`,
+  ].join("\n");
+  const { code } = await run(id, "10001", script, [`CC_FILES=${base64(JSON.stringify(files))}`, `CC_KEEP=${base64(keep)}`, `EGRESS_ALLOW=${EGRESS_HOSTS}`, `EGRESS_UNTIL=${Date.now() + 6 * 60 * 60_000}`]);
+  console.log(code === 0 ? `${id}: warm in ${Math.round((Date.now() - started) / 1000)}s (${name})` : `${id}: the build failed (exit code ${code}); rooms from it will build as usual.`);
+  return code === 0;
+}
+
 let failed = 0;
 for (const id of Object.keys(TEMPLATE_FILES).filter((id) => !wanted.length || wanted.includes(id))) {
   const files = templateFiles(id);
+  const build = GRADLE_BUILDS[id];
+  if (build) {
+    if ((await warmBuild(id, build, files)) === false) failed++;
+    continue;
+  }
   const roomJson = files.find((file) => file.path === ROOM_CONFIG_PATH);
   const config = roomJson ? RoomConfig.safeParse(JSON.parse(roomJson.content)) : null;
   if (!config?.success) continue;
@@ -78,17 +132,16 @@ for (const id of Object.keys(TEMPLATE_FILES).filter((id) => !wanted.length || wa
   console.log(`${id}: installing (${config.data.install})…`);
   const started = Date.now();
   // The template's files, written as a room has them; then its install, checked, then archived.
-  const write = `node -e 'const fs=require("fs"),path=require("path");for(const f of JSON.parse(Buffer.from(process.env.CC_FILES,"base64").toString())){const p=path.join("/workspace",f.path);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,f.content)}'`;
   const script = [
     "set -e",
-    write,
+    WRITE,
     "cd /workspace",
     config.data.install,
     `test -e '${config.data.installed}'`,
     `tar -cf '/out/${name}.part' '${folder}'`,
     `mv '/out/${name}.part' '/out/${name}'`,
   ].join("\n");
-  const { code } = await run(id, "10001", script, [`CC_FILES=${Buffer.from(JSON.stringify(files)).toString("base64")}`]);
+  const { code } = await run(id, "10001", script, [`CC_FILES=${base64(JSON.stringify(files))}`]);
   if (code === 0) console.log(`${id}: warm in ${Math.round((Date.now() - started) / 1000)}s (${name})`);
   else {
     failed++;

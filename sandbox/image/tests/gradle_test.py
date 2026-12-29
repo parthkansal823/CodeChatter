@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import io
 import os
+import shutil
 import tempfile
 import threading
 import unittest
@@ -238,6 +239,118 @@ class Android(unittest.TestCase):
             gradle.android_sdk(self.top)
         self.write("local.properties", f"sdk.dir={self.place.name}\n")
         self.assertEqual(gradle.android_sdk(self.top), self.place.name)
+
+
+class KeptReady(unittest.TestCase):
+    """What the server keeps ready for every room (pnpm sandbox:warm)."""
+
+    def setUp(self):
+        place = tempfile.TemporaryDirectory()
+        self.addCleanup(place.cleanup)
+        self.warm, self.home, self.top = (os.path.join(place.name, name) for name in ("warm", "home", "project"))
+        os.makedirs(self.top)
+        for name, value in (("WARM", self.warm), ("USER_HOME", self.home)):
+            changed = mock.patch.object(gradle, name, value)
+            changed.start()
+            self.addCleanup(changed.stop)
+
+    def write(self, *names, text=""):
+        file = os.path.join(*names)
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        with open(file, "w") as opened:
+            opened.write(text)
+
+    def keep_a_release(self):
+        self.write(self.warm, "dists", "gradle-9.6.0-bin", "sha256", text="abc123\n")
+        self.write(self.warm, "dists", "gradle-9.6.0-bin", "gradle-9.6.0", "bin", "gradle")
+
+    def test_gradle_itself_is_used_from_there_and_gradlew_finds_it(self):
+        self.keep_a_release()
+        with mock.patch.object(gradle, "fetch", self.fail):
+            inside = gradle.get(LINK, "gradle-9.6.0-bin.zip", "ABC123")
+            self.assertEqual(gradle.get(LINK, "gradle-9.6.0-bin.zip", None), inside)
+        self.assertEqual(os.path.dirname(inside), gradle.place_of(LINK, "gradle-9.6.0-bin.zip"))
+        self.assertEqual(os.path.realpath(inside), os.path.realpath(os.path.join(self.warm, "dists", "gradle-9.6.0-bin", "gradle-9.6.0")))
+        self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(inside), "gradle-9.6.0-bin.zip.ok")))
+
+    def test_not_when_the_project_asks_for_another_checksum(self):
+        self.keep_a_release()
+        self.assertIsNone(gradle.kept_ready("gradle-9.6.0-bin.zip", "def456"))
+        self.assertIsNone(gradle.kept_ready("gradle-9.6.1-bin.zip", None))
+
+    def test_fetched_when_the_server_stops_keeping_it(self):
+        self.keep_a_release()
+        inside = gradle.get(LINK, "gradle-9.6.0-bin.zip", None)
+        shutil.rmtree(self.warm)
+        body = release()
+
+        def fetch(file, to=None):
+            if to is None:
+                return hashlib.sha256(body).hexdigest()
+            to.write(body)
+            return hashlib.sha256(body).hexdigest()
+
+        with mock.patch.object(gradle, "fetch", fetch):
+            self.assertEqual(gradle.get(LINK, "gradle-9.6.0-bin.zip", None), inside)
+        self.assertFalse(os.path.islink(inside))
+        with open(os.path.join(os.path.dirname(inside), "gradle-9.6.0-bin.zip.ok")) as opened:
+            self.assertEqual(opened.read(), hashlib.sha256(body).hexdigest())
+
+    def test_builds_go_into_the_rooms_own_cache_beside_its_own(self):
+        self.write(self.warm, "builds", "aa", text="kept")
+        self.write(self.warm, "builds", "bb", text="kept")
+        self.write(self.home, "caches", "build-cache-1", "bb", text="the room's")
+        gradle.builds_kept_ready()
+        cache = os.path.join(self.home, "caches", "build-cache-1")
+        self.assertEqual({name: open(os.path.join(cache, name)).read() for name in os.listdir(cache)}, {"aa": "kept", "bb": "the room's"})
+        self.assertEqual(os.listdir(self.home), ["caches"])
+
+    def test_nothing_kept_is_no_trouble(self):
+        gradle.builds_kept_ready()
+        self.assertFalse(os.path.exists(self.home))
+
+    def ran(self, version="9.6.0", android=True, own=None):
+        """What gradle would be started with."""
+        self.write(self.top, "settings.gradle.kts")
+        self.write(self.top, "build.gradle.kts", text='plugins { id("com.android.application") }' if android else "")
+        self.write(self.top, "gradle", "wrapper", "gradle-wrapper.properties", text=f"distributionUrl={LINK.replace('9.6.0', version)}")
+        if own is not None:
+            self.write(self.top, "gradle.properties", text=own)
+        self.write(self.warm, "builds", "aa")
+        os.makedirs(os.path.join(self.warm, "modules", "modules-2"), exist_ok=True)
+        with (
+            mock.patch.object(gradle, "room_size", lambda: (1536, 1)),
+            mock.patch.object(gradle, "android_sdk", lambda top: "/sdk"),
+            mock.patch.object(gradle, "get", lambda *_: "/release"),
+            mock.patch.object(gradle, "java_for", lambda *_: "/java"),
+            mock.patch.object(gradle, "java_version", lambda *_: 21),
+            mock.patch.object(os, "execve") as execve,
+        ):
+            gradle.main(["-p", self.top, "assembleDebug"])
+        with open(os.path.join(self.home, "gradle.properties")) as opened:
+            return execve.call_args.args[2], opened.read(), os.path.exists(os.path.join(self.home, "caches", "build-cache-1", "aa"))
+
+    def test_an_app_starts_from_all_of_it(self):
+        environment, settings, builds = self.ran()
+        self.assertEqual(environment["GRADLE_RO_DEP_CACHE"], os.path.join(self.warm, "modules"))
+        self.assertIn("org.gradle.caching=true\n", settings)
+        self.assertTrue(builds)
+
+    def test_another_project_gets_the_libraries_alone(self):
+        environment, settings, builds = self.ran(android=False)
+        self.assertIn("GRADLE_RO_DEP_CACHE", environment)
+        self.assertNotIn("org.gradle.caching", settings)
+        self.assertFalse(builds)
+
+    def test_a_project_that_says_for_itself_if_builds_are_cached(self):
+        _, settings, builds = self.ran(own="org.gradle.caching = false\n")
+        self.assertNotIn("org.gradle.caching", settings)
+        self.assertFalse(builds)
+
+    def test_an_old_gradle_gets_none_of_it(self):
+        environment, _, builds = self.ran(version="6.9.4")
+        self.assertNotIn("GRADLE_RO_DEP_CACHE", environment)
+        self.assertFalse(builds)
 
 
 if __name__ == "__main__":

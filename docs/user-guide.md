@@ -107,7 +107,9 @@ A room has no internet. When you need to install something, the room's owner ope
 
 Interviews and demo rooms have no such links, nor do organisations that don't allow public rooms or people from outside. Downloading works everywhere.
 
-The first build of a room takes long: the template's took about 13 minutes with 2 GB of memory and one processor, most of it turning libraries into a phone's format. After a small change it took under two minutes. A room needs at least 1.5 GB of memory for this; one with less says so at once. A room made from the template gets this server's larger size, if it has one. For any other room, its owner can pick **Large** under **Sandbox size** in the **Ports** tab. The sandbox restarts, and files are kept.
+The first build of a room downloads Google's SDK, and turns the app's libraries into a phone's format. The template's took two to three minutes with 1.5 GB of memory and one processor, on a server that keeps its libraries ready, and about 13 on one that doesn't. Your own libraries, or other versions of the template's, take their time once per room. After a small change a build takes a minute or two.
+
+A room needs at least 1.5 GB of memory for this; one with less says so at once. A room made from the template gets this server's larger size, if it has one. For any other room, its owner can pick **Large** under **Sandbox size** in the **Ports** tab. The sandbox restarts, and files are kept.
 
 ### Databases
 

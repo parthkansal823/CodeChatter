@@ -18,7 +18,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 1. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 2. **Android apps in a room** (the owner's request, 2026-12-28). A room builds one, from a template or a repository, once its owner has accepted the Android SDK's licence. What's left:
-   - ⬜ **A quicker first build:** the template's took 13 minutes with 2 GB and one processor. Its libraries could be kept ready for every room, as other templates' packages are (`pnpm sandbox:warm`), without the SDK, which each room accepts for itself;
    - ⬜ **React Native (Expo) and Flutter:** the web version in the room's preview, and the APK as above;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
 3. At the very end, a video explaining every feature (step 12).
