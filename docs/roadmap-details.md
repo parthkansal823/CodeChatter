@@ -689,6 +689,7 @@ What's left is in `docs/pending.md` under step 11.
 
     Lock files are preferred over manifests, and `node_modules`, `vendor`, `.venv` and `target` are skipped.
   - **Checking:** it asks the API (`POST /rooms/:id/dependencies/check`, room view), which queries OSV's batch API, then each advisory's details.
+    - 20 checks a minute for each person (2026-12-29), as every room shares the few requests we send OSV at once. The tool itself never comes near it. `apps/api/test/api-limits.e2e.mjs` 17/17.
     - Answers are validated, and redirects refused, with a 15-second timeout.
     - Caches are bounded, for 6 hours; identical requests running at once are merged.
     - At most 2 batch and 8 detail requests go out at once, across all rooms; withdrawn advisories are dropped.

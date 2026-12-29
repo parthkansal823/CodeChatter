@@ -126,9 +126,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Step 9 · Automations and platform
 
-- ⬜ Dependencies:
-  - a per-person rate limit;
-  - a fade that shows the side tabs scroll.
 - 🟡 **Automations.** What's done, piece by piece, and why it runs on Activepieces' engine: roadmap-details, "Automations, part one" to "part thirty-five". The checklist is every feature of n8n, or better (the owner's request, 2026-11-07). Left:
   - **Starting a flow:** a form or a chat with a page of its own, and waiting for a form in the middle of a run; services calling in (pieces' webhook triggers), which needs the room reachable from the internet
   - **Connections:** signing in to services with OAuth (10 of the 44 pieces need it); which hosts each secret may go to

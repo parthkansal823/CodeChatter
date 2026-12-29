@@ -1,6 +1,7 @@
 /** Exercise OSV batching, cache isolation, pagination and upstream failures without using the internet. */
 import type { DependencyPackage } from "@codechatter/contracts";
 import { BadGatewayException, ForbiddenException } from "@nestjs/common";
+import type { Redis } from "ioredis";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RoomsService } from "../rooms/rooms.service.js";
@@ -159,13 +160,29 @@ describe("OSV dependency checks", () => {
 });
 
 describe("dependency room authorization", () => {
+  /** Valkey as the limiter uses it: this person's count in this minute, and none in the one before. */
+  const counting = (count: number) => {
+    const multi = { get: () => multi, incr: () => multi, pexpire: () => multi, exec: () => Promise.resolve([[null, null], [null, count], [null, 1]]) };
+    return { multi: vi.fn(() => multi), decr: vi.fn(() => Promise.resolve(count - 1)) };
+  };
+  const session = { user: { id: "person" } } as Parameters<DependenciesController["check"]>[0];
+
   it("requires room.view before any OSV work and preserves permission failures", async () => {
     const require = vi.fn().mockRejectedValue(new ForbiddenException());
     const check = vi.fn();
-    const controller = new DependenciesController({ require } as unknown as RoomsService, { check } as unknown as DependenciesService);
-    const session = { user: { id: "person" } } as Parameters<DependenciesController["check"]>[0];
+    const valkey = counting(1);
+    const controller = new DependenciesController({ require } as unknown as RoomsService, { check } as unknown as DependenciesService, valkey as unknown as Redis);
     await expect(controller.check(session, "E2ETST", { packages: [pkg] })).rejects.toBeInstanceOf(ForbiddenException);
     expect(require).toHaveBeenCalledWith("E2ETST", "person", "room.view");
     expect(check).not.toHaveBeenCalled();
+    expect(valkey.multi).not.toHaveBeenCalled();
+  });
+
+  it("asks OSV nothing for someone past 20 checks a minute", async () => {
+    const check = vi.fn().mockResolvedValue({ results: [], unchecked: [] });
+    const after = (count: number) => new DependenciesController({ require: vi.fn() } as unknown as RoomsService, { check } as unknown as DependenciesService, counting(count) as unknown as Redis).check(session, "E2ETST", { packages: [pkg] });
+    await expect(after(20)).resolves.toEqual({ results: [], unchecked: [] });
+    await expect(after(21)).rejects.toMatchObject({ status: 429, message: expect.stringMatching(/^That's a lot of checks\. Try again in \d+ seconds\.$/) });
+    expect(check).toHaveBeenCalledTimes(1);
   });
 });

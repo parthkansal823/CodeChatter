@@ -1,5 +1,5 @@
 // How many requests the API takes, with a real API whose limits are low: per signed-in person, per address, the server's own calls, and people
-// who are let through when they've waited.
+// who are let through when they've waited. And on the dev API, how often one person may have a room's packages checked.
 //   node --env-file=../../.env test/api-limits.e2e.mjs        (from apps/api, with the dev stack running and the dev watcher's dist built)
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -22,7 +22,7 @@ const check = (name, ok, detail = "") => {
 const redis = new Redis(process.env.VALKEY_URL);
 /** Only what this test counts: its two people's and its made-up addresses' (203.0.113.0/24 and 2001:db8::/32 are for documentation). */
 async function forget(people = []) {
-  const keys = [...people.map((id) => `*api:person*${id}*`), "*api:address*203.0.113.*", "*api:address*2001:db8*", "*203.0.113.9*request-password-reset*"];
+  const keys = [...people.map((id) => `*api:person*${id}*`), "*api:address*203.0.113.*", "*api:address*2001:db8*", "*203.0.113.9*request-password-reset*", ...people.map((id) => `*dependencies:rate*${id}*`)];
   for (const pattern of keys) {
     const found = await redis.keys(pattern);
     if (found.length > 0) await redis.del(...found);
@@ -96,6 +96,15 @@ try {
   const later = Number(resets[5].headers.get("x-retry-after"));
   check("a password reset can be asked for 5 times in ten minutes", resets.slice(0, 5).every((one) => one.status === 200) && resets[5].status === 429, resets.map((one) => one.status));
   check("and the wait is minutes, not seconds", later > 60 && later <= 600, later);
+  // Its own limit, on the dev API: this one's for everything is lower. No packages, so nothing is asked of OSV.
+  const packages = (cookie) =>
+    fetch("http://127.0.0.1:4000/api/rooms/E2ETST/dependencies/check", { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, cookie }, body: JSON.stringify({ packages: [] }) });
+  const checks = [];
+  for (let i = 0; i < 21; i += 1) checks.push(await packages(two.cookie));
+  check("a room's packages can be checked 20 times a minute by one person", checks.slice(0, 20).every((one) => one.status === 200) && checks[20].status === 429, checks.map((one) => one.status));
+  const why = JSON.stringify(await checks[20].json());
+  check("and then it says how long to wait", /Try again in \d+ seconds/.test(why), why);
+  check("while someone else's checks go on", (await packages(one.cookie)).status === 200);
   const own = await many(ADDRESS + 5, "/api/healthz");
   check("the server's own calls aren't counted", own.statuses.every((status) => status === 200), own.statuses);
 } catch (error) {
