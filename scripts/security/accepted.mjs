@@ -77,6 +77,7 @@ export const CODE = [
 /** What ZAP says about the running app (running-app.mjs): its rule's number, where (`at`, as "GET /path") and what it said, when only that is accepted. */
 export const APP = [
   { rule: "10055", what: /script-src 'self' 'nonce-[^']+' 'strict-dynamic'/, why: "The policy itself (ADR 0010). Styles are 'unsafe-inline' because Monaco and xterm set them as they run; 'unsafe-eval' is the dev server's only, and lib/csp.test.ts holds production to that; pictures may come from any https address." },
+  { rule: "10202", why: "A page's form is sent by its script, to the API, which refuses what another website sends (session.guard.ts), and the session's cookie doesn't go with it (SameSite). Sent by the browser itself, a form only gets its page again." },
   { rule: "10038", at: /\/sw\.js$/, why: "A service worker's script, not a page." },
   { rule: "10044", at: /^GET \/(?:join-organisation|orgs\/new|interviews\/new)$/, why: "Next sends the page's empty frame with a redirect. It has nothing of anyone's in it." },
   { rule: "2", at: /\/api\/auth\/get-session$/, why: "Where this session was signed in from, told to the person it belongs to." },
