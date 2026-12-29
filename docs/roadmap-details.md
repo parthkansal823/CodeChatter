@@ -2385,6 +2385,7 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
     - **Safety:** a formula can't add a link, a picture or HTML (KaTeX's `trust` is off), its size, length and macros are limited, and it's cut to its own box, so it can't draw over the page.
     - Screen readers get MathML. A wide formula scrolls by itself, with the keyboard too.
     - Tests: `draw-maths.test.ts` 6/6, `apps/web/test/maths.e2e.mjs` 16/16, and checks in `docs-live-blocks`, `published` and `notebook` (27/27).
+    - **In the AI's answers too** (2026-12-29): the AI panel, Werk and the Prompt Playground. Models write formulas as `$…$` and `$$`, or as `\(…\)` and `\[…\]`, which are read that way only in answers: in a README they're escaped brackets. Code and prices stay as they are, and a formula that's still being written is text until its end arrives. The search for an end is limited, as an answer is read again with each word. `tools/ai/answer-maths.ts`; tests: `answer-maths.test.ts` (7), `maths.e2e.mjs` (22).
 - 🟡 **Page tree:**
   - ✅ pages and sub-pages, icons, favourites, drag to move, trash with restore
   - ⬜ organisation-wide pages, covers, recent pages

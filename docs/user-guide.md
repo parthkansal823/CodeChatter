@@ -295,7 +295,7 @@ Open them from **Apps**.
 
 A few worth knowing:
 
-- **Formulas** in a README are drawn in its preview, and in notebooks: `$a^2$` in a line, `$$` above and below one on its own.
+- **Formulas** in a README are drawn in its preview, in the AI's answers and in notebooks: `$a^2$` in a line, `$$` above and below one on its own.
 - **Docs** keeps the room's pages: notes, plans and guides you write together. Type `/` for everything a page can hold.
   - **Diagrams:** choose **Diagram** and write it in Mermaid. It's drawn under its text as you type, for everyone.
   - **Formulas:** choose **Formula** for one on its own, or type `$a^2$` in a line. Both are written in LaTeX.

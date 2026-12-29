@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 29 Dec | Formulas in the AI's answers are drawn, in the AI panel, Werk and the Prompt Playground |
 | 29 Dec | Part of a page pasted into another room brings its pictures along, if you can see the room it's from |
 | 29 Dec | API Studio's saved requests go out as Postman's files: everything, or one folder. An organisation's export has them too |
 | 29 Dec | Do not disturb on a schedule: choose the days and times, such as every night from 22:00 to 08:00, and it begins and ends by itself |

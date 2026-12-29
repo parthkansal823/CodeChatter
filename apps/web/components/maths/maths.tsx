@@ -1,4 +1,4 @@
-/** A formula, drawn: in Docs, published pages, a README's preview and notebooks. Until KaTeX has loaded, and when there's a mistake in it, it's shown as it was written. */
+/** A formula, drawn: in Docs, published pages, a README's preview, notebooks and the AI's answers. Until KaTeX has loaded, and when there's a mistake in it, it's shown as it was written. */
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";

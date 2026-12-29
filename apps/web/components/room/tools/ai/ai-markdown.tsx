@@ -1,16 +1,18 @@
 "use client";
 
 import { Check, Copy, FileDiff } from "lucide-react";
-import { createContext, use, useState, type ReactNode } from "react";
+import { createContext, use, useMemo, useState, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { mathsBlock, mathsInLine } from "@/components/maths/markdown-maths";
 import { openRoomFile } from "@/components/room/editor/editor-opener";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
 import { answerLink } from "./answer-links";
+import { answerMaths } from "./answer-maths";
 
 type HastNode = { type: string; tagName?: string; value?: string; properties?: { className?: unknown }; children?: HastNode[] };
 
@@ -85,12 +87,14 @@ function AnswerLink({ href, text, children }: { href: string | undefined; text: 
 
 const components: Components = {
   pre: ({ node }: ExtraProps) => {
+    const maths = mathsBlock(node);
+    if (maths) return maths;
     const code = (node as HastNode | undefined)?.children?.find((child) => child.tagName === "code");
     const classes = code?.properties?.className;
     const language = (Array.isArray(classes) ? classes : []).map(String).find((c) => c.startsWith("language-"))?.slice(9) ?? "";
     return <CodeBlock language={language} code={hastText(code).replace(/\n$/, "")} />;
   },
-  code: ({ children }) => <InlineCode>{children}</InlineCode>,
+  code: ({ children }) => mathsInLine(children) ?? <InlineCode>{children}</InlineCode>,
   a: ({ children, href, node }) => (
     <AnswerLink href={href} text={hastText(node as HastNode | undefined)}>
       {children}
@@ -113,8 +117,9 @@ const components: Components = {
 const remarkPlugins = [remarkGfm];
 const NO_PATHS: readonly string[] = [];
 
-/** An AI answer: GitHub-flavoured Markdown in the AI face, code blocks with Copy and Apply. */
+/** An AI answer: GitHub-flavoured Markdown in the AI face, its formulas drawn, code blocks with Copy and Apply. */
 export function AiMarkdown({ text, onApply, applyBlocked, paths = NO_PATHS }: Apply & { text: string; paths?: readonly string[] }) {
+  const markdown = useMemo(() => answerMaths(text), [text]);
   return (
     <div
       className={cn(
@@ -129,7 +134,7 @@ export function AiMarkdown({ text, onApply, applyBlocked, paths = NO_PATHS }: Ap
       <ApplyContext value={{ ...(onApply && { onApply }), applyBlocked }}>
         <FilesContext value={paths}>
           <Markdown remarkPlugins={remarkPlugins} components={components}>
-            {text}
+            {markdown}
           </Markdown>
         </FilesContext>
       </ApplyContext>
