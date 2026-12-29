@@ -5,7 +5,7 @@ import type { AdminHealth, AdminRoom, AdminRoomsPage, AdminUser, AdminUsersPage 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { notFound, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -19,16 +19,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
+
+import { AdminLog } from "./admin-log";
+import { RequestError, date, failure } from "./admin-parts";
 
 const PAGE_SIZE = 25;
-const date = (value: string | null) => value ? new Date(value).toLocaleString() : "Not recorded";
-const failure = (error: unknown) => error instanceof ApiError ? error.detail : "Couldn't complete this request. Try again.";
-
-function RequestError({ error, retry }: { error: unknown; retry: () => void }) {
-  if (error instanceof ApiError && [401, 403, 404].includes(error.status)) notFound();
-  return <div className="grid justify-items-start gap-2" role="alert"><p>{failure(error)}</p><Button variant="outline" size="sm" onClick={retry}>Try again</Button></div>;
-}
 
 function Search({ kind, onSearch, busy }: { kind: "users" | "rooms"; onSearch: (value: string) => void; busy: boolean }) {
   const [value, setValue] = useState("");
@@ -149,5 +145,5 @@ function Health() {
 }
 
 export function AdminPage({ userId }: { userId: string }) {
-  return <><PageHeader title="Instance admin" description="Accounts, rooms and health for this CodeChatter server." /><Tabs defaultValue="users" className="min-w-0 gap-5 px-5 py-5 sm:px-8"><TabsList aria-label="Instance administration"><TabsTrigger value="users">Users</TabsTrigger><TabsTrigger value="rooms">Rooms</TabsTrigger><TabsTrigger value="health">Health</TabsTrigger></TabsList><TabsContent value="users" className="min-w-0"><Users ownId={userId} /></TabsContent><TabsContent value="rooms" className="min-w-0"><Rooms /></TabsContent><TabsContent value="health" className="min-w-0"><Health /></TabsContent></Tabs></>;
+  return <><PageHeader title="Instance admin" description="Accounts, rooms, health and the log of this CodeChatter server." /><Tabs defaultValue="users" className="min-w-0 gap-5 px-5 py-5 sm:px-8"><TabsList aria-label="Instance administration"><TabsTrigger value="users">Users</TabsTrigger><TabsTrigger value="rooms">Rooms</TabsTrigger><TabsTrigger value="health">Health</TabsTrigger><TabsTrigger value="log">Log</TabsTrigger></TabsList><TabsContent value="users" className="min-w-0"><Users ownId={userId} /></TabsContent><TabsContent value="rooms" className="min-w-0"><Rooms /></TabsContent><TabsContent value="health" className="min-w-0"><Health /></TabsContent><TabsContent value="log" className="min-w-0"><AdminLog /></TabsContent></Tabs></>;
 }

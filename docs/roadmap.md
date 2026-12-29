@@ -31,6 +31,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 29 Dec | Do not disturb on a schedule: choose the days and times, such as every night from 22:00 to 08:00, and it begins and ends by itself |
+| 29 Dec | Instance admins have a log of the server's own: what admins did, what happened to accounts, and which addresses locked accounts by guessing passwords. It has filters, and nothing of what organisations do in their rooms |
 | 29 Dec | React Native apps: a template with Expo whose web version runs in the preview, and which the room builds into an app for Android phones. Projects of your own build the same way |
 | 29 Dec | The first build of an Android app takes two to three minutes in a room, where it took a quarter of an hour: the server keeps the template's libraries ready, already in a phone's format ([how](deploy.md#first-deploy)) |
 | 28 Dec | Turn a frame of a design into code: the AI writes a React component or a web page from what's drawn, beside the design's picture, to change and save as a file |
@@ -186,7 +188,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`, with `pm.sendRequest`), a cookie jar on each person's device, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
 - 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff, code from a frame
 - 🟡 **Diagrams** (draw.io): edited together live, in the app's look, with export. Production hosting ⬜
-- 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅, each person's status with Do not disturb ✅; channels, threads, huddles and bots remain
+- 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅, each person's status with Do not disturb, also on a schedule ✅; channels, threads, huddles and bots remain
 - ⬜ **Across the suite:** one command bar, one permissions model, AI everywhere
 
 ## Step 6 · Collaboration tools ✅
@@ -226,7 +228,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Joining without an invitation, for people with an address at the organisation's proved domain, when an owner allows it
 - ✅ Leaving an organisation takes someone out of its rooms too, closes what they have open there, and gives a room only they owned to the longest-standing owner
 - ✅ SCIM: people added and taken out by the company's identity provider, and its group for the organisation's admins
-- ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, and the services' health
+- ✅ Instance admin: users (ban, sign out everywhere, admin or not), every room, the services' health, and the server's own log
 - ✅ Usage: runs, time running, sandbox hours and AI tokens by day, room and person, as CSV too, with a monthly AI budget and a monthly limit on sandbox hours: both warn the admins at 80%, then the AI pauses, and stopped sandboxes don't start
 
 ## Step 9 · Automations and platform 🟡

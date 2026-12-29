@@ -32,7 +32,7 @@ async function audit(page, name) {
     { tags: TAGS, theirs: THEIRS },
   );
   report.push({ name, violations: found });
-  check(name, found.length === 0, found.map((rule) => `${rule.id}×${rule.nodes.length}: ${rule.nodes.slice(0, 3).map((node) => `${node.html} (${node.why})`).join("; ")}`).join(", "));
+  check(name, found.length === 0, found.map((rule) => `${rule.id}×${rule.nodes.length}: ${rule.nodes.slice(0, 3).map((node) => `${node.why} in ${node.html.replace(/ class="[^"]*"/, "").slice(0, 120)}`).join("; ")}`).join(", "));
 }
 
 // Down the page and back, so what fades in as it's scrolled to has finished: halfway through a fade, text is paler than it ends up.
@@ -128,6 +128,9 @@ try {
     const { context, page } = await signIn("test1@codechatter.local", DESKTOP);
     await themed(context, theme);
     for (const path of SIGNED_IN) await visit(page, path, `${theme} ${path}`);
+    await page.goto(`${BASE}/admin`);
+    await settle(page);
+    await step(page, `${theme} /admin, the log`, () => page.getByRole("tab", { name: "Log", exact: true }).click());
     await page.goto(`${BASE}/dashboard`);
     await settle(page);
     await step(page, `${theme} /dashboard, Join`, () => page.getByRole("button", { name: "Join", exact: true }).click());

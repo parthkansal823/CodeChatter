@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { AVAILABLE, isPlain, STATUS_MESSAGE_MAX, StatusInput, statusNow, type PersonStatus } from "./person-status.js";
+import { AVAILABLE, isPlain, isQuiet, STATUS_MESSAGE_MAX, StatusInput, statusNow, type PersonStatus } from "./person-status.js";
 
 const soon = () => new Date(Date.now() + 3600_000).toISOString();
-const chosen = (status: Partial<PersonStatus>): PersonStatus => ({ kind: "available", message: "", until: null, idle: false, ...status });
+const chosen = (status: Partial<PersonStatus>): PersonStatus => ({ kind: "available", message: "", until: null, idle: false, quiet: null, ...status });
 
 describe("StatusInput", () => {
   it("takes a kind, with or without words and an end", () => {
@@ -43,6 +43,23 @@ describe("statusNow", () => {
     expect(statusNow(chosen({ idle: true, message: "From Pune this week" }), at)).toEqual({ kind: "away", message: "From Pune this week", until: null });
     expect(statusNow(chosen({ kind: "dnd", idle: true }), at).kind).toBe("dnd");
     expect(statusNow(chosen({ kind: "busy", idle: true, until: "2026-12-28T11:00:00Z" }), at).kind).toBe("away");
+  });
+
+  it("is Do not disturb at their quiet times, with their words, until those are over or what they chose is", () => {
+    const quiet = { from: "2026-12-28T12:00:00Z", until: "2026-12-29T02:00:00Z" };
+    expect(statusNow(chosen({ quiet }), at - 1)).toEqual(AVAILABLE);
+    expect(statusNow(chosen({ quiet, idle: true, message: "From Pune this week" }), at)).toEqual({ kind: "dnd", message: "From Pune this week", until: quiet.until });
+    expect(statusNow(chosen({ quiet, kind: "busy" }), at).kind).toBe("dnd");
+    expect(statusNow(chosen({ quiet }), Date.parse(quiet.until))).toEqual(AVAILABLE);
+    expect(statusNow(chosen({ quiet, kind: "dnd", until: "2026-12-28T13:00:00Z" }), at).until).toBe(quiet.until);
+    expect(statusNow(chosen({ quiet, kind: "dnd", until: "2027-01-02T00:00:00Z" }), at).until).toBe("2027-01-02T00:00:00Z");
+    expect(statusNow(chosen({ quiet, kind: "dnd" }), at).until).toBe(null);
+  });
+
+  it("leaves Away they chose, but it's quiet all the same", () => {
+    const away = chosen({ kind: "away", message: "On holiday", quiet: { from: "2026-12-28T12:00:00Z", until: "2026-12-29T02:00:00Z" } });
+    expect(statusNow(away, at)).toEqual({ kind: "away", message: "On holiday", until: null });
+    expect([isQuiet(away, at - 1), isQuiet(away, at), isQuiet(chosen({ kind: "dnd" }), at), isQuiet(chosen({ kind: "busy" }), at), isQuiet(undefined, at)]).toEqual([false, true, true, false, false]);
   });
 
   it("is plain Available for someone nothing is known about", () => {

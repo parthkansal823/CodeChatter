@@ -1,9 +1,10 @@
 "use client";
 
-import { isPlain, messageLength, STATUS_KINDS, STATUS_LABEL, STATUS_MESSAGE_MAX, statusNow, type StatusInput, type StatusKind } from "@codechatter/contracts";
+import { isPlain, messageLength, quietNow, STATUS_KINDS, STATUS_LABEL, STATUS_MESSAGE_MAX, statusNow, type StatusInput, type StatusKind } from "@codechatter/contracts";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,8 +15,10 @@ import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 import { endOf, fieldTime, STATUS_END_LABEL, STATUS_ENDS, untilText, type StatusEnd } from "./ends";
+import { QuietHoursForm } from "./quiet-hours-form";
+import { timesText } from "./quiet-hours-words";
 import { StatusMark } from "./status-mark";
-import { useSetStatus, useStatuses } from "./use-status";
+import { useQuietHours, useSetStatus, useStatuses } from "./use-status";
 
 const HINT: Record<StatusKind, string> = {
   available: "Away shows by itself after 15 minutes without a key or the pointer.",
@@ -24,31 +27,65 @@ const HINT: Record<StatusKind, string> = {
   dnd: "No pop-ups, and no email about what you've missed until it ends. Your inbox still fills.",
 };
 
-/** Choose your status: what it is, a few words, and when it ends. Everyone you share a room with sees it. */
+/** Choose your status: what it is, a few words, and when it ends. Everyone you share a room with sees it. And the times of the week when it's Do not disturb by itself. */
 export function StatusDialog({ meId, open, onOpenChange }: { meId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Your status</DialogTitle>
-          <DialogDescription>Everyone you share a room with sees it beside your name.</DialogDescription>
-        </DialogHeader>
-        <StatusForm meId={meId} onDone={() => onOpenChange(false)} />
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+        <Views meId={meId} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function StatusForm({ meId, onDone }: { meId: string; onDone: () => void }) {
+/** Inside the dialog, so it opens on the status each time. */
+function Views({ meId, onDone }: { meId: string; onDone: () => void }) {
+  const [scheduling, setScheduling] = useState(false);
+  const kept = useStatuses()?.[meId];
+  const schedule = useQuietHours();
+  // Here and not in the form: what's saved can start the form afresh, and one that's gone wouldn't close the dialog.
+  const save = useSetStatus(meId);
+  if (scheduling && schedule.data) {
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>Do not disturb on a schedule</DialogTitle>
+          <DialogDescription>At these times nothing pops up, and the email about what you&apos;ve missed waits. A status you choose meanwhile holds until they&apos;re over.</DialogDescription>
+        </DialogHeader>
+        <QuietHoursForm kept={schedule.data.hours} onDone={() => setScheduling(false)} />
+      </>
+    );
+  }
+  const times = schedule.data?.hours?.times ?? [];
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Your status</DialogTitle>
+        <DialogDescription>Everyone you share a room with sees it beside your name.</DialogDescription>
+      </DialogHeader>
+      {/* A quiet time that begins, or a schedule just saved, is another status to start from. */}
+      <StatusForm key={(kept && quietNow(kept)?.until) ?? ""} meId={meId} save={save} onDone={onDone} />
+      <div className="flex items-start justify-between gap-3 border-t pt-4">
+        <div className="min-w-0 text-xs text-muted-foreground">
+          <p className="text-sm text-foreground">Do not disturb on a schedule</p>
+          {schedule.isError ? <p>Couldn&apos;t load it. Close this and try again.</p> : times.length ? times.map((each, index) => <p key={index}>{timesText(each)}</p>) : <p>{schedule.data ? "Off. Set the times you'd rather not hear from anyone." : "Loading…"}</p>}
+        </div>
+        <Button type="button" size="sm" variant="outline" disabled={!schedule.data} onClick={() => setScheduling(true)}>{times.length ? "Change" : "Set times"}</Button>
+      </div>
+    </>
+  );
+}
+
+function StatusForm({ meId, save, onDone }: { meId: string; save: ReturnType<typeof useSetStatus>; onDone: () => void }) {
   const id = useId();
   const kept = useStatuses()?.[meId];
   // What was chosen, not what shows: someone who's been idle finds Available here, not Away.
   const now = statusNow(kept && { ...kept, idle: false });
+  const quiet = kept && quietNow(kept);
   const [kind, setKind] = useState(now.kind);
   const [message, setMessage] = useState(now.message);
   const [end, setEnd] = useState<StatusEnd | "keep">(now.until ? "keep" : "none");
   const [at, setAt] = useState(() => fieldTime(new Date(Date.now() + 2 * 3600_000)));
-  const save = useSetStatus(meId);
   const length = messageLength(message);
 
   const send = (status: StatusInput) =>
@@ -69,6 +106,7 @@ function StatusForm({ meId, onDone }: { meId: string; onDone: () => void }) {
 
   return (
     <form method="post" onSubmit={submit} className="grid gap-4">
+      {quiet && <Banner role="status" className="text-xs">It&apos;s one of the times in your schedule, {untilText(quiet.until)}. To hear from people before then, choose another status or clear this one.</Banner>}
       <RadioGroup aria-label="Status" value={kind} onValueChange={(value) => setKind(value as StatusKind)} className="grid grid-cols-2 gap-2">
         {STATUS_KINDS.map((each) => (
           <Label

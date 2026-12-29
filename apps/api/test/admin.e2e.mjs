@@ -28,6 +28,11 @@ const fixtures = ["operator", "organisation-owner", "target", "extra"].map((labe
 }));
 const [operator, ordinary, target] = fixtures;
 const orgId = `admin-api-${stamp}`;
+const secondOrgId = `admin-api-two-${stamp}`;
+// Straight to the API's port a request can say which address it's from. These are for documentation, so they're nobody's.
+const API = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000";
+if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(API).hostname)) throw new Error("LocalDevelopmentOnly");
+const network = `2001:db8:${randomBytes(2).toString("hex")}:`;
 const roomId = `AD${randomBytes(2).toString("hex").toUpperCase()}`;
 const roomName = `Admin private room ${stamp}`;
 const results = [];
@@ -135,6 +140,8 @@ try {
     await tx.insert(schema.account).values(fixtures.map((user) => ({ id: randomUUID(), userId: user.id, accountId: user.id, providerId: "credential", password: hash })));
     await tx.insert(schema.organization).values({ id: orgId, name: `Admin test organisation ${stamp}`, slug: orgId, createdAt: new Date() });
     await tx.insert(schema.member).values([{ id: randomUUID(), organizationId: orgId, userId: ordinary.id, role: "owner", createdAt: new Date() }, { id: randomUUID(), organizationId: orgId, userId: target.id, role: "admin", createdAt: new Date() }]);
+    await tx.insert(schema.organization).values({ id: secondOrgId, name: `Second admin test organisation ${stamp}`, slug: secondOrgId, createdAt: new Date() });
+    await tx.insert(schema.member).values({ id: randomUUID(), organizationId: secondOrgId, userId: target.id, role: "member", createdAt: new Date() });
     await tx.insert(schema.rooms).values({ id: roomId, orgId, name: roomName, visibility: "private", kind: "workspace", templateId: "blank", createdBy: ordinary.id });
     await tx.insert(schema.roomMembers).values([{ roomId, userId: ordinary.id, role: "owner" }, { roomId, userId: target.id, role: "owner" }]);
   });
@@ -143,6 +150,7 @@ try {
   stage = "authorization";
   const routes = [
     ["admin/access", "GET"], ["admin/users", "GET"], ["admin/rooms", "GET"], ["admin/health", "GET"],
+    ["admin/log", "GET"], ["admin/log/actions", "GET"], ["admin/log/locks", "GET"],
     [`admin/users/${target.id}/ban`, "POST", { reason: "Unauthorised fixture request" }],
     [`admin/users/${target.id}/unban`, "POST", {}], [`admin/users/${target.id}/sessions/revoke`, "POST", {}],
     [`admin/users/${target.id}/role`, "POST", { role: "admin" }],
@@ -229,6 +237,48 @@ try {
   const events = await database.db.select().from(schema.auditEvents).where(and(eq(schema.auditEvents.actorId, operator.id), eq(schema.auditEvents.targetId, target.id), isNull(schema.auditEvents.orgId)));
   verify("every kind of administration change is audited with actor, target and timestamp", ["instance.user.ban", "instance.user.unban", "instance.sessions.revoke", "instance.user.role"].every((action) => events.some((event) => event.action === action && event.targetType === "user" && Number.isFinite(event.createdAt.getTime()))) && events.filter((event) => event.action === "instance.user.role").length >= 2 && events.filter((event) => event.action === "instance.user.unban").length >= 2);
   verify("the audit includes the ban reason without credential material", events.some((event) => event.action === "instance.user.ban" && JSON.stringify(event.data).includes(reason)) && noCredentials(events));
+
+  stage = "the server's log";
+  const log = async (filters) => (await admin(`admin/log?${new URLSearchParams(filters)}`)).body;
+  const acts = await log({ kind: "admins", person: target.email });
+  const theBan = acts?.items?.find((item) => item.action === "instance.user.ban");
+  verify("the log says who banned whom, why and from where", theBan?.actor?.id === operator.id && theBan.about?.id === target.id && theBan.data?.reason === reason && Boolean(theBan.ip) && noCredentials(acts));
+  verify("it's newest first, with every kind of change to that account", acts.items.every((item, index) => index === 0 || acts.items[index - 1].at >= item.at) && ["instance.user.unban", "instance.sessions.revoke", "instance.user.role"].every((action) => acts.items.some((item) => item.action === action)));
+  const paged = [];
+  let before = null;
+  do {
+    const page = await log({ kind: "admins", person: target.email, limit: "2", ...(before && { before }) });
+    verify("a page has no more than was asked for", page.items.length <= 2 && page.items.length > 0);
+    paged.push(...page.items);
+    before = page.next;
+  } while (before);
+  verify("its pages together are the whole of it, each event once", paged.length === acts.items.length && paged.every((item, index) => item.id === acts.items[index].id));
+  verify("one thing can be chosen", (await log({ action: "instance.user.ban", person: target.email })).items.length === 1);
+  verify("someone who did something is found by their name too", (await log({ person: operator.name })).items.some((item) => item.id === theBan.id));
+  verify("dates narrow it", (await log({ person: target.email, from: new Date(Date.now() + 60_000).toISOString() })).items.length === 0 && (await log({ person: target.email, to: theBan.at, action: "instance.user.unban" })).items.length === 0);
+  verify("% and _ in a search are only characters", (await log({ person: "%" })).items.length === 0 && (await log({ person: `${tag.replaceAll("-", "_")}` })).items.length === 0);
+
+  // Wrong passwords, each from a network of its own (a whole /64 counts as one address), so that the limit for one address never comes into it.
+  let tries = 0;
+  const guess = async () => (await fetch(`${API}/api/auth/sign-in/email`, { method: "POST", signal: AbortSignal.timeout(30_000), headers: { origin: BASE, "content-type": "application/json", "x-forwarded-for": `${network}${(tries += 1).toString(16)}::1`, "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0" }, body: JSON.stringify({ email: target.email, password: "wrong-wrong-wrong" }) })).status;
+  const lockRows = () => database.db.select().from(schema.auditEvents).where(and(eq(schema.auditEvents.targetId, target.id), eq(schema.auditEvents.action, "account.locked")));
+  while (tries < 40 && !(await lockRows()).length) await guess();
+  verify("an account is locked after wrong passwords, written down for both of its organisations", await until(async () => (await lockRows()).length === 2));
+  const address = (await lockRows())[0].ip;
+  const locked = await log({ address });
+  verify("the log has it once, with the address, and doesn't pretend to know who", locked.items.length === 1 && locked.items[0].action === "account.locked" && locked.items[0].about?.id === target.id && locked.items[0].actor === null && locked.items[0].ip === address && !("manages" in (locked.items[0].data ?? {})));
+  verify("the start of an address finds it as well", (await log({ address: network })).items.some((item) => item.id === locked.items[0].id) && (await log({ address: `${address}0` })).items.length === 0);
+  verify("it's among what happened to accounts, where a ban isn't told a second time", await log({ kind: "accounts", person: target.email }).then(({ items }) => items.some((item) => item.id === locked.items[0].id) && !items.some((item) => item.action === "account.ban")));
+  const locks = await admin("admin/log/locks?days=1");
+  const from = locks.body?.items?.find((item) => item.ip === address);
+  verify("the addresses that locked accounts are counted, each account once", locks.status === 200 && locks.body.days === 1 && locks.body.total >= 1 && from?.accounts === 1 && from.locks === 1 && Number.isFinite(Date.parse(from.latest)));
+
+  verify("a room's rename is in its organisation's log", (await user(`rooms/${roomId}`, "PATCH", { name: `Renamed ${stamp}` })).status === 200 && await until(async () => (await database.db.select().from(schema.auditEvents).where(and(eq(schema.auditEvents.orgId, orgId), eq(schema.auditEvents.action, "room.update")))).length === 1));
+  verify("and not in the server's, whatever is asked for", (await log({ action: "room.update" })).items.length === 0 && !(await log({ person: ordinary.email })).items.some((item) => item.targetType === "room"));
+  const listed = (await admin("admin/log/actions")).body?.actions ?? [];
+  verify("the choices are the server's own events only", listed.includes("account.locked") && listed.includes("instance.user.ban") && !listed.includes("account.ban") && listed.every((action) => /^(instance|account|agent)\./.test(action)));
+  for (const bad of ["limit=0", "limit=1000", "kind=rooms", "before=1", "address=%25", "orgId=x", "from=yesterday", "from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"]) verify(`the log refuses ${bad}`, (await admin(`admin/log?${bad}`)).status === 400);
+  verify("and so does the count of locked accounts", (await admin("admin/log/locks?days=365")).status === 400);
 } catch (error) {
   results.push(false);
   const name = /^[A-Za-z]+$/.test(error?.name ?? "") ? error.name : "Error";
@@ -239,7 +289,7 @@ try {
   try {
     const adapter = (await auth.$context).internalAdapter;
     await database.db.delete(schema.rooms).where(eq(schema.rooms.id, roomId));
-    await database.db.delete(schema.organization).where(eq(schema.organization.id, orgId));
+    await database.db.delete(schema.organization).where(inArray(schema.organization.id, [orgId, secondOrgId]));
     for (const user of fixtures) {
       const found = await adapter.findUserByEmail(user.email);
       if (found?.user.id !== user.id && found?.user) throw new Error("FixtureOwnershipMismatch");

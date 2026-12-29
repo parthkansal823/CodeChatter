@@ -1,6 +1,6 @@
 // Notifications and room activity against a second API of its own on :4012 (from the dev watcher's dist), whose email
 // digest looks every 2 seconds and doesn't wait an hour first, so the test sees one arrive in Mailpit. test1 makes a
-// room, test2 (who has said not to disturb them, so the digest waits) joins with its invite link and test1 hears of it; test1 tells test2 about a comment reply (someone not in
+// room, test2 (who has said not to disturb them, and then has it on a schedule, so the digest waits) joins with its invite link and test1 hears of it; test1 tells test2 about a comment reply (someone not in
 // the room is left out) and test2's inbox has it, with how many are unread; marking read and the digest setting; the
 // digest email, sent once (to Mailpit: the test's API sends there whatever .env says); the room's members and
 // activity. The room is deleted and both people's notifications are marked read.
@@ -113,6 +113,12 @@ try {
   // Do not disturb: it's in the inbox, and the digest (which looks every two seconds here) waits.
   await sleep(5000);
   check("digestWaitsForDoNotDisturb", (await mails()).length === baseline);
+  // Their schedule says the same, once what they chose is over; and a status chosen meanwhile ends it for now.
+  const clock = (ms) => new Date(Date.now() + ms).toISOString().slice(11, 16);
+  await two("/api/me/quiet-hours", { method: "PUT", body: { times: [{ days: [0, 1, 2, 3, 4, 5, 6], from: clock(-3600_000), to: clock(3600_000) }], zone: "UTC" } });
+  await two("/api/me/status", { method: "PUT", body: { kind: "dnd", until: new Date(Date.now() + 1000).toISOString() } });
+  await sleep(6000);
+  check("digestWaitsForTheSchedule", (await mails()).length === baseline);
   await two("/api/me/status", { method: "PUT", body: { kind: "available" } });
 
   // The digest: test2's unread notification arrives by email, once (counted from what Mailpit held before).
@@ -144,6 +150,8 @@ try {
 } catch (error) {
   check("flowCompletes", false, error instanceof Error ? error.stack : String(error));
 } finally {
+  await two("/api/me/quiet-hours", { method: "PUT", body: { times: [], zone: "UTC" } }).catch(() => {});
+  await two("/api/me/status", { method: "PUT", body: { kind: "available" } }).catch(() => {});
   if (roomId) await one(`/api/rooms/${roomId}`, { method: "DELETE" });
   // Nothing of the test's left unread, so the dev API's digest has nothing of it to send.
   await one("/api/me/notifications/read", { method: "POST", body: { all: true } }).catch(() => {});

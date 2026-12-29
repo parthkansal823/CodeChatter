@@ -12,7 +12,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 - **Flutter apps in a room** (item 1 below).
 - **A check of the whole code, by hand and with every tool we have,** for mistakes and ways round the rules. Each one found is fixed with a test that failed before.
-- **Small pieces from this page:** the instance admin's log page first, then Do not disturb on a schedule, addresses of your own for published pages, and others marked 🟡 as they start.
+- **Small pieces from this page:** addresses of your own for published pages, and others marked 🟡 as they start.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -152,7 +152,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - docker: `internal` networks publish no ports, and Caddy's image won't start with every capability dropped;
   - a dev server's preview isn't routed in production (`PREVIEW_ORIGIN`, a wildcard host). The web needs `PREVIEW_ORIGIN` too: the room's browser is a frame on that host, and the app's security policy only lets it in when the web knows it.
 - ⬜ OpenTelemetry traces
-- 🟡 Instance admin, a page for the server's own log: what admins did, accounts locked and from which addresses. It's kept already, and only the database shows it (the queries are in [alerts.md](alerts.md))
+- ⬜ Instance admin's log, later: a download, as an organisation's audit log has
 - ⬜ Metrics, later:
   - move from `prom-client` to `@prometheus-io/client`.
 - ⬜ gVisor, later:

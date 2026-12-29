@@ -80,7 +80,9 @@ export class MeController {
   @Get("settings")
   async settings(@CurrentSession() session: AuthSession) {
     const [row] = await this.handle.db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, session.user.id));
-    return { settings: row ? { editor: row.editor, themes: row.themes, updatedAt: row.updatedAt } : null };
+    // The row may only be there for the email digest or the quiet times: then nothing of the editor's was saved, and the browser's own stands.
+    const saved = row && (Object.keys(row.editor).length > 0 || row.themes.length > 0);
+    return { settings: saved ? { editor: row.editor, themes: row.themes, updatedAt: row.updatedAt } : null };
   }
 
   @Put("settings")

@@ -3,9 +3,12 @@
  * few words and an end if they like. Everyone they share a room with sees it, on every device.
  *
  * What's kept is what they chose. What it is now is worked out by whoever reads it
- * (`statusNow`), so a status ends on time with no job to run and nobody's page open.
+ * (`statusNow`), so a status ends on time with no job to run and nobody's page open. Do not
+ * disturb on a schedule (quiet-hours.ts) begins and ends the same way.
  */
 import { z } from "zod";
+
+import type { QuietSpan } from "./quiet-hours.js";
 
 export const STATUS_KINDS = ["available", "busy", "away", "dnd"] as const;
 export type StatusKind = (typeof STATUS_KINDS)[number];
@@ -36,19 +39,37 @@ export const StatusInput = z.strictObject({
 });
 export type StatusInput = z.input<typeof StatusInput>;
 
-/** What's known about a person: what they chose, and whether they've stopped using every tab they have open. */
-export type PersonStatus = { kind: StatusKind; message: string; until: string | null; idle: boolean };
+/**
+ * What's known about a person: what they chose, whether they've stopped using every tab they
+ * have open, and when their schedule next says not to disturb them (not the schedule itself).
+ */
+export type PersonStatus = { kind: StatusKind; message: string; until: string | null; idle: boolean; quiet: QuietSpan | null };
 export type StatusNow = { kind: StatusKind; message: string; until: string | null };
 
 export const AVAILABLE: StatusNow = { kind: "available", message: "", until: null };
 
-/** What a status is at a moment: over once its time has passed, and Away by itself only when nothing else was chosen. */
+/** The quiet time someone's schedule has them in, if it does just now. */
+export const quietNow = ({ quiet }: Pick<PersonStatus, "quiet">, now = Date.now()): QuietSpan | null => (quiet && Date.parse(quiet.from) <= now && now < Date.parse(quiet.until) ? quiet : null);
+
+/**
+ * What a status is at a moment: over once its time has passed, and Away by itself only when nothing else was chosen. At someone's quiet times it's
+ * Do not disturb, with their words still beside it. Away they chose themself stays, as it says more: they aren't here (and `isQuiet` all the same).
+ */
 export function statusNow(status: PersonStatus | undefined, now = Date.now()): StatusNow {
   if (!status) return AVAILABLE;
   const over = status.until !== null && Date.parse(status.until) <= now;
   const { kind, message, until } = over ? AVAILABLE : status;
+  const quiet = quietNow(status, now);
+  if (quiet && kind !== "away") {
+    const ends = quiet.until;
+    // Theirs, when that lasts longer than the schedule's.
+    return { kind: "dnd", message, until: kind === "dnd" && (until === null || Date.parse(until) > Date.parse(ends)) ? until : ends };
+  }
   return kind === "available" && status.idle ? { kind: "away", message, until } : { kind, message, until };
 }
+
+/** Whether nothing should pop up for someone, or be mailed to them, just now. */
+export const isQuiet = (status: PersonStatus | undefined, now = Date.now()): boolean => status !== undefined && (quietNow(status, now) !== null || statusNow(status, now).kind === "dnd");
 
 /** Whether there's anything to say about someone: most people, most of the time, are just available. */
 export const isPlain = (status: StatusNow) => status.kind === "available" && !status.message;

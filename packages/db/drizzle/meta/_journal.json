@@ -246,6 +246,20 @@
       "when": 1798449528320,
       "tag": "0034_user_status",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798515684385,
+      "tag": "0035_server_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798516470454,
+      "tag": "0036_quiet_hours",
+      "breakpoints": true
     }
   ]
 }

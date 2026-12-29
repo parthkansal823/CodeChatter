@@ -1,15 +1,16 @@
 /**
- * People's statuses (contracts: person-status.ts): what each chose, in Postgres; and whether
- * they've stopped using every tab they have open, in Valkey, as it only matters while they do.
+ * People's statuses (contracts: person-status.ts): what each chose, and their schedule for Do
+ * not disturb (contracts: quiet-hours.ts), in Postgres; and whether they've stopped using every
+ * tab they have open, in Valkey, as it only matters while they do.
  *
  * Who sees one: the people they share a room with, on their own channels, wherever they are.
  * Someone only watching a public room isn't one of them, and neither is a candidate in an
  * interview, whose interviewers' words aren't for them.
  */
-import { statusNow, isPlain, type PersonStatus, type StatusEvent, type StatusInput, type StatusList } from "@codechatter/contracts";
+import { inQuietHours, isPlain, quietSpan, statusNow, type KeptQuietHours, type PersonStatus, type QuietHours, type StatusEvent, type StatusInput, type StatusList } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { Inject, Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
-import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Redis } from "ioredis";
 import type { z } from "zod";
@@ -48,34 +49,53 @@ export class StatusService implements OnModuleDestroy {
     this.openTabs = openTabs;
   }
 
-  /** You, and everyone you share a room with who has a status now. */
+  /** You, and everyone you share a room with who has a status now, or quiet times ahead. */
   async list(userId: string): Promise<StatusList> {
     const people = [userId, ...(await this.seenBy(userId))];
-    const { userStatus } = schema;
-    const [rows, idle] = await Promise.all([
-      this.handle.db
-        .select()
-        .from(userStatus)
-        .where(and(inArray(userStatus.userId, people), or(isNull(userStatus.until), gt(userStatus.until, new Date())))),
+    const { userSettings, userStatus } = schema;
+    const [rows, schedules, idle] = await Promise.all([
+      this.handle.db.select().from(userStatus).where(inArray(userStatus.userId, people)),
+      this.handle.db.select({ userId: userSettings.userId, hours: userSettings.quietHours }).from(userSettings).where(and(inArray(userSettings.userId, people), isNotNull(userSettings.quietHours))),
       this.valkey.mget(people.map(idleKey)),
     ]);
     const chosen = new Map(rows.map((row) => [row.userId, row]));
+    const quiet = new Map(schedules.map((row) => [row.userId, row.hours]));
     return Object.fromEntries(
       people
-        .map((id, i) => [id, asStatus(chosen.get(id), idle[i] !== null)] as const)
-        .filter(([id, status]) => id === userId || !isPlain(statusNow(status))),
+        .map((id, i) => [id, asStatus(chosen.get(id), quiet.get(id), idle[i] !== null)] as const)
+        .filter(([id, status]) => id === userId || status.quiet || !isPlain(statusNow(status))),
     );
   }
 
-  /** Choose a status. Available with nothing to say is no status at all. */
+  /** Choose a status. Available with nothing to say is no status at all, but at a quiet time: then it's what they'd rather be until that's over. */
   async set(userId: string, input: z.output<typeof StatusInput>): Promise<PersonStatus> {
     const { userStatus } = schema;
-    if (input.kind === "available" && !input.message) await this.handle.db.delete(userStatus).where(eq(userStatus.userId, userId));
+    if (input.kind === "available" && !input.message && !inQuietHours(await this.scheduleOf(userId))) await this.handle.db.delete(userStatus).where(eq(userStatus.userId, userId));
     else {
       const values = { kind: input.kind, message: input.message, until: input.until ? new Date(input.until) : null, updatedAt: new Date() };
       await this.handle.db.insert(userStatus).values({ userId, ...values }).onConflictDoUpdate({ target: userStatus.userId, set: values });
     }
     return this.tell(userId);
+  }
+
+  /** Someone's own schedule, whole: nobody else is given it. */
+  async quietHours(userId: string): Promise<QuietHours | null> {
+    const kept = await this.scheduleOf(userId);
+    return kept && { times: kept.times, zone: kept.zone };
+  }
+
+  async setQuietHours(userId: string, { times, zone }: QuietHours): Promise<QuietHours | null> {
+    const { userSettings } = schema;
+    const quietHours: KeptQuietHours | null = times.length ? { times, zone, since: new Date().toISOString() } : null;
+    await this.handle.db.insert(userSettings).values({ userId, quietHours }).onConflictDoUpdate({ target: userSettings.userId, set: { quietHours } });
+    await this.tell(userId);
+    return quietHours && { times, zone };
+  }
+
+  private async scheduleOf(userId: string): Promise<KeptQuietHours | null> {
+    const { userSettings } = schema;
+    const [row] = await this.handle.db.select({ hours: userSettings.quietHours }).from(userSettings).where(eq(userSettings.userId, userId));
+    return row?.hours ?? null;
   }
 
   /** One of their tabs stopped being used, is used again, opened or closed: see what that makes of them, once it settles. */
@@ -98,12 +118,13 @@ export class StatusService implements OnModuleDestroy {
 
   /** Read again and told, so two devices choosing at once both end with what was kept. */
   private async tell(userId: string): Promise<PersonStatus> {
-    const [[row], idle, people] = await Promise.all([
+    const [[row], hours, idle, people] = await Promise.all([
       this.handle.db.select().from(schema.userStatus).where(eq(schema.userStatus.userId, userId)),
+      this.scheduleOf(userId),
       this.valkey.exists(idleKey(userId)),
       this.seenBy(userId),
     ]);
-    const status = asStatus(row, idle > 0);
+    const status = asStatus(row, hours, idle > 0);
     this.push?.([userId, ...people], { userId, status });
     return status;
   }
@@ -130,13 +151,14 @@ export class StatusService implements OnModuleDestroy {
   }
 }
 
-const asStatus = (row: typeof schema.userStatus.$inferSelect | undefined, idle: boolean): PersonStatus => ({
-  kind: row?.kind ?? "available",
-  message: row?.message ?? "",
-  until: row?.until?.toISOString() ?? null,
-  idle,
-});
+type Chosen = Pick<typeof schema.userStatus.$inferSelect, "kind" | "message" | "until" | "updatedAt">;
 
-/** For a query about people: they've asked not to be disturbed, now. */
-export const notDisturbing = (userId: unknown, now: Date) =>
-  sql`not exists (select 1 from ${schema.userStatus} s where s.user_id = ${userId} and s.kind = 'dnd' and (s.until is null or s.until > ${now.toISOString()}::timestamptz))`;
+/** What's kept about someone, as those who read it want it. One that's over says nothing any more, but when it was chosen still counts at a quiet time. */
+export function asStatus(row: Chosen | null | undefined, hours: KeptQuietHours | null | undefined, idle = false, now = new Date()): PersonStatus {
+  const over = Boolean(row?.until && row.until <= now);
+  return {
+    ...(row && !over ? { kind: row.kind, message: row.message, until: row.until?.toISOString() ?? null } : { kind: "available", message: "", until: null }),
+    idle,
+    quiet: quietSpan(hours, row ? { kind: row.kind, at: row.updatedAt, until: row.until } : null, now.getTime()),
+  };
+}

@@ -8,8 +8,9 @@ import { AdminController } from "./admin.controller.js";
 import { InstanceAdminGuard } from "./admin.guard.js";
 import { AdminService } from "./admin.service.js";
 import { AdminHealthService } from "./admin-health.service.js";
+import { AdminLogService } from "./admin-log.service.js";
 
-@Module({ controllers: [AdminController], providers: [InstanceAdminGuard, AdminService, AdminHealthService] })
+@Module({ controllers: [AdminController], providers: [InstanceAdminGuard, AdminService, AdminHealthService, AdminLogService] })
 export class AdminModule {
   constructor(@Inject(AUTH) auth: Auth) { blockRawAdminHttp(auth); }
 }

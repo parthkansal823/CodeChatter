@@ -64,7 +64,7 @@ export class AccountDataService {
     const [signIn, sessions, settings, status, github, organisations, directories, roomRows, sent, notices, activity, ai, agents, answers] = await Promise.all([
       db.select({ with: account.providerId, since: account.createdAt }).from(account).where(eq(account.userId, user.id)),
       db.select({ startedAt: session.createdAt, expiresAt: session.expiresAt, ip: session.ipAddress, browser: session.userAgent }).from(session).where(eq(session.userId, user.id)),
-      db.select({ editor: userSettings.editor, themes: userSettings.themes, updatedAt: userSettings.updatedAt }).from(userSettings).where(eq(userSettings.userId, user.id)),
+      db.select({ editor: userSettings.editor, themes: userSettings.themes, quietHours: userSettings.quietHours, updatedAt: userSettings.updatedAt }).from(userSettings).where(eq(userSettings.userId, user.id)),
       db.select({ status: userStatus.kind, message: userStatus.message, until: userStatus.until, since: userStatus.updatedAt }).from(userStatus).where(eq(userStatus.userId, user.id)),
       db.select({ login: githubTokens.login, savedAt: githubTokens.updatedAt }).from(githubTokens).where(eq(githubTokens.userId, user.id)),
       db.select({ id: organization.id, name: organization.name, role: member.role, since: member.createdAt }).from(member).innerJoin(organization, eq(member.organizationId, organization.id)).where(eq(member.userId, user.id)),

@@ -154,7 +154,7 @@ The processors have been over 90% busy for twenty minutes. `docker stats --no-st
 
 Over ten accounts were locked in fifteen minutes for wrong passwords. Someone forgetting theirs is one account; this is somebody trying a list. The locks are holding: nobody got in with a wrong password.
 
-1. Where it comes from:
+1. Where it comes from: **Instance admin → Log** lists the addresses, those that locked the most accounts first. If the app itself is down, the database says it:
 
    ```sh
    dc exec postgres psql -U codechatter -c "select ip, count(distinct target_id) as accounts, max(created_at) as latest from audit_events where action = 'account.locked' and created_at > now() - interval '1 day' group by ip order by accounts desc limit 20"
@@ -171,7 +171,7 @@ Over five urgent [security events](security-events.md) in fifteen minutes, over 
 dc exec postgres psql -U codechatter -c "select a.created_at, a.action, a.actor_id, a.ip from security_events s join audit_events a on a.id = s.id where s.level = 'high' and a.created_at > now() - interval '1 day' order by 1 desc limit 20"
 ```
 
-If it's one account, **Instance admin → Users → Ban** closes everything it has open.
+If it's one account, **Instance admin → Users → Ban** closes everything it has open. **Instance admin → Log** shows what happened to it before: sign-ins locked, a password changed, an agent connected.
 
 ## The one that's always on
 

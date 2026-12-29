@@ -1,0 +1,1 @@
+CREATE INDEX "audit_events_server_log" ON "audit_events" USING btree ("id") WHERE ("audit_events"."org_id" is null or "audit_events"."action" like 'account.%' or "audit_events"."action" in ('agent.connect', 'agent.disconnect'));

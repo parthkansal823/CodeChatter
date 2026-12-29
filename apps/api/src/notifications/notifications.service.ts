@@ -1,17 +1,18 @@
-import { mentionedIn, notificationPath, notificationText, type MarkReadInput, type NotificationItem, type NotificationPayload, type NotificationType } from "@codechatter/contracts";
+import { isQuiet, mentionedIn, notificationPath, notificationText, type MarkReadInput, type NotificationItem, type NotificationPayload, type NotificationType } from "@codechatter/contracts";
 import { schema, type DbHandle, type SealedText, type Vault } from "@codechatter/db";
 import { notificationDigestEmail } from "@codechatter/emails";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { and, count, desc, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 
 import type { Env } from "../config/env.js";
 import { GUEST_DOMAIN } from "../demo/guest-domain.js";
 import { DB, ENV } from "../infra/tokens.js";
 import { MailService } from "../mail/mail.service.js";
-import { notDisturbing } from "../status/status.service.js";
+import { asStatus } from "../status/status.service.js";
 
 const PAGE = 30;
 const DIGEST_ITEMS = 20;
+const DIGESTS_AT_ONCE = 50;
 
 type StoredPayload = Omit<NotificationPayload, "excerpt"> & { excerpt?: SealedText<"notification"> };
 
@@ -177,33 +178,42 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
    * one in a day. One API instance at a time (a lock in Postgres); each notification goes once.
    */
   async sendDigests(now = new Date()): Promise<number> {
-    const { notifications, user, userSettings } = schema;
+    const { notifications, user, userSettings, userStatus } = schema;
     return this.handle.db.transaction(async (tx) => {
       // Held until the transaction ends, on its one connection.
       const [{ locked } = { locked: false }] = await tx.execute<{ locked: boolean }>(sql`select pg_try_advisory_xact_lock(hashtext('notification-digest')) as locked`);
       if (!locked) return 0;
       let sent = 0;
-      const due = await tx
-        .select({ userId: notifications.userId, email: user.email, name: user.name })
+      const waiting = (after: string) => tx
+        .select({ userId: user.id, email: user.email, name: user.name, hours: userSettings.quietHours, chosen: { kind: userStatus.kind, message: userStatus.message, until: userStatus.until, updatedAt: userStatus.updatedAt } })
         .from(notifications)
         .innerJoin(user, eq(notifications.userId, user.id))
         .leftJoin(userSettings, eq(userSettings.userId, notifications.userId))
+        .leftJoin(userStatus, eq(userStatus.userId, notifications.userId))
         .where(
           and(
+            gt(user.id, after),
             isNull(notifications.readAt),
             isNull(notifications.emailedAt),
             // Unread this long (an hour), so one seen in the app isn't emailed.
             lt(notifications.createdAt, new Date(now.getTime() - this.env.NOTIFICATION_DIGEST_AFTER_MS)),
             sql`coalesce(${userSettings.emailDigest}, true)`,
-            // Do not disturb: it waits, and what's still unread goes in the first one after.
-            notDisturbing(notifications.userId, now),
             sql`${user.email} not like ${`%${GUEST_DOMAIN}`}`,
             // No digest in the last day (a raw fragment's date goes in as text: only columns map Dates).
             sql`not exists (select 1 from ${notifications} n2 where n2.user_id = ${notifications.userId} and n2.emailed_at > ${new Date(now.getTime() - this.env.NOTIFICATION_DIGEST_EVERY_MS).toISOString()}::timestamptz)`,
           ),
         )
-        .groupBy(notifications.userId, user.email, user.name)
-        .limit(50);
+        .groupBy(user.id, userSettings.userId, userStatus.userId)
+        .orderBy(user.id)
+        .limit(DIGESTS_AT_ONCE);
+      const due: Awaited<ReturnType<typeof waiting>> = [];
+      for (let after = ""; due.length < DIGESTS_AT_ONCE; ) {
+        const found = await waiting(after);
+        // Do not disturb: it waits, and what's still unread goes in the first one after. Those who come after them don't wait for them.
+        due.push(...found.filter((person) => !isQuiet(asStatus(person.chosen, person.hours, false, now), now.getTime())));
+        if (found.length < DIGESTS_AT_ONCE) break;
+        after = found.at(-1)!.userId;
+      }
       // Addresses that can't exist (test accounts) only go to a local mail catcher, never a real server.
       const localSmtp = /^(localhost|127\.0\.0\.1|::1|mailpit)$/i.test(this.env.SMTP_HOST);
       for (const person of due) {

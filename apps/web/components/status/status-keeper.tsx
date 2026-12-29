@@ -2,14 +2,18 @@
 
 import { AWAY_AFTER_MS, type StatusEvent, type StatusList } from "@codechatter/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { getSocket } from "@/lib/socket";
 
-import { askAgain, keepStatus, STATUSES, useStatuses } from "./use-status";
+import { askAgain, keepStatus, STATUSES, timePassed, useStatuses } from "./use-status";
 
 /** The longest a browser's timer can wait; one asked to wait longer goes off at once. */
 const LONGEST_TIMER = 2 ** 31 - 1;
+/** Many people's quiet ends at the same minute, on every page at once: they don't all ask for the next one together. */
+const ASK_WITHIN_MS = 30_000;
+/** A computer whose clock is ahead of the server's is told the same again: it doesn't keep asking. */
+const ASK_AGAIN_MS = 5 * 60_000;
 const USED = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 /**
@@ -20,6 +24,7 @@ const USED = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as
 export function StatusKeeper() {
   const client = useQueryClient();
   const statuses = useStatuses();
+  const askedAfter = useRef("");
 
   useEffect(() => {
     const socket = getSocket();
@@ -34,6 +39,32 @@ export function StatusKeeper() {
     };
   }, [client]);
 
+  // Someone's quiet time to begin or end. The server says only when the next one is, so there's a new one to ask for once it's over.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let asking: ReturnType<typeof setTimeout> | undefined;
+    const quiet = Object.values(statuses ?? {}).flatMap((status) => (status.quiet ? [status.quiet] : []));
+    const wait = (since: number) => {
+      const now = Date.now();
+      const moments = quiet.flatMap(({ from, until }) => [Date.parse(from), Date.parse(until)]);
+      if (moments.some((at) => at > since && at <= now)) timePassed();
+      const over = quiet.flatMap(({ until }) => (Date.parse(until) <= now ? [until] : [])).sort().join();
+      if (over) {
+        asking ??= setTimeout(() => {
+          askedAfter.current = over;
+          void askAgain(client);
+        }, askedAfter.current === over ? ASK_AGAIN_MS : Math.random() * ASK_WITHIN_MS);
+      }
+      const next = Math.min(...moments.filter((at) => at > now));
+      if (Number.isFinite(next)) timer = setTimeout(wait, Math.min(next - now, LONGEST_TIMER), now);
+    };
+    wait(Date.now());
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(asking);
+    };
+  }, [client, statuses]);
+
   // The next status to end. A computer that slept past it finds out here as it wakes.
   useEffect(() => {
     const ends = Object.values(statuses ?? {}).flatMap((status) => (status.until ? [Date.parse(status.until)] : []));
@@ -47,7 +78,7 @@ export function StatusKeeper() {
       }
       client.setQueryData<StatusList>(STATUSES, (list) =>
         list && Object.fromEntries(Object.entries(list).map(([id, status]) =>
-          [id, status.until && Date.parse(status.until) <= Date.now() ? { kind: "available", message: "", until: null, idle: status.idle } : status])));
+          [id, status.until && Date.parse(status.until) <= Date.now() ? { ...status, kind: "available", message: "", until: null } : status])));
     };
     wait();
     return () => clearTimeout(timer);

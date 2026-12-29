@@ -35,6 +35,7 @@ Press the smiling face beside your name in the People panel, or **Set your statu
 
 - **Away** also shows by itself after 15 minutes without a key or the pointer, in every tab and on every device you have open. It goes when you're back. A status you chose stays as it is.
 - **Do not disturb** stops the messages that pop up, and the email about what you haven't read waits until it ends. The bell still counts, so nothing is missed.
+- **Do not disturb on a schedule** is below your status: press **Set times** and choose the days and hours. It begins and ends by itself, by the clock where you were when you set it. A status you choose meanwhile holds until those times are over. Others see that you don't want to be disturbed, and until when, but not your schedule.
 
 ## Work in the same file
 

@@ -48,7 +48,7 @@ async function freshSession(person) {
   return (await request(person, "auth/get-session?disableCookieCache=true")).body;
 }
 async function shot(label) {
-  if (process.env.SHOTS) await admin.page.screenshot({ path: join(process.env.SHOTS, `${label}.png`), fullPage: true });
+  if (process.env.SHOTS) await admin.page.screenshot({ path: join(process.env.SHOTS, `${label}.png`), fullPage: !label.includes("phone") });
 }
 async function searchUsers(value) {
   await admin.page.getByLabel("Name or email", { exact: true }).fill(value);
@@ -78,6 +78,10 @@ async function fixture() {
 }
 async function cleanup() {
   if (!auth || !dbHandle) return;
+  const { schema: tables } = await load("@codechatter/db");
+  const { and: both, eq: is } = await load("drizzle-orm");
+  // The locks this made up: what really happened stays in the log.
+  if (userId) await dbHandle.db.delete(tables.auditEvents).where(both(is(tables.auditEvents.targetId, userId), is(tables.auditEvents.action, "account.locked")));
   const adapter = (await auth.$context).internalAdapter;
   const own = (await adapter.findUserByEmail(email))?.user;
   if (!own) return;
@@ -187,9 +191,48 @@ try {
   verify("health displays service states and check times", await admin.page.getByRole("table", { name: "Instance health", exact: true }).getByRole("row").count() > 1 && await admin.page.getByText(/^Last checked /).isVisible());
   await shot("admin-health");
   await admin.page.getByRole("button", { name: "Check now", exact: true }).click();
+  stage = "the server's log";
+  const { schema } = await load("@codechatter/db");
+  // Two locks from a documentation address, which is nobody's. They go at the end, with the account.
+  const lockedFrom = `203.0.113.${1 + randomBytes(1)[0] % 250}`;
+  const lock = (ip, minutes) => ({ orgId: null, actorId: null, action: "account.locked", targetType: "user", targetId: userId, ip, userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", createdAt: new Date(Date.now() - minutes * 60_000) });
+  await dbHandle.db.insert(schema.auditEvents).values([lock(lockedFrom, 30), lock(lockedFrom, 20)]);
+  await admin.page.getByRole("tab", { name: "Log", exact: true }).click();
+  const log = admin.page.getByRole("table", { name: "Server log", exact: true });
+  const lines = log.locator("tbody").getByRole("row");
+  const settled = (count) => admin.page.waitForFunction((n) => { const table = document.querySelector('table[aria-label="Server log"]'); return table && !table.closest("[aria-busy=true]") && table.querySelectorAll("tbody tr").length === n; }, count, { timeout: 15_000 }).then(() => true, () => false);
+  await admin.page.getByLabel("Person", { exact: true }).fill(email);
+  verify("the log finds everything that happened to one account, on a page that says how much there is", await settled(7) && await admin.page.getByText(/^7 events, back to /).isVisible());
+  verify("a ban says who, whom and why", await lines.filter({ hasText: "Banned an account" }).innerText().then((text) => text.includes("Disposable browser moderation check") && text.includes("test1@codechatter.local") && text.includes(email)));
+  await shot("admin-log");
+  await admin.page.getByRole("combobox", { name: "What happened", exact: true }).click();
+  await admin.page.getByRole("option", { name: "What happened to accounts", exact: true }).click();
+  verify("a kind of event can be chosen, and a lock doesn't pretend to know who tried", await settled(2) && (await lines.first().innerText()).includes("Nobody knows") && (await lines.first().innerText()).includes("Firefox on Linux"));
+  await admin.page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  const places = admin.page.getByRole("table", { name: "Accounts locked by address", exact: true });
+  const place = places.getByRole("row").filter({ has: admin.page.getByRole("cell", { name: lockedFrom, exact: true }) });
+  await place.waitFor();
+  verify("the address is counted with its accounts and how often", (await place.getByRole("cell").allInnerTexts()).slice(1, 3).every((cell) => Number(cell) >= 1));
+  await place.getByRole("button", { name: `Show what came from ${lockedFrom}`, exact: true }).click();
+  verify("and leads to what came from it", await admin.page.getByLabel("Network address", { exact: true }).inputValue() === lockedFrom && await lines.filter({ hasText: email }).nth(1).waitFor().then(() => true, () => false));
+  await admin.page.getByLabel("Network address", { exact: true }).fill("not an address");
+  verify("an address that can't be one says what one looks like", await admin.page.getByText(/^An address looks like 203\.0\.113\.7/).waitFor().then(() => true, () => false));
+  await admin.page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await lines.first().getByText(/./).first().waitFor();
+  if (await admin.page.getByRole("button", { name: "Load more", exact: true }).isVisible()) {
+    const had = await lines.count();
+    await admin.page.getByRole("button", { name: "Load more", exact: true }).click();
+    verify("older events come below the newer ones", await admin.page.waitForFunction((n) => document.querySelectorAll('table[aria-label="Server log"] tbody tr').length > n, had, { timeout: 15_000 }).then(() => true, () => false));
+  }
+  verify("someone who isn't an admin doesn't get the log's page or its data", (await ordinary.page.goto(`${BASE}/admin`))?.status() === 404 && (await request(ordinary, "admin/log")).status === 404 && (await request(ordinary, "admin/log/locks")).status === 404);
   await admin.page.setViewportSize({ width: 390, height: 844 });
   await admin.page.evaluate(() => { document.documentElement.classList.add("dark"); document.documentElement.classList.remove("light"); });
-  verify("the health page fits a phone with horizontally scrollable tables", await admin.page.locator("body").evaluate((body) => body.scrollWidth <= window.innerWidth));
+  const fits = () => admin.page.locator("body").evaluate((body) => body.scrollWidth <= window.innerWidth);
+  verify("the log fits a phone, with tables that scroll sideways", await fits());
+  await shot("admin-log-phone-dark");
+  await admin.page.getByRole("tab", { name: "Health", exact: true }).click();
+  await admin.page.getByRole("table", { name: "Instance health", exact: true }).waitFor();
+  verify("the health page fits a phone with horizontally scrollable tables", await fits());
   await shot("admin-phone-dark");
   stage = "ordinary user cannot discover admin";
   await ordinary.page.goto(`${BASE}/dashboard`);

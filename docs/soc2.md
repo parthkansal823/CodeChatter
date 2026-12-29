@@ -114,7 +114,6 @@ This one is for systems whose results others rely on, such as payments. For most
 
 Better said now than found by the auditor:
 
-- **A page for the server's own log.** What instance admins do, and accounts locked over all organisations, is kept in the database, and only a query shows it ([an example](alerts.md#codechatteraccountslocked)).
 - **An audit log that can't be changed.** Whoever runs the server can change its database. Send events to a tool of yours [as they happen](webhooks.md): that copy is out of their reach.
 - **An address to report security problems to.** Choose one, and publish it.
 - **SAML.** Single sign-on is by OpenID Connect.

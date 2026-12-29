@@ -246,7 +246,12 @@ export const auditEvents = pgTable(
     data: jsonb().$type<Record<string, unknown>>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.createdAt.desc()), index().on(t.targetId, t.createdAt.desc())],
+  (t) => [
+    index().on(t.orgId, t.createdAt.desc()),
+    index().on(t.targetId, t.createdAt.desc()),
+    // The server's own log (apps/api/src/admin/admin-log.service.ts asks in these same words), found without going through every room's events.
+    index("audit_events_server_log").on(t.id).where(sql`(${t.orgId} is null or ${t.action} like 'account.%' or ${t.action} in ('agent.connect', 'agent.disconnect'))`),
+  ],
 );
 
 /** The audit events a security team watches (contracts/security-events.ts), and whether someone has looked at each. */
@@ -446,6 +451,8 @@ export const userSettings = pgTable("user_settings", {
   themes: jsonb().$type<unknown[]>().notNull().default([]),
   /** Email a digest of notifications left unread (on unless turned off). */
   emailDigest: boolean().notNull().default(true),
+  /** Do not disturb on a schedule (contracts: quiet-hours.ts), theirs alone: others are told only of the next stretch. */
+  quietHours: jsonb().$type<{ times: Array<{ days: number[]; from: string; to: string }>; zone: string; since: string }>(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -1,6 +1,7 @@
 // People's statuses over the API and the live connection: who sees one (the people in a room with you, wherever they
 // are; not someone watching your public room, nor a candidate in your interview), choosing and clearing, an end that
-// passes with nobody's page open, being away only when every tab and device is unused, and what's refused.
+// passes with nobody's page open, being away only when every tab and device is unused, and what's refused; and Do not
+// disturb on a schedule: beginning by itself, a status chosen meanwhile, and nobody else given the schedule.
 // Only accounts, organisations and rooms made here, and removed at the end.
 //   node --env-file=../../.env test/person-status.e2e.mjs        (from apps/api, with the dev stack running)
 import { randomBytes, randomUUID } from "node:crypto";
@@ -16,7 +17,7 @@ const BASE = process.env.APP_URL ?? "http://localhost:8080";
 if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1"].includes(new URL(BASE).hostname)) throw new Error("LocalDevelopmentOnly");
 const database = createDb(process.env.DATABASE_URL, { max: 2 });
 const { db } = database;
-const { account, member, organization, roomMembers, rooms, user, userStatus } = schema;
+const { account, member, organization, roomMembers, rooms, user, userSettings, userStatus } = schema;
 const stamp = `${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
 const password = `Status-${randomBytes(18).toString("base64url")}!`;
 const person = (label) => ({ id: randomUUID(), name: `${label} ${stamp}`, email: `status-${label}-${stamp}@codechatter.local` });
@@ -31,6 +32,8 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : `  — ${String(detail).slice(0, 400)}`}`);
 };
 const sockets = [];
+/** The same schedule, whatever order the database keeps a time's parts in. */
+const same = (a, b) => JSON.stringify([a?.zone, a?.times?.map(({ days, from, to }) => [days, from, to])]) === JSON.stringify([b.zone, b.times.map(({ days, from, to }) => [days, from, to])]);
 
 async function signIn(who) {
   const response = await fetch(`${BASE}/api/auth/sign-in/email`, { method: "POST", headers: { "content-type": "application/json", origin: BASE }, body: JSON.stringify({ email: who.email, password }) });
@@ -141,6 +144,54 @@ try {
   await tb.next(of(ana));
   ta.socket.disconnect();
   check("with nothing open there's nothing to be away from", (await tb.next(of(ana)))?.status.idle === false && !(await b.list())[ana.id]);
+
+  // ---- Do not disturb on a schedule ----
+  const [day, minute] = [24 * 3600_000, 60_000];
+  const clock = (at) => new Date(at).toISOString().slice(11, 16);
+  const now = Date.now();
+  // Quiet from an hour ago until two hours from now, every day, on a clock that reads UTC.
+  const quietNow = { times: [{ days: [0, 1, 2, 3, 4, 5, 6], from: clock(now - 60 * minute), to: clock(now + 120 * minute) }], zone: "UTC" };
+  const keep = (who, body) => who.call("me/quiet-hours", "PUT", body);
+  check("there's no schedule to begin with", (await a.call("me/quiet-hours")).body?.hours === null);
+  tb.heard.length = 0;
+  const scheduled = await keep(a, quietNow);
+  check("a schedule is kept, and read back as it was", scheduled.status === 200 && same((await a.call("me/quiet-hours")).body.hours, quietNow), JSON.stringify(scheduled));
+  const told = (await tb.next(of(ana)))?.status;
+  const quietEnds = told?.quiet && Date.parse(told.quiet.until);
+  check("whoever shares a room hears when it's quiet, and until when", Boolean(told?.quiet) && Date.parse(told.quiet.from) <= now && Math.abs(quietEnds - (now + 120 * minute)) < 2 * minute && told.kind === "available", JSON.stringify(told));
+  const bensList = await b.list();
+  check("and finds it on opening the app, without the schedule itself", Boolean(bensList[ana.id]?.quiet) && !/times|zone|since|days/.test(JSON.stringify(bensList)), JSON.stringify(bensList));
+  check("a schedule is nobody else's to read or set", (await keep(b, { ...quietNow, userId: ana.id })).status === 400 && (await b.call("me/quiet-hours")).body.hours === null && !(await c.list())[ana.id] && !(await s.list())[ana.id]);
+
+  await a.set({ kind: "available" });
+  const reachable = (await tb.next(of(ana)))?.status;
+  check("choosing Available meanwhile holds until the quiet is over, and the next one is tomorrow's", reachable?.kind === "available" && Math.abs(Date.parse(reachable.quiet.from) - (now + day - 60 * minute)) < 2 * minute, JSON.stringify(reachable));
+  const halfHour = new Date(now + 30 * minute).toISOString();
+  await a.set({ kind: "busy", message: "One more thing", until: halfHour });
+  check("and one with an end, until then", (await tb.next(of(ana, "busy")))?.status.quiet?.from === halfHour);
+  await db.update(userStatus).set({ until: new Date(now - minute) }).where(eq(userStatus.userId, ana.id));
+  const after = (await b.list())[ana.id];
+  check("after which it's quiet again, with nothing having to run", after?.kind === "available" && Date.parse(after.quiet.from) <= Date.now(), JSON.stringify(after));
+
+  // One chosen before the quiet began doesn't stand in its way.
+  await db.update(userStatus).set({ kind: "busy", until: null, updatedAt: new Date(now - 90 * minute) }).where(eq(userStatus.userId, ana.id));
+  check("a status chosen before the quiet began gives way to it", Date.parse((await b.list())[ana.id].quiet.from) <= now);
+
+  const wrong = await Promise.all([
+    { times: [{ days: [], from: "22:00", to: "08:00" }], zone: "UTC" },
+    { times: [{ days: [1], from: "22:00", to: "25:00" }], zone: "UTC" },
+    { times: [{ days: [1], from: "22:00", to: "22:00" }], zone: "UTC" },
+    { times: quietNow.times, zone: "Nowhere/Land" },
+    { times: [{ days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "00:00" }], zone: "UTC" },
+    { zone: "UTC" },
+  ].map((body) => keep(a, body)));
+  check("no days, times that aren't, a made-up zone and the whole week are refused, and nothing changes", wrong.every(({ status }) => status === 400) && same((await a.call("me/quiet-hours")).body.hours, quietNow), JSON.stringify(wrong.map((r) => r.status)));
+  check("it isn't taken for saved editor settings", (await a.call("me/settings")).body?.settings === null);
+  check("it's in their own export", JSON.stringify((await a.call("me/export")).body ?? {}).includes('"quietHours":{'));
+
+  tb.heard.length = 0;
+  await keep(a, { times: [], zone: "UTC" });
+  check("no times turns it off, for everyone at once", (await tb.next(of(ana)))?.status.quiet === null && (await a.call("me/quiet-hours")).body.hours === null && (await db.select().from(userSettings).where(eq(userSettings.userId, ana.id)))[0].quietHours === null);
 } catch (error) {
   check("flowCompletes", false, error instanceof Error ? error.stack : String(error));
 } finally {

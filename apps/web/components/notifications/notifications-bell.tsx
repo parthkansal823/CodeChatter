@@ -1,6 +1,6 @@
 "use client";
 
-import { notificationPath, notificationText, statusNow, type NotificationItem, type NotificationSettings, type StatusList } from "@codechatter/contracts";
+import { isQuiet, notificationPath, notificationText, type NotificationItem, type NotificationSettings, type StatusList } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AtSign, Bell, Gauge, Hourglass, ListChecks, MessageSquare, MonitorSmartphone, ShieldAlert, UserCheck, UserCog, UserPlus, UserX, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -55,7 +55,7 @@ export function NotificationsBell({ meId, className }: { meId: string; className
     const socket = getSocket();
     const onNew = (item: NotificationItem) => {
       void client.invalidateQueries({ queryKey: KEY });
-      if (statusNow(client.getQueryData<StatusList>(STATUSES)?.[meId]).kind === "dnd") return;
+      if (isQuiet(client.getQueryData<StatusList>(STATUSES)?.[meId])) return;
       toast.message(notificationText(item), { id: `notification-${item.id}` });
     };
     socket.on("notification:new", onNew);
