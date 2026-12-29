@@ -1,10 +1,11 @@
 /**
  * Check assessment reminders through two isolated APIs and Mailpit, including concurrent
- * sweeps and an API restart. IPC exposes the real sweep to this test without a test route.
+ * sweeps, an API restart, and a mail server that refuses one candidate's address. IPC exposes the real sweep to this test without a test route.
  * Run from apps/api: node --env-file=../../.env test/assessment-reminders.e2e.mjs
  */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -56,6 +57,7 @@ async function run() {
   const ORIGIN = process.env.APP_URL ?? "http://localhost:8080";
   const MAILPIT = process.env.MAILPIT_URL ?? "http://localhost:8025";
   const ports = [4023, 4024];
+  const MAIL_PORT = 4059;
   const API = `http://127.0.0.1:${ports[0]}`;
   const tag = `reminders-${randomUUID()}`;
   const title = `Assessment ${tag}`;
@@ -70,6 +72,7 @@ async function run() {
   let redis;
   let first;
   let second;
+  let picky;
 
   function check(name, condition) {
     results.push(Boolean(condition));
@@ -77,7 +80,7 @@ async function run() {
     if (!condition) throw new Error("CheckFailed");
   }
 
-  async function start(port) {
+  async function start(port, settings = {}) {
     const child = spawn(process.execPath, ["--env-file-if-exists=../../.env", fileURLToPath(import.meta.url), "--api-worker"], {
       env: {
         ...process.env,
@@ -88,6 +91,7 @@ async function run() {
         SMTP_PORT: "1025",
         SMTP_USER: "",
         SMTP_PASS: "",
+        ...settings,
       },
       // Child logs can contain request paths; never forward candidate tokens.
       stdio: ["ignore", "ignore", "ignore", "ipc"],
@@ -180,6 +184,33 @@ async function run() {
   const candidate = person();
   const publicCall = person();
   const reminderKeys = (id) => [`assessment-reminder:${id}`, `assessment-reminder-receipt:${id}`];
+
+  /** A mail server that says no to one address, and takes the rest. `tried` is every address it was given. */
+  async function pickyMail(refused) {
+    const tried = [];
+    const server = createServer((socket) => {
+      socket.setEncoding("utf8");
+      socket.on("error", () => {});
+      socket.write("220 picky\r\n");
+      let pending = "";
+      let letter = false;
+      socket.on("data", (chunk) => {
+        pending += chunk;
+        for (let end; (end = pending.indexOf(letter ? "\r\n.\r\n" : "\r\n")) >= 0; ) {
+          const line = pending.slice(0, end);
+          pending = pending.slice(end + (letter ? 5 : 2));
+          const to = /^RCPT TO:<([^>]*)>/i.exec(line)?.[1];
+          if (letter) letter = false;
+          else if (to !== undefined) tried.push(to);
+          else if (/^DATA/i.test(line)) letter = true;
+          socket.write(to === refused ? "550 5.1.1 No such mailbox\r\n" : letter ? "354 go on\r\n" : "250 ok\r\n");
+          if (/^QUIT/i.test(line)) socket.end();
+        }
+      });
+    });
+    await new Promise((resolve, reject) => server.once("error", reject).listen(MAIL_PORT, "127.0.0.1", resolve));
+    return { tried, close: () => server.close() };
+  }
 
   async function mails() {
     const response = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`subject:${tag}`)}`, { signal: AbortSignal.timeout(10_000) });
@@ -309,6 +340,38 @@ async function run() {
     await sleep(1_200);
     messages = await mails();
     check("running instances do not flood after Valkey forgets", messages.length <= 4 && forCandidate(due.candidateEmail).length <= 2);
+
+    stage = "a mail server that refuses";
+    const refusals = await owner("/api/interview-batches", "POST", {
+      mode: "assessment", title: `${title} refused`, durationMinutes: 30, paper: { fixed: [questionId], random: [] },
+      candidates: [{ name: "Refused", email: `refused-${tag}@codechatter.local` }, { name: "Taken", email: `taken-${tag}@codechatter.local` }],
+      startsAt: new Date(Date.now() - 3_600_000).toISOString(), closesAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), sendEmail: false,
+    });
+    if (refusals.json?.id) batchIds.push(refusals.json.id);
+    const [refused, taken] = refusals.json?.links ?? [];
+    const both = [refused, taken].map((link) => link.interviewId);
+    interviewIds.push(...both);
+    roomIds.push(...(await database.db.select({ roomId: schema.interviews.roomId }).from(schema.interviews).where(inArray(schema.interviews.id, both))).map((row) => row.roomId));
+    // Only an API with that mail server may be looking when they become due.
+    await Promise.all([stop(first), stop(second)]);
+    picky = await pickyMail(refused.candidateEmail);
+    first = await start(ports[0], { SMTP_HOST: "127.0.0.1", SMTP_PORT: String(MAIL_PORT) });
+    await database.db.update(schema.interviews).set({ opensAt: new Date(Date.now() - 3 * 3_600_000), closesAt: new Date(Date.now() + 3_600_000) }).where(inArray(schema.interviews.id, both));
+    await sweep(first);
+    const stateOf = async (link) => (await owner(`/api/interviews/${link.interviewId}`)).json?.assessmentReminder;
+    const settled = await until(async () => (await Promise.all([stateOf(refused), stateOf(taken)])).every((state) => state?.status === "sent" || state?.status === "failed"));
+    const [no, yes] = [await stateOf(refused), await stateOf(taken)];
+    check("the interviewer is told a reminder couldn't be sent, and when it was tried", settled && no?.status === "failed" && no.sentAt === null && Number.isFinite(Date.parse(no.attemptedAt)));
+    check("one address that's refused doesn't hold up the next candidate's", yes?.status === "sent" && picky.tried.includes(taken.candidateEmail));
+    await sweep(first);
+    await sleep(1_200);
+    check("it isn't tried again and again", picky.tried.filter((address) => address === refused.candidateEmail).length === 1);
+    // Whether the first one arrived can't always be known, and two are worse than none.
+    await stop(first);
+    first = await start(ports[0]);
+    await sweep(first);
+    await sleep(1_200);
+    check("nor once mail works again", (await mails()).every((mail) => !mail.To?.some((to) => [refused, taken].some((link) => link.candidateEmail === to.Address))) && (await stateOf(refused))?.status === "failed");
   } catch {
     results.push(false);
     // Error messages, response bodies and child logs may hold candidate credentials.
@@ -343,6 +406,7 @@ async function run() {
       results.push(false);
     }
     // Always stop the private APIs, even when fixture cleanup fails.
+    picky?.close();
     await Promise.all([...children].map(stop));
     await Promise.allSettled([database?.close(), redis?.quit().catch(() => redis.disconnect())]);
   }
