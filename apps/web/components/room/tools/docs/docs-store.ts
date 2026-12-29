@@ -3,16 +3,19 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-type RoomDocsState = { current: string | null; expanded: string[]; favourites: string[] };
+import { withRecent } from "./recent";
+
+type RoomDocsState = { current: string | null; expanded: string[]; favourites: string[]; /** Not in what an earlier version saved. */ recent?: string[] };
 
 /**
  * Per-browser docs preferences for each room: the page you had open, which
- * tree rows are expanded, and your favourites. They're personal, so they stay
- * out of the shared page index.
+ * tree rows are expanded, your favourites, and the pages you opened lately.
+ * They're personal, so they stay out of the shared page index.
  */
 type DocsStore = {
   byRoom: Record<string, RoomDocsState>;
-  setCurrent: (roomId: string, pageId: string | null) => void;
+  /** `left` is the page that was open. */
+  setCurrent: (roomId: string, pageId: string, left: string | null) => void;
   setExpanded: (roomId: string, pageId: string, open: boolean) => void;
   toggleFavourite: (roomId: string, pageId: string) => void;
 };
@@ -29,7 +32,7 @@ export const useDocsStore = create<DocsStore>()(
         });
       return {
         byRoom: {},
-        setCurrent: (roomId, pageId) => patch(roomId, () => ({ current: pageId })),
+        setCurrent: (roomId, pageId, left) => patch(roomId, (room) => ({ current: pageId, recent: withRecent(room.recent ?? [], pageId, left) })),
         setExpanded: (roomId, pageId, open) =>
           patch(roomId, (room) => ({
             expanded: open ? [...new Set([...room.expanded, pageId])] : room.expanded.filter((id) => id !== pageId),

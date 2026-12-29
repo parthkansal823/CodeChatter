@@ -1,6 +1,7 @@
 // Docs, two people: a page made by one shows up live for the other, #tags
 // filter the page list, a comment on selected text reaches everyone, version
-// history opens, and the calendar opens today's note.
+// history opens, the calendar opens today's note, and the search puts the page
+// you came from first.
 //   node test/docs.e2e.mjs        (from apps/web, with the dev stack running)
 import { check, finish, launch, openApp, sleep } from "./browser.mjs";
 
@@ -79,6 +80,20 @@ const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-$
 await a.getByRole("button", { name: "Pick a day" }).click();
 await a.getByRole("button", { name: new RegExp(`^${today}`) }).click();
 check("calendarOpensTodaysNote", (await titleBox.inputValue().catch(() => "")) === today, await titleBox.inputValue().catch(() => "no title"));
+
+// The search has the page you came from first, before anything's typed: Enter goes back to it. Typed, it's one list again.
+await a.getByRole("button", { name: /^Search pages/ }).click();
+const search = a.getByRole("dialog", { name: "Search pages" });
+const recent = search.getByRole("group", { name: "Recent" });
+check("theSearchHasThePageYouCameFromFirst", (await recent.waitFor({ timeout: 5_000 }).then(() => true, () => false)) && (await recent.getByRole("option").first().innerText()).startsWith(title), await search.innerText());
+check("andNotTheOneYouAreOn", !(await recent.innerText()).includes(today) && (await search.getByRole("option", { name: today }).count()) === 1);
+if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/recent-pages.png` });
+await a.keyboard.type(title.slice(0, 7));
+check("typedItsOneList", (await recent.waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false)) && (await search.getByRole("option", { name: title }).count()) === 1);
+for (let i = 0; i < 7; i++) await a.keyboard.press("Backspace");
+await recent.waitFor({ timeout: 5_000 }).catch(() => {});
+await a.keyboard.press("Enter");
+check("enterGoesBackToIt", await a.waitForFunction((wanted) => document.querySelector('[aria-label="Page title"]')?.value === wanted, title, { timeout: 5_000 }).then(() => true, () => false));
 
 // The graph shows the pages as nodes you can open.
 await a.getByRole("button", { name: "Graph", exact: true }).click();

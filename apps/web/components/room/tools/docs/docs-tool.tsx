@@ -9,6 +9,7 @@ import { ancestorsOf, createPage, dailyId, isLive, localDate, restorePage } from
 import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,6 +36,7 @@ export default function DocsTool({ openFile, close }: RoomToolProps) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex h-9 shrink-0 items-center border-b bg-chrome px-3">
+          <ToolMark id="docs" className="mr-2" />
           <span className="text-sm font-medium">Docs</span>
           <Button variant="ghost" size="icon-xs" aria-label="Close docs" className="ml-auto" onClick={close}>
             <X />
@@ -83,7 +85,7 @@ function DocsWorkspace({ connection, openFile, close }: { connection: Connection
   }, [connection.provider, onPage]);
 
   const openPage = (id: string) => {
-    setCurrent(room.id, id);
+    setCurrent(room.id, id, currentPage?.id ?? null);
     setView("page");
     if (phone) setSidebar(null);
     for (const parent of ancestorsOf(id, byId)) setExpanded(room.id, parent.id, true);
