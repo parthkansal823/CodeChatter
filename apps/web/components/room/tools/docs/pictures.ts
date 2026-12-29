@@ -5,7 +5,9 @@ import type { PageImage } from "@codechatter/workspace-model/docs/images";
 import { useCallback, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 
-import { BlobUploadError, blobUrl, uploadBlob } from "@/lib/blobs";
+import { BlobUploadError, blobUrl, fetchBlob, uploadBlob } from "@/lib/blobs";
+
+import { copiedFrom, rememberPictures } from "./copied-pictures";
 
 /** Which file a picture is; its words and its width are the page's. */
 export type PictureFile = Omit<PageImage, "alt" | "width">;
@@ -94,6 +96,42 @@ export async function takePicture(file: TreeNode, roomId: string, filesDoc: Y.Do
   if (picture.sha256) return picture;
   const blob = await uploadBlob(roomId, new Blob([textOf(filesDoc, file.id)?.toString() ?? ""]), file.name, SVG).catch(() => null);
   return { ...picture, sha256: blob?.sha256 ?? null };
+}
+
+/** Pictures copied from a page of this room, as they are now. */
+export function pictureLeaves(images: PageImage[], files: TreeNode[], filesDoc: Y.Doc, roomId: string): void {
+  rememberPictures(
+    roomId,
+    images.map((image) => {
+      const file = files.find((each) => each.id === image.fileId);
+      return { image, sha256: file?.blob?.sha256 ?? image.sha256, svg: file && !file.blob && typeOf(file) === SVG ? (textOf(filesDoc, file.id)?.toString() ?? null) : null };
+    }),
+  );
+}
+
+/** A pasted picture that's another file here, with the same bytes. Null for one that's this room's own, or isn't here. */
+export function sameHere(image: PageImage, files: TreeNode[]): PictureFile | null {
+  if (!image.sha256 || files.some((file) => file.id === image.fileId)) return null;
+  const same = files.find((file) => file.blob?.sha256 === image.sha256);
+  return same ? pictureFile(same) : null;
+}
+
+/** Whether a pasted picture is another room's, which this browser knows it was copied from. */
+export function isElsewhere(image: PageImage, files: TreeNode[], roomId: string): boolean {
+  if (files.some((file) => file.id === image.fileId)) return false;
+  const from = copiedFrom(image);
+  return from !== null && from.room !== roomId;
+}
+
+/** Brings another room's picture into this one: read as whoever pastes it, who has to see that room, and put here as if it were from their device. */
+export async function bringPicture(image: PageImage, { roomId, filesDoc, userId }: { roomId: string; filesDoc: Y.Doc; userId: string }): Promise<PictureFile> {
+  const from = copiedFrom(image);
+  const name = image.path?.slice(image.path.lastIndexOf("/") + 1) || "picture.png";
+  const type = image.type ?? typeForName(name);
+  if (!from || (from.svg === null && !from.sha256)) throw new PictureError(`${name} couldn't come along. Copy it again from its room.`);
+  const bytes = from.svg ?? (await fetchBlob(from.room, from.sha256!).catch(() => null));
+  if (bytes === null) throw new PictureError(`${name} couldn't come along: it isn't in its room any more, or you can't see that room.`);
+  return addPicture(new File([bytes], name, { type }), { roomId, filesDoc, userId });
 }
 
 /** The room's file that a picture in some Markdown is, by its path. */

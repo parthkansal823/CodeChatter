@@ -299,7 +299,7 @@ A few worth knowing:
 - **Docs** keeps the room's pages: notes, plans and guides you write together. Type `/` for everything a page can hold.
   - **Diagrams:** choose **Diagram** and write it in Mermaid. It's drawn under its text as you type, for everyone.
   - **Formulas:** choose **Formula** for one on its own, or type `$a^2$` in a line. Both are written in LaTeX.
-  - **Pictures:** choose **Picture**, or paste or drop one. Pick one of the room's files, or one from your device, which goes in the room's `docs/images` folder. Say what it shows, and set its width.
+  - **Pictures:** choose **Picture**, or paste or drop one. Pick one of the room's files, or one from your device, which goes in the room's `docs/images` folder. Say what it shows, and set its width. Copy part of a page into another room and its pictures come too, in the same browser and from a room you can see.
   - **Code that runs:** choose **Code block** and its language, then **Run**. It runs in the room's sandbox, beside the room's files, and everyone here sees what it printed. The page keeps the code, not its output. A program that asks for something is answered in the **Output** panel. Viewers can't run code.
   - **Markdown:** a page's **More page actions** menu has **Download as Markdown**, and **New page** has **Import Markdown**.
   - **Publish a page to the web:** open it and choose **Share**, then **Publish to the web**. Anyone with the link can read the page as it is when they open it, without an account. They can't edit it, or see its comments or the rest of the room, and anything that looks like a key is hidden. Search engines are asked to leave it out.

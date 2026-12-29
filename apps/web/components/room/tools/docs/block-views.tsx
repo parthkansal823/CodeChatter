@@ -2,16 +2,18 @@
 "use client";
 
 import { Plugin, PluginKey, NodeSelection } from "@tiptap/pm/state";
+import type { Fragment, Slice } from "@tiptap/pm/model";
 import type { EditorView, NodeViewConstructor } from "@tiptap/pm/view";
 import { Extension, InputRule, isiOS, ReactNodeViewRenderer, textblockTypeInputRule, type Editor, type ReactNodeViewProps } from "@tiptap/react";
 import type { ComponentType } from "react";
-import { PAGE_IMAGE } from "@codechatter/workspace-model/docs/images";
+import { PAGE_IMAGE, type PageImage } from "@codechatter/workspace-model/docs/images";
 
 import { CodeBlockView } from "./code-block-view";
 import { INLINE_MATH } from "./extensions/inline-math";
 import { ImageView, type ChoosePicture } from "./image-view";
 import { InlineMathView } from "./inline-math-view";
-import { insertPictures, keepPlace, linkPictures, picturesOf } from "./insert-pictures";
+import { setComing } from "./copied-pictures";
+import { insertPictures, keepPlace, linkPictures, picturesIn, picturesOf, settlePicture, withPictures } from "./insert-pictures";
 import type { PictureFile } from "./pictures";
 
 type BlockViewOptions = {
@@ -20,6 +22,17 @@ type BlockViewOptions = {
   choose: ChoosePicture | null;
   /** Puts files from this device in the room. It says itself what went wrong with any that aren't in the answer. */
   upload: ((files: File[]) => Promise<PictureFile[]>) | null;
+  /** Pictures that are copied here to be pasted in another room, and those pasted here from one. */
+  between: PicturesBetween | null;
+};
+
+export type PicturesBetween = {
+  leave: (images: PageImage[]) => void;
+  /** The file here that a pasted picture is, when that's another than it says. */
+  here: (image: PageImage) => PictureFile | null;
+  isElsewhere: (image: PageImage) => boolean;
+  /** Puts one in this room. It says itself what went wrong, and gives null then. */
+  bring: (image: PageImage) => Promise<PictureFile | null>;
 };
 
 /** Pictures from this device, put where they were pasted or dropped once they're in the room. */
@@ -29,6 +42,25 @@ async function addFiles(editor: Editor, position: number, files: File[], upload:
   if (editor.isDestroyed || !editor.isEditable) return;
   const transaction = insertPictures(editor.state, place(editor.state), pictures);
   if (transaction) editor.view.dispatch(transaction);
+}
+
+/** What was pasted is on the page already: its pictures from another room follow, one after the other, as two can be the same. */
+async function bringPictures(editor: Editor, content: Fragment, between: PicturesBetween) {
+  const images = [...new Map(picturesIn(content).filter(between.isElsewhere).map((image) => [`${image.fileId}:${image.sha256}`, image])).values()];
+  if (images.length === 0) return;
+  setComing(images, true);
+  try {
+    for (const image of images) {
+      const file = await between.bring(image);
+      if (file && !editor.isDestroyed && editor.isEditable) {
+        const transaction = settlePicture(editor.state, image, file);
+        if (transaction) editor.view.dispatch(transaction);
+      }
+      setComing([image], false);
+    }
+  } finally {
+    setComing(images, false);
+  }
 }
 
 /**
@@ -54,7 +86,7 @@ export const BlockViews = Extension.create<BlockViewOptions>({
   name: "blockViews",
 
   addOptions() {
-    return { pageId: null, choose: null, upload: null };
+    return { pageId: null, choose: null, upload: null, between: null };
   },
 
   addInputRules() {
@@ -94,7 +126,7 @@ export const BlockViews = Extension.create<BlockViewOptions>({
 
   addProseMirrorPlugins() {
     const { editor } = this;
-    const { pageId, choose, upload } = this.options;
+    const { pageId, choose, upload, between } = this.options;
     // The code block is StarterKit's, so its view is given here and not with its node.
     const view = (component: ComponentType<ReactNodeViewProps>): NodeViewConstructor => {
       const make = ReactNodeViewRenderer(component, { trackNodeViewPosition: false });
@@ -103,22 +135,37 @@ export const BlockViews = Extension.create<BlockViewOptions>({
     };
     const Code = (props: ReactNodeViewProps) => <CodeBlockView {...props} pageId={pageId} />;
     const Picture = (props: ReactNodeViewProps) => <ImageView {...props} choose={choose} />;
+    const leaving = (editorView: EditorView) => {
+      between?.leave(picturesIn(editorView.state.selection.content().content));
+      return false;
+    };
+    const arriving = (slice: Slice) => {
+      if (between && editor.isEditable) void bringPictures(editor, slice.content, between);
+      return false;
+    };
     return [
       new Plugin({
         key: new PluginKey("blockViews"),
         props: {
           nodeViews: { codeBlock: view(Code), [PAGE_IMAGE]: view(Picture), [INLINE_MATH]: view((props) => <InlineMathView {...props} />) },
-          handleDOMEvents: { beforeinput: breakLine },
+          handleDOMEvents: {
+            beforeinput: breakLine,
+            copy: leaving,
+            cut: leaving,
+            // Dragged to another window: it's the block under the pointer, which isn't always selected yet.
+            dragstart: (editorView) => (between?.leave(picturesIn(editorView.state.doc.content)), false),
+          },
           transformPastedHTML: linkPictures,
-          handlePaste: (_view, event) => {
+          transformPasted: (slice) => (between ? withPictures(slice, between.here) : slice),
+          handlePaste: (_view, event, slice) => {
             const files = picturesOf(event.clipboardData);
-            if (!files.length || !upload || !editor.isEditable) return false;
+            if (!files.length || !upload || !editor.isEditable) return arriving(slice);
             void addFiles(editor, editor.state.selection.from, files, upload);
             return true;
           },
-          handleDrop: (editorView, event) => {
+          handleDrop: (editorView, event, slice) => {
             const files = picturesOf(event.dataTransfer);
-            if (!files.length || !upload || !editor.isEditable) return false;
+            if (!files.length || !upload || !editor.isEditable) return arriving(slice);
             const at = editorView.posAtCoords({ left: event.clientX, top: event.clientY });
             void addFiles(editor, at?.pos ?? editor.state.selection.from, files, upload);
             return true;

@@ -1,5 +1,6 @@
 // Docs' blocks that are more than text, with two people on one page in a room of their own: Mermaid diagrams, formulas, pictures (the room's and from a
-// device) and code that runs in the sandbox. What a viewer may do, what the server refuses, saved versions, and Markdown out and in again.
+// device) and code that runs in the sandbox. What a viewer may do, what the server refuses, saved versions, Markdown out and in again, and pictures copied
+// into another room.
 //   node test/docs-live-blocks.e2e.mjs        (from apps/web, with the dev stack running; SHOTS=<folder> keeps screenshots, KEEP=1 the room)
 import { createRequire } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
@@ -39,6 +40,7 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><re
 
 const { browser, errors, signIn } = await launch();
 let room = null;
+let elsewhere = null;
 let page;
 let call;
 const peers = [];
@@ -76,7 +78,7 @@ try {
 
   const cookieOf = async (context) => (await context.cookies(BASE)).map((entry) => `${entry.name}=${entry.value}`).join("; ");
   /** One of the room's documents, as test1's own connection. */
-  const connect = async (kind) => {
+  const connect = async (kind, id = room) => {
     const cookie = await cookieOf(owner.context);
     class CookieSocket extends WebSocket {
       constructor(url, protocols) {
@@ -85,7 +87,7 @@ try {
     }
     const doc = new Y.Doc();
     const socket = new HocuspocusProviderWebsocket({ url: `${BASE.replace(/^http/, "ws")}/collab`, WebSocketPolyfill: CookieSocket });
-    const provider = new HocuspocusProvider({ websocketProvider: socket, name: `room:${room}:${kind}`, document: doc, token: "session" });
+    const provider = new HocuspocusProvider({ websocketProvider: socket, name: `room:${id}:${kind}`, document: doc, token: "session" });
     peers.push({ close: () => (provider.destroy(), socket.destroy()) });
     await new Promise((resolve, reject) => {
       setTimeout(() => reject(new Error(`${kind} didn't open`)), 20_000).unref();
@@ -375,12 +377,75 @@ try {
   await shot(b, "phone-picture");
   await code(b).scrollIntoViewIfNeeded();
   await shot(b, "phone-code");
+
+  // Into another room: the files are the first room's, so they come along.
+  const purple = SVG.replaceAll("teal", "purple");
+  const logo = textOf(files, findByPath(files, "docs/images/logo.svg").id);
+  files.transact(() => (logo.delete(0, logo.length), logo.insert(0, purple)));
+  const other = await (await call("POST", "/api/rooms", { name: "Docs pictures", description: "", templateId: "blank", visibility: "private", joinPolicy: "invite" })).json();
+  elsewhere = other.id;
+  await asker(guest.context)("POST", "/api/rooms/join", { code: elsewhere, inviteToken: other.inviteToken });
+  await call("PATCH", `/api/rooms/${elsewhere}/people/${second}`, { role: "editor" });
+  const [away, beside] = [await owner.context.newPage(), await guest.context.newPage()];
+  for (const who of [away, beside]) {
+    who.setDefaultTimeout(20_000);
+    await who.goto(`${BASE}/rooms/${elsewhere}`);
+    await who.getByRole("tree", { name: "Files" }).waitFor({ timeout: 60_000 });
+    await openApp(who, "Docs");
+  }
+  await away.getByRole("button", { name: "New page" }).first().click();
+  await away.getByRole("menuitem", { name: /Empty page/ }).click();
+  await away.getByRole("textbox", { name: "Page title" }).fill("Copied");
+  await away.getByRole("textbox", { name: "Page title" }).press("Enter");
+  await beside.getByRole("complementary", { name: "Pages" }).getByText("Copied").first().click();
+  await text(beside).waitFor();
+  const theirFiles = await connect("files", elsewhere);
+  const [copied] = [...(await connect("pages", elsewhere)).getMap("pages").keys()];
+  const there = await connect(`page:${copied}`, elsewhere);
+  const picturesThere = () => nodes(there.getXmlFragment("content")).filter(({ name }) => name === "roomImage").map(({ attrs }) => attrs);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.bringToFront();
+  await atEnd(page);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+c");
+  await away.bringToFront();
+  await text(away).click();
+  await away.keyboard.press("Control+v");
+  check("pictures pasted in another room are drawn there", (await drawn(away, "An orange box")) && (await drawn(away, "A blue square")) && (await drawn(away, "logo.svg")));
+  check("for the other people on that page too, without opening it again", (await drawn(beside, "An orange box")) && (await drawn(beside, "logo.svg")));
+  const names2 = () => flatten(listTree(theirFiles)).filter((file) => file.path.startsWith("docs/images/")).map((file) => file.name).sort().join();
+  check("as files of that room, each once", (await until(() => names2() === "logo.svg,orange.png,photo.png")) && picturesThere().length === 4 && picturesThere().every((attrs) => flatten(listTree(theirFiles)).some((file) => file.id === attrs.fileId)), [names2(), JSON.stringify(picturesThere())].join(" "));
+  check("with their words and width", picturesThere().some((attrs) => attrs.alt === "An orange box" && Number(attrs.width) === 50));
+  check("a drawing that was changed since comes as it is now", textOf(theirFiles, findByPath(theirFiles, "docs/images/logo.svg").id).toString() === purple);
+  await shot(away, "pictures-in-another-room");
+  await away.keyboard.press("Control+z");
+  check("one Undo takes the paste back, pictures and all", await until(() => picturesThere().length === 0), JSON.stringify(picturesThere()));
+  await away.keyboard.press("Control+Shift+z");
+  check("and Redo brings them back, still this room's", (await until(() => picturesThere().length === 4)) && (await drawn(away, "An orange box")) && picturesThere().every((attrs) => flatten(listTree(theirFiles)).some((file) => file.id === attrs.fileId)), JSON.stringify(picturesThere()));
+
+  // Someone who can't see the first room any more.
+  await b.setViewportSize({ width: 1280, height: 800 });
+  await b.bringToFront();
+  await atEnd(b);
+  await drop(b, [["late.png", "image/png", [...png(60, 60, [180, 0, 60])]]], "paste");
+  await drawn(b, "late.png");
+  await picture(b, "late.png").click();
+  await b.keyboard.press("Control+c");
+  const left = await call("DELETE", `/api/rooms/${room}/people/${second}`);
+  // Their browser may keep what it has shown them.
+  await (await guest.context.newCDPSession(beside)).send("Network.clearBrowserCache");
+  await beside.bringToFront();
+  await atEnd(beside);
+  await beside.keyboard.press("Control+v");
+  check("a picture doesn't come from a room that whoever pastes it can't see, and they're told", left.ok() && (await ok(beside.getByText(/late\.png couldn't come along/).waitFor())) && (await ok(text(beside).getByText("This picture isn't in the room any more.").waitFor())) && names2() === "logo.svg,orange.png,photo.png", [left.status(), names2()].join(" "));
+  await shot(beside, "picture-left-behind");
   check("nothing on these screens is in anyone's way", barriers.length === 0, barriers.join(" | "));
 } catch (error) {
   check("the suite ran to the end", false, String(error.stack).slice(0, 900));
   await page?.screenshot({ path: `${process.env.SHOTS ?? process.env.TEMP ?? "/tmp"}/docs-live-blocks-failed.png` }).catch(() => {});
 } finally {
   for (const peer of peers) peer.close();
+  if (elsewhere && !process.env.KEEP) await call("DELETE", `/api/rooms/${elsewhere}`);
   if (room && !process.env.KEEP) check("its room is deleted", (await call("DELETE", `/api/rooms/${room}`)).ok());
   else console.log("kept", room);
   await browser.close();

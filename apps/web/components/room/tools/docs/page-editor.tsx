@@ -27,7 +27,7 @@ import { saveSnapshot, SNAPSHOT_EVERY_MS, shouldSnapshot } from "./history";
 import { insertPictures } from "./insert-pictures";
 import { summarize } from "./links";
 import { PictureDialog } from "./picture-dialog";
-import { addPicture, PictureError, type PictureFile } from "./pictures";
+import { addPicture, bringPicture, isElsewhere, pictureLeaves, PictureError, sameHere, type PictureFile } from "./pictures";
 import { pendingContent } from "./templates";
 import "./docs.css";
 
@@ -78,6 +78,7 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
     latest.current = docs;
   });
 
+  const filesNow = () => flatten(listTree(filesDoc)).filter((file) => file.kind === "file");
   const live = useRef<Editor | null>(null);
   const insertPicture = (picture: PictureFile) => {
     const now = live.current;
@@ -117,6 +118,16 @@ export function PageEditor({ pageId, connection, onEditor, onThread }: Props) {
             toast.dismiss(notice);
             for (const problem of problems) toast.error(problem);
             return added;
+          },
+          between: {
+            leave: (images) => pictureLeaves(images, filesNow(), filesDoc, roomId),
+            here: (image) => sameHere(image, filesNow()),
+            isElsewhere: (image) => isElsewhere(image, filesNow(), roomId),
+            bring: (image) =>
+              bringPicture(image, { roomId, filesDoc, userId: me.id }).catch((error: unknown) => {
+                toast.error(error instanceof PictureError ? error.message : "A picture couldn't come along. Copy it again.");
+                return null;
+              }),
           },
         }),
         Placeholder.configure({ placeholder: ({ node }) => (node.type.name === "heading" ? "Heading" : node.type.name === "codeBlock" ? "" : "Type / for commands") }),

@@ -1,5 +1,6 @@
 "use client";
 
+import { flatten, listTree } from "@codechatter/workspace-model";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import { History, RotateCcw, Save, X } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -17,6 +18,7 @@ import { useDocConnection } from "./connection";
 import { useDocs } from "./docs-context";
 import { historyDocName } from "./headless";
 import { saveSnapshot, snapshotsOf, type Snapshot } from "./history";
+import { pictureLeaves } from "./pictures";
 
 type Props = {
   pageId: string;
@@ -129,11 +131,23 @@ export function HistoryPanel({ pageId, current, viewing, onView, onRestore, onCl
 
 /** A saved version, read-only, in place of the live page. */
 export function SnapshotPreview({ snapshot }: { snapshot: Snapshot }) {
+  const { filesDoc, roomId } = useDocs();
   const editor = useEditor(
     {
       immediatelyRender: false,
       editable: false,
-      extensions: [...baseExtensions(), BlockViews],
+      // What's copied from a version can go in another room, as from the page itself.
+      extensions: [
+        ...baseExtensions(),
+        BlockViews.configure({
+          between: {
+            leave: (images) => pictureLeaves(images, flatten(listTree(filesDoc)).filter((file) => file.kind === "file"), filesDoc, roomId),
+            here: () => null,
+            isElsewhere: () => false,
+            bring: () => Promise.resolve(null),
+          },
+        }),
+      ],
       content: snapshot.content,
       editorProps: { attributes: { class: "cc-doc-content", "aria-label": "Saved version" } },
     },

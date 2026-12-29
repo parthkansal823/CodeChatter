@@ -2,7 +2,7 @@
 "use client";
 
 import { NodeViewWrapper, useEditorState, type ReactNodeViewProps } from "@tiptap/react";
-import { ImageOff, Replace, Trash2 } from "lucide-react";
+import { ImageOff, Loader2, Replace, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { pageImage } from "@codechatter/workspace-model/docs/images";
 
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+import { useComing } from "./copied-pictures";
 import { useDocs } from "./docs-context";
 import { usePictureSource, type PictureFile } from "./pictures";
 
@@ -23,8 +24,10 @@ export function ImageView({ editor, node, getPos, selected, deleteNode, choose }
   const image = pageImage(node.attrs);
   const { src, name } = usePictureSource(image, files, filesDoc, roomId);
   const editable = useEditorState({ editor, selector: ({ editor: e }) => e.isEditable });
-  // The address that wouldn't load: another one, after Replace, gets its own try.
+  // What wouldn't load: another file, after Replace or once one from another room has come, gets its own try, though its address can be the same.
   const [broken, setBroken] = useState<string | null>(null);
+  const shown = `${image.fileId} ${src}`;
+  const coming = useComing(image);
 
   /** One attribute at a time, so the picture stays selected and two people can change different ones. */
   const set = (attrs: Record<string, unknown>) => {
@@ -37,9 +40,14 @@ export function ImageView({ editor, node, getPos, selected, deleteNode, choose }
 
   return (
     <NodeViewWrapper as="figure" className={cn("cc-picture", selected && editable && "is-selected")}>
-      {src && broken !== src ? (
+      {coming ? (
+        <div role="status" className="flex items-center gap-2 rounded-md border border-dashed px-3 py-4 text-xs text-muted-foreground">
+          <Loader2 aria-hidden className="size-4 shrink-0 animate-spin" />
+          Bringing {name} from its room…
+        </div>
+      ) : src && broken !== shown ? (
         // eslint-disable-next-line @next/next/no-img-element -- the room's own bytes, behind the session cookie
-        <img src={src} alt={image.alt || name} draggable={false} onError={() => setBroken(src)} style={{ width: image.width ? `${image.width}%` : undefined }} />
+        <img key={shown} src={src} alt={image.alt || name} draggable={false} onError={() => setBroken(shown)} style={{ width: image.width ? `${image.width}%` : undefined }} />
       ) : (
         <div role="img" aria-label={`${image.alt || name}: this picture isn't in the room any more`} className="flex items-center gap-2 rounded-md border border-dashed px-3 py-4 text-xs text-muted-foreground">
           <ImageOff aria-hidden className="size-4 shrink-0" />

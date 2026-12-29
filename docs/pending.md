@@ -67,7 +67,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 5 · Workspace suite
 
 - ⬜ **Docs:**
-  - a picture pasted into another room shows as missing: it could come along, as copying files between rooms does;
   - a block's run starting the automations that listen for a run;
   - publishing, later: a key written inside a drawing (an SVG file) isn't hidden on a published page;
   - typing in a block while someone else moves it can lose the typing (the moved block is a new copy in the shared document);

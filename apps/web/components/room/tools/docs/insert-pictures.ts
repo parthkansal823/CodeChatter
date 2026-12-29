@@ -1,8 +1,8 @@
 /** Where pictures go on a page, and keeping that place while one uploads and other people type. */
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from "@tiptap/y-tiptap";
-import { PAGE_IMAGE } from "@codechatter/workspace-model/docs/images";
+import { PAGE_IMAGE, pageImage, type PageImage } from "@codechatter/workspace-model/docs/images";
 
 import type { PictureFile } from "./pictures";
 
@@ -37,6 +37,38 @@ export function insertPictures(state: EditorState, position: number, pictures: P
   const transaction = state.tr.replaceWith(place.from, place.to, nodes);
   const last = place.from + nodes.slice(0, -1).reduce((size, node) => size + node.nodeSize, 0);
   return transaction.setSelection(NodeSelection.create(transaction.doc, last)).scrollIntoView();
+}
+
+/** The pictures in part of a page. */
+export function picturesIn(content: Fragment): PageImage[] {
+  const pictures: PageImage[] = [];
+  content.descendants((node) => {
+    if (node.type.name === PAGE_IMAGE) pictures.push(pageImage(node.attrs));
+  });
+  return pictures;
+}
+
+/** What's pasted, with each picture as the file that `fileFor` says it is here. */
+export function withPictures(slice: Slice, fileFor: (image: PageImage) => PictureFile | null): Slice {
+  const change = (content: Fragment): Fragment => {
+    const nodes: ProseMirrorNode[] = [];
+    content.forEach((node) => {
+      const file = node.type.name === PAGE_IMAGE ? fileFor(pageImage(node.attrs)) : null;
+      nodes.push(file ? node.type.create({ ...node.attrs, ...file }, null, node.marks) : node.isLeaf ? node : node.copy(change(node.content)));
+    });
+    return Fragment.fromArray(nodes);
+  };
+  return new Slice(change(slice.content), slice.openStart, slice.openEnd);
+}
+
+/** A picture that has come from another room, wherever it is on the page by now. It isn't a step of its own to undo: undoing the paste takes it all back. */
+export function settlePicture(state: EditorState, from: PageImage, file: PictureFile): Transaction | null {
+  const transaction = state.tr.setMeta("addToHistory", false);
+  state.doc.descendants((node, position) => {
+    if (node.type.name !== PAGE_IMAGE || node.attrs.fileId !== from.fileId || node.attrs.sha256 !== from.sha256) return;
+    for (const [key, value] of Object.entries(file)) transaction.setNodeAttribute(position, key, value);
+  });
+  return transaction.docChanged ? transaction : null;
 }
 
 /** What someone pastes or drops, if it's pictures and not words that also come as one (a spreadsheet's cells do). */
