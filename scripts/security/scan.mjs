@@ -122,7 +122,8 @@ async function code() {
   // The files go in through a pipe: a folder shared from Windows is many times slower to read, and this way Semgrep sees nothing but them.
   const tar = spawn("tar", ["--null", "-T", "-", "-cf", "-"], { cwd: root, stdio: ["pipe", "pipe", "inherit"] });
   Readable.from([files.join("\0") + "\0"]).pipe(tar.stdin);
-  const scan = `mkdir /code && cd /code && tar xf - && semgrep scan --metrics=off --quiet --no-git-ignore ${RULES.map((each) => `--config ${each}`).join(" ")} ${CODE_RULES_OFF.map(({ rule }) => `--exclude-rule '${rule}'`).join(" ")} --severity ERROR --severity WARNING --json --timeout 90 --timeout-threshold 0 .`;
+  // Executable, all of them: Semgrep knows a script without an extension by its first line, and reads that only when the file may be run (on Linux, in CI, they weren't).
+  const scan = `mkdir /code && cd /code && tar xf - && chmod -R a+x . && semgrep scan --metrics=off --quiet --no-git-ignore ${RULES.map((each) => `--config ${each}`).join(" ")} ${CODE_RULES_OFF.map(({ rule }) => `--exclude-rule '${rule}'`).join(" ")} --severity ERROR --severity WARNING --json --timeout 90 --timeout-threshold 0 .`;
   const raw = await docker(["-i", IMAGE.semgrep, "sh", "-c", scan], { input: tar.stdout.pipe(new PassThrough()) });
   const { results, errors = [] } = JSON.parse(raw.toString("utf8"));
   // On a busy computer a rule can run out of time on a long file. What it didn't read isn't fine.
