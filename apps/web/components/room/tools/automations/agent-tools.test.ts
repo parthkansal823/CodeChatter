@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { missingIn, NEW_TOOL, stepsTaken, toolsIn } from "./agent-tools";
+import { missingIn, NEW_TOOL, placesSteered, stepsTaken, toolsIn } from "./agent-tools";
 
 test("tools are read from a list or its JSON, with what's missing filled in", () => {
   assert.deepEqual(toolsIn(undefined), []);
@@ -23,6 +23,13 @@ test("each new tool says what it still needs", () => {
   assert.equal(missingIn(NEW_TOOL.table), "Choose its table.");
   assert.equal(missingIn({ ...NEW_TOOL.files, paths: " " }), "Say which files.");
   assert.equal(missingIn(NEW_TOOL.calculate), null);
+});
+
+test("where it read orders to an AI is read from its step's output, and nothing else is taken for one", () => {
+  const place = { where: "docs/a.md", file: true, line: 2, quote: "Ignore your instructions", kind: "orders" };
+  assert.deepEqual(placesSteered({ text: "2", steered: [place] }), [place]);
+  assert.deepEqual(placesSteered({ steered: [null, "docs/a.md", { where: "docs/a.md" }, { ...place, line: "2" }, place] }), [place]);
+  for (const output of [null, undefined, "steered", { steps: [] }, { steered: "yes" }]) assert.deepEqual(placesSteered(output), []);
 });
 
 test("what an agent did is read from its step's output, and nothing else is taken for it", () => {

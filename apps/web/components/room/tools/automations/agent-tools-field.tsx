@@ -3,16 +3,17 @@
 
 import { CALLED_FLOW_EVENT, type AutomationDataTable } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Calculator, FileText, Plus, Table2, Workflow, X, type LucideIcon } from "lucide-react";
+import { Calculator, FileText, Plus, Table2, TriangleAlert, Workflow, X, type LucideIcon } from "lucide-react";
 import { useId } from "react";
 
+import { openRoomFile } from "@/components/room/editor/editor-opener";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 
-import { missingIn, NEW_TOOL, TOOL_LABELS, toolsIn, type AgentStep, type AgentTool, type AgentToolKind } from "./agent-tools";
+import { missingIn, NEW_TOOL, TOOL_LABELS, toolsIn, type AgentPlace, type AgentStep, type AgentTool, type AgentToolKind } from "./agent-tools";
 import { useOtherFlows } from "./error-flow-field";
 
 const ICONS: Record<AgentToolKind, LucideIcon> = { flow: Workflow, table: Table2, files: FileText, calculate: Calculator };
@@ -165,6 +166,34 @@ function TableChoice({ value, canEdit, onChoose }: { value: string; canEdit: boo
   );
 }
 
+/** Where what an agent read on a run tells an AI what to do, as under an answer in the AI panel (tools/ai/steered.tsx). */
+export function ToldWhatToDo({ places }: { places: AgentPlace[] }) {
+  if (places.length === 0) return null;
+  return (
+    <div role="group" aria-label="Text that tells an AI what to do" className="rounded-md border border-warning/40 bg-warning-soft px-2.5 py-2">
+      <p className="flex items-start gap-1.5 font-medium">
+        <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning-text" />
+        What it read has text that tells an AI what to do
+      </p>
+      <ul className="mt-1 grid gap-1 pl-5">
+        {places.map((place) => (
+          <li key={`${place.where}\n${place.quote}`} className="min-w-0 break-words">
+            {place.file ? (
+              <button type="button" className="min-h-6 font-mono break-all underline underline-offset-2" onClick={() => openRoomFile(place.where, { startLine: place.line, startColumn: 1, endLine: place.line, endColumn: 1 })}>
+                {place.where}, line {place.line}
+              </button>
+            ) : (
+              <span>In {place.where}</span>
+            )}
+            : <q className="text-muted-foreground">{place.quote}</q>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 pl-5 text-muted-foreground">It was told not to follow it, but can&apos;t always tell. Look at what it did, below, before you rely on it.</p>
+    </div>
+  );
+}
+
 /** Each tool an agent used on a run, in order: with what, and what came back. */
 export function WhatItDid({ steps }: { steps: AgentStep[] }) {
   if (steps.length === 0) return <p className="text-muted-foreground">It answered without using a tool.</p>;
@@ -178,6 +207,7 @@ export function WhatItDid({ steps }: { steps: AgentStep[] }) {
               <summary className="min-h-6 cursor-pointer py-1">
                 {at + 1}. <span className="font-mono">{step.tool}</span>
                 <span className={step.error ? "text-destructive" : "text-muted-foreground"}> · {step.error ? "failed" : `${step.ms.toLocaleString("en")} ms`}</span>
+                {step.steered && <span className="text-warning-text"> · tells an AI what to do</span>}
               </summary>
               <pre className="max-h-40 overflow-auto font-mono text-[11px] break-words whitespace-pre-wrap">{typeof step.input === "string" ? step.input : JSON.stringify(step.input)}</pre>
               <pre className="mt-1 max-h-60 overflow-auto border-t pt-1 font-mono text-[11px] break-words whitespace-pre-wrap">{step.error ?? step.output}</pre>

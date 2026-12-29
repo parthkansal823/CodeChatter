@@ -15,8 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 import { builtinOf } from "./builtins";
-import { stepsTaken } from "./agent-tools";
-import { AgentTools, WhatItDid } from "./agent-tools-field";
+import { placesSteered, stepsTaken } from "./agent-tools";
+import { AgentTools, ToldWhatToDo, WhatItDid } from "./agent-tools-field";
 import { DataView, SchemaOf } from "./data-view";
 import { insertAt, previewOf } from "./expressions";
 import { addBranch, canPin, expressionsFor, isPinned, kindOf, pinStep, removeBranch, removeStep, setStepNote, toggleStep, unpinStep, updateStep, type Flow, type FlowStep, type Place } from "./model";
@@ -498,6 +498,7 @@ export function StepPanel({
               {errorText(last.errorMessage)}
             </p>
           )}
+          {step.builtin === "ai_agent" && <ToldWhatToDo places={placesSteered(last.output)} />}
           {step.builtin === "ai_agent" && taken && <WhatItDid steps={taken} />}
           <DataView label="What went in" value={last.input} />
           <DataView label="What came out" value={last.output} base={`${step.name}.output`} />

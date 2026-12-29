@@ -8,6 +8,7 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } f
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { RateLimiter } from "../ai/rate-limit.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DB, VALKEY } from "../infra/tokens.js";
 
@@ -22,12 +23,15 @@ export class RoomWatchService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RoomWatchService.name);
   private timer: ReturnType<typeof setInterval> | null = null;
   private taking = false;
+  private readonly steeredLimiter: RateLimiter;
 
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(VALKEY) private readonly redis: Redis,
     private readonly audit: AuditService,
-  ) {}
+  ) {
+    this.steeredLimiter = new RateLimiter(redis, { limit: 60, windowSeconds: 3600, prefix: "steered-told" });
+  }
 
   onModuleInit() {
     this.timer = setInterval(() => void this.take().catch((error: unknown) => this.logger.warn(`rooms' events not taken: ${String(error)}`)), TAKE_EVERY_MS);
@@ -49,9 +53,13 @@ export class RoomWatchService implements OnModuleInit, OnModuleDestroy {
     if (kinds.length) await this.record(roomId, userId, "secret.shared", { where: "chat", kinds });
   }
 
-  async steered(roomId: string, userId: string, places: readonly Steered[]): Promise<void> {
+  /** `userId`: whose question it went with, or null for an automation's. Where it was is the room's word, so there's a limit to how much of it is written down. */
+  async steered(roomId: string, userId: string | null, places: readonly Steered[]): Promise<void> {
     for (const { where, line, kind } of places) {
-      if (await this.redis.set(`steered-told:${roomId}:${where}:${line}`, "1", "EX", STEERED_AGAIN_SECONDS, "NX")) await this.record(roomId, userId, "ai.steered", { where, line, kind });
+      const told = `steered-told:${roomId}:${where}:${line}`;
+      if (!(await this.redis.set(told, "1", "EX", STEERED_AGAIN_SECONDS, "NX"))) continue;
+      if (!(await this.steeredLimiter.hit(roomId)).allowed) return void (await this.redis.del(told));
+      await this.record(roomId, userId, "ai.steered", { where, line, kind });
     }
   }
 

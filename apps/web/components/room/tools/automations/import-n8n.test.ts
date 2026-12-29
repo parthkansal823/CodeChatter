@@ -235,6 +235,7 @@ test("an AI Agent comes with its memory, sums, workflows and the shape of its an
     shape: "reply (string, required): such as Hello\nurgent (boolean, required): such as true\ntopics (list, required)",
     memory: "{{trigger.output.body.email}}",
     memory_messages: 16,
+    stop_when_steered: false,
     rounds: 6,
     model: "",
   });

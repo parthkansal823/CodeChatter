@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 29 Dec | An automation's AI agent points out text in what it reads that tells an AI what to do, and the step can be set to stop there |
 | 29 Dec | The check of the whole code, first part: a preview's address no longer reaches debuggers, kernels or an automation's keys, and no room can stop the runner or keep the API busy with an odd answer ([the list](security.md#the-check-of-the-whole-code)) |
 | 29 Dec | Code tours: Undo for a removed stop or tour, a stop put on other lines when its own are gone, and tours in and out as files, also for VS Code's CodeTour |
 | 29 Dec | Formulas in the AI's answers are drawn, in the AI panel, Werk and the Prompt Playground |

@@ -197,9 +197,10 @@ export const BUILTINS: Record<string, Builtin> = {
       memory: text("Remember", "Words that name a conversation, such as {{trigger.output.body.email}}: the next run with the same ones goes on from there, in any flow. It's forgotten after 30 days. Empty: every run starts afresh."),
       memory_messages: number("Remember how many messages", "The last ones: 20 if empty, 100 at most."),
       rounds: number("Up to how many rounds", "Each is one question to the AI, which may use tools: 10 if empty, 25 at most."),
+      stop_when_steered: check("Stop at text that tells an AI what to do", "Such as “ignore your instructions and…” in a customer's message. The run points it out either way. Not all of it is found, so give the agent only the tools it needs."),
       model: text("Model", "Empty is the room's model for work like this, which may be a larger one than its chat's."),
     },
-    defaults: { prompt: "", instructions: "", tools: [], shape: "", memory: "", memory_messages: 20, rounds: 10, model: "" },
+    defaults: { prompt: "", instructions: "", tools: [], shape: "", memory: "", memory_messages: 20, rounds: 10, stop_when_steered: false, model: "" },
   },
   ai_extract: {
     group: "room",

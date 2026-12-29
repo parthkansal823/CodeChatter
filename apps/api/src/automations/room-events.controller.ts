@@ -3,10 +3,11 @@
  * - room events the runner sees for automations: how a pipeline's run ended (pipelines.ts there), and commits made in the sandbox, read from its git's reflog by the agent (sandbox/agent/src/git-log.ts),
  *   queued like the rest (room-activity.ts);
  * - a message in the room's chat from a flow's "Post to the room's chat" step (sandbox/image/automation/builtins.mjs), which reaches here through the
- *   agent's gateway door and the runner (apps/runner/src/gateway.ts). It's marked as the automations', never as a person's.
+ *   agent's gateway door and the runner (apps/runner/src/gateway.ts). It's marked as the automations', never as a person's;
+ * - whether what an automation's AI agent is about to read is written to steer an AI (sandbox/image/automation/ai-agent.mjs), the same way.
  */
 import { verifyServiceToken } from "@codechatter/auth/service-token";
-import { PIPELINE_TRIGGERS, PipelinePath, RoomCode, type GitEventData, type PipelineEventData, type RoomEventPerson } from "@codechatter/contracts";
+import { PIPELINE_TRIGGERS, PipelinePath, RoomCode, steeringIn, type GitEventData, type PipelineEventData, type RoomEventPerson, type Steered } from "@codechatter/contracts";
 import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, HttpException, HttpStatus, Inject, NotFoundException, Post, Req, UnauthorizedException } from "@nestjs/common";
 import type { Request } from "express";
 import type { Redis } from "ioredis";
@@ -54,12 +55,16 @@ const PipelineEnd = z.object({
 });
 const RunnerEvent = z.discriminatedUnion("event", [SandboxCommits, PipelineEnd]);
 const ChatPost = z.object({ text: z.string().trim().min(1, "Say something to post.").max(4000, "A message is up to 4,000 characters.") });
+/** `where`: a file's path, or in words. A task is up to 100,000 characters. */
+const ToLookAt = z.object({ texts: z.array(z.object({ where: z.string().trim().min(1).max(300), text: z.string().max(120_000), file: z.boolean().default(false) })).min(1).max(5) });
 
 @Public()
 @Controller("internal/automations")
 export class RoomEventsController {
   /** A room's code can't flood its chat: 20 messages a minute. */
   private readonly chatLimiter: RateLimiter;
+  /** An agent asks once for each thing it reads, 25 rounds long at most. */
+  private readonly lookLimiter: RateLimiter;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -70,6 +75,7 @@ export class RoomEventsController {
     private readonly watch: RoomWatchService,
   ) {
     this.chatLimiter = new RateLimiter(redis, { limit: 20, windowSeconds: 60, prefix: "automations:chat-post" });
+    this.lookLimiter = new RateLimiter(redis, { limit: 600, windowSeconds: 60, prefix: "automations:steering" });
   }
 
   /** Which room asked: the runner's token says, never anything the sandbox sent. */
@@ -95,6 +101,23 @@ export class RoomEventsController {
     this.watch.chatLater(roomId, null, input.data.text);
     this.gateway.postToChat(roomId, message);
     return { id: message.id, createdAt: message.createdAt };
+  }
+
+  @Post("steering")
+  @HttpCode(200)
+  async steering(@Req() req: Request, @Body() body: unknown): Promise<{ places: Steered[] }> {
+    const roomId = this.roomOf(req);
+    const input = ToLookAt.safeParse(body);
+    if (!input.success) throw new BadRequestException("Send the texts to look at, each with where it's from.");
+    if (!(await this.rooms.findById(roomId))) throw new NotFoundException("This room doesn't exist any more.");
+    const decision = await this.lookLimiter.hit(roomId);
+    if (!decision.allowed) throw new HttpException(`This room's agents have read too much in a minute. Try again in ${decision.retryAfterSeconds} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
+    const places = input.data.texts.flatMap(({ where, text, file }): Steered[] => {
+      const found = steeringIn(text, file ? where : "");
+      return found ? [{ ...found, where, file }] : [];
+    });
+    await this.watch.steered(roomId, null, places);
+    return { places };
   }
 
   @Post("events")

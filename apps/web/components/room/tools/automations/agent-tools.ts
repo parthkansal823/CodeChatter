@@ -49,7 +49,16 @@ export function missingIn(tool: AgentTool): string | null {
   return null;
 }
 
-export type AgentStep = { tool: string; input: unknown; output?: string; error?: string; ms: number };
+/** Where what it read tells an AI what to do (packages/contracts/src/steering.ts), in a file's line or in words. */
+export type AgentPlace = { where: string; file: boolean; line: number; quote: string };
+/** Those places on a run, from its step's output: nothing else is shown as one. */
+export function placesSteered(output: unknown): AgentPlace[] {
+  const places = (output as { steered?: unknown } | null | undefined)?.steered;
+  if (!Array.isArray(places)) return [];
+  return places.filter((place): place is AgentPlace => typeof place?.where === "string" && typeof place.quote === "string" && typeof place.file === "boolean" && Number.isInteger(place.line));
+}
+
+export type AgentStep = { tool: string; input: unknown; output?: string; error?: string; ms: number; steered?: { line: number; quote: string } };
 /** What an agent did on a run, from its step's output. */
 export function stepsTaken(output: unknown): AgentStep[] | null {
   const steps = (output as { steps?: unknown } | null | undefined)?.steps;

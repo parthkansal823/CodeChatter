@@ -108,7 +108,7 @@ const RULES: Record<string, Rule> = {
   "ai.steered": {
     level: "medium",
     title: "The AI read text that tells an AI what to do",
-    next: "Look at the place, and at who wrote it. The AI is told not to follow it, and the agent asks before each step.",
+    next: "Look at the place, and at who wrote it. The AI is told not to follow it, and the agent asks before each step. An agent in an automation has nobody to ask, but can be set to stop.",
   },
   "repo.commit": OUT_WITH_KEYS,
   "repo.publish": OUT_WITH_KEYS,

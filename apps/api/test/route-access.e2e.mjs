@@ -42,6 +42,7 @@ const PUBLIC = {
   "POST /api/internal/ai-gateway/v1/embeddings": "a service token",
   "POST /api/internal/automations/chat": "a service token",
   "POST /api/internal/automations/events": "a service token",
+  "POST /api/internal/automations/steering": "a service token",
   "POST /api/internal/usage/sandboxes": "the runner's service token",
   "GET /api/internal/usage/sandboxes/:room": "the runner's service token",
   "GET /api/internal/rooms/:roomId/files/:sha256": "a service token for that room's files",

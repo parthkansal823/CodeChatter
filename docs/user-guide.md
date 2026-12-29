@@ -253,7 +253,7 @@ In **Automations**, the step **AI agent** gives the room's AI a task to finish b
 
 After a run, **What it did** on the step shows each tool it used, with what, and what came back. If a slow model runs out of time, give the flow longer: **Stop a run after**, in its settings, goes up to 900 seconds.
 
-**Be careful with text from outside.** Anyone who can send the flow text can try to talk the agent into using its tools. Give it only what you'd let the sender do, and leave anything that can't be undone to a step after it, where a person can look first.
+**Be careful with text from outside.** Anyone who can send the flow text can try to talk the agent into using its tools. Give it only what you'd let the sender do, and leave anything that can't be undone to a step after it, where a person can look first. When something it reads is written to give an AI orders, the step's result shows you where. **Stop at text that tells an AI what to do** ends the step there instead, before the agent acts on it.
 
 The example **Answer questions from the room's docs** starts you off, and an agent imported from n8n becomes this step.
 
