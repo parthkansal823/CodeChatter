@@ -8,7 +8,7 @@ import { schema, type DbHandle } from "@codechatter/db";
 import { roomDocName } from "@codechatter/workspace-model";
 import { takeOut } from "@codechatter/workspace-model/take-out";
 import type { Extension } from "@hocuspocus/server";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { once } from "node:events";
 import type { ServerResponse } from "node:http";
 import * as Y from "yjs";
@@ -26,7 +26,9 @@ async function send(handle: DbHandle, roomId: string, response: ServerResponse):
     if (!response.write(`${JSON.stringify(line)}\n`)) await once(response, "drain", { signal: gone.signal });
   };
   response.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+  const [room] = await handle.db.select({ name: schema.rooms.name }).from(schema.rooms).where(eq(schema.rooms.id, roomId));
   const pieces = takeOut({
+    ...(room && { name: room.name }),
     open: async (kind, id) => {
       const name = id ? roomDocName(roomId, kind as "page", id) : roomDocName(roomId, kind as "files");
       const doc = new Y.Doc();

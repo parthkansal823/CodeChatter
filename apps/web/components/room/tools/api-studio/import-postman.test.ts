@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { postmanCollection } from "@codechatter/workspace-model/postman";
+
 import { resolveRequest, withQuery } from "../../../../../../packages/contracts/src/http-studio/request";
 import { IMPORT_TEXT_LIMIT } from "./import-openapi";
 import { parsePostman } from "./import-postman";
@@ -220,4 +222,41 @@ test("scripts come only when asked for, in the order Postman runs them", () => {
   assert.equal(plain.preScript, "// From the collection\npm.environment.set('a', 1);");
   assert.ok(!withThem.warnings.includes("Scripts were not imported."));
   assert.ok(withThem.warnings.some((warning) => warning.includes("read them first")));
+});
+
+test("what Export writes for Postman can be imported here again as it was", () => {
+  const nodes = {
+    f: { kind: "folder", name: "Pets", parentId: null, order: 1 },
+    a: {
+      kind: "request", name: "Add a pet", parentId: "f", order: 1, method: "POST", url: "{{baseUrl}}/pets?dry=1", auth: { type: "bearer", token: "{{petToken}}" }, preScript: "console.log('before');",
+      params: [{ key: "dry", value: "1", enabled: true }, { key: "slow", value: "1", enabled: false }], headers: [{ key: "X-Trace", value: "{{$guid}}", enabled: true }], body: { mode: "json", text: '{\n  "name": "Rex"\n}' },
+    },
+    b: { kind: "request", name: "Ask", parentId: "f", order: 2, method: "POST", url: "https://api.example.test/graphql", auth: { type: "none" }, body: { mode: "graphql", query: "query ($id: ID) { pet(id: $id) { name } }", variables: '{\n  "id": 5\n}' } },
+    c: { kind: "request", name: "Upload", parentId: null, order: 2, method: "PUT", url: "https://api.example.test/file", auth: { type: "apiKey", key: "x-key", value: "{{key}}", in: "query" }, body: { mode: "multipart", form: [{ key: "note", value: "hello", enabled: true }, { key: "doc", kind: "file", fileName: "docs/plan.pdf", enabled: true }] } },
+  };
+  const plan = parsePostman(JSON.stringify(postmanCollection(nodes, { name: "Shop" }).collection), { scripts: true });
+  assert.equal(plan.name, "Shop");
+  assert.deepEqual(plan.folders.map(({ name }) => name), ["Pets"]);
+  // Requests outside a folder come first, as in any collection's import.
+  const [upload, add, ask] = plan.requests;
+  assert.equal(withQuery(add!.url, add!.params), "{{baseUrl}}/pets?dry=1");
+  assert.deepEqual(add!.params.map(({ key, value, enabled }) => [key, value, enabled]), [["dry", "1", true], ["slow", "1", false]]);
+  assert.deepEqual([add!.name, add!.method, add!.auth.type, add!.auth.token, add!.body.mode, add!.body.text], ["Add a pet", "POST", "bearer", "{{petToken}}", "json", '{\n  "name": "Rex"\n}']);
+  assert.deepEqual(add!.headers.map(({ key, value }) => [key, value]), [["X-Trace", "{{$guid}}"]]);
+  assert.equal(add!.preScript, "// From this request\nconsole.log('before');");
+  assert.deepEqual([ask!.auth.type, ask!.body.mode, ask!.body.query, ask!.body.variables], ["none", "graphql", "query ($id: ID) { pet(id: $id) { name } }", '{\n  "id": 5\n}']);
+  assert.deepEqual([upload!.method, upload!.auth.type, upload!.auth.key, upload!.auth.value, upload!.auth.in], ["PUT", "apiKey", "x-key", "{{key}}", "query"]);
+  assert.deepEqual(upload!.body.form.map(({ key, value, kind, fileName }) => [key, value, kind, fileName]), [["note", "hello", undefined, undefined], ["doc", "", "file", "plan.pdf"]]);
+});
+
+test("a GraphQL body's variables can be text or an object, and are skipped when they're neither", () => {
+  const graphql = (variables: unknown) => {
+    const plan = parse(collection({ item: [{ name: "Ask", request: { method: "POST", url: "https://api.example.test/graphql", body: { mode: "graphql", graphql: { query: "{ pets }", variables } } } }] }));
+    return { ...plan.requests[0]!.body, warnings: plan.warnings };
+  };
+  assert.equal(graphql({ n: 1 }).variables, '{\n  "n": 1\n}');
+  assert.equal(graphql("").variables, "");
+  const odd = graphql("{{all}}");
+  assert.equal(odd.variables, "");
+  assert.ok(odd.warnings.includes("GraphQL variables that aren't valid JSON were skipped."));
 });

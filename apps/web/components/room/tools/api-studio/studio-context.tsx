@@ -19,6 +19,7 @@ import { SocketSession } from "./socket-session";
 export type StudioDialog =
   | { kind: "environments" }
   | { kind: "import" }
+  | { kind: "export"; folderId: string | null }
   | { kind: "snippets"; requestId: string }
   | { kind: "run"; folderId: string | null }
   | { kind: "delete"; id: string }

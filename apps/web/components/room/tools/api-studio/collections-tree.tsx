@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Copy, Folder, FolderOpen, FolderPlus, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Download, Folder, FolderOpen, FolderPlus, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { Threads } from "@/components/presence/presence";
@@ -224,6 +224,11 @@ export function CollectionsTree() {
                 {folder && (
                   <ContextMenuItem disabled={requestsIn(item.children).length === 0} onSelect={() => openDialog({ kind: "run", folderId: item.id })}>
                     <Play /> Run folder
+                  </ContextMenuItem>
+                )}
+                {folder && (
+                  <ContextMenuItem disabled={requestsIn(item.children).length === 0} onSelect={() => openDialog({ kind: "export", folderId: item.id })}>
+                    <Download /> Export folder
                   </ContextMenuItem>
                 )}
                 {canEdit && (

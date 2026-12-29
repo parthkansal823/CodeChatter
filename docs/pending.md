@@ -123,7 +123,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 8 · Teams and admin
 
 - ⬜ Teams, later: a guest role, organisation templates; policies for a member's sign-in lifetime and for which hosts installs may use
-- ⬜ The organisation's export, later: carrying on a download that was cut short, and saved API requests in Postman's format too
+- ⬜ The organisation's export, later: carrying on a download that was cut short
 - ⬜ Usage, later: a limit on runs, and limits for one room or person rather than the whole organisation
 
 ## Step 9 · Automations and platform

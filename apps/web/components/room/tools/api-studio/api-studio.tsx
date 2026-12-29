@@ -1,6 +1,6 @@
 "use client";
 
-import { Import, List, Send, X } from "lucide-react";
+import { Download, Import, List, Send, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { PresenceAvatar } from "@/components/presence/presence";
@@ -16,6 +16,7 @@ import { useApiConnection, useRequest } from "./connection";
 import { DeleteDialog } from "./delete-dialog";
 import { EmptyState } from "./empty-state";
 import { EnvironmentsDialog } from "./environments-dialog";
+import { ExportDialog } from "./export-dialog";
 import { ImportDialog } from "./import-dialog";
 import type { RequestData } from "./model";
 import { RequestPane } from "./request-pane";
@@ -103,6 +104,7 @@ function Studio() {
       )}
       <EnvironmentsDialog />
       <ImportDialog />
+      <ExportDialog />
       <SnippetsDialog />
       <RunDialog />
       <DeleteDialog />
@@ -150,7 +152,7 @@ function ListButton() {
 }
 
 function HeaderActions() {
-  const { peers, openDialog, canEdit } = useStudio();
+  const { peers, openDialog, canEdit, tree, environments } = useStudio();
   return (
     <>
       {peers.length > 0 && (
@@ -165,6 +167,11 @@ function HeaderActions() {
         {canEdit && (
           <Button size="xs" variant="ghost" onClick={() => openDialog({ kind: "import" })}>
             <Import /> Import
+          </Button>
+        )}
+        {(tree.length > 0 || environments.length > 0) && (
+          <Button size="xs" variant="ghost" onClick={() => openDialog({ kind: "export", folderId: null })}>
+            <Download /> Export
           </Button>
         )}
       </div>

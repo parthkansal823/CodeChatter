@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 29 Dec | API Studio's saved requests go out as Postman's files: everything, or one folder. An organisation's export has them too |
 | 29 Dec | Do not disturb on a schedule: choose the days and times, such as every night from 22:00 to 08:00, and it begins and ends by itself |
 | 29 Dec | Instance admins have a log of the server's own: what admins did, what happened to accounts, and which addresses locked accounts by guessing passwords. It has filters, and nothing of what organisations do in their rooms |
 | 29 Dec | React Native apps: a template with Expo whose web version runs in the preview, and which the room builds into an app for Android phones. Projects of your own build the same way |

@@ -76,6 +76,7 @@ export function exportReadme(input: { org: string; by: string; at: Date; opened:
     "  diagrams/         Its diagrams, for draw.io.",
     "  tasks.csv         Its task board, with the TODO comments it shows. A cell that a spreadsheet would run as a formula starts with a '.",
     "  comments.json     Its comments on code. tours.json, api-requests.json and prompts.json have its code tours, saved API requests and prompts.",
+    "  postman/          The same saved API requests and their environments, for Postman to import. WebSocket requests are only in api-requests.json.",
     "  interview.json    In an interview: the questions, answers, runs and scorecards that you may see.",
     "",
     "A room has only those that it uses. Files' names are changed where Windows, macOS or Linux couldn't hold them. room.json has the names they had.",

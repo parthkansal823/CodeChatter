@@ -8,6 +8,7 @@
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./canvas/*": { "types": "./dist/canvas/*.d.ts", "default": "./dist/canvas/*.js" },
     "./docs/*": { "types": "./dist/docs/*.d.ts", "default": "./dist/docs/*.js" },
+    "./postman": { "types": "./dist/postman.d.ts", "default": "./dist/postman.js" },
     "./take-out": { "types": "./dist/take-out.d.ts", "default": "./dist/take-out.js" }
   },
   "scripts": {

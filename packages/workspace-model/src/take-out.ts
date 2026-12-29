@@ -11,6 +11,7 @@ import { linkPath } from "./docs/images.js";
 import { toMarkdown, type Resolve } from "./docs/markdown.js";
 import { allPages, buildTree, titleOf, type PageNode } from "./docs/pages-model.js";
 import { flatten, listTree, pathOf, textOf } from "./model.js";
+import { postmanCollection, postmanEnvironment } from "./postman.js";
 import { CodeTaskIndex, type CodeTaskScanResult } from "./task-scan.js";
 import { readTasks, TASK_COLUMNS, type BoardTask } from "./tasks.js";
 import { listTours, resolveTourStop } from "./tours.js";
@@ -19,6 +20,8 @@ import { listTours, resolveTourStop } from "./tours.js";
 export type TakenOut = { path: string; text: string } | { problem: string };
 
 export type RoomDocs = {
+  /** The room's name, which its Postman collection has too. */
+  name?: string;
   /** A document as it's saved. Null if nothing was ever written in it. */
   open: (kind: "files" | "pages" | "page" | "notes" | "boards" | "board" | "designs" | "design" | "diagrams" | "diagram" | "tasks" | "comments" | "tours" | "api" | "prompts", id?: string) => Promise<Y.Doc | null>;
   /** People's names, by id. Those who are gone aren't in it. */
@@ -99,6 +102,7 @@ async function boardOf(tasks: Y.Doc, files: Y.Doc): Promise<BoardTask[]> {
 }
 
 type Node = Record<string, unknown> & { parentId?: unknown; order?: unknown };
+type Environment = { name?: string; order?: number; variables?: Array<{ key?: string; value?: string; secret?: boolean; enabled?: boolean }> };
 
 /** Requests in their folders. */
 function requests(nodes: Record<string, Node>): unknown[] {
@@ -112,7 +116,7 @@ function requests(nodes: Record<string, Node>): unknown[] {
   return under(null, 0);
 }
 
-export async function* takeOut({ open, names }: RoomDocs): AsyncGenerator<TakenOut> {
+export async function* takeOut({ name: roomName = "Saved requests", open, names }: RoomDocs): AsyncGenerator<TakenOut> {
   /** Reads one document and lets go of it. A document that can't be read is said, and doesn't stop the others. */
   async function read<T>(what: string, load: () => Promise<Y.Doc | null>, use: (doc: Y.Doc) => T | Promise<T>): Promise<{ value: T | null; problem: string | null }> {
     let doc: Y.Doc | null = null;
@@ -231,17 +235,23 @@ export async function* takeOut({ open, names }: RoomDocs): AsyncGenerator<TakenO
     else if (tours.value?.length) yield { path: "tours.json", text: json(tours.value) };
 
     const api = await read("Its saved API requests", () => open("api"), (doc) => {
-      const environments = Object.values(doc.getMap("environments").toJSON() as Record<string, { name?: string; order?: number; variables?: Array<{ key?: string; value?: string; secret?: boolean; enabled?: boolean }> }>);
+      const nodes = doc.getMap("nodes").toJSON() as Record<string, Node>;
+      const environments = Object.values(doc.getMap("environments").toJSON() as Record<string, Environment>).sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
       return {
-        requests: requests(doc.getMap("nodes").toJSON() as Record<string, Node>),
+        requests: requests(nodes),
         // A secret's value is only on the device of whoever typed it. This makes sure.
-        environments: environments
-          .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0))
-          .map(({ name, variables = [] }) => ({ name, variables: variables.map(({ key, value, secret, enabled }) => (secret ? { key, secret, enabled } : { key, value, enabled })) })),
+        environments: environments.map(({ name, variables = [] }) => ({ name, variables: variables.map(({ key, value, secret, enabled }) => (secret ? { key, secret, enabled } : { key, value, enabled })) })),
+        postman: { ...postmanCollection(nodes, { name: roomName }), environments: environments.map(({ name = "Environment", variables = [] }) => postmanEnvironment({ name, variables })) },
       };
     });
     if (api.problem) yield { problem: api.problem };
-    else if (api.value && (api.value.requests.length > 0 || api.value.environments.length > 0)) yield { path: "api-requests.json", text: json(api.value) };
+    else if (api.value && (api.value.requests.length > 0 || api.value.environments.length > 0)) {
+      const { postman, ...own } = api.value;
+      yield { path: "api-requests.json", text: json(own) };
+      if (postman.requests > 0) yield { path: "postman/requests.postman_collection.json", text: json(postman.collection) };
+      const nameFor = naming();
+      for (const environment of postman.environments) yield { path: `postman/${nameFor(String(environment.name))}.postman_environment.json`, text: json(environment) };
+    }
 
     const prompts = await read("Its prompts", () => open("prompts"), (doc) => Object.values(doc.getMap("prompts").toJSON() as Record<string, { createdAt?: number }>).sort((a, b) => Number(a.createdAt ?? 0) - Number(b.createdAt ?? 0)));
     if (prompts.problem) yield { problem: prompts.problem };

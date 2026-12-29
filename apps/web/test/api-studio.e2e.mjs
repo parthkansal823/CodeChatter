@@ -1,8 +1,10 @@
 // API Studio, two people: a request to http://localhost:<port> reaches a server running in the
 // room's sandbox; the other person sees the request live; scripts before sending and after the
 // response (Postman's pm), with a time limit, and no network but pm.sendRequest, which the page sends; a Postman collection's scripts, only
-// when asked for; a cURL import sends a POST with its body; private addresses (cloud metadata) are blocked.
+// when asked for; all of it, a folder and an environment taken out for Postman; a cURL import sends a POST with its body; private addresses (cloud metadata) are blocked.
 //   node test/api-studio.e2e.mjs        (from apps/web, with the dev stack running)
+import { readFile } from "node:fs/promises";
+
 import { check, finish, launch, openApp } from "./browser.mjs";
 
 const stamp = Date.now().toString(36);
@@ -127,6 +129,82 @@ try {
   await a.screenshot({ path: `${process.env.TEMP ?? "/tmp"}/api-studio-import.png` }).catch(() => {});
   await a.keyboard.press("Escape").catch(() => {});
 }
+
+// Taken out for Postman: everything, one folder, and an environment without its secret.
+const shot = async (name) => process.env.SHOT_DIR && (await a.waitForTimeout(600), await a.screenshot({ path: `${process.env.SHOT_DIR}/api-export-${name}.png` }));
+const environmentName = `Live ${stamp}`;
+const folderName = `Kept ${stamp}`;
+const tree = a.getByRole("tree", { name: "Requests", exact: true });
+try {
+  await a.getByRole("complementary", { name: "Collections" }).getByRole("button", { name: "New folder", exact: true }).click();
+  await tree.getByRole("textbox", { name: "Name", exact: true }).fill(folderName);
+  await tree.getByRole("textbox", { name: "Name", exact: true }).press("Enter");
+  await tree.getByRole("treeitem", { name: folderName }).click({ button: "right" });
+  check("anEmptyFolderHasNothingToExport", (await a.getByRole("menuitem", { name: "Export folder" }).getAttribute("aria-disabled")) === "true");
+  await a.getByRole("menuitem", { name: "New request" }).click();
+  await a.getByRole("textbox", { name: "Request name" }).fill(`Inside ${stamp}`);
+  await url.fill("{{baseUrl}}/pets");
+  await requestPane.getByRole("tab", { name: /^Auth/ }).click();
+  await requestPane.getByRole("combobox", { name: "Auth type" }).click();
+  await a.getByRole("option", { name: "Bearer token" }).click();
+  await requestPane.getByLabel("Token").fill("typed-here");
+
+  await a.getByRole("button", { name: "Manage environments" }).click();
+  const environments = a.getByRole("dialog");
+  await environments.getByRole("button", { name: /^(New environment|Create one)$/ }).click();
+  await environments.getByLabel("Environment name").fill(environmentName);
+  await environments.getByLabel("Environment name").press("Enter");
+  await environments.getByRole("button", { name: "Add variable" }).click();
+  await environments.getByLabel("Variable name").last().fill("petToken");
+  await environments.getByRole("switch").last().click();
+  await environments.getByLabel("Your value of petToken").fill("only-on-this-device");
+  await a.keyboard.press("Escape");
+
+  const exporting = a.getByRole("dialog", { name: "Export for Postman" });
+  const saved = async (button) => {
+    const [download] = await Promise.all([a.waitForEvent("download"), exporting.getByRole("button", { name: button }).click()]);
+    return { file: download.suggestedFilename(), value: JSON.parse(await readFile(await download.path(), "utf8")) };
+  };
+  const inside = (items) => items.flatMap((item) => (item.item ? inside(item.item) : [item]));
+  await a.getByRole("button", { name: "Export", exact: true }).click();
+  check("itSaysAPasswordGoesAlong", await ok(exporting.getByText(new RegExp(`Inside ${stamp}.* a password, token or key`)).waitFor({ timeout: 10_000 })), await exporting.innerText().catch(() => ""));
+  const all = await saved(/^Download the collection/);
+  const [ping, imported] = [`Ping ${stamp}`, `Imported ${stamp}`].map((wanted) => inside(all.value.item).find(({ name }) => name === wanted));
+  check("everythingIsInTheCollection", /\.postman_collection\.json$/.test(all.file) && ping?.request.url.port === String(port) && imported?.event?.find(({ listen }) => listen === "test")?.script.exec.some((line) => line.includes("From the collection")), `${all.file} ${JSON.stringify([ping, imported])?.slice(0, 600)}`);
+  const live = await saved(`Download the environment ${environmentName}`);
+  check("anEnvironmentHasASecretsNameOnly", live.file === `${environmentName}.postman_environment.json` && JSON.stringify(live.value.values.at(-1)) === JSON.stringify({ key: "petToken", value: "", type: "secret", enabled: true }) && !JSON.stringify([all.value, live.value]).includes("only-on-this-device"), JSON.stringify(live));
+  await shot("light");
+  await a.evaluate(() => document.documentElement.classList.add("dark"));
+  await shot("dark");
+  await a.evaluate(() => document.documentElement.classList.remove("dark"));
+  await a.keyboard.press("Escape");
+
+  await tree.getByRole("treeitem", { name: folderName }).click({ button: "right" });
+  await a.getByRole("menuitem", { name: "Export folder" }).click();
+  const one = await saved(`Download the collection ${folderName}`);
+  check("aFolderIsACollectionOfItsOwn", one.value.info.name === folderName && one.value.item.length === 1 && one.value.item[0].request.auth.bearer[0].value === "typed-here" && one.value.item[0].request.url.host[0] === "{{baseUrl}}", JSON.stringify(one));
+  await a.keyboard.press("Escape");
+  await b.setViewportSize({ width: 390, height: 844 });
+  await b.getByRole("button", { name: "Export", exact: true }).click();
+  const theirs = b.getByRole("dialog", { name: "Export for Postman" });
+  check("theOtherPersonCanTooOnAPhone", await ok(theirs.getByRole("button", { name: `Download the environment ${environmentName}` }).waitFor({ timeout: 10_000 })) && (await theirs.evaluate((box) => box.scrollWidth <= box.clientWidth && document.documentElement.scrollWidth <= innerWidth)));
+  if (process.env.SHOT_DIR) await b.waitForTimeout(600), await b.screenshot({ path: `${process.env.SHOT_DIR}/api-export-phone.png` });
+  await b.keyboard.press("Escape");
+  await b.setViewportSize({ width: 1440, height: 900 });
+} catch (error) {
+  check("exportingWorks", false, String(error).slice(0, 400));
+  await a.screenshot({ path: `${process.env.TEMP ?? "/tmp"}/api-studio-export.png` }).catch(() => {});
+  await a.keyboard.press("Escape").catch(() => {});
+}
+// What was made for it goes again.
+await tree.getByRole("treeitem", { name: folderName }).press("Delete").catch(() => {});
+await a.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click({ timeout: 5000 }).catch(() => {});
+await a.getByRole("button", { name: "Manage environments" }).click().catch(() => {});
+await a.getByRole("dialog").getByRole("button", { name: environmentName }).click({ timeout: 5000 }).catch(() => {});
+await a.getByRole("dialog").getByRole("button", { name: "Delete environment" }).click({ timeout: 5000 }).catch(() => {});
+check("whatWasMadeForItIsGone", (await tree.getByText(folderName).count()) === 0 && (await a.getByRole("dialog").getByText(environmentName).count()) === 0);
+await a.keyboard.press("Escape").catch(() => {});
+await a.getByText(`Ping ${stamp}`).first().click();
 
 // A POST imported from cURL keeps its method, header and body.
 await a.getByRole("button", { name: "Import" }).first().click();

@@ -13,6 +13,7 @@ const ada = { id: "u-ada", name: "Ada" };
 /** A room's documents by name, "page:ID" for one of several. A name in `broken` can't be read. */
 async function takenFrom(docs: Record<string, Y.Doc>, broken: string[] = []) {
   const source: RoomDocs = {
+    name: "Mine",
     open: async (kind, id) => {
       const name = id ? `${kind}:${id}` : kind;
       if (broken.includes(name)) throw new Error("can't be opened");
@@ -174,7 +175,11 @@ describe("what a room holds, taken out", () => {
     const saved = files["api-requests.json"]!;
     expect(JSON.parse(saved).requests).toEqual([{ kind: "folder", name: "Pets", items: [{ kind: "request", name: "List", method: "GET", url: "https://example.com" }] }]);
     expect(saved).toContain("example.com");
-    expect(saved).not.toMatch(/slipped-in|mock-secret/);
+    // The same for Postman: the collection, and a file for each environment.
+    expect(JSON.parse(files["postman/requests.postman_collection.json"]!)).toMatchObject({ info: { name: "Mine" }, item: [{ name: "Pets", item: [{ name: "List", request: { method: "GET", url: { raw: "https://example.com" } } }] }] });
+    expect(JSON.parse(files["postman/Live.postman_environment.json"]!).values).toEqual([{ key: "host", value: "example.com", type: "default", enabled: true }, { key: "token", value: "", type: "secret", enabled: true }]);
+    expect(Object.keys(files).sort()).toEqual(["api-requests.json", "postman/Live.postman_environment.json", "postman/requests.postman_collection.json"]);
+    expect(Object.values(files).join("\n")).not.toMatch(/slipped-in|mock-secret/);
   });
 
   it("says what couldn't be read, and goes on", async () => {

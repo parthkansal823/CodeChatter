@@ -131,6 +131,16 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
       for (let i = headers.length - 1; i >= 0; i--) if (headers[i]!.key.toLowerCase() === "content-type") headers.splice(i, 1);
       return { ...out, mode: "multipart", form: rowList(body.formdata, "form") };
     }
+    if (body.mode === "graphql") {
+      const graphql = record(body.graphql) ?? {};
+      const given = typeof graphql.variables === "string" ? graphql.variables : graphql.variables ? JSON.stringify(graphql.variables) : "";
+      let variables: unknown;
+      if (given.trim()) {
+        try { variables = JSON.parse(builder.clip(given, 64 * 1024)); }
+        catch { builder.unsupported("GraphQL variables that aren't valid JSON were skipped."); }
+      }
+      return { ...out, mode: "graphql", query: builder.publicText(graphql.query, 512 * 1024), variables: variables === undefined ? "" : JSON.stringify(safeExample(builder, variables), null, 2) };
+    }
     if (body.mode === "file") builder.unsupported("Binary request bodies were skipped.");
     else builder.unsupported("Unsupported body formats were skipped.");
     return out;
