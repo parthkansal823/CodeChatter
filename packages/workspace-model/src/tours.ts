@@ -28,6 +28,8 @@ export type Tour = {
   order: number;
   stops: TourStop[];
 };
+/** The file of a stop that came from a file this room doesn't have (tour-file.ts), until someone puts it on lines. */
+export const NO_FILE = "none";
 export type TourStopPlace = { from: number; to: number; startLine: number; endLine: number };
 export type NewTour = { title: string; description?: string; createdBy: string; id?: string };
 export type NewTourStop = { fileId: string; startLine: number; endLine?: number; title: string; note?: string; id?: string };
@@ -142,6 +144,18 @@ export function deleteTour(doc: Y.Doc, tourId: string): boolean {
   return true;
 }
 
+/** Puts a deleted tour back as it was, with its stops. One that's back already is left as it is now. */
+export function restoreTour(doc: Y.Doc, tour: Tour): boolean {
+  if (!validId(tour.id) || !titleOf(tour.title) || toursMap(doc).has(tour.id) || toursMap(doc).size >= MAX_TOURS) return false;
+  doc.transact(() => {
+    const entry = new Y.Map<unknown>(), stops = new Y.Map<Y.Map<unknown>>();
+    for (const [key, value] of Object.entries({ title: titleOf(tour.title), description: clipped(tour.description, MAX_TOUR_DESCRIPTION), createdBy: clipped(tour.createdBy, 128), createdAt: tour.createdAt, order: orderOf(tour.order), stops })) entry.set(key, value);
+    toursMap(doc).set(tour.id, entry);
+    for (const stop of tour.stops.slice(0, MAX_TOUR_STOPS)) if (validId(stop.id)) stops.set(stop.id, newStop(stop, stop.title, stop.note, stop.order));
+  }, ORIGIN);
+  return true;
+}
+
 /** A trashed folder hides its descendants too, although their Y.Text is retained for restore. */
 function liveText(files: Y.Doc, fileId: string): Y.Text | null {
   let node = getNode(files, fileId);
@@ -190,16 +204,31 @@ export function captureTourStop(files: Y.Doc, fileId: string, startLine: number,
   return { fileId, start, end, endLineEmpty, source };
 }
 
+const ANCHOR_KEYS = ["fileId", "start", "end", "endLineEmpty", "source"] as const;
+
+function newStop(anchor: TourStopAnchor, title: string, note: string | undefined, order: number): Y.Map<unknown> {
+  const stop = new Y.Map<unknown>();
+  for (const key of ANCHOR_KEYS) stop.set(key, anchor[key]);
+  stop.set("title", titleOf(title));
+  stop.set("note", clipped(note, MAX_TOUR_NOTE));
+  stop.set("order", order);
+  return stop;
+}
+
 /** Commit a captured selection only while its original code still exists. */
 export function addAnchoredTourStop(doc: Y.Doc, files: Y.Doc, tourId: string, input: NewAnchoredTourStop): string | null {
   const entry = entryOf(doc, tourId), stops = entry && stopsOf(entry);
   const title = titleOf(input.title), id = input.id ?? randomId(), anchor = input.anchor;
   if (!stops || !title || !validId(id) || stops.has(id) || stops.size >= MAX_TOUR_STOPS || !anchor || !resolveTourStop(files, anchor)) return null;
-  doc.transact(() => {
-    const stop = new Y.Map<unknown>();
-    for (const [key, value] of Object.entries({ fileId: anchor.fileId, title, note: clipped(input.note, MAX_TOUR_NOTE), start: anchor.start, end: anchor.end, endLineEmpty: anchor.endLineEmpty, source: anchor.source, order: nextOrder(stops) })) stop.set(key, value);
-    stops.set(id, stop);
-  }, ORIGIN);
+  doc.transact(() => stops.set(id, newStop(anchor, title, input.note, nextOrder(stops))), ORIGIN);
+  return id;
+}
+
+/** A stop that isn't on any lines: its words are kept until someone puts it on some (placeTourStop). */
+export function addUnplacedTourStop(doc: Y.Doc, tourId: string, input: { fileId?: string; title: string; note?: string }): string | null {
+  const entry = entryOf(doc, tourId), stops = entry && stopsOf(entry), title = titleOf(input.title), id = randomId();
+  if (!stops || !title || stops.size >= MAX_TOUR_STOPS) return null;
+  doc.transact(() => stops.set(id, newStop({ fileId: validId(input.fileId) ? input.fileId : NO_FILE, start: null, end: null, endLineEmpty: false, source: [] }, title, input.note, nextOrder(stops))), ORIGIN);
   return id;
 }
 
@@ -231,6 +260,22 @@ export function moveTourStop(doc: Y.Doc, tourId: string, stopId: string, beforeI
   return true;
 }
 
+/** Puts a stop on other lines, when the ones it was about are gone or it says more about these. Its words and its place in the tour stay. */
+export function placeTourStop(doc: Y.Doc, files: Y.Doc, tourId: string, stopId: string, anchor: TourStopAnchor | null): boolean {
+  const stop = stopEntry(doc, tourId, stopId);
+  if (!stop || !anchor || !resolveTourStop(files, anchor)) return false;
+  doc.transact(() => { for (const key of ANCHOR_KEYS) stop.set(key, anchor[key]); }, ORIGIN);
+  return true;
+}
+
+/** Puts back a stop that was removed, in its old place in the tour. One that's back already is left as it is now. */
+export function restoreTourStop(doc: Y.Doc, tourId: string, stop: TourStop): boolean {
+  const tour = entryOf(doc, tourId), stops = tour && stopsOf(tour);
+  if (!stops || !validId(stop.id) || !titleOf(stop.title) || stops.has(stop.id) || stops.size >= MAX_TOUR_STOPS) return false;
+  doc.transact(() => stops.set(stop.id, newStop(stop, stop.title, stop.note, orderOf(stop.order))), ORIGIN);
+  return true;
+}
+
 export function deleteTourStop(doc: Y.Doc, tourId: string, stopId: string): boolean {
   const tour = entryOf(doc, tourId), stops = tour && stopsOf(tour);
   if (!stops || !stopEntry(doc, tourId, stopId)) return false;
@@ -238,8 +283,10 @@ export function deleteTourStop(doc: Y.Doc, tourId: string, stopId: string): bool
   return true;
 }
 
-function hasSurvivingSource(files: Y.Doc, source: SourceSpan[]): boolean {
-  const deleted = Y.snapshot(files).ds.clients;
+type Deleted = ReturnType<typeof Y.snapshot>["ds"]["clients"];
+const deletedIn = (files: Y.Doc): Deleted => Y.snapshot(files).ds.clients;
+
+function hasSurvivingSource(deleted: Deleted, source: SourceSpan[]): boolean {
   return source.some((span) => {
     let cursor = span.clock;
     const end = span.clock + span.length;
@@ -252,10 +299,16 @@ function hasSurvivingSource(files: Y.Doc, source: SourceSpan[]): boolean {
   });
 }
 
+/** Where each stop is now, for a whole tour at once: what's been deleted from the files is worked out only once. */
+export function tourStopPlaces(files: Y.Doc, stops: TourStop[]): Map<string, TourStopPlace | null> {
+  const deleted = stops.length ? deletedIn(files) : undefined;
+  return new Map(stops.map((stop) => [stop.id, resolveTourStop(files, stop, deleted)]));
+}
+
 /** Null means a missing file, unknown anchor or wholly removed code. No fallback to an unrelated line. */
-export function resolveTourStop(files: Y.Doc, stop: TourStopAnchor): TourStopPlace | null {
+export function resolveTourStop(files: Y.Doc, stop: TourStopAnchor, deleted?: Deleted): TourStopPlace | null {
   const text = liveText(files, stop.fileId), source = readSource(stop.source);
-  if (!text || !source || (source.length > 0 && !hasSurvivingSource(files, source))) return null;
+  if (!text || !source || (source.length > 0 && !hasSurvivingSource(deleted ?? deletedIn(files), source))) return null;
   try {
     const start = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(stop.start), files);
     const end = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(stop.end), files);

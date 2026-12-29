@@ -4,7 +4,7 @@ import * as Y from "yjs";
 
 import { parseDocName, roomDocName } from "./index.js";
 import { createFile, createFolder, move, rename, restore, textOf, trash } from "./model.js";
-import { addAnchoredTourStop, addTour, addTourStop, captureTourStop, deleteTour, deleteTourStop, editTour, editTourStop, listTours, MAX_TOUR_ANCHOR_LENGTH, MAX_TOUR_DESCRIPTION, MAX_TOUR_NOTE, MAX_TOUR_STOPS, MAX_TOUR_TITLE, moveTour, moveTourStop, resolveTourStop, toursMap } from "./tours.js";
+import { addAnchoredTourStop, addTour, addTourStop, captureTourStop, deleteTour, deleteTourStop, editTour, editTourStop, listTours, MAX_TOUR_ANCHOR_LENGTH, MAX_TOUR_DESCRIPTION, MAX_TOUR_NOTE, MAX_TOUR_STOPS, MAX_TOUR_TITLE, moveTour, moveTourStop, resolveTourStop, toursMap, addUnplacedTourStop, NO_FILE, placeTourStop, restoreTour, restoreTourStop, tourStopPlaces } from "./tours.js";
 
 const { test } = process.env.VITEST ? await import("vitest") : await import("node:test");
 function sync(a: Y.Doc, b: Y.Doc) { Y.applyUpdate(b, Y.encodeStateAsUpdate(a)); Y.applyUpdate(a, Y.encodeStateAsUpdate(b)); }
@@ -251,4 +251,72 @@ test("malformed shared entries and unknown relative positions fail safely", () =
   assert.equal(resolveTourStop(f.files, { ...selected, fileId: "missing" }), null);
   toursMap(f.tours).set("malformed", new Y.Map<unknown>());
   assert.equal(listTours(f.tours).length, 1);
+});
+
+test("a removed stop comes back as it was: its id, its place among the others, its words and its lines", () => {
+  const f = fixture();
+  const first = stop(f, 1, 1, "First"), second = stop(f, 2, 3, "Second"), third = stop(f, 4, 4, "Third");
+  deleteTourStop(f.tours, f.tourId, second.id);
+  // The code goes on being written while the stop is gone.
+  f.text.insert(0, "zero\n");
+  assert.equal(restoreTourStop(f.tours, f.tourId, second), true);
+  const back = listTours(f.tours)[0]!.stops;
+  assert.deepEqual(back.map(({ id }) => id), [first.id, second.id, third.id]);
+  assert.deepEqual(back[1], second);
+  const place = resolveTourStop(f.files, back[1]!)!;
+  assert.deepEqual([place.startLine, place.endLine], [3, 4]);
+  // Somebody else's Undo came first, or the stop has been changed since: it isn't put back over that.
+  editTourStop(f.tours, f.tourId, second.id, { title: "Changed since" });
+  assert.equal(restoreTourStop(f.tours, f.tourId, second), false);
+  assert.equal(listTours(f.tours)[0]!.stops[1]!.title, "Changed since");
+  deleteTour(f.tours, f.tourId);
+  assert.equal(restoreTourStop(f.tours, f.tourId, third), false);
+});
+
+test("a deleted tour comes back with its stops, and two people's Undo make one tour", () => {
+  const f = fixture(), ben = new Y.Doc();
+  stop(f, 1, 1, "First"); stop(f, 2, 2, "Second");
+  const other = addTour(f.tours, { title: "After it", createdBy: "ben" })!;
+  const tour = listTours(f.tours)[0]!;
+  deleteTour(f.tours, f.tourId);
+  sync(f.tours, ben);
+  assert.equal(restoreTour(f.tours, tour), true);
+  assert.equal(restoreTour(ben, tour), true);
+  sync(f.tours, ben);
+  for (const doc of [f.tours, ben]) assert.deepEqual(listTours(doc).map(({ id }) => id), [f.tourId, other]);
+  assert.deepEqual(listTours(f.tours)[0], tour);
+  assert.deepEqual(listTours(ben)[0], tour);
+  assert.equal(restoreTour(f.tours, tour), false);
+});
+
+test("a stop whose lines are gone goes on other lines, also in another file, with its words and its place kept", () => {
+  const f = fixture();
+  const first = stop(f, 1, 1, "First"), lost = stop(f, 2, 2, "Lost"), third = stop(f, 4, 4, "Third");
+  const at = f.text.toString().indexOf("two");
+  f.text.delete(at, 4);
+  assert.deepEqual([...tourStopPlaces(f.files, listTours(f.tours)[0]!.stops)].map(([id, place]) => [id, place?.startLine ?? null]), [[first.id, 1], [lost.id, null], [third.id, 3]]);
+  const other = createFile(f.files, { name: "other.ts", content: "a\nb\nc\n" });
+  const gone = captureTourStop(f.files, other, 2, 3)!;
+  assert.equal(placeTourStop(f.tours, f.files, f.tourId, lost.id, gone), true);
+  const moved = listTours(f.tours)[0]!.stops[1]!;
+  assert.deepEqual([moved.id, moved.title, moved.note, moved.fileId], [lost.id, "Lost", lost.note, other]);
+  assert.deepEqual([resolveTourStop(f.files, moved)?.startLine, resolveTourStop(f.files, moved)?.endLine], [2, 3]);
+  // Lines deleted between choosing them and pressing the button aren't taken.
+  const text = textOf(f.files, other)!, late = captureTourStop(f.files, other, 1, 1);
+  text.delete(0, 2);
+  assert.equal(placeTourStop(f.tours, f.files, f.tourId, lost.id, late), false);
+  assert.equal(placeTourStop(f.tours, f.files, f.tourId, lost.id, null), false);
+  assert.equal(placeTourStop(f.tours, f.files, f.tourId, "missing", captureTourStop(f.files, other, 1)), false);
+});
+
+test("a stop can wait without lines, and is put on some later", () => {
+  const f = fixture();
+  const id = addUnplacedTourStop(f.tours, f.tourId, { title: "Waiting", note: "Still says this" })!;
+  const waiting = listTours(f.tours)[0]!.stops[0]!;
+  assert.equal(waiting.fileId, NO_FILE);
+  assert.equal(resolveTourStop(f.files, waiting), null);
+  const known = addUnplacedTourStop(f.tours, f.tourId, { title: "Known file", fileId: f.fileId })!;
+  assert.equal(resolveTourStop(f.files, listTours(f.tours)[0]!.stops.find((item) => item.id === known)!), null);
+  assert.equal(placeTourStop(f.tours, f.files, f.tourId, id, captureTourStop(f.files, f.fileId, 3)), true);
+  assert.equal(resolveTourStop(f.files, listTours(f.tours)[0]!.stops[0]!)?.startLine, 3);
 });

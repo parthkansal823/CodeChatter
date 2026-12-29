@@ -67,6 +67,15 @@ export const useTourRequests = create<{
   request: (pending) => set({ pending }),
 }));
 
+/** The stop someone is choosing other lines for. Kept here as, on a phone, going to the editor closes the tool. */
+export const usePlacingStop = create<{
+  placing: { roomId: string; tourId: string; stopId: string } | null;
+  place: (stop: { roomId: string; tourId: string; stopId: string } | null) => void;
+}>((set) => ({
+  placing: null,
+  place: (placing) => set({ placing }),
+}));
+
 export function requestAddTourStop(request: AddTourStopRequest) {
   useTourRequests.getState().request(request);
 }

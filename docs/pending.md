@@ -218,7 +218,6 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 - ⬜ In-browser runner (Pyodide and JavaScript with no server), so the free demo site runs code
 - ⬜ Public profile and portfolio
 - ⬜ Code and algorithm visualizer, with AI narration
-- ⬜ Code tours, later: a way to put a stop whose lines are gone back on other lines, import and export of tours, and undo for a deleted stop
 - ⬜ Task board, later: an earlier one of two identical TODOs deleted hands its id to the one left (anchoring a comment to where it is would keep it); a full reload loses a deleted card's Undo
 - ⬜ Mermaid in the Markdown preview: one very slow diagram still holds up the next, as Mermaid's settings are shared, until each draws in its own worker
 - ⬜ VS Code extension: join a room from VS Code

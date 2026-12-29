@@ -12,12 +12,16 @@ import {
   MAX_TOUR_STOPS,
   moveTour,
   moveTourStop,
+  NO_FILE,
   resolveTourStop,
+  restoreTour,
+  restoreTourStop,
+  tourStopPlaces,
   type Tour,
   type TourStop,
 } from "@codechatter/workspace-model";
 import { ArrowDown, ArrowUp, BookMarked, GripVertical, Play, Plus, X } from "lucide-react";
-import { useId, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
@@ -29,13 +33,26 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 
 import { useDocumentVersion, useToursConnection, type ToursConnection } from "./connection";
-import { useToursPlayback } from "./local-store";
+import { usePlacingStop, useToursPlayback } from "./local-store";
+import { PlaceStop } from "./place-stop";
 import { StopEditor, TourEditor } from "./tour-editors";
+import { DownloadTour, ImportTour } from "./tour-files";
+import { offerUndo } from "./undo";
 
 const DRAG_TYPE = "application/x-codechatter-tour-stop";
 const MARKDOWN_PLUGINS = [remarkGfm];
 
-export default function ToursTool() {
+/** The latest value once it has stayed the same for a moment, for work too heavy for every key press. */
+function useSettled<T>(value: T, ms = 400): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+export default function ToursTool({ activeFile }: RoomToolProps) {
   const { room } = useRoom();
   const connection = useToursConnection(room.id);
   return (
@@ -46,7 +63,7 @@ export default function ToursTool() {
     >
       <h1 className="sr-only">Tours</h1>
       {connection?.synced ? (
-        <ToursContent connection={connection} />
+        <ToursContent connection={connection} activeFile={activeFile} />
       ) : (
         <p role="status" className="p-3 text-muted-foreground">
           {connection?.status === "denied"
@@ -58,7 +75,7 @@ export default function ToursTool() {
   );
 }
 
-function ToursContent({ connection }: { connection: ToursConnection }) {
+function ToursContent({ connection, activeFile }: { connection: ToursConnection } & Pick<RoomToolProps, "activeFile">) {
   "use no memo";
   // Explicit document revisions invalidate anchor resolution after text changes.
   const { room, me, doc: filesDoc, can } = useRoom();
@@ -81,6 +98,18 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
     void filesVersion;
     return currentStop ? resolveTourStop(filesDoc, currentStop) : null;
   }, [filesDoc, currentStop, filesVersion]);
+  const settledFiles = useSettled(filesVersion);
+  const places = useMemo(() => {
+    void settledFiles;
+    return tourStopPlaces(filesDoc, tour?.stops ?? []);
+  }, [filesDoc, tour, settledFiles]);
+  const placing = usePlacingStop((state) => state.placing);
+  const choosing = placing?.roomId === room.id && editable ? placing : null;
+  const chooseLines = (tourId: string, stopId: string) => {
+    setSelected(tourId);
+    usePlacingStop.getState().place({ roomId: room.id, tourId, stopId });
+    requestAnimationFrame(() => document.getElementById(`${id}-${stopId}`)?.scrollIntoView({ block: "nearest" }));
+  };
   const play = (item: Tour, stop: TourStop | undefined = item.stops[0]) => {
     if (stop) {
       setSelected(item.id);
@@ -133,16 +162,13 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
           </p>
         )}
         {editable && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="justify-self-start"
-            disabled={tours.length >= MAX_TOURS}
-            onClick={() => setEditingTour("new")}
-          >
-            <Plus />
-            New tour
-          </Button>
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="sm" variant="outline" disabled={tours.length >= MAX_TOURS} onClick={() => setEditingTour("new")}>
+              <Plus />
+              New tour
+            </Button>
+            <ImportTour tours={connection.doc} files={filesDoc} userId={me.user.id} disabled={tours.length >= MAX_TOURS} onImported={setSelected} />
+          </div>
         )}
         {!tours.length && (
           <EmptyState size="panel" as="p" icon={BookMarked} title="No tours yet">
@@ -212,16 +238,23 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
             </p>
             <h2 className="break-words font-medium">{currentStop.title}</h2>
             <p className="break-all text-xs text-muted-foreground">
-              {currentFile?.path ?? "Deleted file"}
+              {currentFile?.path ?? (currentStop.fileId === NO_FILE ? "No lines yet" : "Deleted file")}
               {currentPlace
                 ? `:${currentPlace.startLine}${currentPlace.endLine !== currentPlace.startLine ? `–${currentPlace.endLine}` : ""}`
                 : ""}
             </p>
-            {!currentFile ? (
+            {currentStop.fileId === NO_FILE ? (
+              <p role="status">This stop isn&apos;t on any lines of this room yet.</p>
+            ) : !currentFile ? (
               <p role="status">This file has been deleted. Skip this stop.</p>
             ) : !currentPlace ? (
               <p role="status">These lines no longer exist. Skip this stop.</p>
             ) : null}
+            {editable && !currentPlace && (
+              <Button size="xs" variant="outline" className="justify-self-start" onClick={() => chooseLines(activeTour.id, currentStop.id)}>
+                Put it on other lines
+              </Button>
+            )}
             <div className="min-w-0 break-words [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-sm [&_pre]:bg-muted [&_pre]:p-2 [&_ul]:list-disc [&_ul]:pl-5">
               <Markdown
                 skipHtml
@@ -265,6 +298,7 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
           <section aria-label="Tour stops" className="grid min-w-0 gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-1">
               <h2 className="mr-auto min-w-0 break-words font-medium">{tour.title}</h2>
+              <DownloadTour files={filesDoc} tour={tour} />
               {editable && (
                 <>
                   <Button
@@ -280,7 +314,9 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
                     variant="ghost"
                     aria-label="Delete tour"
                     onClick={() => {
-                      if (editable) deleteTour(connection.doc, tour.id);
+                      if (!editable) return;
+                      const deleted = listTours(connection.doc).find((item) => item.id === tour.id);
+                      if (deleted && deleteTour(connection.doc, tour.id)) offerUndo(room.id, "tour", () => restoreTour(connection.doc, deleted));
                     }}
                   >
                     Delete
@@ -357,8 +393,11 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
                       </Button>
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
-                      {files.find((file) => file.id === stop.fileId)?.path ?? "Deleted file"}
+                      {files.find((file) => file.id === stop.fileId)?.path ?? (stop.fileId === NO_FILE ? "No lines yet" : "Deleted file")}
                     </p>
+                    {stop.fileId !== NO_FILE && places.get(stop.id) === null && files.some((file) => file.id === stop.fileId) && (
+                      <p className="text-xs text-warning">These lines are gone.</p>
+                    )}
                     {editable && (
                       <div className="flex flex-wrap gap-1">
                         <Button
@@ -390,14 +429,26 @@ function ToursContent({ connection }: { connection: ToursConnection }) {
                         <Button
                           size="xs"
                           variant="ghost"
+                          aria-label={`Other lines for stop ${stop.title}`}
+                          aria-expanded={choosing?.stopId === stop.id}
+                          onClick={() => (choosing?.stopId === stop.id ? usePlacingStop.getState().place(null) : chooseLines(tour.id, stop.id))}
+                        >
+                          Other lines
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="ghost"
                           aria-label={`Delete stop ${stop.title}`}
                           onClick={() => {
-                            if (editable) deleteTourStop(connection.doc, tour.id, stop.id);
+                            if (editable && deleteTourStop(connection.doc, tour.id, stop.id)) offerUndo(room.id, "stop", () => restoreTourStop(connection.doc, tour.id, stop));
                           }}
                         >
                           Remove
                         </Button>
                       </div>
+                    )}
+                    {choosing?.tourId === tour.id && choosing.stopId === stop.id && (
+                      <PlaceStop tours={connection.doc} files={filesDoc} tourId={tour.id} stop={stop} activeFile={activeFile} onClose={() => usePlacingStop.getState().place(null)} />
                     )}
                   </div>
                 </li>

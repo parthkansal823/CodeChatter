@@ -16,7 +16,7 @@ import { useRoomFiles } from "@/components/room/editor/room-files";
 import { useRoom } from "@/components/room/room-context";
 
 import { useDocumentVersion, useToursConnection } from "./connection";
-import { useTourRequests, useToursPlayback } from "./local-store";
+import { usePlacingStop, useTourRequests, useToursPlayback } from "./local-store";
 import { AddStopEditor } from "./tour-editors";
 
 export function ToursBridge({ openFile }: { openFile: (fileId: string) => void }) {
@@ -110,6 +110,7 @@ export function ToursBridge({ openFile }: { openFile: (fileId: string) => void }
     () => () => {
       useToursPlayback.getState().stop(room.id);
       if (useTourRequests.getState().pending?.roomId === room.id) useTourRequests.getState().request(null);
+      if (usePlacingStop.getState().placing?.roomId === room.id) usePlacingStop.getState().place(null);
     },
     [room.id],
   );

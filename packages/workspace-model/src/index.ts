@@ -8,6 +8,7 @@ export * from "./comments.js";
 export * from "./tasks.js";
 export * from "./task-scan.js";
 export * from "./tours.js";
+export * from "./tour-file.js";
 
 /**
  * Document names, so the collab server and every client agree. One Yjs

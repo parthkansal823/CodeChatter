@@ -1,5 +1,6 @@
 /** Exercise shared tours through two real editors, local playback and server-enforced viewer access; clean up every fixture. */
 // From apps/web, with the shared dev stack running: node test/code-tours.e2e.mjs
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
@@ -13,6 +14,8 @@ const stamp = Date.now().toString(36);
 const title = `Code tour ${stamp}`;
 const firstStop = `Start ${stamp}`;
 const secondStop = `Finish ${stamp}`;
+const thirdStop = `Elsewhere ${stamp}`;
+const shot = async (page, name) => process.env.SHOT_DIR && (await page.waitForTimeout(600), await page.screenshot({ path: `${process.env.SHOT_DIR}/tours-${name}.png` }));
 const names = [`tour_start_${stamp}.js`, `tour_end_${stamp}.js`];
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(probe, ms = 20_000) {
@@ -215,8 +218,71 @@ try {
   await panel(second.page).getByText("These lines no longer exist. Skip this stop.", { exact: true }).waitFor();
   check("removed source lines are unavailable instead of jumping to other code", true);
 
-  stage = "viewer playback and server write refusal";
+  stage = "a stop put on other lines";
+  const gone = panel(first.page).getByRole("group", { name: `Stop: ${firstStop}`, exact: true });
+  await gone.getByText("These lines are gone.", { exact: true }).waitFor();
+  check("a stop whose lines are gone says so in the list", true);
+  await panel(second.page).getByRole("button", { name: "Put it on other lines", exact: true }).click();
+  const choosing = panel(second.page).getByRole("group", { name: `Other lines for ${firstStop}`, exact: true });
+  check("nothing can be chosen before lines are selected", await choosing.getByRole("button", { name: "Put it on these lines", exact: true }).isDisabled());
   restore(files.doc, fileIds[1]);
+  await selectLine(second.page, names[1], 1, 2);
+  await openTours(second.page);
+  await choosing.getByText(new RegExp(`^Selected: ${names[1].replaceAll(".", "\\.")}:1–2$`)).waitFor();
+  for (const theme of process.env.SHOT_DIR ? ["light", "dark"] : []) {
+    await second.page.emulateMedia({ colorScheme: theme });
+    await shot(second.page, theme);
+  }
+  await choosing.getByRole("button", { name: "Put it on these lines", exact: true }).click();
+  await until(() => resolveTourStop(files.doc, ownedTours()[0].stops[0])?.startLine === 1);
+  const placed = ownedTours()[0].stops[0];
+  check("it goes on the selected lines of another file, with its words and its place in the tour", placed.fileId === fileIds[1] && resolveTourStop(files.doc, placed)?.endLine === 2 && placed.title === firstStop && placed.note.endsWith("Edited live."));
+  await gone.getByText("These lines are gone.", { exact: true }).waitFor({ state: "hidden" });
+  check("and the other person's list says so no more", true);
+
+  stage = "undo for a removed stop and a deleted tour";
+  await gone.getByRole("button", { name: `Delete stop ${firstStop}`, exact: true }).click();
+  await until(() => ownedTours()[0].stops.length === 1);
+  await panel(first.page).getByRole("button", { name: `Delete stop ${secondStop}`, exact: true }).waitFor();
+  // The Undo works with the tool closed.
+  await first.page.getByRole("button", { name: "Undo", exact: true }).click();
+  await until(() => ownedTours()[0].stops.length === 2);
+  check("a removed stop comes back in its place, as it was", JSON.stringify(ownedTours()[0].stops[0]) === JSON.stringify(placed));
+  const before = ownedTours()[0];
+  await panel(first.page).getByRole("button", { name: "Delete tour", exact: true }).click();
+  await until(() => !listTours(tours.doc).some((tour) => tour.id === before.id));
+  await first.page.getByRole("button", { name: "Undo", exact: true }).last().click();
+  await until(() => ownedTours().length === 1);
+  check("a deleted tour comes back with all of its stops", JSON.stringify(ownedTours()[0]) === JSON.stringify(before));
+
+  stage = "a tour as a file";
+  await panel(first.page).getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const [download] = await Promise.all([first.page.waitForEvent("download"), panel(first.page).getByRole("button", { name: "Download tour", exact: true }).click()]);
+  const out = JSON.parse(await readFile(await download.path(), "utf8"));
+  check("a tour downloads as a .tour file with its files and lines", download.suggestedFilename() === `${title}.tour` && out.steps[0].file === names[1] && out.steps[0].selection.start.line === 1 && out.steps[0].line === 2 && out.steps[0].description.endsWith("Edited live."), JSON.stringify(out.steps[0]));
+  out.steps.push({ title: thirdStop, description: "In another project", file: "nowhere/else.js", line: 4 });
+  const chooser = panel(first.page).getByLabel("A .tour file to import", { exact: true });
+  await chooser.setInputFiles({ name: "back.tour", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(out)) });
+  await first.page.getByText(`"${title}" is in, with 3 stops.`, { exact: true }).waitFor();
+  await first.page.getByText(/^1 stop has no lines in this room yet/).waitFor();
+  rememberOwnedTours();
+  const copy = ownedTours().find((tour) => tour.id !== before.id);
+  check("it comes back in on the room's lines, and a step this room has no file for waits without lines", copy?.stops.length === 3 && resolveTourStop(files.doc, copy.stops[0])?.endLine === 2 && resolveTourStop(files.doc, copy.stops[2]) === null);
+  await panel(first.page).getByRole("group", { name: `Stop: ${thirdStop}`, exact: true }).getByText("No lines yet", { exact: true }).waitFor();
+  check("and the list says it has no lines yet", true);
+  await chooser.setInputFiles({ name: "photo.tour", mimeType: "application/json", buffer: Buffer.from("not a tour") });
+  await first.page.getByText("This file isn't a tour: it couldn't be read as JSON.", { exact: true }).waitFor();
+  check("a file that isn't a tour is refused in words", ownedTours().length === 2);
+  if (process.env.SHOT_DIR) {
+    await first.page.setViewportSize({ width: 390, height: 844 });
+    if (!await panel(first.page).isVisible().catch(() => false)) await openApp(first.page, "Tours");
+    await shot(first.page, "phone");
+    await first.page.setViewportSize({ width: 1440, height: 900 });
+  }
+  deleteTour(tours.doc, copy.id);
+  await until(() => ownedTours().length === 1);
+
+  stage = "viewer playback and server write refusal";
   roleChanged = true;
   await setRole("viewer");
   await second.context.close(); second = null;
@@ -229,7 +295,8 @@ try {
   await panel(viewer.page).getByText("Stop 1 of 2", { exact: true }).waitFor();
   await panel(viewer.page).getByRole("button", { name: "Next", exact: true }).click();
   await landed(viewer.page, names[1], 3);
-  check("a viewer can play without mutation controls", await panel(viewer.page).getByRole("button", { name: /^New tour$|^Edit |^Delete |^Move |^Add stop/ }).count() === 0);
+  check("a viewer can play without mutation controls", await panel(viewer.page).getByRole("button", { name: /^New tour$|^Import$|^Edit |^Delete |^Move |^Other lines|^Put it on|^Add stop/ }).count() === 0);
+  check("and take a tour out as a file", await panel(viewer.page).getByRole("button", { name: "Download tour", exact: true }).isEnabled());
   stage = "verify viewer write refusal";
   attacker = await connect(viewer.context, "tours"); live.push(attacker);
   const probeId = addTour(attacker.doc, { title: `Probe ${stamp}`, createdBy: secondId });

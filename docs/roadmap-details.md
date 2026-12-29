@@ -1731,7 +1731,11 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - **Where:** `packages/workspace-model/src/tours.ts`; web `components/room/tools/tours/` and `editor/tour-marks.ts` (the action and the marked lines), wired in `wire-editor.ts` and `overlays.tsx`.
 - **Tests:** `packages/workspace-model/src/tours.test.ts` (with the package's 68), browser `apps/web/test/code-tours.e2e.mjs` 20/20 (two people, a stop following its lines, a deleted file, removed lines, a viewer refused by collab, cleaned up even on failure). Run here: 68/68, then 20/20. One run failed to give test2 back their editor role while the dev API was restarting (another change was being written); it was put back by hand, and the next run passed.
 - **Looked at in a browser** (2026-11-19, light and dark: the add-stop dialog, the panel, a tour playing). **Fixed then:** the stop's lines were painted solid orange, with orange code on them hard to read, as Monaco takes a decoration's class apart at "/" and `bg-brand/15` became `bg-brand`; they're now classes of their own (`cc-tour-line`, `cc-tour-gutter` in `app/globals.css`), a light tint with a line beside it. `code-tours.e2e.mjs` 20/20 after.
-- **Left** (pending.md): putting a stop whose lines are gone on other lines, import and export, undo for a deleted stop.
+- **Finished** (2026-12-29):
+  - **Undo** for a removed stop and a deleted tour, for eight seconds, also with the tool closed. It puts back the same stop, in its place and on its lines, and never over one that's there. It first asks the server whether the person may still edit.
+  - **Other lines:** a stop whose lines were deleted says "These lines are gone"; select others, in any file, and press **Put it on these lines**. Nothing guesses where lost lines went.
+  - **Download and Import** as `.tour` files, the format of VS Code's CodeTour extension (at most 5 MB and 500 steps). A step this room has no file or lines for comes in with its words, marked "No lines yet".
+  - **Where:** `packages/workspace-model/src/tour-file.ts`, and `undo.ts`, `place-stop.tsx` and `tour-files.tsx` in `tools/tours`. **Tests:** `tours.test.ts` and `tour-file.test.ts` (26), `apps/web/test/code-tours.e2e.mjs` (31).
 
 ### The task board ✅ (checked 2026-11-08)
 
