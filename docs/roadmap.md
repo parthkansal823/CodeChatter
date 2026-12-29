@@ -15,10 +15,12 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- Phone apps in a room, the first item below, one piece at a time. Kotlin and React Native apps are built there and put on a phone. Flutter is next.
+- **Flutter apps in a room.** Kotlin and React Native apps are already built there and put on a phone.
+- **A check of the whole code** for mistakes and ways round the rules, by hand and with every tool the project has. Each one found is fixed, with a test that failed before.
+- **Small pieces from [pending.md](pending.md),** one after another: a page for the server's own log comes first.
 
 **Next, in this order**
-1. **Phone apps in a room:** Flutter, then an emulator beside the code on servers that can run one.
+1. **Phone apps in a room:** after Flutter, an emulator beside the code on servers that can run one.
 2. The other improvements in [pending.md](pending.md), one at a time.
 3. At the very end, a video explaining every feature (step 12).
 
@@ -97,7 +99,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 |---|---|---|
 | 1 · Foundations and live editor | ✅ | |
 | 2 · Sandbox: run, terminal, preview | ✅ | |
-| 3 · A full IDE | 🟡 | Extensions from Open VSX, more for Kubernetes |
+| 3 · A full IDE | 🟡 | Flutter apps, extensions from Open VSX, more for Kubernetes |
 | 4 · AI copilot and agent | 🟡 | The agent's own typeface; a model for searching in an organisation's own AI account |
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
@@ -154,7 +156,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ **Every language** (§14 B): 26 languages in the full image, 20 more fetched the first time a room needs them, any other by a command of the room's own; frameworks recognised from their files
 - ✅ **Room network** and **Docker housekeeping**: isolation, package installs, cleanup
 - ✅ **One-click databases** (§14 D): Postgres, MySQL, MariaDB, MongoDB, Redis; SQLite and DuckDB files; rows to sort, filter, follow and edit, a query editor that knows the tables, queries from the AI, a diagram
-- 🟡 **Frameworks** (§14 C): `room.json`, the Dev server tab, 20+ templates that start in one click, warmed caches
+- 🟡 **Frameworks** (§14 C): `room.json`, the Dev server tab, over 30 templates, those of 20 web frameworks starting in one click, warmed caches
+- 🟡 **Phone apps:** Kotlin and React Native apps built in the room, once its owner has accepted Google's licence for the Android SDK, and put on a phone by scanning a code. Flutter is being added; an emulator ⬜
 - 🟡 **Kubernetes** (§14 F): the playground, the panel, a Kubernetes-aware editor, the Helm chart, a Kubernetes runner driver and a free demo
 - ✅ **GitHub** (§14 E): sign in, import, source control, pull requests, webhooks, export
 - ✅ **A tidier room** (§1): the apps under one Apps list, pinned ones in the bar, and a shorter title bar
@@ -254,7 +257,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Load test: 500 live connections, p95 under 150 ms, across several processes
 - 🟡 Operations: Prometheus metrics, Grafana, nightly backups, and alerts that reach someone ✅; traces ⬜
 - ✅ GitHub Actions CI: lint, types, tests, image builds, vulnerability scan (green on GitHub)
-- 🟡 End-to-end tests in CI: green on GitHub when last read (2026-11-06, 39 suites). Many more have been added since, and that run hasn't been read yet
+- 🟡 End-to-end tests in CI: over 200 suites, on three machines side by side, with the security checks and rooms on gVisor beside them. Each run is read after a push, and what it finds is fixed before anything else is called done
 - ✅ Testing and security checks: made-up inputs, API fuzzing, scans of code, packages and every commit, attacks on the running app, load with the data counted, and mutation tests ([how to run them](testing.md))
 - ✅ Browser security: a nonce-based security policy, previews in a sandboxed frame, access that really ends when a room goes private or is deleted
 - ✅ Accessibility: no axe violations across the app; Lighthouse 90+ on the marketing page

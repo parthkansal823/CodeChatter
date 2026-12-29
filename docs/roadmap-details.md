@@ -187,7 +187,7 @@ One private Docker container per room (ADR 0003). It has no network, no secrets,
   - this room's sandbox looks everywhere it can read for that file and finds nothing; the jail leaves it `/workspace` and `/tmp` only
   - its sandbox mounts only its own storage: its two volumes (Docker), or its own namespace's claims (Kubernetes)
 
-## 3. Recruiter kit ⬜
+## 3. Recruiter kit 🟡
 
 - ✅ **"Try the demo" button** (landing page and sign-in):
   - one click makes a guest account and opens a guided-tour room with runnable examples and pre-filled tests; no sign-up, no email
@@ -255,7 +255,7 @@ Tests:
 - ✅ **Explain this error:**
   - a failed Run shows **Explain error** and **Fix**
   - either one opens the AI with the question already asked
-- ⬜ **AI diagram:** a Mermaid flowchart generated from code or a description.
+- ✅ **AI diagram:** a Mermaid diagram drawn from code or a description (`components/room/ai-diagram`, `apps/web/test/ai-diagram.e2e.mjs`).
 
 **AI coding agent:**
 - ✅ It plans, then proposes steps: read, edit or create files, Run a file, run its tests. Each step waits for **approve** or **skip**, and edits show a review first.
@@ -293,7 +293,7 @@ Tests:
   - ✅ token counts and a per-person limit (`AI_RATE_LIMIT` per 10 minutes, shared through Valkey)
   - ✅ a monthly budget per organisation (under Enterprise, Usage)
 
-## 5. Collaboration tools ⬜
+## 5. Collaboration tools ✅
 
 - ✅ **Whiteboard:** the **Whiteboard** tool. It is built on the same canvas engine as Design, not Excalidraw, so there is no licence and it shares one codebase.
   - sticky notes, pen, shapes, arrows, text and images, live for everyone
@@ -327,7 +327,7 @@ Tests:
   - The focus timer (`focus-timer.ts`) is shared: a focus stretch (15, 25, 45 or 50 minutes), then a break (5, 10 or 15), and around again. Anyone who can chat can start, pause, skip or reset it, and everyone sees who started it. When a stretch ends, the first browser to notice moves it on, only once, and everyone gets a message.
 
   Tests: timer 5/5, collab `notes-access.e2e.mjs` 4/4 (someone else's private notes are refused), browser `notes.e2e.mjs` 10/10 (two people).
-- 🟡 **Video and voice:** LiveKit (SFU with TURN), a dock and picture-in-picture, screen share.
+- ✅ **Video and voice:** LiveKit (SFU with TURN), a dock and picture-in-picture, screen share.
   - ✅ **Calls in development** (`components/room/call/`, `apps/api/src/calls/`).
     - **Server:** the dev stack runs LiveKit 1.13.11 (`infra/livekit/livekit.dev.yaml`). Signalling goes through Caddy at `/livekit`; media goes straight to one muxed UDP port (7882), with TCP 7881 as a fallback.
     - **Tokens:** `POST /api/rooms/:id/call` signs a 6-hour LiveKit token for anyone who can chat in the room. It's an HS256 JWT made with Node's crypto, no LiveKit server package; LiveKit validates it and rejects a forged one. In development it falls back to the dev key; production needs `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
@@ -486,8 +486,7 @@ Tests:
     - `source-control` 19/19 and `history` 14/14 still pass.
   - ⬜ **Next:**
     - push and pull to a remote (the sandbox has no network to GitHub; it could go through the API, as today's GitHub commits do);
-    - merges and conflicts in the panel;
-    - repositories in subfolders.
+    - merges and conflicts in the panel.
 - ✅ **Secret scanning** before a push (`apps/api/src/github/secret-scan.ts`). A commit, a publish or a gist with a key or password in it is refused with each finding: the file and line, what kind (AWS, GitHub, GitLab, Slack, Stripe, Google, OpenAI, Anthropic, npm and SendGrid keys, private keys, a password in a database URL, a secret in an `.env` file, a hard-coded secret). The preview shows only the key's ends. Source control and the gist dialog list the findings, and each one opens its file at that line. "Commit anyway" (or Publish, or Make it) sends it, and the audit log records where and what kind, never the secret. Placeholders, names, words, documentation values (`EXAMPLE`, `abcdefg…`), local database URLs and a line marked `gitleaks:allow` are let through; the repository's 692 files and every template scan clean. Tests: unit 11/11, the API's source-control e2e 55/55 (refused commit and publish, a gist sent anyway), browser `secret-scan.e2e.mjs` 8/8.
 
 ## 7. Interview mode ✅
@@ -538,7 +537,7 @@ Found by those tests and fixed:
 
 What's left is in `docs/pending.md` under step 11.
 
-## 8. Teams and admin ⬜
+## 8. Teams and admin ✅
 
 - ✅ **Managing a room's people** (`apps/api/src/rooms/room-people.service.ts`, `room-people.controller.ts`; web `components/room/people/`, `share-menu.tsx`):
   - **Approving:** a room set to ask first used to strand people, as nothing could approve them. The owner sees who's waiting on the title bar's avatars and in People, with their email (names can be anything), chooses a role, and approves or declines. The waiting page opens the room by itself.
@@ -635,12 +634,11 @@ What's left is in `docs/pending.md` under step 11.
     - unit `audit-csv.test.ts`;
     - API e2e `audit.e2e.mjs` 38/38: access, every filter, paging, the CSV, and 13 invalid queries;
     - the page checked in a browser, light and dark and at phone width, where the table scrolls inside its frame.
-- ⬜ **Usage dashboard:** runs, AI tokens, sandbox minutes, with quotas.
-- ⬜ **Instance admin:** users, rooms, health.
+- ✅ **Usage dashboard:** done, and written up under Enterprise in §11 ("Usage and the AI's budget"). Instance admin is above.
 
-## 9. Automations and platform ⬜
+## 9. Automations and platform 🟡
 
-- ⬜ **Workflow builder** (n8n-style canvas):
+- 🟡 **Workflow builder** (n8n-style canvas). This was the plan; it's built as **Automations**, written up part by part from "Automations, part one" on. What's left is in [pending.md](pending.md):
   - triggers: file saved, run finished, chat message, schedule, webhook, GitHub push
   - actions: run tests, AI agent, post to chat, email, Slack/Discord, HTTP request, checkpoint, GitHub PR
   - logic: conditions and delays
@@ -672,8 +670,8 @@ What's left is in `docs/pending.md` under step 11.
     - unit tests for the signature and the service;
     - `apps/api/test/webhooks-out.e2e.mjs` 48/48, with its own API on :4013 and its own receiver, and `apps/api/test/audit.e2e.mjs` 42/42;
     - the page checked in a browser.
-- ⬜ **Public API** with personal access tokens, and a `cc` CLI that syncs a folder with a room.
-- ⬜ **CodeChatter MCP server:** Claude Code, Claude Desktop and Cursor can open rooms, read and edit files, and run code.
+- ✅ **Public API** with personal access tokens, and a `cc` CLI that syncs a folder with a room ([how to use them](api.md)).
+- 🟡 **CodeChatter MCP server:** Claude Code, Nod and other MCP clients work in rooms with a token: read and edit files, and run code ([how](nod.md)). Signing in through the browser is left.
 - ✅ **Dependency alerts (OSV)**: the **Dependencies** side tool.
   - **Reading:** it reads the room's manifests in the browser (`parseManifests` in contracts):
     - npm: `package-lock.json`, `pnpm-lock.yaml`, `package.json`;
@@ -705,9 +703,9 @@ What's left is in `docs/pending.md` under step 11.
   - **Next:**
     - nothing yet shows that the tab row scrolls (a fade at the edge);
     - no per-person rate limit on checks (the cache does most of the work).
-- ⬜ **`devcontainer.json` support.**
+- ✅ **`devcontainer.json` support:** the Dev server's form is filled from it ([how](room-config.md#a-project-with-a-devcontainerjson)).
 
-## 10. Hardening and launch ⬜
+## 10. Hardening and launch 🟡
 
 - ✅ **Browser security** (`docs/adr/0010-content-security-policy.md`):
   - **Security policy:** every page has a nonce for that response (`lib/csp.ts`, `proxy.ts`). Injected scripts, handlers and `javascript:` links don't run, and production has no `eval`.
@@ -811,8 +809,8 @@ What's left is in `docs/pending.md` under step 11.
   - **Results on the dev stack (2026-11-05):**
     - In one process it fails at p95 228 ms, but that process's own lag is 70 ms, so it's measuring the client.
     - The same 500 connections split over five processes **pass**: p95 132–134 ms, all 538,227 updates delivered, no connections failed. The doc now shows how to split it.
-- ⬜ **Accessibility:** an axe audit with zero violations. Lighthouse score of 90+ on marketing pages.
-- 🟡 **GitHub Actions CI:** lint, types, tests, e2e, image build, vulnerability scan: `.github/workflows/ci.yml`, `sandbox-full.yml` (a manual build of the full sandbox image), `docs/ci.md` and `.trivyignore`. Checked here before the first push:
+- ✅ **Accessibility:** an axe audit with zero violations (`apps/web/test/a11y.e2e.mjs`). Lighthouse score of 90+ on marketing pages.
+- ✅ **GitHub Actions CI:** lint, types, tests, e2e, image build, vulnerability scan: `.github/workflows/ci.yml`, `sandbox-full.yml` (a manual build of the full sandbox image), `docs/ci.md` and `.trivyignore`. Checked here before the first push:
   - every action version it names exists;
   - `pnpm lint`, `pnpm typecheck` (15 tasks) and `pnpm test` (sandbox-agent 14, workspace-model 27, contracts 93, runner 57, auth 6, API 426) pass, as do the web's 200 and collab's 5 `node:test` tests;
   - all 7 migrations apply to an empty Postgres 18, and a second run changes nothing.
@@ -937,7 +935,7 @@ What's left is in `docs/pending.md` under step 11.
   - **Not used:** PIT and jqwik are for Java, which the project doesn't have.
   - **In CI:** scans in the `security` job; a fifth end-to-end machine for the running app; mutation tests on Sundays (`mutation.yml`).
 
-## 11. Advanced features ⬜
+## 11. Advanced features 🟡
 
 ### The lakehouse ✅
 
@@ -1071,7 +1069,16 @@ The owner's idea of 2026-11-06: what Jenkins does, in a room. Our own rather tha
 
 **What:** the owner's "n8n jaisa" automations, with nothing paid. A flow is a file in the room (`automations/<name>.flow.json`, in Activepieces' own format), drawn as a chart of boxes and arrows. Running it runs Activepieces' real engine and pieces (MIT) inside the room's sandbox, and the chart lights up step by step: what ran, which branch was taken, what failed, and what each step took in and gave out.
 
-**Why it's built this way** (the long version is in `docs/pending.md`): n8n's licence allows only internal, personal or non-commercial use; Activepieces' builder embed is enterprise-only, and its free server refuses a second project, so rooms couldn't be kept apart. Its engine runs alone, though, with a small host of ours standing in for its server. Each room's runs stay in that room's sandbox, inside the jail, with no network.
+**Why it's built this way.** Four ways were tried (2026-11-07), as the owner doesn't want anything paid:
+- **n8n itself:** its licence only lets it be given to others free of charge for non-commercial purposes, and its `.ee` files need a paid one. Its features are the checklist. Nothing of it is copied, except that its permissively licensed packages may be used: `@n8n/tournament` (Apache-2.0), `@n8n/codemirror-lang`, `-html` and `-sql` (MIT), `@n8n/json-schema-to-zod` (ISC) and `@n8n/rules-engine` (MIT).
+- **Activepieces' builder, embedded:** enterprise only, "From $36k a year".
+- **Its free edition as one service for every room:** it works, at 1.4 GB, but refuses a second team project (402), so a flow in one room could reach another's credentials.
+- **Its engine and pieces in each room's sandbox** (MIT): a webhook's payload, code steps, a router, a loop, the real HTTP piece and a failing step that carries on, in 1.3 seconds and 176 MB, inside the jail with no network and no Activepieces server. This is the one.
+
+**How the engine is run:** a small host of ours stands in for Activepieces' server.
+- It's a socket.io server on `/worker/ws` that checks `auth.connectionToken`, and forks the engine with `AP_SANDBOX_WS_PORT`, `AP_SANDBOX_WS_TOKEN`, `SANDBOX_ID`, `AP_EXECUTION_MODE=UNSANDBOXED` (the room's jail is the sandbox), `AP_BASE_CODE_DIRECTORY` and `AP_CUSTOM_PIECES_PATHS`.
+- It emits `rpc` with `{method: "executeOperation", payload: {operationType: "EXECUTE_FLOW", operation}}`, and serves on loopback `PUT /v1/files/:id` (zstd, answered with `x-ap-file-read-url`), `POST /v1/engine/run-logs` and `run-progress`, `/v1/store-entries` and `/v1/worker/app-connections/:name`. What the steps gave comes back through the file.
+- Pieces are in `pieces/<name>-<version>/node_modules/<name>`. A code step is `codes/<flowVersionId>/<step>/index.js`, a module exporting `code`. Expressions read `{{step_1.output.x}}` and `{{trigger.output.body.x}}` in schema version 27.
 
 **What it does:**
 - **The chart** is the shared flowchart (`components/flowchart`): triggers, code, pieces, routers with their branches and loops with what's inside, each box with its kind and, after a run, how it went and how many times. Selecting a box shows its fields, made from what its piece says it needs, with dropdowns for its choices, and what it took in and gave out on the run being looked at.
@@ -2324,7 +2331,7 @@ You chose 21 of the 39: 18 from the list (11 of the 12 ★), the visualizer (#37
 
 The rest of this list stays available for later.
 
-## 13. Workspace suite: Notion, Obsidian, Postman, Figma and Slack, built in ⬜
+## 13. Workspace suite: Notion, Obsidian, Postman, Figma and Slack, built in 🟡
 
 Everything a team uses around its code, inside the same rooms, with the same live collaboration (Yjs), permissions, search and AI. Each part is built here, not embedded. Every part links to the others: mention a doc in chat, embed an API request in a doc, attach a design frame to a task.
 
@@ -2414,14 +2421,15 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
   - ✅ methods, parameters, headers
   - ✅ bodies: none, JSON, form, text, GraphQL
   - ✅ auth: Bearer, Basic, API key (in a header or the query)
-  - ⬜ multipart, OAuth 2.0
+  - ✅ multipart forms with files (2026-12-27)
+  - ⬜ OAuth 2.0
 - ✅ **Environments and variables** (`{{baseUrl}}`). A secret's value stays on your device and is never saved in the room.
 - ✅ **Two ways to send**, with time and size:
   - **from the sandbox:** `http://localhost:<port>` reaches the server running in the room
   - **through the server:** for public APIs; private and internal addresses are blocked (DNS pinned, redirects not followed)
 - 🟡 **Response viewer:**
   - ✅ pretty JSON with search, raw, headers, HTML preview, copy and download
-  - ⬜ a cookies tab
+  - ✅ cookies: a jar on each person's device (below)
 - ✅ **Tests:**
   - checks: body contains, header exists, JSON value equals or exists
   - a collection runner, and history
@@ -2552,7 +2560,7 @@ The **Diagrams** tool is the real draw.io editor (open source, Apache 2.0), embe
 - ⬜ **Channels:** organisation-wide public and private channels next to room chat, plus direct messages and group DMs.
 - ⬜ **Conversations:** threads, reactions, @mentions (person, @here, @channel), pinned messages and saved items.
 - ⬜ **Rich messages:** code snippets with Run, file sharing, link previews, message formatting, message edit and delete.
-- ⬜ **Unread tracking** per channel, notification preferences, and a mentions inbox.
+- 🟡 **Unread tracking:** the room chat's ✅, with mentions in the bell's inbox ✅; per channel ⬜.
 - ⬜ **Huddles:** one-click audio with screen share (LiveKit).
 - ⬜ **Slash commands and bots:** `/run`, `/ai`, `/poll`, `/remind`, plus incoming webhooks and bot users for integrations.
 - 🟡 **Presence and status:** each person's status, with a message and an end ✅ (2026-12-28); "Do not disturb" on a schedule remains.
@@ -2562,7 +2570,7 @@ The **Diagrams** tool is the real draw.io editor (open source, Apache 2.0), embe
 
 - ⬜ **One command bar (Ctrl+K)** searches and jumps to anything: files, docs, notes, requests, designs, channels, people.
 - ⬜ **One permissions model:** room and organisation roles apply to every tool.
-- ⬜ **AI everywhere:** summarise a channel or doc, draft a spec, generate requests from code, turn a design frame into a component.
+- ⬜ **AI everywhere:** summarise a channel or doc, draft a spec, generate requests from code. Turning a design frame into a component is done (2026-12-28).
 
 **Where it fits:** after the AI phase, in this order:
 1. Docs and knowledge base (they share one editor)

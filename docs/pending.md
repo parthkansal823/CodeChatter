@@ -10,14 +10,16 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2026-12-29)
 
-- Phone apps in a room (item 1 below): Flutter is next.
+- **Flutter apps in a room** (item 1 below).
+- **A check of the whole code, by hand and with every tool we have,** for mistakes and ways round the rules. Each one found is fixed with a test that failed before.
+- **Small pieces from this page:** the instance admin's log page first, then Do not disturb on a schedule, addresses of your own for published pages, and others marked 🟡 as they start.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
 ## Up next, in order
 
 1. **Phone apps in a room** (the owner's request, 2026-12-28). A room builds Kotlin and React Native apps for Android, from a template or a repository, once its owner has accepted the Android SDK's licence. What's left:
-   - ⬜ **Flutter:** the web version in the room's preview, and the APK as for the others. Its packages come from `pub.dev`, which rooms can't reach yet;
+   - 🟡 **Flutter:** the web version in the room's preview, changing as you type, and the app for Android as for the others. It's the whole SDK, fetched once per room, and its packages come from `pub.dev`;
    - ⬜ **React Native, later:** its libraries kept ready on the server as the Android template's are (a first build is most of twenty minutes), and the app reloading on a phone while someone types, which needs a way from the phone into the room;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
 2. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
@@ -29,7 +31,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - **Keep a copy of `DATA_KEY`** from `.env` in a password manager. It was made on 27 December, and this computer's database is encrypted with it: without it, the rooms, chat, interviews, files and saved keys there can't be read.
 - **Put the new Google secret in `.env`** (`GOOGLE_CLIENT_SECRET`): it still has the one v1 used, so signing in with Google stops working here once Google drops the old one. Restart the API afterwards.
 - **The AI's model:** `.env` says `AI_MODEL=gemma4:e4b`, which this computer's Ollama doesn't have, so the AI panel would answer "model not found". Either `ollama pull gemma4:e4b`, or put one it has in `.env` (`gemma4:12b`, say).
-- **Untrack the last Codex files:** `git rm -r --cached .codex apps/web/AGENTS.md`, then commit. They stay on your disk.
 - **Before deploying:**
   - make a `DATA_KEY` for the server, and keep a copy somewhere else (`docs/deploy.md`, "The data key");
   - add the Google OAuth callback (`http://localhost:8080/api/auth/callback/google`);
@@ -42,7 +43,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ One Java language server shared by the room's editors, to save memory
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
 - ⬜ Languages conda-forge doesn't have, so only a room's own command runs them: Scala 3, Swift, Odin, V, Haxe
-- ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known
 - ⬜ Databases: ClickHouse, OpenSearch, Neo4j; loading a Redis snapshot back; a table made or changed with a form instead of SQL
 - ⬜ Templates: Rails, ASP.NET Core (both run already, in a room with their files); warm Go's and Cargo's caches too
 - ⬜ Kubernetes:
@@ -131,46 +131,28 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ Dependencies:
   - a per-person rate limit;
   - a fade that shows the side tabs scroll.
-- 🟡 **Automations on Activepieces' real engine** (the owner's decision, 2026-11-07, with Pipelines). Part one is done (roadmap-details, "Automations, part one"): the engine and 44 pieces in the sandbox, flows as files, the tool and its chart, 179 examples. Part two, most of n8n's editor, too ("Automations, part two"). What's left is below, from step 4, and the n8n list after it.
-  - **What was tried, and why it's built this way:**
-    - **n8n:** its licence only lets it be given to others free of charge for non-commercial purposes. Its features are the checklist; nothing of it is copied.
-    - **Activepieces' builder embedded:** enterprise only, "From $36k a year". The owner doesn't want anything paid.
-    - **Its free edition as one service:** works, at 1.4 GB, but it refuses a second team project (402, "Maximum limit of 1 team project(s)"), so every room would share one project, and a flow in one room could reach another's credentials. Not acceptable.
-    - **Its engine and pieces, in each room's sandbox:** tried for real on 2026-11-07 and it works. `dist/packages/engine/main.js` from image `activepieces/activepieces:0.92.3-hotfix.2` (MIT, 633 KB), driven by a small host of ours, ran a webhook payload, code steps, a router, a loop and the real HTTP piece, with a failing step continuing, in 1.3 seconds and 176 MB, inside the jail with no network, with no Activepieces server.
-  - **How the host works** (the spike is the reference): a socket.io server on `/worker/ws`, checking `auth.connectionToken`; it forks the engine with `AP_SANDBOX_WS_PORT`, `AP_SANDBOX_WS_TOKEN`, `SANDBOX_ID`, `AP_EXECUTION_MODE=UNSANDBOXED` (the room's jail is the sandbox), `AP_BASE_CODE_DIRECTORY`, `AP_CUSTOM_PIECES_PATHS`; it emits `rpc` with `{method: "executeOperation", payload: {operationType: "EXECUTE_FLOW", operation}}`, and serves on loopback `PUT /v1/files/:id` (zstd; replies with `x-ap-file-read-url`), `POST /v1/engine/run-logs`, `POST /v1/engine/run-progress`, `/v1/store-entries`, `/v1/worker/app-connections/:name`. The run's step data comes back through the file. Pieces go in `pieces/<name>-<version>/node_modules/<name>`. Code steps are `codes/<flowVersionId>/<step>/index.js`, a module exporting `code`. Expressions read `{{step_1.output.x}}` and `{{trigger.output.body.x}}` in schema version 27.
-  - **To build, in order:**
-    1. ✅ The engine, a host, and pieces for coding (GitHub, GitLab, Slack, Discord, HTTP and so on), pinned from a lockfile, in the sandbox images.
-    2. ✅ Flows as files in the room, in Activepieces' own format, so they're edited together, versioned, and can leave.
-    3. ✅ The Automations tool: n8n-like flowchart (`components/flowchart`), steps edited from each piece's own description of its fields, a test run, and each run's history with the data at every step lit up on the chart.
-    4. Triggers: by hand, a webhook URL, a schedule, room events (a push, a failed test), and pieces' polling triggers. Retries and error handling come from the engine.
-    5. ✅ Secrets for a room (roadmap-details, "Automations, part fourteen"): sealed with the room, given to a run from the API, never shown again.
-    6. ✅ The internet (roadmap-details, "Automations, part sixteen"): the services and hosts a room's owner turns on, through the room's own proxy. **Left:** rate limits on what goes out, and a look at the proxy's log from the tool (which hosts were reached, and when). It was: Found so far (2026-11-18, in a throwaway sandbox with a stand-in proxy): Node's fetch goes through `HTTPS_PROXY` with a proper CONNECT tunnel only with `NODE_USE_ENV_PROXY=1`, and ignores it without; pieces are bundled, the HTTP piece with undici's `EnvHttpProxyAgent` (it reads `HTTP_PROXY` and `NO_PROXY`), and with the real engine (a flow's HTTP step, in a throwaway sandbox): without `NODE_USE_ENV_PROXY` a piece looks the host up itself and fails (`EAI_AGAIN`); with it, everything goes to the proxy, the engine's own loopback calls to its worker too, which breaks the run; with it and `NO_PROXY=127.0.0.1,localhost` (and the room's own service names), the step sends `CONNECT api.github.com:443` to the proxy, as wanted. The plan: the owner chooses services (each piece's hosts), kept as the room's allowlist rather than for an hour, and the room's egress proxy (today's, for package registries) opens CONNECT tunnels to those hosts only.
-    7. ✅ CodeChatter's own steps (roadmap-details, "Automations, part thirteen"): Run a command in the sandbox, Ask the room's AI, Post to the room's chat. **Left:** an @mention in a post notifying whoever it names.
-    8. ✅ **100-200 example automations for coding**, written here, as collections found online don't show terms that allow copying them: reviewing a pull request with the AI, release notes from commits, triaging issues, running tests on a push, explaining a failed run, dependency alerts, stale branches and so on. A gallery in the tool. **Each is checked to load in the engine; each is run for real only where the service is available to try it on, and the gallery says which.**
-  - **Every n8n feature, or better** (the owner's request, 2026-11-07: "n8n ke saare features", our own UI). This list comes from n8n's own source, read for what it does. Its code isn't copied: its licence allows only internal, personal or non-commercial use, its `.ee` files need a paid licence, and either limit would land on CodeChatter. Only its permissively licensed packages may be used directly: `@n8n/tournament` (expressions, Apache-2.0), `@n8n/codemirror-lang`, `-html`, `-sql` (MIT), `@n8n/json-schema-to-zod` (ISC), `@n8n/rules-engine` (MIT). In order:
-    1. 🟡 **The editor.** Done (roadmap-details, "Automations, part two"): a + on arrows and wherever nothing comes next, branch names on the chart, the right-click menu and keys (copy, cut, paste, duplicate, turn off, rename, add, remove, the arrows between boxes, Ctrl+Enter), undo and redo, a note on any step, replacing a step and changing the trigger, searching every action, Table, JSON and Schema views with Use to put data in a field and what an expression comes to, and routers with and, or, every test the engine has, more branches, and running each that matches. Expressions offered as they're typed (2026-11-18). Notes placed freely on the chart (part twenty-one), several steps chosen at once (part twenty-two), and the command bar, as the room's command palette (part twenty-three). **Left:** groups placed freely on the chart.
-    2. ✅ **Trying things.** Done (roadmap-details, "Automations, part three" and "part eighteen"): one step on its own, pinning a step's output (used by hand only, as n8n's) and the trigger's, carrying a failed run on from where it stopped, sending what an earlier run was sent, and running from a chosen step on.
-    3. 🟡 **Built-in steps.** Done (roadmap-details, "Automations, part four"): Edit Fields, Filter, Sort, Limit, Aggregate, Summarize, Remove Duplicates, Split Out, Rename Keys, Merge (one after the other, matched, side by side, every pairing), Compare Datasets, and Stop and Error. Execute Command is Run a command (part thirteen). Files (part seventeen): Read files and Write a file in the room, and Activepieces' File Helper, CSV and XML for Convert to File, Extract from File and Compression, now that files reach the next step. Execution Data is Save run data (part twenty). iCalendar (part thirty-two). Data tables (part thirty-three). **Left:** Edit Image (it needs an image library in the sandbox, so a package added to the image: ask the owner first). Crypto, Date, HTML, Markdown, XML, HTTP and RSS come from Activepieces' pieces.
-    4. 🟡 **Starting by itself.** Done (roadmap-details, "Automations, part five"): turning a flow on and off, and webhooks: a live address and a test one, any method, JSON, forms and text, answering at once or when the flow finishes, a new address, and a moved flow still found; schedules (part six); room events (part seven); an error flow (part eight); sub-flows (part nine); webhooks checking who calls (part ten); and waiting, for a time or a call, with approvals (part eleven). Room events from what people do (part twelve): a Run or tests failing or finishing, commits in the sandbox's git, and chat messages and commands. Pieces' polling triggers (part fifteen). **Left:** Wait for a form (with forms); forms and a chat trigger with public pages; services calling in (pieces' webhook triggers), which needs the room reachable from the internet.
-    5. 🟡 **Connections.** Done (part fourteen): room secrets, sealed, with each piece's kinds of sign-in (a secret, a user and password, the piece's own fields), tested on save by the piece's own check, owners only. The internet for the services the owner turns on (part sixteen). Variables (part nineteen). **Left:** OAuth2 (10 of the 44 pieces sign in with it); allowed domains per secret.
-    6. 🟡 **Runs and settings.** Done (part twenty): every flow's runs in one list with filters, and custom data (Save run data); (part twenty-four) each flow's timeout and time saved, and the Insights page (runs, failures, failure rate, time saved, average time, by flow and by day); (part twenty-five) each flow's timezone, and which runs its trigger started are kept; (part twenty-six) notes on a run: good or bad, tags and a note, narrowing Every run; (part twenty-seven) which flows may call a flow; (part twenty-eight) tags on flows, narrowing the list; (part twenty-nine) a flow's versions from History, compared step by step and on the chart, and restored; (part thirty) flows' tags narrowing Every run and Insights; (part thirty-one) how many runs each flow keeps. The error flow is part eight's. **Left:** redaction (hiding what a run's steps got and gave), and for how long runs are kept (each flow keeps its own number now); favourites (each person's own).
-    7. 🟡 **AI.** Done (part thirty-four): Information Extractor, Text Classifier, Sentiment Analysis and Summarize, on the server's task model (`AI_TASK_MODEL`); and the AI agent, with flows, data tables, files and sums as its tools, a window of memory and an answer in a set shape (roadmap-details, "More for AI projects"). **Left:** chains (Q&A, AI Transform); more tools for the agent (a table searched by meaning, an MCP client; code and HTTP are a flow used as a tool); pointing out text written to steer it, as the AI panel does; memory in Postgres or Redis; vector stores, embeddings, document loaders, splitters and retrievers; a flow as an MCP server; guardrails; evaluations with test cases. All able to use the room's AI through the gateway, with no key. (n8n's own open-source agent, Werk, is a panel in the room: roadmap-details, "Werk". Left there: a try with a real model, Claude's with a real key, a task's ".mcp.json" servers, and a step that gives Werk a task from a flow.)
-    8. 🟡 **More.** Done (part thirty-five): importing n8n's workflow JSON, converting what we have a step for and saying what we don't. **Left:** the rest of Activepieces' MIT pieces for services (n8n has 363 service nodes, we have 44, so measure the image first); a room's own pieces; the public API and a CLI for flows.
-    - **Better than n8n:** several people editing one flow live (n8n allows one editor); flows as files, so they get git, review and History; each room's runs sealed in its own sandbox; AI steps that need no key; an AI that writes a flow from a sentence, checked against the real pieces; a flow's own tests.
-    - **Already here in other forms, so not rebuilt:** projects and sharing (rooms and roles), SSO, two-factor, users, source control (the room's git), traces. **Not needed:** n8n's queue mode and workers, as each room has its own.
+- 🟡 **Automations.** What's done, piece by piece, and why it runs on Activepieces' engine: roadmap-details, "Automations, part one" to "part thirty-five". The checklist is every feature of n8n, or better (the owner's request, 2026-11-07). Left:
+  - **Starting a flow:** a form or a chat with a page of its own, and waiting for a form in the middle of a run; services calling in (pieces' webhook triggers), which needs the room reachable from the internet
+  - **Connections:** signing in to services with OAuth (10 of the 44 pieces need it); which hosts each secret may go to
+  - **The internet:** a limit on how much goes out, and a look from the tool at which hosts were reached, and when
+  - **The chart:** boxes drawn round a group of steps
+  - **Steps:** Edit Image, which needs an image library in the sandbox (a package: ask the owner first); an @mention in a post to the chat telling whoever it names
+  - **Runs:** hiding what a run's steps got and gave; keeping runs for a number of days (each flow keeps a number of runs now); each person's favourite flows
+  - **AI:** questions answered from documents, and a step that changes data as you describe; more tools for the agent (a table searched by meaning, an MCP client); pointing out text written to steer the agent, as the AI panel does; memory in the room's PostgreSQL or Redis; guardrails; a flow as an MCP server; test cases for a flow; a flow written from a sentence, checked against the real pieces
+  - **Services:** the rest of Activepieces' MIT pieces (n8n has 363 services, we have 44: measure the image first); a room's own pieces; flows in the REST API and `cc`
+- 🟡 **Werk** (n8n's agent, a panel in the room). Left: a try with a stronger model, and with Claude's; a task's `.mcp.json` servers; a step that gives Werk a task from a flow
 - 🟡 **Pipelines.** Done (roadmap-details, "Pipelines"): stages and steps in a file, run in the sandbox, by hand, by themselves or from CI, with the files they keep ([pipelines.md](pipelines.md)). **Left:** one pipeline over several versions of a language.
 - ⬜ The API and `cc`, later: binary files, and answers as they're printed for `cc run` (they come at the end now)
 - 🟡 **MCP server.** Done: Nod and other MCP clients work in rooms with a token ([nod.md](nod.md)). **Left:** signing in through the browser (OAuth), which claude.ai's connectors need; trying it by hand with Nod's desktop app, Claude Code and Cursor
 
 ## Step 10 · Hardening and launch
 
-- ⏸️ **Deploying: put off by the owner (2026-11-06).** He'd rather not run other people's code on his own laptop, or look after a server, for now. Nothing's on the internet. When it comes back, a rehearsal found:
+- ⏸️ **Deploying: put off by the owner (2026-11-06).** They'd rather not run other people's code on their own laptop, or look after a server, for now. Nothing's on the internet. When it comes back, a rehearsal found:
   - a Cloudflare Tunnel carries no UDP, so calls would need LiveKit Cloud, and Caddy would have to pass on `CF-Connecting-IP`, or everyone shares one sign-in limit;
   - docker: `internal` networks publish no ports, and Caddy's image won't start with every capability dropped;
   - a dev server's preview isn't routed in production (`PREVIEW_ORIGIN`, a wildcard host). The web needs `PREVIEW_ORIGIN` too: the room's browser is a frame on that host, and the app's security policy only lets it in when the web knows it.
 - ⬜ OpenTelemetry traces
-- ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too
-- ⬜ Instance admin, a page for the server's own log: what admins did, accounts locked and from which addresses. It's kept already, and only the database shows it (the queries are in [alerts.md](alerts.md))
+- 🟡 Instance admin, a page for the server's own log: what admins did, accounts locked and from which addresses. It's kept already, and only the database shows it (the queries are in [alerts.md](alerts.md))
 - ⬜ Metrics, later:
   - move from `prom-client` to `@prometheus-io/client`.
 - ⬜ gVisor, later:
@@ -181,11 +163,13 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - `minimatch` (through `vscode-languageclient`, in the browser): a bad file pattern could slow down the tab it's in;
   - `katex` (through `mermaid`): low;
   - `esbuild` 0.18 (through `drizzle-kit`): only on a developer's machine.
-
 - ⬜ The sandbox image's npm packages with published problems, none that reaches past the room's own sandbox (`pnpm security packages` lists them): `minimatch`, `glob`, `hono`, `@hono/node-server`, `fast-xml-parser` and `zod`, in the lockfiles of promptfoo, the MCP Inspector, Lighthouse and the automation engine. Update them when the images are next built, and run those tools' suites
 
 ## Bugs to look at
 
+- ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too
+- ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known
+- ⬜ `meaning-search` failed on its first try on GitHub (2026-12-28) and passed on the second. Why isn't known yet
 
 ## Step 11 · Interview mode: after launch
 

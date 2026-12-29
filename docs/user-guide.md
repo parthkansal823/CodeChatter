@@ -46,6 +46,13 @@ Something worked yesterday and fails today? In History, press **When did it brea
 
 Wondering why a line is the way it is? Right-click it, or select a few, and pick **Why is this code here?** It's also in the command palette. You see who wrote which part and when, what was said in chat around then (messages that name the file or something in the code are marked), whether an AI wrote it and who accepted that, the comments on it, and the next commit to GitHub. **See the file before this** compares the file with how it was, and **Ask the AI to explain** sends the AI these lines and what's shown. It all comes from what the room already keeps, which everyone in the room can see. In an interview's room, only the interviewers can ask.
 
+## Talk to each other
+
+- **Chat** (in the title bar) is the room's, and it's kept. New messages are counted on its button and on your Rooms page, and a line shows where you stopped reading. The magnifying glass searches all of it.
+- **Call** starts a video call, or joins the one that's on. Turn your camera on or off, mute yourself, share your screen, and put a video in a small window of its own to keep it in sight in another tab. Leaving the room leaves the call.
+- **Notes** (in Apps) has **Room notes**, which everyone writes together, and **My notes**, which only you can open. Above them is a timer the room shares: time to work, then a break.
+- **The bell** has what you missed: mentions, comments, and what happened in your rooms. What you haven't read comes by email once a day at most. Settings turns that off.
+
 ## Keep keys out of the code
 
 Keys and passwords go in a file called `.env`, one on each line: `STRIPE_KEY=…`. Everyone in the room can still open it, but it doesn't travel with your code: `.env` stays out of git, and [the AI never sees the values](#use-the-ai).
@@ -85,6 +92,12 @@ Click left of a line number (or press `F9`) for a breakpoint, then `F5`. The pro
 ### Start your app
 
 In **Dev server**, press **Start**. If the room doesn't say how its app starts yet, it suggests commands from the files, or **Work it out with the AI** reads the project. Check the commands, then save them. The preview opens beside the code.
+
+**Browser**, over the editor, shows a dev server's page with what a developer needs:
+
+- **Any server, any size:** choose the server, type a path, and look at the page as a phone or a tablet shows it.
+- **Click to code:** press its button, then anything on the page, and the file opens at the line that made it. It works for React, Vue, Svelte and plain HTML.
+- **DevTools:** what the page logged, its requests, elements, speed, storage, and what search engines will see. **Lighthouse** is Google's own report, run in the room.
 
 ### Packages
 
@@ -306,6 +319,10 @@ A few worth knowing:
 - **Pipelines** runs your lint, tests and build stage by stage, as Jenkins does: by hand, on a schedule, after a commit or from the chat. It makes the first one from the room's files, and can ask someone before a step such as a deploy, and keeps what a run made for you to download. See [Pipelines](pipelines.md).
 - **Automations** starts a flow on a schedule, from a webhook, or when something happens in the room, such as a failed test. It can import n8n's workflows.
 - **References** finds a paper by its DOI or arXiv id, for papers written in LaTeX with the PDF beside them.
+
+## Bring files in, and take them out
+
+The **⋯** menu of **Files** uploads files or a folder, imports a zip, and downloads the whole room as a zip. You can also drop files on the list. **Fork…**, in the title bar's **More** menu, makes a room of your own from this one.
 
 ## GitHub
 

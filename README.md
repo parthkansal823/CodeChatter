@@ -33,7 +33,11 @@ A collaborative IDE in the browser. People in a room edit the same files live, a
   - Automations: flows that run on a schedule, a webhook or an event in the room.
   - For data: notebooks, dbt, Spark with Delta Lake, and MLflow.
 - **Interviews.** Question papers, a timer, hidden tests, scorecards, and a fair record of what happened.
-- **Ready for a company.** Organisations with policies, their own AI account, monthly limits on AI and sandbox hours, usage, an audit log, signed webhooks, two-factor sign-in, and people's own data to download or delete.
+- **Ready for a company.**
+  - [Single sign-on](docs/sso.md), people added and removed by the company's own [directory](docs/scim.md), and two-factor sign-in.
+  - Policies, an audit log, [security events](docs/security-events.md), and signed webhooks to other systems.
+  - Its own AI account, usage, and monthly limits on AI and sandbox hours.
+  - Everything in the organisation as one file, and people's own data to download or delete.
 
 | One-click databases | The design canvas |
 |---|---|
@@ -41,6 +45,8 @@ A collaborative IDE in the browser. People in a room edit the same files live, a
 
 ## Safe to share a room
 
+- **Keys stay yours.** No AI is shown a key or password from a room, and you're warned before one gets out in code, chat or a public room.
+- **Encrypted where it's kept.** Code, chat, files and recordings are encrypted in the database and the object store, with keys of their own for each room.
 - **Locked-down sandboxes.**
   - Each room's sandbox runs as a non-root user, with a read-only root, no capabilities, seccomp, and memory and process limits.
   - None of the server's secrets are in it. A fork bomb or a program that runs out of memory resets the sandbox, not the server.
@@ -109,7 +115,7 @@ helm install codechatter infra/helm/codechatter --namespace codechatter --create
 
 ## Tested end to end
 
-Features are tested against the running app, with real sandboxes, real databases and a real browser: over 100 suites, run by `scripts/e2e-ci.mjs`. The sandbox suites run on Docker and on Kubernetes. Unit tests cover the logic underneath. [Developing](docs/development.md#test-it) says how to run them.
+Features are tested against the running app, with real sandboxes, real databases and a real browser: over 200 suites, run by `scripts/e2e-ci.mjs`. The sandbox suites run on Docker and on Kubernetes. Unit tests cover the logic underneath, and [scanners, attacks and load](docs/testing.md) check the rest. [Developing](docs/development.md#test-it) says how to run them.
 
 ## Read more
 
@@ -119,5 +125,3 @@ Features are tested against the running app, with real sandboxes, real databases
 - **Follow it:** [roadmap](docs/roadmap.md) and [what's left](docs/pending.md)
 
 [Everything else](docs/README.md) is in the docs index.
-
-`client/` and `server/` hold the first version (React and FastAPI). It is being retired.

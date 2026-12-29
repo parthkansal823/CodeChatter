@@ -53,9 +53,13 @@ Browsers reach one address. Caddy sends each path to its service: `/` to web, `/
 
 **Preview an app.** Each dev server gets an address of its own, on another site than the app, so its pages can't read your session. Requests pass from the API to the runner and through the agent into the sandbox. The sandbox opens no port to the outside.
 
-**Install a package.** The sandbox has no internet. When a room's owner allows installs, the runner starts a proxy beside the sandbox for an hour. It passes HTTPS to a fixed list of package registries and refuses everything else.
+**Install a package.** The sandbox has no internet. When a room's owner allows installs, the runner starts a proxy beside the sandbox for an hour. It passes HTTPS to a fixed list of package registries and refuses everything else ([ADR 0007](adr/0007-room-network.md)).
 
-**Ask the AI.** The API checks the person's limit and the organisation's budget, builds the question from what the browser sent, and calls the provider: the server's, or the organisation's own account when it has one. When a question carries the whole project, search results or table data, anything that looks like a secret is taken out first. The answer streams back. Edits arrive as a diff to accept or refuse.
+**Turn an automation on.** A flow is a file in the room, and runs on Activepieces' engine inside the room's sandbox. The API holds what starts it (a webhook's address, a schedule, an event in the room) and its connections, encrypted, and wakes the sandbox when it's time. A step reaches only the services the room's owner turned on, through the same proxy.
+
+**Build a phone app.** Gradle and the Android SDK run in the sandbox like any other tool. The runner notes that the owner accepted Google's licence, and lists the apps that were built. A link to put one on a phone is made by the API, works for 15 minutes, and gives that one file.
+
+**Ask the AI.** The API checks the person's limit and the organisation's budget, builds the question from what the browser sent, and calls the provider: the server's, or the organisation's own account when it has one. Every key and password is swapped for a mark on the way out, whoever is asking: the panel, a program in the sandbox, or an agent ([ADR 0012](adr/0012-secrets-and-ai.md)). Text that tries to tell the AI what to do is pointed out ([security of the AI](ai-security.md)). The answer streams back. Edits arrive as a diff to accept or refuse.
 
 ## Where data lives
 
@@ -65,7 +69,7 @@ Browsers reach one address. Caddy sends each path to its service: `/` to web, `/
 | Chat, and the keys people save | PostgreSQL, encrypted |
 | Live documents (files, docs, designs, boards) and checkpoints | PostgreSQL, as Yjs updates, encrypted |
 | Sessions, rate limits, messages between API instances | Valkey |
-| Images, PDFs, fonts, interview recordings | An S3-compatible object store |
+| Images, PDFs, fonts, interview recordings | An S3-compatible object store, encrypted |
 | A room's installed packages and home folder | A Docker volume or a Kubernetes volume claim |
 | A room's databases | A volume for each database |
 

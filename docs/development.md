@@ -45,7 +45,7 @@ Read the [code map](code-map/README.md) before opening code: it lists every file
 | Something inside a sandbox | `apps/runner/src`, `sandbox/agent`, `sandbox/image` |
 | A table | `packages/db/src/schema`, then `pnpm db:generate` |
 
-`client/`, `server/` and `spikes/` are the first version and early experiments. Don't build on them.
+`spikes/` holds early experiments. Don't build on them.
 
 ## How we write it
 
@@ -74,9 +74,10 @@ pnpm --filter @codechatter/web exec eslint components/room/title-bar.tsx
 pnpm --filter @codechatter/api test
 ```
 
-The web app's `*.test.ts` files run with tsx from another package, by their full path:
+The web app's and collab's `*.test.ts` files run with tsx: all of them in about ten seconds, or one, from another package, by its full path:
 
 ```sh
+pnpm test:tsx
 cd apps/runner && pnpm exec tsx --test /full/path/to/apps/web/lib/csp.test.ts
 ```
 
@@ -100,6 +101,10 @@ Use this script even for one suite. It clears the sign-in limit between suites, 
 | Interviews | `interview-rules`, `interview-papers`, `interviews`, `interview-modes` |
 | Automations | `automations-runner`, `automation-hooks`, `automations` |
 | Pipelines | `pipelines-runner`, `pipeline-starts`, `pipelines` |
+| What reaches an AI | `api-secret-shield`, `secret-shield`, `api-ai-tricks`, `ai-tricks` |
+| Docs, and pages on the web | `docs`, `docs-blocks`, `docs-live-blocks`, `api-published`, `published` |
+| Phone apps | `android-runner`, `react-native`, `android`, `api-app-links` |
+| An API route | `api-route-access`, `api-room-rights`, `api-limits` |
 | Any screen | `a11y`, `csp` |
 
 Some suites aren't in that list, because they need more than the dev stack. Each says what it needs at the top of its file:
@@ -107,7 +112,8 @@ Some suites aren't in that list, because they need more than the dev stack. Each
 | Suites | Need |
 |---|---|
 | `languages`, `lakehouse`, `latex`, `kubernetes`, `kube` (`apps/runner/test`) | The full sandbox image, and `SANDBOX_IMAGE=codechatter-sandbox:full` |
-| `egress`, `any-language` (`apps/runner/test`) | The internet |
+| `egress`, `any-language`, `gradle` (`apps/runner/test`) | The internet |
+| `android`, `react-native` (`apps/runner/test`), building the apps | `ANDROID_LICENCE=accepted`, from someone who has read [the SDK's licence](https://developer.android.com/studio/terms), and about 20 minutes each. Without it they check everything up to the licence |
 | `rag`, `evals`, `automation-ai-steps` (`apps/runner/test`) | A real model |
 | `github-import`, `source-control`, `pull-requests` (`apps/web/test`) | GitHub, which allows 60 requests an hour without a token |
 | `templates` (`apps/web/test`) | Time: it starts every framework template. The AI ones are in `ai-templates`, which CI runs |
@@ -121,7 +127,7 @@ cd apps/web && node test/templates.e2e.mjs
 
 A new test uses the room `E2ETST` or makes its own, and removes what it made.
 
-[Continuous integration](ci.md) says what runs on GitHub.
+[Continuous integration](ci.md) says what runs on GitHub, and [testing and security checks](testing.md) has the scanners, attacks and load tests.
 
 ## Before you call it done
 
