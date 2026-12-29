@@ -31,7 +31,8 @@ const RIGHTS = {
     GET :roomId/sqlite  POST :roomId/sqlite/tables  POST :roomId/sqlite/schema  POST :roomId/sqlite/preview
     GET :roomId/duckdb  POST :roomId/duckdb/tables  POST :roomId/duckdb/schema  POST :roomId/duckdb/preview
     POST :roomId/repo/gist  GET :roomId/repo  GET :roomId/repo/files  GET :roomId/repo/branches  GET :roomId/repo/pulls  GET :roomId/repo/pulls/:number
-    GET :roomId/checkpoints  GET :roomId/checkpoints/:id/state  GET :roomId/activity  POST :roomId/dependencies/check  GET :roomId/blobs/:sha256  GET :roomId/interview`,
+    GET :roomId/checkpoints  GET :roomId/checkpoints/:id/state  GET :roomId/activity  POST :roomId/dependencies/check  GET :roomId/blobs/:sha256  GET :roomId/interview
+    GET :roomId/pages/:pageId/address`,
   "room.chat": `
     GET :id/messages/unread  POST :id/messages/read  GET :id/messages/search  GET :id/messages/context  DELETE :id/messages/:messageId
     POST :roomId/repo/pulls/:number/comments  POST :roomId/notifications/comment  POST :roomId/call
@@ -50,7 +51,8 @@ const RIGHTS = {
   // Editors.
   "files.edit": `
     POST :roomId/references/lookup  POST :roomId/format  POST :roomId/repo/commit  POST :roomId/repo/pulls  POST :roomId/repo/pull  PATCH :roomId/checkpoints/:id  DELETE :roomId/checkpoints/:id
-    POST :roomId/ai/restore  POST :roomId/ai/complete  POST :roomId/blobs  POST :roomId/blobs/copy`,
+    POST :roomId/ai/restore  POST :roomId/ai/complete  POST :roomId/blobs  POST :roomId/blobs/copy
+    PUT :roomId/pages/:pageId/address  DELETE :roomId/pages/:pageId/address`,
   "terminal.open": `
     POST :roomId/dev  DELETE :roomId/dev  POST :roomId/sandbox/restart
     POST :roomId/databases/:kind  POST :roomId/databases/:kind/stop  DELETE :roomId/databases/:kind  POST :roomId/databases/:kind/query  POST :roomId/databases/:kind/change

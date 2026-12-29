@@ -63,6 +63,8 @@ const LABELS: Record<string, string> = {
   "org.sso": "Changed the organisation's single sign-on",
   "org.sso.connect": "Connected their account to single sign-on",
   "org.webhook": "Changed the organisation's webhooks",
+  "page.address": "Gave a published page its own address",
+  "page.address.remove": "Took a page's own address away",
   "page.publish": "Published a page to the web",
   "page.unpublish": "Took a page back from the web",
   "security.handled": "Looked at security events",

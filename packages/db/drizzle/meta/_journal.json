@@ -260,6 +260,20 @@
       "when": 1798516470454,
       "tag": "0036_quiet_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798530116353,
+      "tag": "0037_documents_by_room",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798530542414,
+      "tag": "0038_page_addresses",
+      "breakpoints": true
     }
   ]
 }

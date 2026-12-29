@@ -19,7 +19,7 @@ import { PublishedBlocks } from "./published-blocks";
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 /** `path` is null for an address that can't be a page's link. */
-export function PublishedPageView({ path }: { path: `/api/published/${string}` | null }) {
+export function PublishedPageView({ path }: { path: `/api/published/${string}` | `/api/published-at/${string}` | null }) {
   const query = useQuery({ queryKey: ["published", path], queryFn: () => api<PublishedPage>(path!), enabled: path !== null, retry: (count, error) => !(error instanceof ApiError) && count < 2, staleTime: 30_000 });
   const page = query.data;
   const title = page?.title;

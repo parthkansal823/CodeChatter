@@ -14,7 +14,8 @@ import { formatRelativeTime } from "@/lib/format";
 
 import { useRoom } from "../../room-context";
 import { useDocs } from "./docs-context";
-import { publicUrl } from "./publish";
+import { PageAddressField, usePageAddress } from "./page-address-field";
+import { ownUrl, publicUrl } from "./publish";
 
 const WHY_NOT = {
   interview: "Pages in an interview's room can't be published.",
@@ -26,15 +27,18 @@ const WHY_NOT = {
 export function SharePopover({ page }: { page: PageRecord }) {
   const { roomId, indexDoc, editable } = useDocs();
   const { room } = useRoom();
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const { publicPages } = room.policy;
   const allowed = publicPages === "allowed";
   const published = Boolean(page.publishToken);
-  const link = page.publishToken ? publicUrl(roomId, page.id, page.publishToken) : "";
+  const address = usePageAddress(roomId, page.id, open && published && allowed);
+  const long = page.publishToken ? publicUrl(roomId, page.id, page.publishToken) : "";
+  const link = address.data?.name ? ownUrl(address.data.space, address.data.name) : long;
 
   const publish = (on: boolean) => {
     setPublished(indexDoc, page.id, on);
-    toast.success(on ? "Page published. Anyone with the link can read it." : "Page unpublished. The link no longer works.");
+    toast.success(on ? "Page published. Anyone with the link can read it." : "Page unpublished. Its links no longer work.");
   };
 
   const copy = async () => {
@@ -45,7 +49,7 @@ export function SharePopover({ page }: { page: PageRecord }) {
   };
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant={published ? "secondary" : "ghost"} size="xs">
           <Globe2 /> {published ? "Published" : "Share"}
@@ -77,6 +81,7 @@ export function SharePopover({ page }: { page: PageRecord }) {
                 </a>
               </Button>
             </div>
+            {editable && address.data && <PageAddressField key={page.id} page={page} address={address.data} />}
             <p className="text-xs text-muted-foreground">
               {page.publishedAt ? `Published ${formatRelativeTime(new Date(page.publishedAt))}. ` : ""}Readers see the page as it is when they open it. Anything that looks like a key is hidden.
             </p>

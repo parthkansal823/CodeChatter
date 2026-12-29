@@ -17,9 +17,10 @@ const OUTSIDE = /^(https?:\/\/|mailto:)/i;
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
 /** The page's entry, if it's published with this token and isn't in the bin. */
-export function publishedEntry(index: Y.Doc, pageId: string, token: string): PageRecord | null {
+/** `token` is null for a page that was asked for by the address its author chose: it only has to be published. */
+export function publishedEntry(index: Y.Doc, pageId: string, token: string | null): PageRecord | null {
   const page = getPage(index, pageId);
-  if (!page?.publishToken || !timingSafeEqual(digest(page.publishToken), digest(token))) return null;
+  if (!page?.publishToken || (token !== null && !timingSafeEqual(digest(page.publishToken), digest(token)))) return null;
   return isLive(page, new Map(allPages(index).map((one) => [one.id, one]))) ? page : null;
 }
 

@@ -12,7 +12,7 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 - **Flutter apps in a room** (item 1 below).
 - **A check of the whole code, by hand and with every tool we have,** for mistakes and ways round the rules. Each one found is fixed with a test that failed before.
-- **Small pieces from this page:** addresses of your own for published pages, and others marked 🟡 as they start.
+- **Small pieces from this page:** those marked 🟡, one after another.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
 
@@ -74,7 +74,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - the database view UI;
   - embeds;
   - suggestions;
-  - custom slugs and PDF export.
+  - PDF export.
 - ⬜ **Knowledge base:**
   - Markdown notes as real `.md` files;
   - line anchors (`#L10`) and hover previews in code links;

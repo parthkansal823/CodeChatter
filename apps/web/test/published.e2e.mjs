@@ -1,6 +1,6 @@
 // A page published to the web from Docs, in an organisation and a room of its own: its owner turns the switch on, someone who isn't signed in reads it (light and dark, on a
-// phone, with the keyboard's outline of headings), sees what's written later, and finds nothing once it's taken back. What a link gives, and to whom, is
-// tested at the API (apps/api/test/published.e2e.mjs).
+// phone, with the keyboard's outline of headings), sees what's written later, and finds nothing once it's taken back. An address of the page's own is chosen,
+// opened and closed the same way. What a link gives, and to whom, is tested at the API (apps/api/test/published.e2e.mjs).
 //   node test/published.e2e.mjs        (from apps/web, with the dev stack running; SHOTS=<folder> keeps screenshots)
 import { createRequire } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
@@ -22,6 +22,7 @@ const peers = [];
 const barriers = [];
 let orgId;
 let room;
+let second;
 let owner;
 let call;
 const shot = async (who, name) => {
@@ -65,7 +66,8 @@ try {
   const { page } = owner;
   page.setDefaultTimeout(20_000);
   call = (method, path, data) => owner.context.request.fetch(`${BASE}${path}`, { method, headers: { origin: BASE }, ...(data && { data }) });
-  orgId = (await (await call("POST", "/api/auth/organization/create", { name: "Published pages", slug: `e2e-published-${Date.now().toString(36)}` })).json()).id;
+  const slug = `e2e-published-${Date.now().toString(36)}`;
+  orgId = (await (await call("POST", "/api/auth/organization/create", { name: "Published pages", slug })).json()).id;
   await call("POST", "/api/auth/organization/set-active", { organizationId: orgId });
   room = (await (await call("POST", "/api/rooms", { name: "Published page", description: "", templateId: "blank", visibility: "private", joinPolicy: "invite" })).json()).id;
   const connect = async (kind) => {
@@ -128,6 +130,26 @@ try {
   check("which opens from there too", (await page.getByRole("link", { name: "Open" }).getAttribute("href")) === link);
   await shot(page, "share");
 
+  // An address of its own.
+  await page.getByRole("button", { name: "Choose an address of its own" }).click();
+  const chosen = page.getByRole("textbox", { name: "Its own address" });
+  check("one is suggested from the page's title", (await chosen.inputValue()) === "setting-up-the-project", await chosen.inputValue());
+  await chosen.fill("first day!");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  check("what can't be an address is refused, in words", await page.getByRole("alert").getByText(/Use letters, digits and single hyphens/).waitFor().then(() => true, () => false));
+  await shot(page, "address-wrong");
+  await chosen.fill("first-day");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const own = `${BASE}/p/${slug}/first-day`;
+  check("saved, it's the page's link", await until(async () => (await field.inputValue()) === own), await field.inputValue());
+  await shot(page, "address");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await shot(page, "address-dark");
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  const other = (await call("POST", `/api/rooms`, { name: "Another room", description: "", templateId: "blank", visibility: "private", joinPolicy: "invite" }));
+  second = (await other.json()).id;
+  check("another room of the organisation can't take it", (await call("PUT", `/api/rooms/${second}/pages/anything/address`, { name: "first-day" })).status() === 409);
+
   const stranger = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light" });
   const reader = await stranger.newPage();
   reader.setDefaultTimeout(20_000);
@@ -152,6 +174,15 @@ try {
   const robots = await reader.locator("meta[name=robots]").getAttribute("content");
   check("search engines are asked to leave it, and other sites aren't told its address", /noindex/.test(robots) && (await reader.locator("meta[name=referrer]").getAttribute("content")) === "no-referrer" && answer.ok(), robots);
   await shot(reader, "page-light");
+  await reader.goto(own);
+  await heading.waitFor();
+  const green = reader.getByRole("img", { name: "A green dot" });
+  await green.scrollIntoViewIfNeeded();
+  check("they read the same at its own address, picture and all", (await until(() => green.evaluate((img) => img.complete && img.naturalWidth > 0))) && reader.url() === own && (await reader.locator("meta[name=referrer]").getAttribute("content")) === "no-referrer", reader.url());
+  await reader.goto(`${BASE}/p/${slug}/another`);
+  check("an address nobody chose has nothing", await reader.getByRole("heading", { level: 1, name: "This page isn't published" }).waitFor().then(() => true, () => false));
+  await reader.goto(link);
+  await heading.waitFor();
   await reader.emulateMedia({ colorScheme: "dark" });
   await reader.evaluate(() => document.documentElement.classList.contains("dark") || localStorage.setItem("theme", "dark"));
   await reader.reload();
@@ -181,6 +212,20 @@ try {
     return reader.getByRole("heading", { level: 1, name: "This page isn't published" }).waitFor({ timeout: 4_000 }).then(() => true, () => false);
   }, 30_000));
   await shot(reader, "page-gone");
+  await reader.goto(own);
+  check("and so does its own address", await reader.getByRole("heading", { level: 1, name: "This page isn't published" }).waitFor().then(() => true, () => false));
+  await page.getByRole("switch", { name: "Publish to the web" }).click();
+  await until(async () => (await field.count()) > 0 && (await field.inputValue()) === own);
+  check("published again, it has the address it had", (await field.inputValue()) === own, await field.inputValue());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Change the address" }).click();
+  check("choosing one fits a phone", await chosen.evaluate((box) => document.documentElement.scrollWidth <= innerWidth && box.getBoundingClientRect().right <= innerWidth && box.getBoundingClientRect().width > 80));
+  await shot(page, "address-phone");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Remove it" }).click();
+  check("taken away, the long link is the page's again", await until(async () => /\/[0-9a-f]{32}$/.test(await field.inputValue())), await field.inputValue());
+  await page.keyboard.press("Escape");
   asked.length = 0;
   await reader.goto(`${BASE}/p/..%2F..%2Fme/x/y`);
   check("an address that isn't a link asks the API for nothing", (await reader.getByRole("heading", { level: 1, name: "This page isn't published" }).waitFor().then(() => true, () => false)) && !asked.some((path) => path.startsWith("/api/")), asked.filter((path) => path.startsWith("/api")).join(" "));
@@ -192,7 +237,10 @@ try {
   if (!(await title.waitFor({ timeout: 30_000 }).then(() => true, () => false))) await openApp(page, "Docs");
   await title.waitFor();
   await share().click();
-  check("where the organisation doesn't allow it, the switch is off and says why", (await page.getByRole("switch", { name: "Publish to the web" }).isDisabled()) && (await page.getByText("The room's organisation doesn't allow public pages.").isVisible()));
+  const publishing = page.getByRole("switch", { name: "Publish to the web" });
+  check("a page that was published can still be taken back, and has no link or address to choose", (await publishing.isEnabled()) && (await publishing.isChecked()) && (await page.getByLabel("Public link", { exact: true }).count()) === 0 && (await page.getByRole("button", { name: "Choose an address of its own" }).count()) === 0);
+  await publishing.click();
+  check("where the organisation doesn't allow it, the switch is off and says why", (await until(() => publishing.isDisabled())) && !(await publishing.isChecked()) && (await page.getByText("The room's organisation doesn't allow public pages.").isVisible()));
   await shot(page, "share-off");
   check("nothing on these screens is in anyone's way", barriers.length === 0, barriers.join(" | "));
 } catch (error) {
@@ -200,6 +248,7 @@ try {
   await owner?.page.screenshot({ path: `${process.env.SHOTS ?? process.env.TEMP ?? "/tmp"}/published-failed.png` }).catch(() => {});
 } finally {
   for (const peer of peers) peer.close();
+  if (second) await call("DELETE", `/api/rooms/${second}`);
   if (room) check("its room is deleted", (await call("DELETE", `/api/rooms/${room}`)).ok());
   if (orgId) check("and its organisation", (await call("POST", "/api/auth/organization/delete", { organizationId: orgId })).ok());
   await browser.close();

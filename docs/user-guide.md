@@ -304,6 +304,7 @@ A few worth knowing:
   - **Markdown:** a page's **More page actions** menu has **Download as Markdown**, and **New page** has **Import Markdown**.
   - **Publish a page to the web:** open it and choose **Share**, then **Publish to the web**. Anyone with the link can read the page as it is when they open it, without an account. They can't edit it, or see its comments or the rest of the room, and anything that looks like a key is hidden. Search engines are asked to leave it out.
   - Turn the switch off, or put the page in the trash, and the link stops working. Publishing it again makes a new link.
+  - **Choose an address of its own** gives the page one that people can remember, such as `/p/acme/team-handbook`. The long link goes on working. Anyone who guesses the address can read the page, so don't count on nobody knowing it.
   - Your organisation can turn this off, and pages in an interview's room can't be published.
 - **Design** turns what you draw into code. Select a frame or a few shapes, then choose **Turn into code with the AI** at the bottom of the properties. Pick React with Tailwind, or HTML and CSS.
   - The code comes beside the picture of your design. Change it, or say what to change and press **Try again**, then **Save as a file**.

@@ -2417,7 +2417,12 @@ The **Docs** tool is in the room's activity bar. Browser tests: `apps/web/test/d
     - `publicPages` in `packages/contracts/src/org-policy.ts` says whether a room may have public pages, or why not (its organisation, an interview, a demo guest); the API asks it for every reading, and Docs' Share says the reason.
     - `apps/api/src/common/log-request.ts` leaves long random parts of addresses, and what follows the `?`, out of the API's log. That covers invitations' and webhooks' addresses too.
     - Tests: `apps/api/test/published.e2e.mjs` 22/22 (what comes, what never does, everything that closes the link, the log), `apps/web/test/published.e2e.mjs` 23/23 (published in Docs, its diagram, picture and formulas, read signed out in light, dark and on a phone, with axe), unit tests beside each part.
-  - ⬜ custom slugs, PDF
+  - ✅ **An address of its own** (2026-12-29): in **Share**, under a published page's link, **Choose an address of its own** suggests one from the title: `/p/acme/team-handbook` for an organisation's room, `/p/ROOMCODE/team-handbook` for one in someone's own workspace.
+    - **Whose names:** the first part is never typed, so nobody can take another organisation's names. They're in a table of their own (`page_addresses`, migration 0038), not in the shared document, where any browser could write one. The organisation is kept by its id: a new short name changes the addresses, a room that moves leaves its own behind, and they go with a deleted room.
+    - **What it opens:** the page while it's published, which collab is asked each time, as for the long link. Everything else gets the same "There's nothing here". Forty wrong guesses a minute from one network address, and then it waits.
+    - Another page of the same room can take an address over. Choosing one needs the right to edit files, and is in the audit log.
+    - **Where:** `packages/contracts/src/page-address.ts`, `apps/api/src/published/page-addresses.*`, `app/p/[room]/[page]`, `page-address-field.tsx`. **Tests:** `page-address.test.ts` (8), `published` in `apps/api/test` (44) and `apps/web/test` (34).
+  - ⬜ PDF
 
 ### Knowledge base (like Obsidian)
 

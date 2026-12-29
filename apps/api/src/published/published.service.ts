@@ -12,6 +12,9 @@ import { isGuest } from "../demo/guest-domain.js";
 import { DB } from "../infra/tokens.js";
 import { OrgPoliciesService } from "../orgs/org-policies.service.js";
 
+/** A page and what opens it: its link's token, or null for the address its author chose. */
+export type Opened = Omit<PageLink, "token"> & { token: string | null };
+
 /** A page's pictures are asked for one by one, right after it. */
 const REMEMBERED_MS = 10_000;
 const REMEMBERED = 500;
@@ -27,7 +30,7 @@ export class PublishedService {
   ) {}
 
   /** Null for a link that opens nothing, whatever the reason. */
-  async page(link: PageLink): Promise<PublishedPage | null> {
+  async page(link: Opened): Promise<PublishedPage | null> {
     const page = (await this.isAllowed(link.roomId)) ? await this.collab.published(link) : null;
     if (!page) {
       this.pictures.delete(keyOf(link));
@@ -38,7 +41,7 @@ export class PublishedService {
   }
 
   /** Whether this file of the room is a picture on the page. */
-  async hasPicture(link: PageLink, sha256: string): Promise<boolean> {
+  async hasPicture(link: Opened, sha256: string): Promise<boolean> {
     const known = this.pictures.get(keyOf(link));
     if (known && known.until > Date.now()) return known.files.has(sha256) && (await this.isAllowed(link.roomId));
     return Boolean(await this.page(link)) && Boolean(this.pictures.get(keyOf(link))?.files.has(sha256));
@@ -60,7 +63,7 @@ export class PublishedService {
     return (await this.pagesOf(roomId)) === "allowed";
   }
 
-  private remember(link: PageLink, files: Set<string>): void {
+  private remember(link: Opened, files: Set<string>): void {
     const key = keyOf(link);
     this.pictures.delete(key);
     this.pictures.set(key, { until: Date.now() + REMEMBERED_MS, files });
@@ -69,4 +72,4 @@ export class PublishedService {
   }
 }
 
-const keyOf = ({ roomId, pageId, token }: PageLink) => `${roomId}/${pageId}/${token}`;
+const keyOf = ({ roomId, pageId, token }: Opened) => `${roomId}/${pageId}/${token ?? ""}`;

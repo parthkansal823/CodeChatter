@@ -1,0 +1,1 @@
+CREATE INDEX "doc_updates_room_idx" ON "doc_updates" USING btree ("doc_name" text_pattern_ops,"ts");

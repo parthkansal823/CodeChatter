@@ -1,5 +1,6 @@
 // A page published to the web, read by someone with only its link, on the dev stack: what they get and what never comes with it, and everything that closes
 // the link: taking it back, the bin (the page's own or one above it), archiving the room, an interview, a demo guest's room, and an organisation that keeps its rooms to itself.
+// And addresses of their author's choosing: who may choose one, whose names they are, and that nobody can take or find out another's.
 //   node --env-file=../../.env test/published.e2e.mjs        (from apps/api, with the dev stack running)
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -9,7 +10,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { publishedSubject } from "@codechatter/contracts";
+import { addressedSubject, publishedSubject } from "@codechatter/contracts";
 import { createDb, schema } from "@codechatter/db";
 import { eq, inArray } from "drizzle-orm";
 
@@ -32,7 +33,7 @@ const { HocuspocusProvider, HocuspocusProviderWebsocket } = await import(new URL
 const { default: WebSocket } = await import("ws");
 
 const { db, close } = createDb(process.env.DATABASE_URL, { max: 2 });
-const { organization, orgPolicies, rooms, user } = schema;
+const { auditEvents, organization, orgPolicies, pageAddresses, roomMembers, rooms, user } = schema;
 const tag = `published-${randomBytes(4).toString("hex")}`;
 /** In everything that must not come out, each with its own ending to say which did. */
 const HIDDEN = `HIDDEN${randomBytes(6).toString("hex")}`;
@@ -51,12 +52,15 @@ async function signIn(email) {
     if (!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${text.slice(0, 200)}`);
     return text ? JSON.parse(text) : null;
   };
-  return { api, id: (await api("GET", "/me")).user.id };
+  return { api, cookie, id: (await api("GET", "/me")).user.id };
 }
 /** Someone who's never signed in, with an address of their own so the limit isn't shared with whoever else is testing. */
 const visitor = `203.0.113.${1 + Math.floor(Math.random() * 250)}`;
-async function visit(path) {
-  const response = await fetch(`${API}/published/${path}`, { headers: { "x-forwarded-for": visitor } });
+const visit = (path) => ask(`published/${path}`, visitor);
+/** By the address its author chose. */
+const visitAt = (path, ip = visitor) => ask(`published-at/${path}`, ip);
+async function ask(path, ip) {
+  const response = await fetch(`${API}/${path}`, { headers: { "x-forwarded-for": ip } });
   const bytes = Buffer.from(await response.arrayBuffer());
   const text = bytes.toString("utf8");
   return { status: response.status, headers: response.headers, bytes, text, body: text.startsWith("{") ? JSON.parse(text) : null };
@@ -103,6 +107,7 @@ async function until(path, right) {
 }
 
 const made = [];
+const made2 = [];
 let orgId;
 let owner;
 try {
@@ -217,6 +222,91 @@ try {
   const fresh = await until(`${room}/${ids.page}/${again}`, ({ status }) => status === 200);
   check("taken back, the link and its pictures are closed, and publishing again makes another link", back && pictureGone === 404 && again !== ids.token && fresh.status === 200 && (await visit(link)).status === 404, [back, pictureGone, fresh.status]);
 
+  // An address of its own.
+  const other2 = await signIn("test2@codechatter.local");
+  const change = async (who, method, page, body, at = room) => {
+    const answer = await fetch(`${API}/rooms/${at}/pages/${page}/address`, { method, headers: { origin: ORIGIN, cookie: who.cookie, "content-type": "application/json" }, ...(body && { body: JSON.stringify(body) }) });
+    return { status: answer.status, body: await answer.json().catch(() => null) };
+  };
+  const strangers = [await change(other2, "GET", ids.page), await change(other2, "PUT", ids.page, { name: "mine" }), await change(other2, "DELETE", ids.page)].map(({ status }) => status);
+  await db.insert(roomMembers).values({ roomId: room, userId: other2.id, role: "viewer" });
+  const viewer = [await change(other2, "GET", ids.page), await change(other2, "PUT", ids.page, { name: "mine" }), await change(other2, "DELETE", ids.page)].map(({ status }) => status);
+  // Someone who isn't in a private room isn't told there is one.
+  check("only who can edit the room chooses its pages' addresses", strangers.join() === "404,404,404" && viewer.join() === "200,403,403", [strangers, viewer]);
+  const chosen = await change(owner, "PUT", ids.page, { name: " Setting-Up " });
+  check("a page gets an address among its organisation's, without the room's code", chosen.status === 200 && chosen.body.space === tag && chosen.body.name === "setting-up" && chosen.body.others.length === 0, chosen);
+  const at = `${tag}/setting-up`;
+  const byName = await visitAt(at);
+  check("which opens it, with its pictures, and with nothing about the room", byName.status === 200 && byName.body.title === "Setting up" && !byName.text.includes(room) && !byName.text.includes(HIDDEN) && !byName.text.includes(KEY) && /noindex/.test(byName.headers.get("x-robots-tag")) && (await visitAt(`${at}/pictures/${shown.sha256}`)).status === 200, byName.text);
+  check("in capitals too, and no other file of the room", (await visitAt(`${tag}/Setting-UP`)).status === 200 && (await visitAt(`${at}/pictures/${secret.sha256}`)).status === 404);
+  check("the long link works as before", (await visit(`${room}/${ids.page}/${again}`)).status === 200);
+  const bad = [];
+  for (const name of ["", "a b", "../x", "-a", "a--b", "x".repeat(61), 5, null]) bad.push((await change(owner, "PUT", ids.page, { name })).status);
+  check("an address is plain letters, digits and hyphens", bad.every((status) => status === 400), bad);
+
+  // Whose it is.
+  const elsewhere = await change(owner, "PUT", ids.draft, { name: "setting-up" }, other);
+  check("another room can't take it, and isn't told whose it is", elsewhere.status === 409 && elsewhere.body.detail === "That address is taken. Choose another." && (await visitAt(at)).body?.title === "Setting up", elsewhere);
+  const sibling = await change(owner, "PUT", ids.draft, { name: "setting-up" });
+  check("nor another page of the room, unless it's asked to", sibling.status === 409 && /Another page of this room/.test(sibling.body.detail), sibling);
+  const forced = await change(owner, "PUT", ids.draft, { name: "setting-up", move: true }, other);
+  check("asking to doesn't move another room's", forced.status === 409 && (await visitAt(at)).status === 200, forced);
+  const moved = await change(owner, "PUT", ids.draft, { name: "setting-up", move: true });
+  const unpublished = await visitAt(at);
+  check("moved to a page that isn't published, it opens nothing", moved.status === 200 && unpublished.status === 404 && !unpublished.text.includes(HIDDEN), [moved, unpublished.text]);
+  const never = await visitAt(`${tag}/no-such-page`);
+  check("which is the same answer as for an address nobody has", never.status === 404 && never.body.detail === unpublished.body.detail, [never.body, unpublished.body]);
+  await change(owner, "PUT", ids.page, { name: "setting-up", move: true });
+  const two = await Promise.all([change(owner, "PUT", ids.page, { name: "at-once" }), change(owner, "PUT", ids.draft, { name: "at-once" }, other), change(owner, "PUT", ids.top, { name: "at-once" }, other)]);
+  check("when several choose the same one at once, one gets it", two.filter(({ status }) => status === 200).length === 1 && two.filter(({ status }) => status === 409).length === 2, two.map(({ status }) => status));
+  await change(owner, "DELETE", ids.draft, null, other);
+  await change(owner, "DELETE", ids.top, null, other);
+  await change(owner, "PUT", ids.page, { name: "setting-up" });
+
+  // Another organisation's names are its own, and so are those of someone's own workspace.
+  const org2 = (await owner.api("POST", "/auth/organization/create", { name: "Published too", slug: `${tag}-2` })).id;
+  made2.push(org2);
+  await db.update(rooms).set({ orgId: org2 }).where(eq(rooms.id, other));
+  const theirs = await change(owner, "PUT", ids.draft, { name: "setting-up" }, other);
+  check("another organisation can have the same name, at its own address", theirs.status === 200 && theirs.body.space === `${tag}-2` && (await visitAt(at)).status === 200 && (await visitAt(`${tag}-2/setting-up`)).status === 404, theirs);
+  const [personal] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, `u-${owner.id}`));
+  await db.update(rooms).set({ orgId: personal.id }).where(eq(rooms.id, other));
+  check("a room that left the organisation leaves its addresses too", (await change(owner, "GET", ids.draft, null, other)).body.name === null && (await visitAt(`${tag}-2/setting-up`)).status === 404);
+  const own = await change(owner, "PUT", ids.draft, { name: "setting-up" }, other);
+  check("in someone's own workspace it's under the room's code, not under who they are", own.status === 200 && own.body.space === other, own);
+  await db.update(rooms).set({ orgId }).where(eq(rooms.id, other));
+
+  // What closes it.
+  await set({ publicRooms: false });
+  const closed = [(await visitAt(at)).status, (await visitAt(`${at}/pictures/${shown.sha256}`)).status, (await change(owner, "PUT", ids.page, { name: "another" })).status, (await change(owner, "GET", ids.page)).body.name];
+  await set({ publicRooms: true });
+  check("without public pages in the organisation it's closed, and none can be chosen", closed.join() === "404,404,403,setting-up" && (await visitAt(at)).status === 200, closed);
+  await pages((doc) => setPublished(doc, ids.page, false));
+  let shut = null;
+  for (let i = 0; i < 40 && shut !== 404; i += 1) (shut = (await visitAt(at, `198.51.100.${i + 1}`)).status), await sleep(250);
+  // Its long link is a new one again.
+  const latest = await pages((doc) => setPublished(doc, ids.page, true));
+  let reopened = null;
+  for (let i = 0; i < 40 && reopened !== 200; i += 1) (reopened = (await visitAt(at, `198.51.100.${i + 50}`)).status), await sleep(250);
+  check("taking the page back closes it, and publishing it again opens it", shut === 404 && reopened === 200, [shut, reopened]);
+  const gone = await change(owner, "DELETE", ids.page);
+  check("taken away, it opens nothing", gone.status === 200 && gone.body.name === null && (await visitAt(at)).status === 404, gone);
+  const log2 = (await db.select({ action: auditEvents.action, data: auditEvents.data }).from(auditEvents).where(eq(auditEvents.orgId, orgId))).filter(({ action }) => action.startsWith("page.address"));
+  check("the organisation's log has each", log2.some(({ action, data }) => action === "page.address" && data.address === at) && log2.some(({ action }) => action === "page.address.remove"), log2);
+
+  const insideAt = (sub) => fetch(`${COLLAB.replace(/^ws/, "http")}/internal/rooms/${room}/published/${ids.page}/by-address`, { headers: { authorization: `Bearer ${signServiceToken(process.env.SERVICE_SECRET, { aud: "collab", sub }, 60)}` } }).then(({ status }) => status);
+  const words = [await insideAt(addressedSubject(room, ids.page)), await insideAt(subject), await insideAt(addressedSubject(other, ids.page))];
+  check("collab gives a page without its link's token only when the API says it's by address", words.join() === "200,404,404" && (await visit(`${room}/${ids.page}/by-address`)).status === 404, words);
+
+  await change(owner, "PUT", ids.page, { name: "setting-up" });
+  const guesser = `192.0.2.${1 + Math.floor(Math.random() * 250)}`;
+  const guesses = [];
+  for (let i = 0; i < 60; i += 1) guesses.push((await visitAt(`${tag}/guess-${i}`, guesser)).status);
+  const right = [(await visitAt(at, guesser)).status, (await visitAt(at)).status];
+  check("whoever tries one name after another soon has to wait, also for one that's right, and nobody else does", guesses[0] === 404 && guesses.at(-1) === 429 && right.join() === "429,200", [guesses.join(), right]);
+  await owner.api("DELETE", `/rooms/${other}`);
+  check("a room's addresses go with it", (await db.select().from(pageAddresses).where(eq(pageAddresses.roomId, other))).length === 0);
+
   const many = [];
   for (let i = 0; i < 16; i += 1) many.push(...(await Promise.all(Array.from({ length: 20 }, () => visit(`${room}/${ids.page}/${"1".repeat(32)}`)))).map(({ status }) => status));
   check("someone trying links is told to wait", many.includes(429) && many.every((status) => status === 404 || status === 429), many.slice(-5));
@@ -229,11 +319,11 @@ try {
     let opened;
     for (let i = 0; i < 60 && !opened?.ok && child.exitCode === null; i += 1) {
       await sleep(500);
-      opened = await fetch(`http://127.0.0.1:4043/api/published/${room}/${ids.page}/${again}`, { headers: { referer: `${ORIGIN}/p/${room}/${ids.page}/${again}` } }).catch(() => null);
+      opened = await fetch(`http://127.0.0.1:4043/api/published/${room}/${ids.page}/${latest}`, { headers: { referer: `${ORIGIN}/p/${room}/${ids.page}/${latest}` } }).catch(() => null);
     }
     await sleep(1_000);
     const written = readFileSync(file, "utf8");
-    check("the API's log says a page was read, not the link that opens it", opened?.ok && written.includes("/api/published/") && !written.includes(again), written.split("\n").filter((line) => line.includes(again) || line.includes("rror")).slice(0, 2).join("\n") || written.slice(-600));
+    check("the API's log says a page was read, not the link that opens it", opened?.ok && written.includes("/api/published/") && !written.includes(latest), written.split("\n").filter((line) => line.includes(latest) || line.includes("rror")).slice(0, 2).join("\n") || written.slice(-600));
   } finally {
     child.kill();
     await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(3_000)]);
@@ -247,7 +337,7 @@ try {
   if (made.length > 0) await db.delete(rooms).where(inArray(rooms.id, made));
   if (orgId) {
     await db.delete(orgPolicies).where(eq(orgPolicies.orgId, orgId));
-    await db.delete(organization).where(eq(organization.id, orgId));
+    await db.delete(organization).where(inArray(organization.id, [orgId, ...made2]));
   }
   await db.delete(user).where(eq(user.id, tag));
   await close();

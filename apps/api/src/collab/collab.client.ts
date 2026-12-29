@@ -1,6 +1,6 @@
 /** The API's way to collab, which keeps the rooms' live documents: a room's pages, drawings, tasks and the rest as files. */
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { publishedSubject, takeOutSubject, type PageLink, type PublishedPage, type TakenOutLine } from "@codechatter/contracts";
+import { addressedSubject, publishedSubject, takeOutSubject, type PageLink, type PublishedPage, type TakenOutLine } from "@codechatter/contracts";
 import { Inject, Injectable } from "@nestjs/common";
 
 import type { Env } from "../config/env.js";
@@ -39,12 +39,12 @@ async function* linesOf(body: ReadableStream<Uint8Array>, cut: () => void): Asyn
 export class CollabClient {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  /** A page published to the web. Null if its link opens nothing. Throws if collab can't be reached. */
-  async published({ roomId, pageId, token }: PageLink): Promise<PublishedPage | null> {
+  /** A page published to the web. Null if its link opens nothing. `token` is null for one that's found by its own address. Throws if collab can't be reached. */
+  async published({ roomId, pageId, token }: Omit<PageLink, "token"> & { token: string | null }): Promise<PublishedPage | null> {
     const address = collabAddress(this.env);
     if (!address) throw new Error("COLLAB_INTERNAL_URL isn't set for the API.");
-    const service = signServiceToken(this.env.SERVICE_SECRET, { aud: "collab", sub: publishedSubject(roomId, pageId) });
-    const response = await fetch(`${address}/internal/rooms/${roomId}/published/${pageId}/${token}`, { headers: { authorization: `Bearer ${service}` }, signal: AbortSignal.timeout(PAGE_MS) });
+    const service = signServiceToken(this.env.SERVICE_SECRET, { aud: "collab", sub: (token ? publishedSubject : addressedSubject)(roomId, pageId) });
+    const response = await fetch(`${address}/internal/rooms/${roomId}/published/${pageId}/${token ?? "by-address"}`, { headers: { authorization: `Bearer ${service}` }, signal: AbortSignal.timeout(PAGE_MS) });
     if (response.ok) return (await response.json()) as PublishedPage;
     await response.body?.cancel();
     if (response.status === 404) return null;

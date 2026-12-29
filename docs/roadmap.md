@@ -17,7 +17,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 **Happening now**
 - **Flutter apps in a room.** Kotlin and React Native apps are already built there and put on a phone.
 - **A check of the whole code** for mistakes and ways round the rules, by hand and with every tool the project has. Each one found is fixed, with a test that failed before.
-- **Small pieces from [pending.md](pending.md),** one after another: a page for the server's own log comes first.
+- **Small pieces from [pending.md](pending.md),** one after another.
 
 **Next, in this order**
 1. **Phone apps in a room:** after Flutter, an emulator beside the code on servers that can run one.
@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 29 Dec | A page published to the web can have an address of your choosing, such as `/p/acme/team-handbook`, beside its long link |
 | 29 Dec | An automation's AI agent points out text in what it reads that tells an AI what to do, and the step can be set to stop there |
 | 29 Dec | The check of the whole code, first part: a preview's address no longer reaches debuggers, kernels or an automation's keys, and no room can stop the runner or keep the API busy with an odd answer ([the list](security.md#the-check-of-the-whole-code)) |
 | 29 Dec | Code tours: Undo for a removed stop or tour, a stop put on other lines when its own are gone, and tours in and out as files, also for VS Code's CodeTour |

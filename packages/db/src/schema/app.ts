@@ -134,7 +134,12 @@ export const docUpdates = pgTable(
     userId: text(),
     update: sealedBytes<"doc">().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.docName, t.seq] }), index().on(t.docName, t.ts)],
+  (t) => [
+    primaryKey({ columns: [t.docName, t.seq] }),
+    index().on(t.docName, t.ts),
+    // Everything in a room, by how its documents' names start: the other indexes can't look that up, as they're in the order of the database's language.
+    index("doc_updates_room_idx").on(t.docName.op("text_pattern_ops"), t.ts),
+  ],
 );
 
 /** Compacted state, built from the log (never from a live replica). */
@@ -819,6 +824,26 @@ export const interviewRuns = pgTable(
 );
 
 /** Each call to the AI from a room, for the Traces view. Text has had secrets taken out, and rows go after AI_TRACES_DAYS. */
+/**
+ * Addresses people chose for the pages they published: /p/<space>/<name>. Whether a page is published is in the room's own document, which is asked each time
+ * someone reads it (apps/api/src/published).
+ */
+export const pageAddresses = pgTable(
+  "page_addresses",
+  {
+    roomId: text()
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    pageId: text().notNull(),
+    /** Whose names it's among: the organisation's id, or the room's in someone's own workspace. */
+    space: text().notNull(),
+    name: text().notNull(),
+    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.roomId, t.pageId] }), uniqueIndex().on(t.space, t.name)],
+);
+
 export const aiTraces = pgTable(
   "ai_traces",
   {
