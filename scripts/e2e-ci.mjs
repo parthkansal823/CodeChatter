@@ -10,11 +10,11 @@
  * Only suites that work on the base sandbox image, with no paid AI key and without real
  * GitHub (which allows 60 requests an hour without a token). Each suite's output goes to
  * e2e-logs/<name>.log; browser suites get one retry, since a slower machine can miss a
- * time limit. On GitHub each failure becomes an annotation, and the table goes on the
- * run's page.
+ * time limit. On GitHub each failure becomes an annotation, with what the servers
+ * warned of meanwhile, and the table goes on the run's page.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, createWriteStream, mkdirSync } from "node:fs";
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -298,6 +298,15 @@ function whyItStopped(output) {
   return [...lines.slice(at, at + 4).filter((line) => !/^(?:at |Node\.js v)/.test(line)), ...(where ? [where.replace(/file:\/\/\S*\/(apps|scripts)\//, "$1/")] : [])].join(" | ").slice(0, 600);
 }
 
+/** What the dev servers print on GitHub (e2e.yml), and the warnings and errors they've added to it since it was this long: often why a suite failed. */
+const SERVERS = join(ROOT, "e2e-dev.log");
+const serversSoFar = () => (existsSync(SERVERS) ? statSync(SERVERS).size : 0);
+function serversSaid(since) {
+  if (!existsSync(SERVERS)) return [];
+  const lines = readFileSync(SERVERS).subarray(since).toString("utf8").replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+  return [...new Set(lines.filter((line) => /\] (?:warn|error): |\bERROR\b/.test(line)).map((line) => line.trim().slice(0, 400)))].slice(-6);
+}
+
 /** One attempt: its output goes to the suite's log, and comes back to read its results. */
 function attempt(suite, number) {
   forgetRequests();
@@ -340,6 +349,7 @@ function attempt(suite, number) {
 
 const rows = [];
 for (const suite of chosen) {
+  const before = serversSoFar();
   let result = await attempt(suite, 1);
   let note = "";
   if (!result.passed && suite.browser) {
@@ -353,6 +363,7 @@ for (const suite of chosen) {
     console.log(`        ${failure}`);
     if (onGitHub) console.log(`::error title=E2E ${suite.name}::${escapeCommand(failure)}`);
   }
+  if (onGitHub && (note || !result.passed)) for (const line of serversSaid(before)) console.log(`::warning title=E2E ${suite.name}, the servers::${escapeCommand(line)}`);
   if (onGitHub && note) console.log(`::warning title=E2E ${suite.name}::${escapeCommand(note)}`);
   rows.push({ suite, ...result, note });
 }

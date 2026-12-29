@@ -79,12 +79,15 @@ try {
 
   const before = await call("GET", "sandbox/android");
   record("notAcceptedToBeginWith", before.status === 200 && before.body.accepted === false && before.body.parts.length === 0, JSON.stringify(before));
+  // CI's rooms, and a server's usual size, are too small to build in. That's said first, as a licence alone wouldn't help.
+  const small = Number((await sh("echo $(($(cat /sys/fs/cgroup/memory.max) >> 20))")).output.trim()) < 1400;
+  const tooSmall = /has \d+ MB of memory, and building an Android app takes at least 1\.5 GB\.\s+Its owner can pick a larger size in the Ports tab/;
   const refused = await sh("gradle assembleDebug");
-  record("gradleSaysWhoCanAcceptItAndWhere", refused.code === 1 && /owner can read and accept it in the Ports panel, under Android SDK/.test(refused.output) && !/Traceback|Getting gradle/.test(refused.output), refused.output);
+  record(small ? "aRoomTooSmallSaysSo" : "gradleSaysWhoCanAcceptItAndWhere", refused.code === 1 && (small ? tooSmall : /owner can read and accept it in the Ports panel, under Android SDK/).test(refused.output) && !/Traceback|Getting gradle/.test(refused.output), refused.output);
   const inside = await sh("cd app && gradle assembleDebug");
-  record("fromAFolderInsideToo", inside.code === 1 && /accept its licence first/.test(inside.output), inside.output);
+  record("fromAFolderInsideToo", inside.code === 1 && (small ? tooSmall : /accept its licence first/).test(inside.output), inside.output);
   const studio = await sh("mkdir -p /tmp/studio && cp -r . /tmp/studio/ && cd /tmp/studio && printf 'sdk.dir=C\\\\:\\\\\\\\Users\\\\\\\\me\\\\\\\\Sdk\\n' > local.properties && gradle assembleDebug; rm -rf /tmp/studio");
-  record("anSdkOnAnotherComputerIsExplained", studio.code !== null && /local\.properties says the Android SDK is in C:\\Users\\me\\Sdk/.test(studio.output), studio.output);
+  if (!small) record("anSdkOnAnotherComputerIsExplained", studio.code !== null && /local\.properties says the Android SDK is in C:\\Users\\me\\Sdk/.test(studio.output), studio.output);
 
   // Taking an app out doesn't depend on who made it, so a stand-in for one will do here.
   const DEBUG = "app/build/outputs/apk/debug";

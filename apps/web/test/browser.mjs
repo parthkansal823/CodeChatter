@@ -14,7 +14,7 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
 export function check(name, ok, detail = "") {
   results.push(Boolean(ok));
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  — ${String(detail).replace(/\s+/g, " ").slice(0, 160)}` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  — ${String(detail).replace(/\s+/g, " ").slice(0, ok ? 160 : 600)}` : ""}`);
 }
 
 /** Anything the app's security policy refused, on any page of any suite (see launch). */

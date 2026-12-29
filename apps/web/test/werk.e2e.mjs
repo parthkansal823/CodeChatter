@@ -39,6 +39,8 @@ try {
   check("itOnlyLooksUnlessTold", (await werk.getByRole("radio", { name: "Look only" }).getAttribute("aria-checked")) === "true");
   const task = werk.getByLabel("Task for Werk");
   const give = async (words) => {
+    // It says the last word a moment before it's done, and takes no new task until then.
+    await werk.getByRole("button", { name: "Stop", exact: false }).waitFor({ state: "detached", timeout: 30_000 });
     await task.fill(words);
     await task.press("Enter");
     return werk.getByRole("article").last();

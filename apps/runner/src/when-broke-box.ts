@@ -20,9 +20,14 @@ const PACKAGE_FOLDERS = ["node_modules", ".venv", "venv", "vendor"];
 const named = PACKAGE_FOLDERS.map((name) => `-name ${name}`).join(" -o ");
 const MAX_OUTPUT = 32 * 1024;
 
+/** The room goes on meanwhile, so packages can be on their way out as they're copied: what's gone by then is left out, and anything else ends it. */
 const COPY_PACKAGES = `cd /room 2>/dev/null || exit 0
 find . -maxdepth 4 -type d \\( ${named} \\) -prune -print0 | while IFS= read -r -d '' folder; do
-  mkdir -p "/workspace/$(dirname "$folder")" && cp -a "$folder" "/workspace/$folder" || exit 1
+  mkdir -p "/workspace/$(dirname "$folder")" || exit 1
+  LC_ALL=C cp -a "$folder" "/workspace/$folder" 2> /tmp/copying && continue
+  [ -s /tmp/copying ] && ! grep -qvE ': No such file or directory$|as it was replaced while being copied$' /tmp/copying && continue
+  head -c 500 /tmp/copying
+  exit 1
 done`;
 
 /** Ends every process but the container's own two (init and its sleep) and this one, then clears the last version away. */
@@ -63,7 +68,7 @@ export class VersionBox {
     const versions = new VersionBox(box);
     try {
       const copied = await versions.capture(["bash", "-c", COPY_PACKAGES]);
-      if (copied.exitCode !== 0) throw new Error("The room's packages couldn't be copied.");
+      if (copied.exitCode !== 0) throw new Error(`the room's packages couldn't be copied (${copied.exitCode}): ${copied.output.trim()}`);
       return versions;
     } catch (error) {
       await box.close();
