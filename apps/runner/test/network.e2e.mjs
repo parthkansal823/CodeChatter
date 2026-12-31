@@ -83,7 +83,7 @@ async function dockerRoom() {
     ["roomService", OWN_KERNEL ? serviceIp : "e2e-service", 7000],
     ["otherRoom", otherIp, 7000],
     ...(postgresIp ? [["appDatabase", postgresIp, 5432]] : []),
-    ["hostBridgeGateway", "172.17.0.1", 15432],
+    ["hostBridgeGateway", "172.17.0.1", 8080],
     ["hostByName", "host.docker.internal", 4200],
     ["dockerDesktopHost", "192.168.65.254", 8080],
   ];
