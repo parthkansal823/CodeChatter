@@ -10,6 +10,7 @@ import type { ExecHandle, RoomSandbox } from "./sandbox.js";
 const OUTPUT_LIMIT = 2 * 1024 * 1024; // per run; then the run is stopped
 const SNAPSHOT_BYTES = 64 * 1024; // kept for people who open the room mid-run
 const FLUSH_MS = 25; // output is sent in small batches, not per write()
+const MOST_UNREAD = 4 * 1024 * 1024; // typed into a program that isn't reading
 
 type Active = {
   info: RunInfo;
@@ -105,11 +106,11 @@ export class RunManager {
     return active;
   }
 
-  /** Keystrokes for the running program. Only the person who started it may type. */
+  /** Keystrokes for the running program. Only the person who started it may type. One that isn't reading loses them past a large paste, as in a terminal. */
   input(runId: string, userId: string, data: string): boolean {
     const active = this.active;
     if (!active || active.info.id !== runId || active.info.startedBy.id !== userId) return false;
-    active.handle.stream.write(data);
+    if (active.handle.stream.writableLength < MOST_UNREAD) active.handle.stream.write(data);
     return true;
   }
 
@@ -187,7 +188,7 @@ export class RunManager {
         reason: exhausted || outOfMemory ? "reset" : (active.stopReason ?? "exit"),
         durationMs: Date.now() - active.startedAt,
         ...(active.message && { message: active.message }),
-        ...(exhausted && { message: "The sandbox ran out of processes and was restarted." }),
+        ...(exhausted && { message: "The sandbox ran out of processes and was restarted. Run it again." }),
         ...(outOfMemory && { message: "The sandbox ran out of memory and stopped. The next run starts it again." }),
       };
       if (exhausted) await this.sandbox.reset().catch((e) => log.error("sandbox reset failed", e));

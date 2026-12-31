@@ -227,6 +227,8 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | A text made for it kept the filter that hides keys from the AI busy for minutes | Anyone who may use the AI, or run code that does | It goes through once. After two seconds it gives up, and nothing is sent to the AI |
 | One page, exported, kept the server busy for minutes | Anyone who may write a page | It goes through once |
 | A public room's chat could be filled as fast as someone could send | Anyone signed in | Messages and runs count with a person's other requests, and one from GitHub has lines of 500 letters at most |
+| What a program sent to a browser that had stopped reading, or was sent faster than it read, filled the memory of servers that every room shares | Anyone who may open a terminal or run code in a room | The program, or whoever is typing, waits, as in any terminal. Someone who shares a debugger or a language server and has stopped reading is let go, and can open it again |
+| Someone whose rights had been taken away could still type into an open terminal for up to 30 seconds | The person being removed | Nothing gets through once it's being closed |
 | The AI's agent could make the code send something to a new address without asking first, if that address already stood in one of the file's comments | Whoever wrote the comment | It asks |
 | A page could put the error screen in the place of the whole room, for everyone who previewed it | Whoever wrote the page, or a repository someone imported | What a page says of itself is checked first, and an odd message is left out |
 

@@ -8,6 +8,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import type { RunnerClient } from "../runner/runner.client.js";
 import type { LiveSockets } from "./live-sockets.js";
+import { passBothWays } from "./pass-on.js";
 import { acceptSocket, upgradeUrl } from "./upgrades.js";
 
 /** Languages with a language server in the sandbox image (the runner's lsp.ts has the same list). */
@@ -54,18 +55,10 @@ export function attachLspProxy(server: Server, deps: { auth: Auth; origins: Orig
 
   function pipe(client: WebSocket, roomId: string, language: string, user: { id: string; name: string; sessionId: string }) {
     const upstream = new WebSocket(deps.runner.lspUrl(roomId, language), { headers: deps.runner.headers(roomId, user), maxPayload: MAX_MESSAGE });
-    const early: string[] = [];
-    upstream.on("open", () => {
-      for (const message of early.splice(0)) upstream.send(message);
-    });
-    upstream.on("message", (data) => client.readyState === WebSocket.OPEN && client.send(data.toString()));
+    passBothWays(client, upstream);
     // The runner's own codes (4404: this sandbox has no server for the language) come through with their reason.
     upstream.on("close", (code, reason) => client.close(code >= 4000 && code < 5000 ? code : 1000, reason.toString()));
     upstream.on("error", () => client.close(1011, "The language server isn't reachable."));
-    client.on("message", (data) => {
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(data.toString());
-      else if (upstream.readyState === WebSocket.CONNECTING) early.push(data.toString());
-    });
     const unwatch = deps.live.watch(roomId, user.id, (role) => can(role, "files.edit"), () => client.close(ROOM_ACCESS_CLOSE.code, ROOM_ACCESS_CLOSE.reason), user.sessionId);
     client.on("close", () => {
       unwatch();

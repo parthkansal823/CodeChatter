@@ -5,6 +5,7 @@ import WebSocket from "ws";
 import { log, messageOf } from "./log.js";
 import { JAIL } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
+import { LET_GO_AT, sendInput, sendOrLetGo } from "./slow-reader.js";
 
 type LanguageServer = {
   name: string;
@@ -181,12 +182,16 @@ export async function openLanguageServer(ws: WebSocket, session: RoomSession, la
   });
   // The client says `initialize` as soon as the socket opens: keep what comes before the server is up.
   const early: string[] = [];
+  let earlyLength = 0;
   let deliver: ((json: string) => void) | null = null;
   ws.on("message", (data, isBinary) => {
     if (isBinary) return;
     session.touch();
-    if (deliver) deliver(data.toString());
-    else early.push(data.toString());
+    const message = data.toString();
+    if (deliver) return deliver(message);
+    early.push(message);
+    earlyLength += message.length;
+    if (earlyLength > LET_GO_AT) ws.terminate();
   });
   const id = randomUUID().slice(0, 8);
   const pidFile = `/tmp/cc-lsp-${id}.pid`;
@@ -206,7 +211,7 @@ export async function openLanguageServer(ws: WebSocket, session: RoomSession, la
   const stderr = new PassThrough();
   handle.demux(stdout, stderr);
   const frames = new LspFrames((json) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(forClient(json));
+    sendOrLetGo(ws, forClient(json));
   });
   stdout.on("data", (chunk: Buffer) => frames.push(chunk));
   // Its stderr is its own chatter (it logs to the client over LSP), except our note that it isn't installed.
@@ -245,7 +250,7 @@ export async function openLanguageServer(ws: WebSocket, session: RoomSession, la
   // The editor went away while the server started.
   if (closed) return stop();
   deliver = (json) => {
-    if (!stream.destroyed) stream.write(frame(forServer(json, language)));
+    sendInput(ws, stream, frame(forServer(json, language)));
   };
   for (const json of early.splice(0)) deliver(json);
   ws.on("close", stop);

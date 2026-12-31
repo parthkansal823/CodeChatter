@@ -95,7 +95,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", (line)
   // stdin when the runner attached) is ignored.
   if (typeof op !== "object" || op === null || typeof (op as { op?: unknown }).op !== "string") return;
   // Tunnel traffic is independent of file operations: never queued behind them.
-  if (op.op === "tcp_open" || op.op === "tcp_data" || op.op === "tcp_close") {
+  if (op.op === "tcp_open" || op.op === "tcp_data" || op.op === "tcp_pause" || op.op === "tcp_resume" || op.op === "tcp_close") {
     tunnels.handle(op);
     return;
   }

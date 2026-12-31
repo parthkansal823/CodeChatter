@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PassThrough } from "node:stream";
+import { PassThrough, type Duplex } from "node:stream";
 
 import { breakpointLines, breakpointMap, findByPath, listTree, pathOf, type TreeNode } from "@codechatter/workspace-model";
 import WebSocket from "ws";
@@ -12,6 +12,7 @@ import { frame, LspFrames } from "./lsp.js";
 import { roomEnvFor } from "./dev-server.js";
 import { giveEnv, JAIL, quote } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
+import { LET_GO_AT, sendOrLetGo } from "./slow-reader.js";
 import { exitCodeOnceEnded, OURS } from "./sandbox.js";
 
 type Dap = { seq?: number; type: string; command?: string; event?: string; request_seq?: number; success?: boolean; message?: string; body?: Record<string, unknown>; arguments?: Record<string, unknown> };
@@ -518,7 +519,7 @@ export class DebugHub {
   }
 
   private send(ws: WebSocket, message: Dap | { type: "cc"; event: string; body: unknown }): void {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+    sendOrLetGo(ws, JSON.stringify(message));
   }
 
   private broadcast(message: Dap | { type: "cc"; event: string; body: unknown }): void {
@@ -537,7 +538,7 @@ type Hooks = {
 class DebugSession {
   readonly info: SessionInfo;
   private readonly debuggerInfo: Debugger;
-  private stream: NodeJS.ReadWriteStream & { destroyed?: boolean; destroy?: () => void } | null = null;
+  private stream: Duplex | null = null;
   /** The adapter's stderr, last part kept: shown only if it ends before it's ready. */
   private readonly adapterErrors = new Collector(16 * 1024);
   private seq = 1;
@@ -692,7 +693,10 @@ class DebugSession {
   }
 
   private write(message: Dap): void {
-    if (this.stream && !this.stream.destroyed) this.stream.write(frame(JSON.stringify(message)));
+    if (!this.stream || this.stream.destroyed) return;
+    this.stream.write(frame(JSON.stringify(message)));
+    // It has stopped reading, and everyone who steps through the program is heard here.
+    if (this.stream.writableLength > LET_GO_AT) this.stream.destroy();
   }
 
   private request(command: string, args: Record<string, unknown>): Promise<Dap> {

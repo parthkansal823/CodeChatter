@@ -8,6 +8,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import type { RunnerClient } from "../runner/runner.client.js";
 import type { LiveSockets } from "./live-sockets.js";
+import { passBothWays } from "./pass-on.js";
 import { acceptSocket, upgradeUrl } from "./upgrades.js";
 
 /** Biggest message either way: a long variables list, a big output chunk. */
@@ -54,17 +55,9 @@ export function attachDebugProxy(server: Server, deps: { auth: Auth; origins: Or
 
   function pipe(client: WebSocket, roomId: string, drive: boolean, user: { id: string; name: string; sessionId: string }) {
     const upstream = new WebSocket(deps.runner.debugUrl(roomId, drive), { headers: deps.runner.headers(roomId, user), maxPayload: MAX_MESSAGE });
-    const early: string[] = [];
-    upstream.on("open", () => {
-      for (const message of early.splice(0)) upstream.send(message);
-    });
-    upstream.on("message", (data) => client.readyState === WebSocket.OPEN && client.send(data.toString()));
+    passBothWays(client, upstream);
     upstream.on("close", () => client.close(1000));
     upstream.on("error", () => client.close(1011, "The debugger isn't reachable."));
-    client.on("message", (data) => {
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(data.toString());
-      else if (upstream.readyState === WebSocket.CONNECTING) early.push(data.toString());
-    });
     const unwatch = deps.live.watch(roomId, user.id, (role) => can(role, "code.run") === drive, () => client.close(ROOM_ACCESS_CLOSE.code, ROOM_ACCESS_CLOSE.reason), user.sessionId);
     client.on("close", () => {
       unwatch();

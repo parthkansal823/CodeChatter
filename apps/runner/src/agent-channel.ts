@@ -65,10 +65,10 @@ export class AgentChannel {
     });
   }
 
-  /** Fire-and-forget message (tunnel traffic). */
-  send(op: TunnelOp): void {
-    if (!this.closed) this.stream.write(`${JSON.stringify(op)}
-`);
+  /** A message nobody answers (tunnel traffic). `sent` is called once it's on its way, for whoever has more to send. */
+  send(op: TunnelOp, sent?: () => void): void {
+    if (this.closed) return sent?.();
+    this.stream.write(`${JSON.stringify(op)}\n`, () => sent?.());
   }
 
   onClose(listener: () => void): void {

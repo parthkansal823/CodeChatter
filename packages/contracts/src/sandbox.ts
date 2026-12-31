@@ -26,6 +26,9 @@ export type AgentOp =
 export type TunnelOp =
   | { op: "tcp_open"; conn: number; port: number }
   | { op: "tcp_data"; conn: number; b64: string }
+  /** Keep what the server sends next until tcp_resume: whoever asked isn't taking it as fast as it comes. */
+  | { op: "tcp_pause"; conn: number }
+  | { op: "tcp_resume"; conn: number }
   | { op: "tcp_close"; conn: number }
   // The AI gateway: connections code in the sandbox opened to the agent, the other way round from those above.
   | { op: "gw_data"; conn: number; b64: string }

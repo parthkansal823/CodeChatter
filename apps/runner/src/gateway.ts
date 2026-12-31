@@ -31,8 +31,7 @@ class GatewayStream extends Duplex {
   }
 
   override _write(chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
-    this.agent.send({ op: "gw_data", conn: this.conn, b64: chunk.toString("base64") });
-    callback();
+    this.agent.send({ op: "gw_data", conn: this.conn, b64: chunk.toString("base64") }, callback);
   }
 
   override _read(): void {}
@@ -104,7 +103,9 @@ export class GatewayHub {
   }
 
   private async serve(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = new URL(req.url ?? "/", "http://gateway").pathname.replace(/\/+$/, "");
+    // Not `new URL`: it throws at an address like "//", and nobody would get an answer.
+    const asked = (req.url ?? "/").split("?", 1)[0]!;
+    const path = asked.endsWith("/") ? asked.slice(0, -1) : asked;
     if (!ROUTES.has(`${req.method} ${path}`)) {
       res.writeHead(404, { "content-type": "application/json" }).end(failure(`This address only has ${[...ROUTES].join(", ")}.`, "invalid_request_error"));
       return;

@@ -8,6 +8,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import type { RunnerClient } from "../runner/runner.client.js";
 import type { LiveSockets } from "./live-sockets.js";
+import { passBothWays } from "./pass-on.js";
 import { acceptSocket, upgradeUrl } from "./upgrades.js";
 
 /** Most terminals one person may have open in a room. */
@@ -65,21 +66,13 @@ export function attachTerminalProxy(server: Server, deps: { auth: Auth; origins:
 
   function pipe(client: WebSocket, roomId: string, name: string, cols: number, rows: number, user: { id: string; name: string; sessionId: string }) {
     const upstream = new WebSocket(deps.runner.terminalUrl(roomId, name, cols, rows), { headers: deps.runner.headers(roomId, user) });
-    const early: Array<{ data: WebSocket.RawData; binary: boolean }> = [];
+    passBothWays(client, upstream);
     const status = (message: TerminalServerMessage) => client.readyState === WebSocket.OPEN && client.send(JSON.stringify(message));
 
-    upstream.on("open", () => {
-      for (const { data, binary } of early.splice(0)) upstream.send(data, { binary });
-    });
-    upstream.on("message", (data, binary) => client.readyState === WebSocket.OPEN && client.send(data, { binary }));
     upstream.on("close", () => client.close(1000));
     upstream.on("error", () => {
       status({ t: "status", state: "closed", message: "The terminal service isn't reachable. In development, keep `pnpm dev` running with Docker Desktop started." });
       client.close(1011);
-    });
-    client.on("message", (data, binary) => {
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(data, { binary });
-      else if (upstream.readyState === WebSocket.CONNECTING) early.push({ data, binary });
     });
     const unwatch = deps.live.watch(roomId, user.id, (role) => can(role, "terminal.open"), () => client.close(ROOM_ACCESS_CLOSE.code, ROOM_ACCESS_CLOSE.reason), user.sessionId);
     client.on("close", () => {

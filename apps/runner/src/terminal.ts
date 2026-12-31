@@ -6,6 +6,7 @@ import { cleaningEnv } from "./disk-limit.js";
 import { log } from "./log.js";
 import { JAIL } from "./plans.js";
 import type { RoomSession } from "./room-session.js";
+import { sendInput, sendOutput } from "./slow-reader.js";
 
 /** How long to wait for a terminal's first drawing before calling it ready all the same. */
 const DRAWN_WITHIN_MS = 5_000;
@@ -78,7 +79,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
   stream.on("data", (chunk: Buffer) => {
     session.touch();
     nowReady();
-    if (ws.readyState === WebSocket.OPEN) ws.send(chunk, { binary: true });
+    sendOutput(ws, stream, chunk);
   });
   const end = () => {
     clearTimeout(slow);
@@ -97,7 +98,7 @@ export async function openTerminal(ws: WebSocket, session: RoomSession, options:
       return;
     }
     session.touch();
-    if (message.t === "in" && typeof message.d === "string") stream.write(message.d);
+    if (message.t === "in" && typeof message.d === "string") sendInput(ws, stream, message.d);
     else if (message.t === "resize") {
       const cols = clamp(message.cols, 10, 500);
       const rows = clamp(message.rows, 4, 200);

@@ -264,7 +264,9 @@ try {
   // setsid escapes the run's session, so Stop's Ctrl-C and the hangup at exit can't reach it.
   put("bomb.sh", "setsid bash -c ':(){ :|:& };:' >/dev/null 2>&1 &\nsleep 2\necho bomb planted\n");
   const bomb = await run(`${dir}/bomb.sh`, { timeoutMs: 90000 });
-  const after = await run(`${dir}/hello.py`, { timeoutMs: 90000 });
+  // The bomb may still be growing: that Run finds no room for a process and restarts the sandbox, and says so.
+  let after = await run(`${dir}/hello.py`, { timeoutMs: 90000 });
+  if (after.exit?.reason === "reset" && /ran out of processes and was restarted/.test(after.exit.message ?? "")) after = await run(`${dir}/hello.py`, { timeoutMs: 90000 });
   record("recoversFromForkBomb", after.output.includes("hello from the sandbox 42"), `bomb exit ${JSON.stringify(bomb.exit)}; after: ${after.error ?? after.output}`);
 
   // 11b. Running out of memory: Docker kills the program; Kubernetes (1.32+), and gVisor on some
