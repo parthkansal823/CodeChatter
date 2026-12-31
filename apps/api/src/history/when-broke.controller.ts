@@ -6,6 +6,7 @@ import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Response } from "express";
 
 import { CurrentSession } from "../auth/current-session.decorator.js";
+import { whenGone } from "../common/when-gone.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { DB } from "../infra/tokens.js";
 import { OrgUsageService } from "../orgs/org-usage.service.js";
@@ -39,8 +40,7 @@ export class WhenBrokeController {
     if (role === "candidate") throw new ForbiddenException("This isn't open to candidates.");
     const history = await this.history(roomId, input.since ?? null);
 
-    const gone = new AbortController();
-    res.on("close", () => gone.abort());
+    const gone = whenGone(res);
     const started = Date.now();
     const upstream = await this.runner.whenBroke(roomId, session.user, { command: input.command, timeoutSeconds: input.timeoutSeconds, ...history }, gone.signal);
     res.status(200).setHeader("content-type", "application/x-ndjson").setHeader("cache-control", "no-store");

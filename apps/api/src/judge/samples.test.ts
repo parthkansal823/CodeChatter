@@ -16,6 +16,11 @@ describe("sample import", () => {
     expect(preText('<div class="test-example-line">6 4</div><div class="test-example-line">1 2</div>')).toBe("6 4\n1 2\n");
   });
 
+  it("reads characters by number, and leaves what isn't one as it is", () => {
+    expect(preText("a&#39;b &#65;&#x42;&#X43; &NBSP;&hellip;")).toBe("a'b ABC  &hellip;\n");
+    expect(preText("1 &#1114112; &#x110000; &#99999999999999999999; &#0; 2")).toBe("1 &#1114112; &#x110000; &#99999999999999999999; &#0; 2\n");
+  });
+
   it("reads Codeforces samples, including line-by-line markup", () => {
     const html = `<title>Problem - 4A - Codeforces</title>
       <div class="sample-test">

@@ -7,6 +7,7 @@ import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req, Res } from 
 import type { Request, Response } from "express";
 
 import { Public } from "../auth/public.decorator.js";
+import { whenGone } from "../common/when-gone.js";
 import type { Env } from "../config/env.js";
 import { ENV } from "../infra/tokens.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
@@ -165,10 +166,7 @@ export class AiGatewayController {
     const { shield } = safe;
     if (shield.count > 0) tellAboutMarks(safe.body);
     plan.body = safe.body;
-    const gone = new AbortController();
-    res.on("close", () => {
-      if (!res.writableFinished) gone.abort();
-    });
+    const gone = whenGone(res);
     const inputChars = JSON.stringify(plan.body.messages).length;
     const started = Date.now();
     const asked = messagesAsText(plan.body.messages);
@@ -291,10 +289,7 @@ export class AiGatewayController {
     const plan = planEmbeddings(raw, models, admitted.provider.settings, embedding);
     if (isFailure(plan)) return fail(res, plan);
     if (!(await this.counted(admitted, res))) return;
-    const gone = new AbortController();
-    res.on("close", () => {
-      if (!res.writableFinished) gone.abort();
-    });
+    const gone = whenGone(res);
     const started = Date.now();
     const inputs = Array.isArray(plan.body.input) ? plan.body.input.length : 1;
     // What's embedded can be a whole project: how much is what's worth keeping.

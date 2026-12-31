@@ -205,6 +205,10 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | One odd message stopped the server that holds everyone's open files | Anyone signed in who may open a public room | The message is refused |
 | Thousands of files of one name, or a program writing 1,500 files at once, kept the runner from answering any room for a minute | Anyone who may edit a room, without meaning to | Files are found by an index, however many there are |
 | Someone whose rights or sign-in were taken away while a page of theirs was connecting stayed connected until they closed it | The person being removed | They're checked once more when they've connected |
+| An automation turned off or removed while it was starting could turn itself on again, with the room's connections | Nobody had to mean it | Only what changed is written, and only if it's still there |
+| A sandbox that didn't answer held up the schedules of every other room | Anyone with an automation | Rooms don't wait for each other |
+| A stranger could keep waking a room's sandbox with addresses they made up | Anyone who knows the room's code | A waiting run's address carries a mark that the server checks first |
+| The AI's agent could make the code send something to a new address without asking first, if that address already stood in one of the file's comments | Whoever wrote the comment | It asks |
 
 *Tests:* `preview-doors` and `table-previews` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
 

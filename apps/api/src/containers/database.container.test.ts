@@ -29,6 +29,17 @@ describe("the migrations", () => {
   });
 });
 
+describe("a room's edits", () => {
+  it("are found by how their documents' names start, without reading every room's", async () => {
+    const plan = await services.handle.db.transaction(async (tx) => {
+      await tx.execute(sql`set local enable_seqscan = off`);
+      return tx.execute(sql`explain select count(*) from doc_updates where doc_name like 'room:ABC234:%' and ts > now() - interval '7 days'`);
+    });
+    // Only an index made for it can look a name up by its start, unless the database sorts by bytes.
+    expect(JSON.stringify([...plan])).toContain("~>=~");
+  });
+});
+
 describe("what a room keeps by name (its flows, variables, connections)", () => {
   const entries = async (id: string, key: string) => Object.keys(((await services.handle.db.query.rooms.findFirst({ where: eq(schema.rooms.id, id) }))!.settings[key] ?? {}) as object);
 
@@ -49,6 +60,24 @@ describe("what a room keeps by name (its flows, variables, connections)", () => 
     expect(await entries(roomId, "flows")).toHaveLength(1);
     // Another kind of start for the same flow isn't the same.
     expect(await rooms.addSettingEntry(roomId, "flows", "other", { flowId: "one", kind: "schedule" }, { most: 50, unlike: { flowId: "one", kind: "schedule" } })).toBe(true);
+  });
+
+  it("changes some fields of one, only while it's there and says what it did", async () => {
+    const { roomId } = await person(services.handle);
+    const rooms = new RoomsRepository(services.handle);
+    const kept = async () => (await services.handle.db.query.rooms.findFirst({ where: eq(schema.rooms.id, roomId) }))!.settings.flows;
+    await rooms.setSettingEntry(roomId, "flows", "one", { on: true, at: { hour: 2 }, seen: 1 });
+    await times(20, (n) => rooms.patchSettingEntry(roomId, "flows", "one", { [`f${n}`]: n }));
+    expect(await kept()).toMatchObject({ one: { on: true, seen: 1, f0: 0, f19: 19 } });
+    expect(await rooms.patchSettingEntry(roomId, "flows", "one", { seen: 2 }, { on: true, at: { hour: 2 }, not: undefined })).toBe(true);
+    expect(await rooms.patchSettingEntry(roomId, "flows", "one", { seen: 3 }, { at: { hour: 5 } })).toBe(false);
+    expect(await rooms.patchSettingEntry(roomId, "flows", "two", { seen: 3 })).toBe(false);
+    expect(await rooms.patchSettingEntry(roomId, "others", "one", { seen: 3 })).toBe(false);
+    await rooms.setSettingEntry(roomId, "runs", "one", { ok: true }, { about: "flows" });
+    await rooms.setSettingEntry(roomId, "runs", "two", { ok: true }, { about: "flows" });
+    expect(await entries(roomId, "runs")).toEqual(["one"]);
+    expect(await kept()).toMatchObject({ one: { seen: 2 } });
+    expect(await entries(roomId, "flows")).toEqual(["one"]);
   });
 
   it("stops at the most there may be, and still lets one that's there be changed", async () => {

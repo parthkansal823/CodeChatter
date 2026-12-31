@@ -74,6 +74,7 @@ export class HttpStudioController {
     const user = { id: session.user.id, name: session.user.name };
     const over = new AbortController();
     res.on("close", () => over.abort("you"));
+    if (res.destroyed) over.abort("you");
     // Watched from before the check, so a change of rights right after it is heard too.
     const unwatch = this.live.watch(roomId, user.id, (role) => can(role, "code.run"), () => over.abort("access"), session.session.id);
     try {

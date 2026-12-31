@@ -7,6 +7,7 @@ import type { Redis } from "ioredis";
 
 import type { FilesRequest } from "../agents/agent-tools.js";
 import { ConnectionsVault } from "../automations/connections-vault.js";
+import { resumeBase } from "../automations/resume-address.js";
 import type { Env } from "../config/env.js";
 import { ENV, VALKEY } from "../infra/tokens.js";
 
@@ -293,10 +294,9 @@ export class RunnerClient {
     // this run only (automations/connections.ts): what a browser sent as connections is never used.
     // And the hosts its owner turned on for them, which the room's proxy lets through (the runner sees to it), and the room's variables.
     const given = input.op === "run" || input.op === "resume" || input.op === "poll" || input.op === "test-connection" ? ((await this.vault?.forRun(roomId)) ?? { connections: {}, internet: [], variables: {} }) : null;
-    const resumeBase = `${this.env.APP_URL.replace(/\/$/, "")}/api/hooks/automations/resume/${roomId}`;
     const body =
       input.op === "run" || input.op === "poll"
-        ? { ...input, resumeBase, connections: given!.connections, internet: given!.internet, variables: given!.variables }
+        ? { ...input, resumeBase: resumeBase(this.env, roomId), connections: given!.connections, internet: given!.internet, variables: given!.variables }
         : input.op === "resume"
           ? { ...input, connections: given!.connections, internet: given!.internet, variables: given!.variables }
           : input.op === "test-connection"

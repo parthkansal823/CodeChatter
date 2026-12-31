@@ -69,9 +69,11 @@ export class AutomationConnectionsService {
     const value = openedValue(stored, (sealed) => this.secrets.open("connection", roomId, sealed));
     if (!value) throw new BadRequestException("This connection can't be opened any more (the server's secret changed). Enter its details again.");
     const lastTest = await this.check(roomId, user, stored.piece, value);
-    const next = { ...stored, lastTest };
-    await this.repository.setSettingEntry(roomId, CONNECTIONS, name, next);
-    return shownConnectionOf(name, next);
+    if (await this.repository.patchSettingEntry(roomId, CONNECTIONS, name, { lastTest }, { sealed: stored.sealed })) return shownConnectionOf(name, { ...stored, lastTest });
+    // Given other details, or removed, while it was being tried: how that went is no longer about what's there.
+    const now = entriesOf((await this.room(roomId, user.id, "code.run")).settings)[name];
+    if (!now) throw new NotFoundException("That connection isn't in the room any more.");
+    return shownConnectionOf(name, now);
   }
 
   private async check(roomId: string, user: { id: string; name: string }, piece: string, value: ConnectionValue): Promise<NonNullable<AutomationConnection["lastTest"]>> {

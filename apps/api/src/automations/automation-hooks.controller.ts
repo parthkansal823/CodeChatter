@@ -11,6 +11,7 @@ import { z } from "zod";
 import { Public } from "../auth/public.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { AutomationTriggersService, type HookCall } from "./automation-triggers.service.js";
+import { ResumeRoom } from "./resume-address.js";
 
 const Token = z.string().regex(/^[A-Za-z0-9_-]{20,64}$/, "There's no automation at this address.");
 const RunId = z.string().regex(/^[\w-]{1,64}$/, "Nothing is waiting at this address.");
@@ -39,11 +40,11 @@ export class AutomationHooksController {
   /** A waiting run's address (an approval's link, the next call a flow waits for): it carries on with what was sent. */
   @Public()
   @All("resume/:roomId/:runId/:token")
-  async resume(@Param("roomId", new ZodPipe(RoomCode)) roomId: string, @Param("runId", new ZodPipe(RunId)) runId: string, @Param("token", new ZodPipe(Token)) token: string, @Req() request: Request, @Res() response: Response): Promise<void> {
+  async resume(@Param("roomId", new ZodPipe(ResumeRoom)) room: ResumeRoom, @Param("runId", new ZodPipe(RunId)) runId: string, @Param("token", new ZodPipe(Token)) token: string, @Req() request: Request, @Res() response: Response): Promise<void> {
     // Someone clicking an approval's link in a browser is told, in a page, what happened; anything else gets JSON.
     const person = request.method === "GET" && request.accepts(["json", "html"]) === "html";
     try {
-      const answer = await this.triggers.resumeHook(roomId, runId, token, callOf(request), false);
+      const answer = await this.triggers.resumeHook(room, runId, token, callOf(request), false);
       if (person) return void response.status(200).type("html").send(page("Thanks", `Your answer${typeof request.query.action === "string" ? ` (${escapeHtml(request.query.action)})` : ""} has been passed on. You can close this page.`));
       response.status(answer.status).json(answer.body);
     } catch (error) {
@@ -55,8 +56,8 @@ export class AutomationHooksController {
   /** The same, the caller waiting for the run's answer. */
   @Public()
   @All("resume/:roomId/:runId/:token/sync")
-  async resumeSync(@Param("roomId", new ZodPipe(RoomCode)) roomId: string, @Param("runId", new ZodPipe(RunId)) runId: string, @Param("token", new ZodPipe(Token)) token: string, @Req() request: Request, @Res() response: Response): Promise<void> {
-    const answer = await this.triggers.resumeHook(roomId, runId, token, callOf(request), true);
+  async resumeSync(@Param("roomId", new ZodPipe(ResumeRoom)) room: ResumeRoom, @Param("runId", new ZodPipe(RunId)) runId: string, @Param("token", new ZodPipe(Token)) token: string, @Req() request: Request, @Res() response: Response): Promise<void> {
+    const answer = await this.triggers.resumeHook(room, runId, token, callOf(request), true);
     response.status(answer.status).json(answer.body);
   }
 

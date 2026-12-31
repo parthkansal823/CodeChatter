@@ -16,9 +16,16 @@ function made(start: () => Promise<unknown> = async () => ({ id: "r", on: { ...O
   const rooms = { require: vi.fn(async () => (allowed ? { room: { id: "ROOM22", orgId: "o1", kind, settings } } : Promise.reject(new ForbiddenException()))) };
   const repository = {
     withSetting: vi.fn(async (key: string) => (settings[key] ? [{ id: "ROOM22", kind, settings }] : [])),
-    setSettingEntry: vi.fn(async (_room: string, key: string, path: string, value: unknown) => {
+    setSettingEntry: vi.fn(async (_room: string, key: string, path: string, value: unknown, { about }: { about?: string } = {}) => {
+      if (about && !settings[about]?.[path]) return;
       settings[key] = { ...settings[key], [path]: value };
       if (value === null) delete settings[key][path];
+    }),
+    patchSettingEntry: vi.fn(async (_room: string, key: string, path: string, patch: object, still: Record<string, unknown> = {}) => {
+      const stored = settings[key]?.[path] as Record<string, unknown> | undefined;
+      if (!stored || Object.entries(still).some(([name, value]) => stored[name] !== value)) return false;
+      settings[key]![path] = { ...stored, ...patch };
+      return true;
     }),
   };
   const runner = { pipelines: vi.fn(start) };

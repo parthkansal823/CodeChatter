@@ -75,9 +75,28 @@ export class RoomsRepository {
     return this.db.select({ id: schema.rooms.id, kind: schema.rooms.kind, settings: schema.rooms.settings }).from(schema.rooms).where(sql`${schema.rooms.settings} -> ${key}::text is not null`);
   }
 
-  /** One entry of a setting that holds entries by id, changed on its own in one statement, so two people changing different entries don't undo each other. Null takes it away. */
-  async setSettingEntry(roomId: string, key: string, entry: string, value: unknown): Promise<void> {
-    await this.changeSettingEntry(roomId, key, entry, value);
+  /**
+   * One entry of a setting that holds entries by id, changed on its own in one statement, so two people changing different entries don't undo each other. Null
+   * takes it away. `about`: only while that other setting has an entry of this id, as what's noted of something removed would stay for good.
+   */
+  async setSettingEntry(roomId: string, key: string, entry: string, value: unknown, { about }: { about?: string } = {}): Promise<void> {
+    await this.changeSettingEntry(roomId, key, entry, value, about ? [sql`${schema.rooms.settings} -> ${about}::text -> ${entry}::text is not null`] : []);
+  }
+
+  /**
+   * Some fields of an entry, the rest left as it is by now, and only while it's there and still says what `still` does. For what's learnt from a slow call
+   * (whether a connection works, how starting a flow went): writing the whole entry back would undo what someone changed meanwhile, or bring back what they
+   * removed. False if nothing was changed.
+   */
+  async patchSettingEntry(roomId: string, key: string, entry: string, patch: Record<string, unknown>, still: Record<string, unknown> = {}): Promise<boolean> {
+    const stored = sql`(${schema.rooms.settings} -> ${key}::text -> ${entry}::text)`;
+    const entries = sql`(${schema.rooms.settings} -> ${key}::text) || jsonb_build_object(${entry}::text, ${stored} || ${JSON.stringify(patch)}::jsonb)`;
+    const changed = await this.db
+      .update(schema.rooms)
+      .set({ settings: sql`${schema.rooms.settings} || jsonb_build_object(${key}::text, ${entries})` })
+      .where(and(eq(schema.rooms.id, roomId), sql`${stored} @> ${JSON.stringify(still)}::jsonb`))
+      .returning({ id: schema.rooms.id });
+    return changed.length > 0;
   }
 
   /**

@@ -116,10 +116,12 @@ try {
   check("butOnlyOnce", again.status === 409 && /isn't waiting/.test(JSON.stringify(again.body)), again);
 
   // ---- Waiting for a call: an approval's link ----
+  // The room's mark comes after its code, so that a stranger's made-up addresses don't wake it.
+  const addressOf = (run) => new RegExp(`/api/hooks/automations/resume/${ROOM}\\.[\\w-]{22}/${run}/`);
   const approvalId = await start(paths.approval);
   const asking = await settled(approvalId);
   const link = asking?.steps?.ask?.output?.nextWebhookUrl;
-  check("itWaitsForACall", asking?.status === "PAUSED" && asking.waitpoint?.type === "WEBHOOK" && typeof link === "string" && link.includes(`/api/hooks/automations/resume/${ROOM}/${approvalId}/`) && link.includes("/sync"), { status: asking?.status, link });
+  check("itWaitsForACall", asking?.status === "PAUSED" && asking.waitpoint?.type === "WEBHOOK" && typeof link === "string" && addressOf(approvalId).test(link) && link.includes("/sync"), { status: asking?.status, link });
   const local = (link ?? "").replace(/^https?:\/\/[^/]+/, BASE);
   const forged = await fetch(local.replace(/\/[A-Za-z0-9_-]{20,64}\/sync/, `/${"x".repeat(32)}/sync`), { signal: AbortSignal.timeout(30_000) });
   check("aWrongTokenFindsNothing", forged.status === 404, forged.status);
@@ -134,7 +136,7 @@ try {
   const linksId = await start(paths.links);
   const waiting = await settled(linksId);
   const links = waiting?.steps?.links?.output;
-  check("approvalLinksAreMadeBeforeTheWait", waiting?.status === "PAUSED" && waiting.waitpoint?.type === "WEBHOOK" && typeof links?.approve === "string" && links.approve.includes(`/api/hooks/automations/resume/${ROOM}/${linksId}/`) && links.approve.endsWith("?action=approve") && links.reject.endsWith("?action=reject"), { status: waiting?.status, links });
+  check("approvalLinksAreMadeBeforeTheWait", waiting?.status === "PAUSED" && waiting.waitpoint?.type === "WEBHOOK" && typeof links?.approve === "string" && addressOf(linksId).test(links.approve) && links.approve.endsWith("?action=approve") && links.reject.endsWith("?action=reject"), { status: waiting?.status, links });
   const clickedAt = Date.now();
   const clicked = await fetch(links.approve.replace(/^https?:\/\/[^/]+/, BASE), { headers: { accept: "text/html" }, signal: AbortSignal.timeout(30_000) });
   const thanks = await clicked.text();

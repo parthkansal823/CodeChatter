@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { AuditService } from "../audit/audit.service.js";
 import { CurrentSession } from "../auth/current-session.decorator.js";
+import { whenGone } from "../common/when-gone.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import type { Env } from "../config/env.js";
 import { isGuest } from "../demo/guest-domain.js";
@@ -334,10 +335,7 @@ export class SandboxController {
     const code = this.room(roomId);
     const { room, role } = await this.rooms.require(code, session.user.id, "code.run");
     if (!can(role, "room.chat") || room.kind === "interview") throw new ForbiddenException("You can't run evals in this room.");
-    const gone = new AbortController();
-    res.on("close", () => {
-      if (!res.writableFinished) gone.abort();
-    });
+    const gone = whenGone(res);
     let answer: globalThis.Response;
     try {
       answer = await this.runner.evals(code, input, session.user, gone.signal);
@@ -359,10 +357,7 @@ export class SandboxController {
     const { room, role } = await this.rooms.require(code, session.user.id, "code.run");
     if (!can(role, "room.chat") || room.kind === "interview") throw new ForbiddenException("Werk isn't available in this room.");
     if (input.mode === "change" && !(can(role, "files.edit") && can(role, "terminal.open"))) throw new ForbiddenException("You can ask Werk about this room's files, but not have it change them.");
-    const gone = new AbortController();
-    res.on("close", () => {
-      if (!res.writableFinished) gone.abort();
-    });
+    const gone = whenGone(res);
     let answer: globalThis.Response;
     try {
       answer = await this.runner.werk(code, input, session.user, gone.signal);

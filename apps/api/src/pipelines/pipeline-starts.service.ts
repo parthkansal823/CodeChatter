@@ -22,6 +22,7 @@ import { ConflictException, ForbiddenException, HttpException, Inject, Injectabl
 import type { Redis } from "ioredis";
 
 import { RateLimiter } from "../ai/rate-limit.js";
+import { RoomLines } from "../common/room-lines.js";
 import { VALKEY } from "../infra/tokens.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
@@ -33,6 +34,8 @@ const STARTS = "pipelineStarts";
 const LAST = "pipelineStartRuns";
 const SCHEDULE = { id: "schedule", name: "Its schedule" };
 const CLAIM_SECONDS = 24 * 60 * 60;
+/** How many rooms' sandboxes are asked at once: each can take a while to answer. */
+const ROOMS_AT_ONCE = 25;
 /** What the sandbox says when a pipeline can't run until someone changes it. */
 const STOPS_IT = ["isn't in the room any more"];
 
@@ -51,6 +54,7 @@ function entries<T>(settings: unknown, key: string): Record<string, T> {
 export class PipelineStartsService {
   private readonly logger = new Logger("Pipelines");
   private readonly limiter: RateLimiter;
+  private readonly lines = new RoomLines(ROOMS_AT_ONCE);
 
   constructor(
     private readonly rooms: RoomsService,
@@ -110,28 +114,33 @@ export class PipelineStartsService {
     // From now on: nothing it would have run before is made up.
     const next: Stored = { path: input.path, enabled: true, on: input.on, by: person.id, enabledAt: Date.now(), problem: null };
     await this.repository.setSettingEntry(roomId, STARTS, input.path, next);
-    if (last?.problem) await this.repository.setSettingEntry(roomId, LAST, input.path, { ...last, problem: null } satisfies Last);
+    if (last?.problem) await this.repository.patchSettingEntry(roomId, LAST, input.path, { problem: null });
     return { orgId: room.orgId, view: this.view(next, last && { ...last, problem: null }) };
   }
 
-  /** Every pipeline whose time has come, once, however many API servers there are: each time is claimed in Valkey first. How many it started. */
+  /**
+   * Every pipeline whose time has come, once, however many API servers there are: each time is claimed in Valkey first. A room that's still busy with the last
+   * time is left for the next. How many it started.
+   */
   async tick(now = Date.now()): Promise<number> {
+    const rooms = (await this.repository.withSetting(STARTS)).filter((room) => room.kind !== "interview");
+    return this.lines.each(rooms, (room) => this.runDue(room, now));
+  }
+
+  private async runDue(room: Room, now: number): Promise<number> {
     let started = 0;
-    for (const room of await this.repository.withSetting(STARTS)) {
-      if (room.kind === "interview") continue;
-      const last = entries<Last>(room.settings, LAST);
-      for (const stored of Object.values(entries<Stored>(room.settings, STARTS))) {
-        const schedule = stored.enabled ? pipelineSchedule(stored.on) : null;
-        if (!schedule) continue;
-        let slot: number | null;
-        try {
-          slot = dueRun(schedule, Math.max(stored.enabledAt, last[stored.path]?.slot ?? 0), now);
-        } catch {
-          continue;
-        }
-        if (slot === null || (await this.redis.set(`pipelines:slot:${room.id}:${stored.path}:${slot}`, "1", "EX", CLAIM_SECONDS, "NX")) !== "OK") continue;
-        if (await this.start(room.id, stored, "schedule", { scheduledAt: new Date(slot).toISOString() }, SCHEDULE, last[stored.path], slot)) started += 1;
+    const last = entries<Last>(room.settings, LAST);
+    for (const stored of Object.values(entries<Stored>(room.settings, STARTS))) {
+      const schedule = stored.enabled ? pipelineSchedule(stored.on) : null;
+      if (!schedule) continue;
+      let slot: number | null;
+      try {
+        slot = dueRun(schedule, Math.max(stored.enabledAt, last[stored.path]?.slot ?? 0), now);
+      } catch {
+        continue;
       }
+      if (slot === null || (await this.redis.set(`pipelines:slot:${room.id}:${stored.path}:${slot}`, "1", "EX", CLAIM_SECONDS, "NX")) !== "OK") continue;
+      if (await this.start(room.id, stored, "schedule", { scheduledAt: new Date(slot).toISOString() }, SCHEDULE, last[stored.path], slot)) started += 1;
     }
     return started;
   }
@@ -152,7 +161,7 @@ export class PipelineStartsService {
       if (!heard) continue;
       const decision = await this.limiter.hit(`${room.id}:${stored.path}`);
       if (!decision.allowed) {
-        await this.note(room.id, stored.path, last[stored.path], { problem: "It was set off too often: more than 10 times a minute, so some were passed over." });
+        await this.note(room.id, stored.path, { problem: "It was set off too often: more than 10 times a minute, so some were passed over." });
         continue;
       }
       const who = by[0];
@@ -161,24 +170,31 @@ export class PipelineStartsService {
     return started;
   }
 
-  private note(roomId: string, path: string, last: Last | undefined, more: Partial<Last>): Promise<void> {
-    return this.repository.setSettingEntry(roomId, LAST, path, { at: null, ...last, ...more } satisfies Last);
+  /** What's noted of its last run: these fields of it, the others as they were. Not of one that has been turned off since. */
+  private async note(roomId: string, path: string, more: Partial<Last>): Promise<void> {
+    if (await this.repository.patchSettingEntry(roomId, LAST, path, more)) return;
+    await this.repository.setSettingEntry(roomId, LAST, path, { at: null, ...more } satisfies Last, { about: STARTS });
+  }
+
+  /** What a run said about what starts it, unless someone has turned it off, or on again, meanwhile. */
+  private follow(roomId: string, stored: Stored, change: Partial<Stored>): Promise<boolean> {
+    return this.repository.patchSettingEntry(roomId, STARTS, stored.path, change, { enabledAt: stored.enabledAt });
   }
 
   private async start(roomId: string, stored: Stored, trigger: PipelineTrigger, event: Record<string, unknown>, by: { id: string; name: string }, last: Last | undefined, slot?: number): Promise<boolean> {
     const at = slot === undefined ? {} : { slot };
     try {
       const { on } = (await this.runner.pipelines(roomId, { op: "start", path: stored.path, trigger, event }, by)) as { id: string; on: PipelineStarts | null };
-      await this.note(roomId, stored.path, last, { at: Date.now(), problem: null, ...at });
+      await this.note(roomId, stored.path, { at: Date.now(), problem: null, ...at });
       // The file is anyone's to change, by hand or with git.
-      if (!on) await this.repository.setSettingEntry(roomId, STARTS, stored.path, { ...stored, enabled: false, problem: "Turned off by itself: its file doesn't say what starts it any more." } satisfies Stored);
-      else if (!sameStarts(on, stored.on) && !startsProblem(on)) await this.repository.setSettingEntry(roomId, STARTS, stored.path, { ...stored, on } satisfies Stored);
+      if (!on) await this.follow(roomId, stored, { enabled: false, problem: "Turned off by itself: its file doesn't say what starts it any more." });
+      else if (!sameStarts(on, stored.on) && !startsProblem(on)) await this.follow(roomId, stored, { on });
       return true;
     } catch (error) {
       const message = error instanceof HttpException ? error.message : "The room's sandbox couldn't be reached.";
-      if (error instanceof ConflictException && STOPS_IT.some((words) => message.includes(words))) await this.repository.setSettingEntry(roomId, STARTS, stored.path, { ...stored, enabled: false, problem: `Turned off by itself: ${message}` } satisfies Stored);
+      if (error instanceof ConflictException && STOPS_IT.some((words) => message.includes(words))) await this.follow(roomId, stored, { enabled: false, problem: `Turned off by itself: ${message}` });
       if (!last?.failing) await this.tell(roomId, stored, stored.path, message);
-      await this.note(roomId, stored.path, last, { problem: message, failing: true, ...at });
+      await this.note(roomId, stored.path, { problem: message, failing: true, ...at });
       this.logger.warn(`A pipeline in ${roomId} didn't start: ${message}`);
       return false;
     }
@@ -188,7 +204,7 @@ export class PipelineStartsService {
   private async ended(roomId: string, stored: Stored, last: Last | undefined, run: PipelineEventData): Promise<void> {
     if (run.failed && !last?.failing) await this.tell(roomId, stored, run.name, run.message ?? "");
     const failing = run.failed || (run.state === "stopped" && Boolean(last?.failing));
-    if (failing !== Boolean(last?.failing)) await this.note(roomId, stored.path, last, { failing });
+    if (failing !== Boolean(last?.failing)) await this.note(roomId, stored.path, { failing });
   }
 
   private async tell(roomId: string, stored: Stored, name: string, why: string): Promise<void> {

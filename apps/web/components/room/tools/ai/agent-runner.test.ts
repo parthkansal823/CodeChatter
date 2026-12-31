@@ -2,10 +2,35 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { AI_LIMITS } from "@codechatter/contracts";
+import { createFileAtPath, findByPath } from "@codechatter/workspace-model";
+import * as Y from "yjs";
 
-import { resultsMessage, type ActionStep } from "./agent-runner";
+import { resultsMessage, testStep, type ActionStep } from "./agent-runner";
 
 const run = (index: number): ActionStep => ({ index, action: { kind: "run", path: `a${index}.py` }, complete: true });
+
+test("tests whose answer stops half-way have failed, rather than running for ever", async (t) => {
+  const doc = new Y.Doc();
+  createFileAtPath(doc, "sum.py", "print(sum(map(int, input().split())))\n", "u1");
+  const one = new Y.Map(Object.entries({ id: "c1", input: "1 2", expected: "3" }));
+  doc.getMap<Y.Array<Y.Map<string>>>("tests").set(findByPath(doc, "sum.py")!.id, Y.Array.from([one as Y.Map<string>]));
+  const answer = (...rest: Array<Uint8Array | Error>) =>
+    t.mock.method(globalThis, "fetch", async () =>
+      new Response(new ReadableStream({
+        pull(controller) {
+          const next = rest.shift();
+          if (next instanceof Error) controller.error(next);
+          else if (next) controller.enqueue(next);
+          else controller.close();
+        },
+      })),
+    );
+  const said = (event: object) => new TextEncoder().encode(`${JSON.stringify(event)}\n`);
+  answer(said({ type: "case", index: 0, verdict: "passed", stdout: "3" }), new TypeError("network error"));
+  assert.deepEqual(await testStep(doc, "ROOM22", "sum.py"), { state: "failed", note: "Tests for sum.py: the connection was lost before they finished" });
+  answer(said({ type: "case", index: 0, verdict: "passed", stdout: "3" }), said({ type: "done", passed: 1, total: 1 }));
+  assert.deepEqual(await testStep(doc, "ROOM22", "sum.py"), { state: "done", note: "Tests for sum.py: 1 of 1 passed" });
+});
 
 test("says what happened to each step, between tags with a mark", () => {
   const text = resultsMessage([run(0), run(1), run(2)], { 0: { state: "done", note: "Ran a0.py: exit code 0", detail: "hi" }, 1: { state: "skipped" }, 2: { state: "skipped", auto: true, note: "Not run." } }, "0123abcd");

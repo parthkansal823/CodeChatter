@@ -17,7 +17,13 @@ export function isImportableUrl(raw: string): URL | null {
   return url.protocol === "https:" && HOSTS.has(url.hostname) ? url : null;
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/** &#65; and &#x41;. A number that's no character stays as it was written. */
+function charOf(name: string): string | null {
+  const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : null;
+}
 
 /** The text inside a <pre>: line breaks from <br> and block elements, tags dropped, entities decoded. */
 export function preText(html: string): string {
@@ -25,11 +31,7 @@ export function preText(html: string): string {
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/div>\s*/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (entity, name: string) => {
-      if (name.startsWith("#x")) return String.fromCodePoint(parseInt(name.slice(2), 16));
-      if (name.startsWith("#") && name !== "#39") return String.fromCodePoint(parseInt(name.slice(1), 10));
-      return ENTITIES[name.toLowerCase()] ?? entity;
-    });
+    .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (entity, name: string) => (name.startsWith("#") ? charOf(name) : ENTITIES[name.toLowerCase()]) ?? entity);
   return `${text.replace(/\r/g, "").replace(/^\n+/, "").replace(/\s+$/, "")}\n`;
 }
 

@@ -42,6 +42,7 @@ import {
 import type { Response } from "express";
 
 import { CurrentSession } from "../auth/current-session.decorator.js";
+import { whenGone } from "../common/when-gone.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { InterviewsService } from "../interviews/interviews.service.js";
 import { RoomsService } from "../rooms/rooms.service.js";
@@ -243,9 +244,8 @@ export class AiController {
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders();
 
-    const abort = new AbortController();
     // The person pressed Stop or left: stop paying for tokens nobody reads.
-    res.on("close", () => abort.abort());
+    const abort = whenGone(res);
     const send = (event: AiStreamEvent) => res.write(`data: ${JSON.stringify(event)}\n\n`);
     const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
     if (shield.count > 0) send({ type: "hidden", count: shield.count, names: shield.names.slice(0, 20) });
@@ -353,10 +353,7 @@ export class AiController {
     const shield = await this.shields.forRoom(roomId, 5_000);
     const request = shield.look(buildCompletionRequest(shield.look(input)));
     // The person typed on (the editor cancels the request) or the model is too slow: stop paying for an answer nobody sees.
-    const gone = new AbortController();
-    res.on("close", () => {
-      if (!res.writableFinished) gone.abort();
-    });
+    const gone = whenGone(res);
     const deadline = AbortSignal.timeout(completionTimeoutMs(provider.settings));
     try {
       const answer = await provider.complete(request, AbortSignal.any([gone.signal, deadline]));

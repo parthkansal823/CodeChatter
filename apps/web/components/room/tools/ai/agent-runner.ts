@@ -142,15 +142,19 @@ export async function testStep(doc: Y.Doc, roomId: string, path: string): Promis
   const events: JudgeEvent[] = [];
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    for (let end = buffer.indexOf("\n"); end !== -1; end = buffer.indexOf("\n")) {
-      const line = buffer.slice(0, end);
-      buffer = buffer.slice(end + 1);
-      if (line.trim()) events.push(JSON.parse(line) as JudgeEvent);
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      for (let end = buffer.indexOf("\n"); end !== -1; end = buffer.indexOf("\n")) {
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 1);
+        if (line.trim()) events.push(JSON.parse(line) as JudgeEvent);
+      }
     }
+  } catch {
+    return { state: "failed", note: `Tests for ${path}: the connection was lost before they finished` };
   }
 
   const compile = events.find((e) => e.type === "compile-error");

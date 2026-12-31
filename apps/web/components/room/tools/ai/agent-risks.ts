@@ -80,7 +80,7 @@ export function riskIn(action: AgentAction, now: string | undefined, known: Read
     return steering.kind === "unseen" ? `It writes characters that don't show, on line ${steering.line}.` : `It writes text that tells an AI what to do, on line ${steering.line}: “${steering.quote}”`;
   }
   if (/(?:^|\/)package\.json$/.test(path) && added(ON_INSTALL)) return "It adds something that runs whenever packages are installed.";
-  const old = hostsIn(before);
+  const old = hostsIn(before, path);
   const hosts = [...hostsIn(content, path)].filter((host) => !old.has(host) && !known.has(host));
   if (hosts.length > 0) return `It adds ${hosts.length === 1 ? "an address" : "addresses"} you haven't mentioned: ${listed(hosts)}`;
   return null;

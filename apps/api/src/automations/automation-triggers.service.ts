@@ -39,6 +39,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import type { Redis } from "ioredis";
 
 import { RateLimiter } from "../ai/rate-limit.js";
+import { RoomLines } from "../common/room-lines.js";
 import type { Env } from "../config/env.js";
 import { ENV, VALKEY } from "../infra/tokens.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
@@ -48,6 +49,7 @@ import { PipelineStartsService } from "../pipelines/pipeline-starts.service.js";
 import { RECENT_AUTOMATION_ROOMS, RunnerClient } from "../runner/runner.client.js";
 import { TRIGGERS } from "./connections-vault.js";
 import { hookAuthProblem, shownAuthOf, storedAuthOf, type StoredHookAuth } from "./hook-auth.js";
+import { rightMark, type ResumeRoom } from "./resume-address.js";
 
 /** When each last ran, kept apart from the trigger itself, so a run doesn't undo a change someone's just made. */
 const LAST_RUNS = "automationTriggerRuns";
@@ -61,6 +63,13 @@ const EVENT_USER = { id: "event", name: "Room event" };
 const POLL_USER = { id: "poll", name: "New items" };
 /** How often the queue of room events is looked at: a flow on one starts within about this long of collab sending it. */
 const EVENTS_TICK_MS = 1000;
+/** How many rooms' sandboxes are asked at once, for each kind of work: each can take a minute to answer. */
+const ROOMS_AT_ONCE = 25;
+/** Events waiting for one room, and for all of them. A room's flows run at most 30 times a minute, so past this someone is setting them off again and again. */
+const MOST_WAITING = 200;
+const MOST_WAITING_IN_ALL = 5000;
+/** Addresses of waiting runs without the room's mark, from before there was one, may still wake a stopped sandbox this many times a day. */
+const OLD_ADDRESSES_A_DAY = 5;
 /** How long a webhook told to answer when the flow finishes waits for it. */
 const MOST_WAIT_MS = 30_000;
 const TEST_EVENT_SECONDS = 600;
@@ -95,6 +104,7 @@ type Stored = {
 };
 /** `slot` is the time on the schedule a run was for; `problem`, why the last time didn't run. */
 type LastRun = { at: number; id: string | null; slot?: number; problem?: string | null };
+type SettingRoom = { id: string; kind: string; settings: unknown };
 /** `raw` is the body as it came, which a signature is checked against. */
 export type HookCall = { method: string; body: unknown; headers: Record<string, string>; query: Record<string, string>; raw: Buffer };
 export type Change = { orgId: string; trigger: AutomationTrigger };
@@ -111,7 +121,12 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
   private readonly eventLimiter: RateLimiter;
   private timer: ReturnType<typeof setInterval> | null = null;
   private events: ReturnType<typeof setInterval> | null = null;
-  private ticking = false;
+  private readonly oldAddresses: RateLimiter;
+  private readonly schedules = new RoomLines(ROOMS_AT_ONCE);
+  private readonly polls = new RoomLines(ROOMS_AT_ONCE);
+  private readonly waits = new RoomLines(ROOMS_AT_ONCE);
+  private readonly heard = new RoomLines(ROOMS_AT_ONCE);
+  private waitingInAll = 0;
   private draining = false;
 
   constructor(
@@ -127,6 +142,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     this.limiter = new RateLimiter(redis, { limit: 60, windowSeconds: 60, prefix: "automations:hook" });
     // A flow on a room event, 30 runs a minute: files are only sent once people stop typing, so more is a flow setting something off again and again.
     this.eventLimiter = new RateLimiter(redis, { limit: 30, windowSeconds: 60, prefix: "automations:event" });
+    this.oldAddresses = new RateLimiter(redis, { limit: OLD_ADDRESSES_A_DAY, windowSeconds: 24 * 60 * 60, prefix: "automations:old-address" });
   }
 
   onModuleInit(): void {
@@ -246,8 +262,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     // A polling trigger turned on again starts from what's there then; turned off, the piece forgets.
     if (trigger.kind === "poll" && turningOn) await this.pollHook(roomId, trigger, "ON_ENABLE", userId);
     if (trigger.kind === "poll" && patch.enabled === false && trigger.enabled) await this.pollHook(roomId, trigger, "ON_DISABLE", userId).catch(() => {});
-    const next: Stored = {
-      ...trigger,
+    const changes: Partial<Stored> = {
       ...(patch.enabled !== undefined && { enabled: patch.enabled }),
       ...(patch.respond && { respond: patch.respond }),
       ...(patch.path && { path: patch.path }),
@@ -258,9 +273,9 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
       // Turned on again: nothing it missed while it was off is run, and why it stopped is forgotten.
       ...(turningOn && { enabledAt: Date.now(), problem: null, ...(trigger.kind === "poll" && { polledAt: Date.now() }) }),
     };
-    await this.repository.setSettingEntry(roomId, TRIGGERS, id, next);
-    if (turningOn && last?.problem) await this.repository.setSettingEntry(roomId, LAST_RUNS, id, { ...last, problem: null } satisfies LastRun);
-    return { orgId: room.orgId, trigger: this.shown(roomId, next, turningOn && last ? { ...last, problem: null } : last) };
+    if (!(await this.repository.patchSettingEntry(roomId, TRIGGERS, id, changes))) throw new NotFoundException("That automation isn't turned on any more.");
+    if (turningOn && last?.problem) await this.repository.patchSettingEntry(roomId, LAST_RUNS, id, { problem: null });
+    return { orgId: room.orgId, trigger: this.shown(roomId, { ...trigger, ...changes }, turningOn && last ? { ...last, problem: null } : last) };
   }
 
   /** A new address: the old one stops working at once. */
@@ -268,9 +283,9 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     const { room, trigger, last } = await this.one(roomId, userId, id);
     if (trigger.kind !== "webhook") throw new BadRequestException("Only a webhook has an address.");
     const token = randomBytes(24).toString("base64url");
-    const next: Stored = { ...trigger, tokenHash: hashOf(token), tokenSealed: this.seal(roomId, token) };
-    await this.repository.setSettingEntry(roomId, TRIGGERS, id, next);
-    return { orgId: room.orgId, trigger: this.shown(roomId, next, last) };
+    const address = { tokenHash: hashOf(token), tokenSealed: this.seal(roomId, token) };
+    if (!(await this.repository.patchSettingEntry(roomId, TRIGGERS, id, address))) throw new NotFoundException("That automation isn't turned on any more.");
+    return { orgId: room.orgId, trigger: this.shown(roomId, { ...trigger, ...address }, last) };
   }
 
   async remove(roomId: string, userId: string, id: string): Promise<Change> {
@@ -279,6 +294,17 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     await this.repository.setSettingEntry(roomId, TRIGGERS, id, null);
     await this.repository.setSettingEntry(roomId, LAST_RUNS, id, null);
     return { orgId: room.orgId, trigger: this.shown(roomId, trigger, last) };
+  }
+
+  /** What's noted of its last run: these fields of it, the others as they were. Not of one that has been removed since. */
+  private async note(roomId: string, id: string, more: Partial<LastRun>): Promise<void> {
+    if (await this.repository.patchSettingEntry(roomId, LAST_RUNS, id, more)) return;
+    await this.repository.setSettingEntry(roomId, LAST_RUNS, id, { at: Date.now(), id: null, ...more } satisfies LastRun, { about: TRIGGERS });
+  }
+
+  /** Turned off by itself, unless someone has changed it meanwhile. */
+  private async turnOff(roomId: string, trigger: Stored, why: string): Promise<void> {
+    await this.repository.patchSettingEntry(roomId, TRIGGERS, trigger.id, { enabled: false, problem: `Turned off by itself: ${why}` }, { path: trigger.path, enabledAt: trigger.enabledAt });
   }
 
   /** A polling trigger's hook, in the room's sandbox (automation.py's poll), with the room's connections. */
@@ -326,7 +352,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     if (!trigger.enabled) throw new ConflictException("This automation is turned off.");
     if (problem) throw new UnauthorizedException(`This call didn't show what this automation asks for: ${problem}`);
     const started = (await this.runner.automations(roomId, { op: "run", path: trigger.path, flowId: trigger.flowId, payload: call.body ?? {}, headers: call.headers, query: call.query, trigger: "webhook" }, WEBHOOK_USER)) as { id: string };
-    await this.repository.setSettingEntry(roomId, LAST_RUNS, trigger.id, { at: Date.now(), id: started.id } satisfies LastRun);
+    await this.note(roomId, trigger.id, { at: Date.now(), id: started.id, problem: null });
     if (trigger.respond === "now") return { status: 202, body: { id: started.id } };
     // Answering when the flow finishes: what its last step gave, or why it failed.
     for (const until = Date.now() + MOST_WAIT_MS; Date.now() < until; ) {
@@ -351,35 +377,35 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
 
   /**
    * The timer: every flow on a schedule whose time has come is run, once. Each time is claimed in Valkey first, so with several API servers only one runs it,
-   * and a restart doesn't run it again (when it ran is also kept with the room). Returns how many it started.
+   * and a restart doesn't run it again (when it ran is also kept with the room). A room that's still busy with the last time is left for the next. Returns how
+   * many it started.
    */
   async tick(now = Date.now()): Promise<number> {
-    if (this.ticking) return 0;
-    this.ticking = true;
+    const rooms = (await this.repository.withSetting(TRIGGERS)).filter((room) => room.kind !== "interview");
+    const started = await Promise.all([
+      this.schedules.each(rooms, (room) => this.runDue(room, now)),
+      this.pipelines.tick(now),
+      this.polls.each(rooms, (room) => this.pollDue(room, now)),
+      this.carryOnWaits(now),
+    ]);
+    return started.reduce((sum, count) => sum + count, 0);
+  }
+
+  private async runDue(room: SettingRoom, now: number): Promise<number> {
     let started = 0;
-    try {
-      for (const room of await this.repository.withSetting(TRIGGERS)) {
-        if (room.kind === "interview") continue;
-        const last = this.entries<LastRun>(room.settings, LAST_RUNS);
-        for (const trigger of Object.values(this.entries<Stored>(room.settings, TRIGGERS))) {
-          if (trigger.kind !== "schedule" || !trigger.enabled || !trigger.schedule) continue;
-          let slot: number | null;
-          try {
-            slot = dueRun(trigger.schedule, this.sinceOf(trigger, last[trigger.id]), now);
-          } catch {
-            continue;
-          }
-          if (slot === null) continue;
-          const claimed = await this.redis.set(`automations:slot:${room.id}:${trigger.id}:${slot}`, "1", "EX", CLAIM_SECONDS, "NX");
-          if (claimed !== "OK") continue;
-          if (await this.runScheduled(room.id, trigger, slot, last[trigger.id])) started += 1;
-        }
+    const last = this.entries<LastRun>(room.settings, LAST_RUNS);
+    for (const trigger of Object.values(this.entries<Stored>(room.settings, TRIGGERS))) {
+      if (trigger.kind !== "schedule" || !trigger.enabled || !trigger.schedule) continue;
+      let slot: number | null;
+      try {
+        slot = dueRun(trigger.schedule, this.sinceOf(trigger, last[trigger.id]), now);
+      } catch {
+        continue;
       }
-      started += await this.pipelines.tick(now);
-      started += await this.pollDue(now);
-      started += await this.carryOnWaits(now);
-    } finally {
-      this.ticking = false;
+      if (slot === null) continue;
+      const claimed = await this.redis.set(`automations:slot:${room.id}:${trigger.id}:${slot}`, "1", "EX", CLAIM_SECONDS, "NX");
+      if (claimed !== "OK") continue;
+      if (await this.runScheduled(room.id, trigger, slot)) started += 1;
     }
     return started;
   }
@@ -388,30 +414,28 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
    * Polling triggers whose time to look has come: each asks its service what's new (the piece remembers what it has seen), and each new item is a run of
    * its own. Each look is claimed in Valkey first, so with several API servers only one looks. A flow that no longer starts on new items turns itself off.
    */
-  private async pollDue(now: number): Promise<number> {
+  private async pollDue(room: SettingRoom, now: number): Promise<number> {
     let started = 0;
-    for (const room of await this.repository.withSetting(TRIGGERS)) {
-      if (room.kind === "interview") continue;
-      const last = this.entries<LastRun>(room.settings, LAST_RUNS);
-      for (const trigger of Object.values(this.entries<Stored>(room.settings, TRIGGERS))) {
-        if (trigger.kind !== "poll" || !trigger.enabled || !trigger.poll) continue;
-        const since = trigger.polledAt ?? trigger.enabledAt ?? trigger.createdAt;
-        if (now < since + trigger.poll.everyMinutes * 60_000) continue;
-        const claimed = await this.redis.set(`automations:poll:${room.id}:${trigger.id}:${since}`, "1", "EX", CLAIM_SECONDS, "NX");
-        if (claimed !== "OK") continue;
-        await this.repository.setSettingEntry(room.id, TRIGGERS, trigger.id, { ...trigger, polledAt: now } satisfies Stored);
-        try {
-          const answer = await this.pollHook(room.id, trigger, "RUN", POLL_USER);
-          const runs = Array.isArray(answer.runs) ? answer.runs : [];
-          started += runs.length;
-          const passed = typeof answer.passedOver === "number" && answer.passedOver > 0 ? `${answer.passedOver} new items were passed over: the room already had 20 runs waiting.` : null;
-          if (runs.length || passed) await this.repository.setSettingEntry(room.id, LAST_RUNS, trigger.id, { at: now, id: runs.at(-1) ?? last[trigger.id]?.id ?? null, problem: passed } satisfies LastRun);
-        } catch (error) {
-          const message = error instanceof HttpException ? error.message : "The room's sandbox couldn't be reached.";
-          if (STOPS_IT.some((words) => message.includes(words))) await this.repository.setSettingEntry(room.id, TRIGGERS, trigger.id, { ...trigger, polledAt: now, enabled: false, problem: `Turned off by itself: ${message}` } satisfies Stored);
-          else await this.repository.setSettingEntry(room.id, LAST_RUNS, trigger.id, { at: last[trigger.id]?.at ?? now, id: last[trigger.id]?.id ?? null, problem: message } satisfies LastRun);
-          this.logger.warn(`A flow on new items in ${room.id} didn't look: ${message}`);
-        }
+    for (const trigger of Object.values(this.entries<Stored>(room.settings, TRIGGERS))) {
+      if (trigger.kind !== "poll" || !trigger.enabled || !trigger.poll) continue;
+      const since = trigger.polledAt ?? trigger.enabledAt ?? trigger.createdAt;
+      if (now < since + trigger.poll.everyMinutes * 60_000) continue;
+      const claimed = await this.redis.set(`automations:poll:${room.id}:${trigger.id}:${since}`, "1", "EX", CLAIM_SECONDS, "NX");
+      if (claimed !== "OK") continue;
+      if (!(await this.repository.patchSettingEntry(room.id, TRIGGERS, trigger.id, { polledAt: now }, { enabled: true }))) continue;
+      try {
+        const answer = await this.pollHook(room.id, trigger, "RUN", POLL_USER);
+        const runs = Array.isArray(answer.runs) ? answer.runs : [];
+        started += runs.length;
+        const passed = typeof answer.passedOver === "number" && answer.passedOver > 0 ? `${answer.passedOver} new items were passed over: the room already had 20 runs waiting.` : null;
+        if (runs.length || passed) await this.note(room.id, trigger.id, { at: now, ...(runs.length && { id: runs.at(-1)! }), problem: passed });
+        // It worked, so what went wrong the last time is over.
+        else await this.repository.patchSettingEntry(room.id, LAST_RUNS, trigger.id, { problem: null });
+      } catch (error) {
+        const message = error instanceof HttpException ? error.message : "The room's sandbox couldn't be reached.";
+        if (STOPS_IT.some((words) => message.includes(words))) await this.turnOff(room.id, trigger, message);
+        else await this.note(room.id, trigger.id, { problem: message });
+        this.logger.warn(`A flow on new items in ${room.id} didn't look: ${message}`);
       }
     }
     return started;
@@ -423,33 +447,40 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
    */
   private async carryOnWaits(now: number): Promise<number> {
     await this.redis.zremrangebyscore(RECENT_AUTOMATION_ROOMS, "-inf", now - RECENT_MS);
-    for (const roomId of await this.redis.zrangebyscore(RECENT_AUTOMATION_ROOMS, now - RECENT_MS, "+inf")) {
+    const recent = new Set(await this.redis.zrangebyscore(RECENT_AUTOMATION_ROOMS, now - RECENT_MS, "+inf"));
+    const waiting = await this.repository.withSetting(WAITS);
+    const rooms = [...new Set([...recent, ...waiting.map((room) => room.id)])].map((id) => ({ id }));
+    return this.waits.each(rooms, ({ id }) => this.carryOnRoom(id, recent.has(id), now));
+  }
+
+  private async carryOnRoom(roomId: string, recent: boolean, now: number): Promise<number> {
+    const room = await this.repository.findById(roomId);
+    if (!room || room.kind === "interview") return 0;
+    const known = { ...this.entries<{ at: number }>(room.settings, WAITS) };
+    if (recent) {
       try {
-        const room = await this.repository.findById(roomId);
-        if (!room || room.kind === "interview") continue;
-        const known = this.entries<{ at: number }>(room.settings, WAITS);
         const { waits = [] } = (await this.runner.automations(roomId, { op: "waits" }, SCHEDULE_USER)) as { waits?: Array<{ id: string; path: string; type: string; resumeAt: number | null }> };
         for (const wait of waits) {
-          if (wait.type === "DELAY" && typeof wait.resumeAt === "number" && known[wait.id]?.at !== wait.resumeAt) await this.repository.setSettingEntry(roomId, WAITS, wait.id, { at: wait.resumeAt, path: wait.path });
+          if (wait.type !== "DELAY" || typeof wait.resumeAt !== "number" || known[wait.id]?.at === wait.resumeAt) continue;
+          known[wait.id] = { at: wait.resumeAt };
+          await this.repository.setSettingEntry(roomId, WAITS, wait.id, { at: wait.resumeAt, path: wait.path });
         }
       } catch (error) {
         this.logger.warn(`The waiting runs in ${roomId} couldn't be looked at: ${String(error)}`);
       }
     }
     let resumed = 0;
-    for (const room of await this.repository.withSetting(WAITS)) {
-      for (const [runId, wait] of Object.entries(this.entries<{ at: number }>(room.settings, WAITS))) {
-        if (typeof wait?.at !== "number" || wait.at > now) continue;
-        if ((await this.redis.set(`automations:wait:${room.id}:${runId}`, "1", "EX", 60, "NX")) !== "OK") continue;
-        try {
-          await this.runner.automations(room.id, { op: "resume", id: runId }, SCHEDULE_USER);
-          resumed += 1;
-        } catch (error) {
-          // Carried on already (by a person, early), or no longer kept: there's nothing left to wait for. Anything else is tried again.
-          if (!(error instanceof ConflictException)) continue;
-        }
-        await this.repository.setSettingEntry(room.id, WAITS, runId, null);
+    for (const [runId, wait] of Object.entries(known)) {
+      if (typeof wait?.at !== "number" || wait.at > now) continue;
+      if ((await this.redis.set(`automations:wait:${roomId}:${runId}`, "1", "EX", 60, "NX")) !== "OK") continue;
+      try {
+        await this.runner.automations(roomId, { op: "resume", id: runId }, SCHEDULE_USER);
+        resumed += 1;
+      } catch (error) {
+        // Carried on already (by a person, early), or no longer kept: there's nothing left to wait for. Anything else is tried again.
+        if (!(error instanceof ConflictException)) continue;
       }
+      await this.repository.setSettingEntry(roomId, WAITS, runId, null);
     }
     return resumed;
   }
@@ -458,11 +489,15 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
    * A call to a waiting run's address (the webhook piece's "respond and wait for the next call", an approval's link): it carries on with what was sent. The
    * token in the address is the run's own, checked in the sandbox. With /sync, the caller waits for the run, as a webhook told to answer when it finishes.
    */
-  async resumeHook(roomId: string, runId: string, token: string, call: HookCall, sync: boolean): Promise<{ status: number; body: unknown }> {
-    const room = await this.repository.findById(roomId);
+  async resumeHook(address: ResumeRoom, runId: string, token: string, call: HookCall, sync: boolean): Promise<{ status: number; body: unknown }> {
+    const roomId = address.room;
+    const marked = rightMark(this.env.SERVICE_SECRET, address);
+    const room = address.mark && !marked ? null : await this.repository.findById(roomId);
     if (!room || room.kind === "interview") throw new NotFoundException("Nothing is waiting at this address.");
-    const decision = await this.limiter.hit(`resume:${runId}`);
+    // Without the mark, anyone could have made it up, so all of them count together.
+    const decision = await this.limiter.hit(marked ? `resume:${roomId}:${runId}` : `resume:${roomId}`);
     if (!decision.allowed) throw new HttpException(`Too many calls. Try again in ${decision.retryAfterSeconds ?? 60} seconds.`, 429);
+    if (!marked && !(await this.isWaiting(roomId, runId)) && !(await this.oldAddresses.hit(roomId)).allowed) throw new NotFoundException("Nothing is waiting at this address.");
     const asked = Date.now();
     try {
       await this.runner.automations(roomId, { op: "resume", id: runId, token, payload: { body: call.body ?? {}, headers: call.headers, queryParams: call.query } }, WEBHOOK_USER);
@@ -472,6 +507,12 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     }
     if (!sync) return { status: 200, body: { id: runId, resumed: true } };
     return this.answerWhenDone(roomId, runId, asked);
+  }
+
+  /** Whether the room's sandbox, if it's running, knows of this run waiting. Asking doesn't wake it. */
+  private async isWaiting(roomId: string, runId: string): Promise<boolean> {
+    const { waits = [] } = (await this.runner.automations(roomId, { op: "waits" }, WEBHOOK_USER).catch(() => ({}))) as { waits?: Array<{ id: string }> };
+    return waits.some((wait) => wait.id === runId);
   }
 
   /** What a caller waiting for a run is told: its last step's output; what a step that waits again said to answer; or why it failed. */
@@ -497,63 +538,60 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
     return { status: 202, body: { id: runId, status: "running" } };
   }
 
-  private async runScheduled(roomId: string, trigger: Stored, slot: number, last: LastRun | undefined): Promise<boolean> {
+  private async runScheduled(roomId: string, trigger: Stored, slot: number): Promise<boolean> {
     const schedule = trigger.schedule!;
     // What Activepieces' schedule piece gives the flow, and the time it was for.
     const payload = { cron_expression: schedule.cron, timezone: schedule.timezone, scheduled_at: new Date(slot).toISOString() };
-    return this.runTriggered(roomId, trigger, payload, last, slot);
+    return this.runTriggered(roomId, trigger, payload, slot);
   }
 
   /**
    * Room events: what collab saw people change in the files, and what the audit log heard (AuditService), queued in Valkey. Taking from the list is atomic,
-   * so with several API servers each event is run once. Returns how many flows it started.
+   * so with several API servers each event is run once. A room's are run in order.
    */
-  async drain(): Promise<number> {
-    if (this.draining) return 0;
+  async drain(): Promise<void> {
+    if (this.draining) return;
     this.draining = true;
-    let started = 0;
     try {
-      for (let round = 0; round < 10; round++) {
+      while (this.waitingInAll < MOST_WAITING_IN_ALL) {
         const batch = await this.redis.lpop(ROOM_EVENTS_QUEUE, 50);
         if (!batch?.length) break;
-        for (const raw of batch) {
-          try {
-            started += await this.onEvent(raw);
-          } catch (error) {
-            this.logger.warn(`A room event wasn't handled: ${String(error)}`);
-          }
-        }
+        for (const raw of batch) this.hear(raw);
       }
     } finally {
       this.draining = false;
     }
-    return started;
   }
 
-  private async onEvent(raw: string): Promise<number> {
+  private hear(raw: string): void {
     let event: QueuedRoomEvent;
     try {
       event = JSON.parse(raw) as QueuedRoomEvent;
     } catch {
-      return 0;
+      return;
     }
-    if (!event || typeof event.room !== "string" || !/^[A-Z0-9]{6}$/.test(event.room) || !isRoomEvent(event.event)) return 0;
+    if (!event || typeof event.room !== "string" || !/^[A-Z0-9]{6}$/.test(event.room) || !isRoomEvent(event.event)) return;
+    if (this.heard.waiting(event.room) >= MOST_WAITING) return this.logger.warn(`Events in ${event.room} are passed over: too many are waiting.`);
+    this.waitingInAll += 1;
+    void this.heard
+      .run(event.room, () => this.onEvent(event))
+      .catch((error: unknown) => this.logger.warn(`A room event wasn't handled: ${String(error)}`))
+      .finally(() => (this.waitingInAll -= 1));
+  }
+
+  private async onEvent(event: QueuedRoomEvent): Promise<void> {
     const room = await this.repository.findById(event.room);
-    if (!room || room.kind === "interview") return 0;
+    if (!room || room.kind === "interview") return;
     // A Run or tests that failed are listened for as finished, and as failed.
     const heard = eventNamesOf(event);
     const listening = Object.values(this.entries<Stored>(room.settings, TRIGGERS)).filter((trigger) => trigger.kind === "event" && trigger.enabled && trigger.event && heard.includes(trigger.event.event));
-    if (listening.length === 0 && !this.pipelines.has(room.settings)) return 0;
-    const last = this.entries<LastRun>(room.settings, LAST_RUNS);
+    if (listening.length === 0 && !this.pipelines.has(room.settings)) return;
     // The audit log knows who by their id; collab already says their name.
     const people = Array.isArray(event.by) ? (event.by as Array<string | RoomEventPerson>) : [];
     const ids = people.filter((each): each is string => typeof each === "string");
     const names = ids.length ? await this.repository.userNames(ids) : new Map<string, string>();
     const by: RoomEventPerson[] = people.map((each) => (typeof each === "string" ? { id: each, name: names.get(each) ?? "Someone" } : { id: each.id ?? null, name: String(each.name ?? "Someone") }));
-    let started = await this.pipelines.onEvent(room, event, by).catch((error: unknown) => {
-      this.logger.warn(`A room event wasn't handled for pipelines: ${String(error)}`);
-      return 0;
-    });
+    await this.pipelines.onEvent(room, event, by).catch((error: unknown) => this.logger.warn(`A room event wasn't handled for pipelines: ${String(error)}`));
     for (const trigger of listening) {
       const listens = trigger.event!;
       let files = event.files;
@@ -573,7 +611,7 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
       }
       const decision = await this.eventLimiter.hit(trigger.id);
       if (!decision.allowed) {
-        await this.repository.setSettingEntry(room.id, LAST_RUNS, trigger.id, { ...(last[trigger.id] ?? { at: Date.now(), id: null }), problem: "It was set off too often: more than 30 times a minute, so some were passed over." } satisfies LastRun);
+        await this.note(room.id, trigger.id, { problem: "It was set off too often: more than 30 times a minute, so some were passed over." });
         continue;
       }
       const payload: RoomEventPayload = {
@@ -584,35 +622,32 @@ export class AutomationTriggersService implements OnModuleInit, OnModuleDestroy 
         ...(event.event === "files.changed" && event.more ? { more: event.more } : {}),
         ...(data && { data }),
       };
-      if (await this.runTriggered(room.id, trigger, payload, last[trigger.id])) started += 1;
+      await this.runTriggered(room.id, trigger, payload);
     }
-    return started;
   }
 
   /** Runs a flow its schedule or a room event started, and keeps the trigger in step with the flow's file. */
-  private async runTriggered(roomId: string, trigger: Stored, payload: unknown, last: LastRun | undefined, slot?: number): Promise<boolean> {
+  private async runTriggered(roomId: string, trigger: Stored, payload: unknown, slot?: number): Promise<boolean> {
     const kind = trigger.kind === "schedule" ? "schedule" : "event";
     try {
       const answer = (await this.runner.automations(roomId, { op: "run", path: trigger.path, flowId: trigger.flowId, payload, trigger: kind }, kind === "schedule" ? SCHEDULE_USER : EVENT_USER)) as { id: string; trigger?: { triggerName?: string; input?: Record<string, unknown>; room?: unknown } };
-      await this.repository.setSettingEntry(roomId, LAST_RUNS, trigger.id, { at: Date.now(), id: answer.id, ...(slot !== undefined && { slot }) } satisfies LastRun);
+      await this.note(roomId, trigger.id, { at: Date.now(), id: answer.id, problem: null, ...(slot !== undefined && { slot }) });
       // The flow is a file anyone can change, by hand or with git: when what starts it has changed, the next time goes by that.
       if (kind === "schedule") {
         const now = answer.trigger?.triggerName ? scheduleOf(answer.trigger.triggerName, answer.trigger.input ?? {}) : null;
-        if (now && !sameSchedule(now, trigger.schedule) && !scheduleProblem(now)) await this.repository.setSettingEntry(roomId, TRIGGERS, trigger.id, { ...trigger, schedule: now } satisfies Stored);
+        if (now && !sameSchedule(now, trigger.schedule) && !scheduleProblem(now)) await this.repository.patchSettingEntry(roomId, TRIGGERS, trigger.id, { schedule: now }, { path: trigger.path, schedule: trigger.schedule });
       } else {
         const found = roomEventOf({ room: answer.trigger?.room });
         // Kept trimmed, as the API keeps what it's sent.
         const now = found ? keptRoomEvent(found) : null;
-        if (now && JSON.stringify(now) !== JSON.stringify(trigger.event) && !pathsProblem(now.paths) && !startsWithProblem(now.startsWith)) await this.repository.setSettingEntry(roomId, TRIGGERS, trigger.id, { ...trigger, event: now } satisfies Stored);
+        if (now && JSON.stringify(now) !== JSON.stringify(trigger.event) && !pathsProblem(now.paths) && !startsWithProblem(now.startsWith)) await this.repository.patchSettingEntry(roomId, TRIGGERS, trigger.id, { event: now }, { path: trigger.path, event: trigger.event });
       }
       return true;
     } catch (error) {
       const message = error instanceof HttpException ? error.message : "The room's sandbox couldn't be reached.";
-      if (error instanceof ConflictException && STOPS_IT.some((words) => message.includes(words))) {
-        await this.repository.setSettingEntry(roomId, TRIGGERS, trigger.id, { ...trigger, enabled: false, problem: `Turned off by itself: ${message}` } satisfies Stored);
-      }
+      if (error instanceof ConflictException && STOPS_IT.some((words) => message.includes(words))) await this.turnOff(roomId, trigger, message);
       // The last run that did start is still shown; this time is passed over, with why.
-      await this.repository.setSettingEntry(roomId, LAST_RUNS, trigger.id, { at: last?.at ?? Date.now(), id: last?.id ?? null, ...(slot !== undefined && { slot }), problem: message } satisfies LastRun);
+      await this.note(roomId, trigger.id, { ...(slot !== undefined && { slot }), problem: message });
       this.logger.warn(`A flow started by ${kind === "schedule" ? "its schedule" : "a room event"} in ${roomId} didn't run: ${message}`);
       return false;
     }

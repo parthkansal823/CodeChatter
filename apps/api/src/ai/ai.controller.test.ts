@@ -126,6 +126,24 @@ describe("AiController.complete", () => {
     expect(ai.record).not.toHaveBeenCalled();
   });
 
+  it("asks for nothing when they'd typed on before it got to asking", async () => {
+    let seen: AbortSignal | undefined;
+    const { ai, res, call } = setup({
+      complete: async (signal) => {
+        seen = signal;
+        signal.throwIfAborted();
+        return { text: "return a + b", mode: "chat", truncated: false };
+      },
+    });
+    ai.hitCompletion.mockImplementation(async () => {
+      Object.assign(res, { destroyed: true }).emit("close");
+      return { allowed: true, retryAfterSeconds: 0 };
+    });
+    await expect(call()).resolves.toEqual({ text: "" });
+    expect(seen?.aborted).toBe(true);
+    expect(ai.record).not.toHaveBeenCalled();
+  });
+
   it("explains a failed model call in words the person can act on", async () => {
     const { call } = setup({ complete: async () => Promise.reject(new OpenAI.APIConnectionError({ message: "fetch failed" })) });
     await expect(call()).rejects.toMatchObject({ status: 502, message: expect.stringContaining("Couldn't reach Ollama") });
