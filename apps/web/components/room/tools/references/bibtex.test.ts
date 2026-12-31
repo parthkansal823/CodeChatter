@@ -60,6 +60,7 @@ test("huge files stay bounded", () => {
   const started = Date.now();
   assert.equal(parseBibtex(many).length, 5000);
   assert.ok(Date.now() - started < 5000, "took too long");
+  assert.equal(parseBibtex(many)[4999]!.line, 5000);
   assert.ok(parseBibtex(`@book{a, title={${"x".repeat(3 * 1024 * 1024)}`)[0]!.fields.title!.length <= 2 * 1024 * 1024);
 });
 

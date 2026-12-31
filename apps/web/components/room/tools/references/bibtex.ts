@@ -31,6 +31,9 @@ export function parseBibtex(source: string): BibEntry[] {
   const entries: BibEntry[] = [];
   const strings = new Map<string, string>();
   let at = 0;
+  // The line of the last entry: the next is counted on from there, not from the top of the file again.
+  let line = 1;
+  let counted = 0;
 
   const spaces = () => {
     while (at < text.length && /\s/.test(text[at]!)) at++;
@@ -125,8 +128,7 @@ export function parseBibtex(source: string): BibEntry[] {
       spaces();
       if (text[at] === ",") at++;
     }
-    let line = 1;
-    for (let index = 0; index < start; index++) if (text[index] === "\n") line++;
+    for (; counted < start; counted++) if (text[counted] === "\n") line++;
     entries.push({ key, type, line, fields });
   }
   return entries;
