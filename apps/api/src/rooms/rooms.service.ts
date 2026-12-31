@@ -267,6 +267,7 @@ export class RoomsService {
   /** Change the room's name, description, visibility or join policy. */
   async update(roomId: string, userId: string, input: UpdateRoomInput): Promise<RoomSummary> {
     const { role, room: before, policy } = await this.require(roomId, userId, "room.manage");
+    if (input.visibility === "public" && before.kind === "interview") throw new ForbiddenException("An interview's room stays private: a candidate's work is in it.");
     if (input.visibility === "public" && !policy.publicRooms) throw new ForbiddenException(PUBLIC_OFF_BY_POLICY);
     const set = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
     await this.handle.db.update(schema.rooms).set({ ...set, updatedAt: new Date() }).where(eq(schema.rooms.id, roomId));

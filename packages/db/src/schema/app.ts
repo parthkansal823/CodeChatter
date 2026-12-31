@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -86,6 +87,8 @@ export const rooms = pgTable(
   (t) => [
     index().on(t.orgId, t.updatedAt.desc()),
     index("rooms_public_idx").on(t.lastActiveAt.desc()).where(sql`${t.visibility} = 'public'`),
+    // A candidate's work is in it. Said here so that nothing which writes rooms can forget.
+    check("rooms_interview_private", sql`${t.kind} <> 'interview' or ${t.visibility} = 'private'`),
   ],
 );
 

@@ -158,7 +158,7 @@ try {
   const off = await tool(nod, "list_files", { room });
   check("an organisation with the AI off keeps agents out", !off.ok && /AI turned off/.test(off.text) && !(await tool(nod, "list_rooms")).text.includes(room), off.text);
   await api(owner, "PUT", `/orgs/${orgId}/policy`, open);
-  await db.update(schema.rooms).set({ kind: "interview" }).where(eq(schema.rooms.id, elsewhere));
+  await db.update(schema.rooms).set({ kind: "interview", visibility: "private" }).where(eq(schema.rooms.id, elsewhere));
   const interview = await tool(looks, "list_files", { room: elsewhere });
   check("interview rooms keep them out", !interview.ok && /interview/.test(interview.text) && !(await tool(looks, "list_rooms")).text.includes(elsewhere), interview.text);
 

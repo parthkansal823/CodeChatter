@@ -147,6 +147,8 @@ try {
   check("a stranger can't read the interview", (await candidate(`/interviews/${id}`)).status === 403);
   // A private room doesn't confirm it exists to someone outside it.
   check("or the room's view of it", (await candidate(`/rooms/${roomId}/interview`)).status === 404);
+  const opened = await interviewer(`/rooms/${roomId}`, { method: "PATCH", json: { visibility: "public" } });
+  check("its room can't be made public, whoever asks", opened.status === 403 && /stays private/.test(opened.text) && (await candidate(`/rooms/${roomId}`)).status === 404, `${opened.status} ${opened.text}`);
 
   check("the interviewer can't use the candidate's link", (await interviewer(`/interview-invites/${token}/claim`, { method: "POST" })).status === 409);
   const claimed = await candidate(`/interview-invites/${token}/claim`, { method: "POST" });

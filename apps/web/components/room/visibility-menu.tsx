@@ -28,6 +28,7 @@ export function VisibilityMenu() {
   const [secrets, setSecrets] = useState<FileSecrets[] | null>(null);
   const current = CHOICES.find((choice) => choice.value === room.visibility) ?? CHOICES[0];
   const Icon = current.icon;
+  const cantBePublic = room.kind === "interview" ? "An interview's room stays private." : !room.policy.publicRooms ? "The room's organisation doesn't allow public rooms." : null;
 
   if (!can("room.manage")) return <Icon aria-label={`${current.label} room`} className="size-3.5 text-muted-foreground" />;
 
@@ -67,11 +68,11 @@ export function VisibilityMenu() {
         <DropdownMenuContent align="start" className="w-72">
           <DropdownMenuLabel className="text-xs">Who can see this room</DropdownMenuLabel>
           {CHOICES.map((choice) => (
-            <DropdownMenuItem key={choice.value} disabled={choice.value === "public" && !room.policy.publicRooms} onSelect={() => choose(choice.value)} className="items-start gap-2">
+            <DropdownMenuItem key={choice.value} disabled={choice.value === "public" && cantBePublic !== null} onSelect={() => choose(choice.value)} className="items-start gap-2">
               <choice.icon className="mt-0.5 size-3.5" />
               <span className="grid flex-1 gap-0.5">
                 <span className="text-xs font-medium">{choice.label}</span>
-                <span className="text-xs text-muted-foreground">{choice.value === "public" && !room.policy.publicRooms ? "The room's organisation doesn't allow public rooms." : choice.hint}</span>
+                <span className="text-xs text-muted-foreground">{(choice.value === "public" && cantBePublic) || choice.hint}</span>
               </span>
               {choice.value === room.visibility && <Check className="mt-0.5 size-3.5" />}
             </DropdownMenuItem>

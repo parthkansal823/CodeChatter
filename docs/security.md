@@ -210,6 +210,8 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | A stranger could keep waking a room's sandbox with addresses they made up | Anyone who knows the room's code | A waiting run's address carries a mark that the server checks first |
 | Files in a room's sandbox outside its project, such as what automations had been sent, could be read through the preview of a data file | Anyone who may look at a room, a public one included | Looking is kept to the project's files. The query console isn't, and it needs the right to use the terminal |
 | One connection could make any number of demo guests and interview guests, and look up any number of sign-in domains | Anyone whose provider gives them IPv6 | They're counted for the whole network, not for each of its addresses |
+| An interview's room could be made public, and a candidate's work read by anyone signed in | Its interviewers, by mistake | It stays private. The database refuses anything else |
+| On a developer's own computer, the test database and the mail in it could be opened from the same Wi-Fi | Anyone on that network | They listen on that computer alone |
 | The AI's agent could make the code send something to a new address without asking first, if that address already stood in one of the file's comments | Whoever wrote the comment | It asks |
 
 *Tests:* `preview-doors`, `table-previews` and `look-only` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
