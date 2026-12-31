@@ -1,6 +1,8 @@
 // The Automations tool in a browser, with Activepieces' real engine behind it: the examples, one on the chart with its branches lit up after a real run, what went in and came out
 // of a step, changing a step and adding them, two people, a failing step, stopping a run, a file that isn't a flow, and a phone. Nothing is stood in for. Its files are removed.
 //   node test/automations.e2e.mjs        (from apps/web, with the dev stack running and the current sandbox images)
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { BASE, check, finish, launch, sleep, openApp } from "./browser.mjs";
 
 const ok = (promise) =>
@@ -804,7 +806,7 @@ try {
   await sleep(500);
 } catch (error) {
   check("noUnexpectedError", false, error.stack ?? error);
-  await a.screenshot({ path: process.env.SHOT ?? "automations-failure.png" }).catch(() => {});
+  await a.screenshot({ path: process.env.SHOT ?? join(tmpdir(), "automations-failure.png") }).catch(() => {});
 } finally {
   await a.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
   // Whatever it turned on, even if it stopped halfway.
