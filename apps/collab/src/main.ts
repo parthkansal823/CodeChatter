@@ -72,6 +72,9 @@ const server = new Server({
 });
 
 await server.listen();
+// One connection's or one room's stray failure must not close everyone's: say what it was and carry on.
+process.on("unhandledRejection", (reason) => console.error("[collab] unhandled rejection", reason));
+process.on("uncaughtException", (error) => console.error("[collab] uncaught exception", error));
 console.log(`[collab] ${instance} listening on :${env.COLLAB_PORT}`);
 
 async function shutdown() {

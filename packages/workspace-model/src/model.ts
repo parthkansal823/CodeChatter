@@ -140,29 +140,48 @@ export function allNodes(doc: Y.Doc): NodeRecord[] {
   return out;
 }
 
-/** The node and the folders it's in, up to the top one, or once around a circle of them. */
-function* upFrom(node: NodeRecord, byId: Map<string, NodeRecord>): Generator<NodeRecord> {
-  const seen = new Set<string>();
-  for (let current: NodeRecord | undefined = node; current && !seen.has(current.id); current = current.parentId ? byId.get(current.parentId) : undefined) {
-    seen.add(current.id);
-    yield current;
-  }
-}
-
-function isLive(node: NodeRecord, byId: Map<string, NodeRecord>): boolean {
-  for (const each of upFrom(node, byId)) if (each.trashedAt) return false;
-  return true;
-}
-
 /**
- * The folder a node is shown in. Two people can move two folders into each other at the same moment, which makes a circle that hangs from nothing:
- * the first of them by id is shown at the top, the same for everyone, so nothing in them is lost. So is a node whose folder is missing.
+ * The nodes that show, by the folder they're shown in (null: the top). One in the bin takes everything in it along. Two people can move two folders into
+ * each other at the same moment, which makes a circle that hangs from nothing: the first of them by id is shown at the top, the same for everyone, so
+ * nothing in them is lost. So is a node whose folder is missing.
+ *
+ * Each node is gone through once: this runs on every change, on a server that does it for every room, and folders can be thousands deep.
  */
-function shownIn(node: NodeRecord, byId: Map<string, NodeRecord>): string | null {
-  if (!node.parentId || !byId.has(node.parentId)) return null;
-  const up = [...upFrom(node, byId)];
-  const inCircle = up.at(-1)!.parentId === node.id;
-  return inCircle && up.every((each) => node.id <= each.id) ? null : node.parentId;
+function shownByFolder(nodes: NodeRecord[]): Map<string | null, NodeRecord[]> {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const live = new Map<string, boolean>();
+  const atTop = new Set<string>();
+  for (const node of nodes) {
+    // Up to the top one, a folder that's known already, or once around a circle.
+    const way = new Map<string, NodeRecord>();
+    let up: NodeRecord | undefined = node;
+    while (up && !live.has(up.id) && !way.has(up.id)) {
+      way.set(up.id, up);
+      up = up.parentId ? byId.get(up.parentId) : undefined;
+    }
+    let shows = true;
+    if (up && live.has(up.id)) shows = live.get(up.id)!;
+    const below = [...way.values()];
+    if (up && way.has(up.id)) {
+      const circle = below.splice(below.indexOf(up));
+      shows = circle.every((one) => !one.trashedAt);
+      for (const one of circle) live.set(one.id, shows);
+      atTop.add(circle.reduce((first, one) => (one.id < first.id ? one : first)).id);
+    }
+    for (const one of below.reverse()) {
+      shows &&= !one.trashedAt;
+      live.set(one.id, shows);
+    }
+  }
+  const children = new Map<string | null, NodeRecord[]>();
+  for (const node of nodes) {
+    if (!live.get(node.id)) continue;
+    const folder = node.parentId && byId.has(node.parentId) && !atTop.has(node.id) ? node.parentId : null;
+    const siblings = children.get(folder);
+    if (siblings) siblings.push(node);
+    else children.set(folder, [node]);
+  }
+  return children;
 }
 
 /**
@@ -175,11 +194,19 @@ export function resolveSiblingNames(siblings: NodeRecord[]): Map<string, string>
   const ordered = [...siblings].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   const taken = new Set<string>();
   const display = new Map<string, string>();
+  // The number to try next for each name: the ones before it are taken, and trying them again for each of ten thousand files takes seconds.
+  const next = new Map<string, number>();
   for (const node of ordered) {
     let name = node.name;
     const dot = node.kind === "file" ? node.name.lastIndexOf(".") : -1;
     const [stem, ext] = dot > 0 ? [node.name.slice(0, dot), node.name.slice(dot)] : [node.name, ""];
-    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${stem} (${n})${ext}`;
+    if (taken.has(name.toLowerCase())) {
+      const key = `${stem} (\0${ext}`.toLowerCase();
+      let n = next.get(key) ?? 2;
+      do name = `${stem} (${n++})${ext}`;
+      while (taken.has(name.toLowerCase()));
+      next.set(key, n);
+    }
     taken.add(name.toLowerCase());
     display.set(node.id, name);
   }
@@ -188,15 +215,7 @@ export function resolveSiblingNames(siblings: NodeRecord[]): Map<string, string>
 
 /** The live tree, folders first then A→Z, with derived paths. */
 export function listTree(doc: Y.Doc): TreeNode[] {
-  const nodes = allNodes(doc);
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const live = nodes.filter((n) => isLive(n, byId));
-  const children = new Map<string | null, NodeRecord[]>();
-  for (const node of live) {
-    const parent = shownIn(node, byId);
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent)!.push(node);
-  }
+  const children = shownByFolder(allNodes(doc));
   const build = (parentId: string | null, prefix: string, depth: number): TreeNode[] => {
     if (depth > 64) return [];
     const siblings = children.get(parentId) ?? [];

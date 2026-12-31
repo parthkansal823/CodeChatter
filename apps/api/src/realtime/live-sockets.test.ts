@@ -63,6 +63,42 @@ describe("LiveSockets", () => {
     expect(require).toHaveBeenCalledTimes(1);
   });
 
+  it("asks again about a socket that starts just after a change: its rights were read before it", async () => {
+    const { live } = setup({ ben: "viewer" });
+    await live.recheck({ roomId: "ROOM01", userId: "ana" });
+    await live.recheck({ roomId: "ROOM02" });
+    const [gone, wholeRoom, kept] = [vi.fn(), vi.fn(), vi.fn()];
+    live.watch("ROOM01", "ana", () => true, gone, "session-ana");
+    live.watch("ROOM02", "ana", () => true, wholeRoom, "session-ana");
+    live.watch("ROOM02", "ben", () => true, kept, "session-ben");
+    await vi.waitFor(() => expect(gone).toHaveBeenCalledOnce());
+    expect(wholeRoom).toHaveBeenCalledOnce();
+    expect(kept).not.toHaveBeenCalled();
+  });
+
+  it("closes a socket whose sign-in ended while it was starting", async () => {
+    const { live } = setup({ ana: "editor" });
+    live.sessionEnded("session-a");
+    const [gone, kept] = [vi.fn(), vi.fn()];
+    live.watch("ROOM01", "ana", () => true, gone, "session-a");
+    live.watch("ROOM01", "ana", () => true, kept, "session-b");
+    // Not before whoever asked has it: they stop watching in what this calls.
+    expect(gone).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(gone).toHaveBeenCalledOnce());
+    expect(kept).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing about a room that hasn't changed", async () => {
+    const { live, require } = setup({ ana: "editor" });
+    await live.recheck({ roomId: "ROOM02", userId: "ana" });
+    await live.recheck({ roomId: "ROOM01", userId: "ben" });
+    live.watch("ROOM01", "ana", () => true, vi.fn(), "session-a");
+    await Promise.resolve();
+    expect(require).not.toHaveBeenCalled();
+    expect(live.changedLately("ROOM01", "ana")).toBe(false);
+    expect(live.changedLately("ROOM02", "ana")).toBe(true);
+  });
+
   it("forgets a socket once it's closed", async () => {
     const { live, require } = setup({});
     const close = vi.fn();

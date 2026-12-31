@@ -15,6 +15,8 @@ export interface CollabContext {
   image: string | null;
   roomId: string;
   role: RoomRole;
+  /** When their rights were read: what's taken away after that isn't in them (revocation.ts). */
+  askedAt: number;
 }
 
 /**
@@ -33,6 +35,7 @@ export function accessExtension(deps: { auth: Auth; db: Db; origins: OriginPolic
     async onAuthenticate({ documentName, requestHeaders, connectionConfig, token }: onAuthenticatePayload): Promise<CollabContext> {
       const parsed = parseDocName(documentName);
       if (!parsed) throw new Error("unknown document");
+      const askedAt = Date.now();
 
       // The runner joins as a peer to sync files with the room's sandbox
       // (apps/runner/src/doc-sync.ts). Its token names this one document.
@@ -40,7 +43,7 @@ export function accessExtension(deps: { auth: Auth; db: Db; origins: OriginPolic
         const claims = verifyServiceToken(deps.serviceSecret, token, "collab");
         if (!claims || claims.sub !== documentName) throw new Error("invalid service token");
         connectionConfig.readOnly = false;
-        return { userId: null, sessionId: null, name: "Sandbox", image: null, roomId: parsed.roomId, role: "editor" };
+        return { userId: null, sessionId: null, name: "Sandbox", image: null, roomId: parsed.roomId, role: "editor", askedAt };
       }
 
       if (!deps.origins.isAllowed(requestHeaders.get("origin"))) throw new Error("forbidden origin");
@@ -77,6 +80,7 @@ export function accessExtension(deps: { auth: Auth; db: Db; origins: OriginPolic
         image: session.user.image ?? null,
         roomId: parsed.roomId,
         role: role!,
+        askedAt,
       };
     },
   };

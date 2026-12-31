@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 29 Dec | The check of the whole code, third part: no message, and no number of files, can stop a server for everyone, and someone who's removed while their page is connecting is out at once ([the list](security.md#the-check-of-the-whole-code)) |
 | 29 Dec | The check of the whole code, second part: a candidate can't look back at how their interview was prepared, someone who has left an organisation can't open its candidates' results, and a sign-in link can't send you to another site ([the list](security.md#the-check-of-the-whole-code)) |
 | 29 Dec | A page published to the web can have an address of your choosing, such as `/p/acme/team-handbook`, beside its long link |
 | 29 Dec | An automation's AI agent points out text in what it reads that tells an AI what to do, and the step can be set to stop there |

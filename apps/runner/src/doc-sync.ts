@@ -3,18 +3,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { signServiceToken } from "@codechatter/auth/service-token";
 import { SANDBOX_BLOB_MAX_BYTES, typeForName, type AgentEvent, type BlobRef, type CheckpointReply, type CheckpointRequest } from "@codechatter/contracts";
 import {
-  createBinaryFileAtPath,
-  createFileAtPath,
   filesDocName,
-  findByPath,
   flatten,
   isInitialised,
   listTree,
   maps,
+  Places,
   setBlob,
   setFileText,
   textOf,
-  trash,
 } from "@codechatter/workspace-model";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import WebSocket from "ws";
@@ -27,6 +24,9 @@ import type { StoredFiles } from "./stored-files.js";
 
 /** Transaction origin for changes that came from the sandbox (not echoed back to it). */
 const FROM_SANDBOX = "sandbox";
+
+/** Most of the sandbox's changes taken in at once. The rest wait until every other room has had its turn. */
+const MOST_AT_ONCE = 500;
 
 /**
  * The runner as a peer of the room's files document (plan §5 "Sync").
@@ -58,7 +58,8 @@ export class DocSync {
   private pathById = new Map<string, string>();
   private timer: NodeJS.Timeout | null = null;
   private pushing: Promise<void> = Promise.resolve();
-  /** Changes from the sandbox, applied in the order they came (storing a binary takes a moment). */
+  /** Changes from the sandbox that aren't in the document yet, in the order they came. */
+  private readonly arrived: AgentEvent[] = [];
   private incoming: Promise<void> = Promise.resolve();
   private warnedNotKept = false;
   /** Folders being opened up now: many files can be refused at once. */
@@ -197,9 +198,9 @@ export class DocSync {
 
   /** A change reported by the sandbox agent (a program or the terminal wrote a file). */
   applyFromSandbox(event: AgentEvent): void {
-    this.incoming = this.incoming
-      .then(() => this.fromSandbox(event))
-      .catch((error) => log.error(`sync from sandbox failed for ${"path" in event ? event.path : event.ev}`, error));
+    this.arrived.push(event);
+    // One of these for each change, and each takes in at least one: whoever waits for the last has them all.
+    this.incoming = this.incoming.then(() => this.takeIn()).catch((error) => log.error("sync from sandbox failed", error));
   }
 
   /** Resolves when every change the sandbox has reported so far is in the document. */
@@ -214,44 +215,72 @@ export class DocSync {
     this.doc.destroy();
   }
 
-  private async fromSandbox(event: AgentEvent): Promise<void> {
+  /**
+   * Those that came together are taken in together, as one edit. A program can make thousands of files, and where everything is in the room is found once
+   * for all of them: finding it again for each kept the runner, which is every room's, busy for a minute and a half with 3,000.
+   */
+  private async takeIn(): Promise<void> {
+    const events = this.arrived.splice(0, MOST_AT_ONCE);
+    if (events.length === 0) return;
+    const failed = (event: AgentEvent, error: unknown) => log.error(`sync from sandbox failed for ${"path" in event ? event.path : event.ev}`, error);
+    // Binary files' bytes first: storing them takes a moment.
+    const stored = new Map<AgentEvent, BlobRef>();
+    for (const event of events) {
+      if (event.ev !== "blob") continue;
+      const blob = await this.store(event.path, Buffer.from(event.b64, "base64")).catch((error: unknown) => failed(event, error));
+      if (blob) stored.set(event, blob);
+    }
+    const places = new Places(this.doc);
+    this.doc.transact(() => {
+      for (const event of events) {
+        try {
+          this.fromSandbox(event, places, stored.get(event));
+        } catch (error) {
+          failed(event, error);
+        }
+      }
+    }, FROM_SANDBOX);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  private fromSandbox(event: AgentEvent, places: Places, blob?: BlobRef): void {
     if (event.ev === "file") {
       this.written.set(event.path, event.content);
       this.writtenBlobs.delete(event.path);
-      this.doc.transact(() => {
-        const node = findByPath(this.doc, event.path);
-        if (node?.kind === "file") setFileText(this.doc, node.id, event.content);
-        else if (!node) createFileAtPath(this.doc, event.path, event.content, null);
-      }, FROM_SANDBOX);
-      this.addParents(event.path);
-    } else if (event.ev === "blob") {
-      await this.blobFromSandbox(event.path, Buffer.from(event.b64, "base64"));
+      const there = this.fileFor(event.path, event.content, places);
+      if (there) setFileText(this.doc, there, event.content);
+    } else if (event.ev === "blob" && blob) {
+      this.written.delete(event.path);
+      this.writtenBlobs.set(event.path, blob.sha256);
+      const there = this.fileFor(event.path, blob, places);
+      if (there) setBlob(this.doc, there, blob);
     } else if (event.ev === "removed") {
       this.written.delete(event.path);
       this.writtenBlobs.delete(event.path);
-      const node = findByPath(this.doc, event.path);
+      const place = places.find(event.path);
       // A folder goes too, unless someone has put a file in it since.
-      const empty = node?.kind === "folder" && !flatten(node.children).some((child) => child.kind === "file");
-      if (node && (node.kind === "file" || empty)) this.doc.transact(() => trash(this.doc, node.id), FROM_SANDBOX);
-      if (empty) this.dirs.delete(event.path);
+      if (place?.kind === "file" || place?.files === 0) places.trash(event.path);
+      if (place?.kind === "folder" && place.files === 0) this.dirs.delete(event.path);
     } else if (event.ev === "skipped") {
       log.info(`${event.path} stays in the sandbox only (${event.reason})`);
     }
   }
 
-  /** A binary a program made: store its bytes, then point the file tree at them. */
-  private async blobFromSandbox(path: string, bytes: Buffer): Promise<void> {
-    if (bytes.byteLength > SANDBOX_BLOB_MAX_BYTES) return;
-    const blob: BlobRef = { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.byteLength, type: typeForName(path) };
-    if (!(await this.options.files.put(blob, bytes))) return this.warnNotKept(path);
-    this.written.delete(path);
-    this.writtenBlobs.set(path, blob.sha256);
-    this.doc.transact(() => {
-      const node = findByPath(this.doc, path);
-      if (node?.kind === "file") setBlob(this.doc, node.id, blob);
-      else if (!node) createBinaryFileAtPath(this.doc, path, blob, null);
-    }, FROM_SANDBOX);
+  /** The room's file for one of the sandbox's, made with this in it if there's none. Null where the room has a folder. */
+  private fileFor(path: string, content: string | BlobRef, places: Places): string | null {
     this.addParents(path);
+    const place = places.find(path) ?? places.called(path);
+    if (place) return place.kind === "file" ? place.id : null;
+    return places.create(path, content);
+  }
+
+  /** Keeps the bytes of a binary a program made. Null when they aren't kept. */
+  private async store(path: string, bytes: Buffer): Promise<BlobRef | null> {
+    if (bytes.byteLength > SANDBOX_BLOB_MAX_BYTES) return null;
+    const blob: BlobRef = { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.byteLength, type: typeForName(path) };
+    if (await this.options.files.put(blob, bytes)) return blob;
+    this.warnNotKept(path);
+    return null;
   }
 
   private addParents(path: string): void {

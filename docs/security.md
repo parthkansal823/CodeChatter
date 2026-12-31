@@ -202,6 +202,9 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | This server could be made to email any number of strangers | Anyone with an account, by scheduling interviews. A guest of the demo too | 1,000 invitations a day for each person, and none for guests |
 | An AI's answer could keep the API busy for seconds | An organisation, with an AI server of its own | An answer is read once from start to end |
 | Another room's page could use a room's preview as you | Whoever controls such a page, if you had both open | Refused |
+| One odd message stopped the server that holds everyone's open files | Anyone signed in who may open a public room | The message is refused |
+| Thousands of files of one name, or a program writing 1,500 files at once, kept the runner from answering any room for a minute | Anyone who may edit a room, without meaning to | Files are found by an index, however many there are |
+| Someone whose rights or sign-in were taken away while a page of theirs was connecting stayed connected until they closed it | The person being removed | They're checked once more when they've connected |
 
 *Tests:* `preview-doors` and `table-previews` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
 

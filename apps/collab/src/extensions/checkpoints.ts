@@ -12,6 +12,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import * as Y from "yjs";
 
 import type { CollabContext } from "./access.js";
+import { readBrowserMessage } from "./browser-message.js";
 import { AUTO_EVERY_MS, needsCompare, prunable, shouldMake } from "./checkpoint-rules.js";
 
 /**
@@ -148,15 +149,10 @@ export function checkpointsExtension(handle: DbHandle, options: { every?: number
     },
 
     async onStateless({ connection, documentName, document, payload }: onStatelessPayload) {
-      let message: unknown;
-      try {
-        message = JSON.parse(payload);
-      } catch {
-        return;
-      }
-      if ((message as { type?: unknown })?.type !== "checkpoint") return;
-      const parsed = CheckpointRequest.safeParse(message);
-      const request = parsed.success ? parsed.data.request : String((message as { request?: unknown }).request ?? "").slice(0, 64);
+      const sent = readBrowserMessage(payload);
+      if (sent?.type !== "checkpoint") return;
+      const { request } = sent;
+      const parsed = CheckpointRequest.safeParse(sent.message);
       const reply = (answer: Omit<Extract<CheckpointReply, { ok: true }>, "type" | "request"> | { ok: false; error: string }) =>
         connection.sendStateless(JSON.stringify({ type: "checkpoint", request, ...answer } as CheckpointReply));
       if (!parsed.success) return reply({ ok: false, error: "That isn't a checkpoint request." });

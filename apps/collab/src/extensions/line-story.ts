@@ -5,6 +5,7 @@ import type { Extension, onStatelessPayload } from "@hocuspocus/server";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 
 import type { CollabContext } from "./access.js";
+import { readBrowserMessage } from "./browser-message.js";
 import { Authorship, CHAT_AROUND, chatAround, chatOnce, momentsOf, type Moment } from "./authorship.js";
 
 const PAGE = 500;
@@ -194,14 +195,9 @@ export function lineStoryExtension(handle: DbHandle): Extension {
     },
 
     async onStateless({ connection, documentName, payload }: onStatelessPayload) {
-      let message: unknown;
-      try {
-        message = JSON.parse(payload);
-      } catch {
-        return;
-      }
-      const type = (message as { type?: unknown })?.type;
-      if (type !== "line-story" && type !== "ai-edit") return;
+      const sent = readBrowserMessage(payload);
+      if (sent?.type !== "line-story" && sent?.type !== "ai-edit") return;
+      const { type, request, message } = sent;
       const room = parseDocName(documentName);
       const context = connection.context as CollabContext;
       if (type === "ai-edit") {
@@ -210,7 +206,6 @@ export function lineStoryExtension(handle: DbHandle): Extension {
         return;
       }
       const parsed = LineStoryRequest.safeParse(message);
-      const request = parsed.success ? parsed.data.request : String((message as { request?: unknown }).request ?? "").slice(0, 64);
       const reply = (answer: { ok: true; story: LineStory } | { ok: false; error: string; busy?: true }) =>
         connection.sendStateless(JSON.stringify({ type: "line-story", request, ...answer } satisfies LineStoryReply));
       if (!parsed.success) return reply({ ok: false, error: "That isn't a question about some lines." });

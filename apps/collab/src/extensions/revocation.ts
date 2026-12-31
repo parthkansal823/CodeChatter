@@ -1,8 +1,36 @@
 /** Close a room's open sockets when someone's rights change, so nobody keeps writing on an old answer. */
 import { parseRoomAccessMessage, ROOM_ACCESS_CHANNEL, ROOM_ACCESS_CLOSE, SESSION_ENDED_CHANNEL, SESSION_ENDED_CLOSE, type RoomAccessChange } from "@codechatter/contracts";
 import { parseDocName } from "@codechatter/workspace-model";
-import type { Extension, Hocuspocus } from "@hocuspocus/server";
+import type { connectedPayload, Extension, Hocuspocus } from "@hocuspocus/server";
 import { Redis } from "ioredis";
+
+import type { CollabContext } from "./access.js";
+
+/** Far longer than any document takes to open. */
+const REMEMBER_MS = 10 * 60_000;
+
+type Close = { code: number; reason: string };
+type Taken = { at: number; close: Close; roomId?: string; userId?: string; sessionId?: string };
+
+/**
+ * What was taken away lately. Someone's rights are read, and then their document is opened, which can take a moment: rights that go in that moment find
+ * no connection to close. So each connection is held against this once it's there.
+ */
+export class TakenAway {
+  private lately: Taken[] = [];
+
+  note(taken: Omit<Taken, "at">): void {
+    const now = Date.now();
+    this.lately = this.lately.filter((one) => now - one.at < REMEMBER_MS);
+    this.lately.push({ ...taken, at: now });
+  }
+
+  /** How to close a connection whose rights were read before something took them away; null when nothing did. */
+  missed({ askedAt, roomId, userId, sessionId }: Pick<CollabContext, "askedAt" | "roomId" | "userId" | "sessionId">): Close | null {
+    const found = this.lately.find((one) => one.at >= askedAt && (one.sessionId ? one.sessionId === sessionId : one.roomId === roomId && (!one.userId || one.userId === userId)));
+    return found?.close ?? null;
+  }
+}
 
 /**
  * A connection's rights are decided once, when it authenticates (access.ts). So when the
@@ -44,17 +72,32 @@ export function closeSessionConnections(instance: Pick<Hocuspocus, "documents">,
   return closed;
 }
 
-export function revocationExtension(valkeyUrl: string): Extension {
-  let subscriber: Redis | null = null;
+type Listener = Pick<Redis, "on" | "subscribe" | "disconnect">;
+
+export function revocationExtension(valkeyUrl: string, listen: (url: string) => Listener = (url) => new Redis(url)): Extension {
+  let subscriber: Listener | null = null;
+  const taken = new TakenAway();
   return {
     extensionName: "access-revocation",
     async onConfigure({ instance }) {
-      subscriber = new Redis(valkeyUrl);
+      subscriber = listen(valkeyUrl);
       subscriber.on("message", (channel, message: string) => {
-        if (channel === SESSION_ENDED_CHANNEL) closeSessionConnections(instance, message);
-        else closeRoomConnections(instance, parseRoomAccessMessage(message));
+        if (channel === SESSION_ENDED_CHANNEL) {
+          taken.note({ sessionId: message, close: SESSION_ENDED_CLOSE });
+          closeSessionConnections(instance, message);
+          return;
+        }
+        const change = parseRoomAccessMessage(message);
+        taken.note({ ...change, close: ROOM_ACCESS_CLOSE });
+        closeRoomConnections(instance, change);
       });
       await subscriber.subscribe(ROOM_ACCESS_CHANNEL, SESSION_ENDED_CHANNEL);
+    },
+    async connected({ connection, context }: connectedPayload<CollabContext>) {
+      const close = taken.missed(context);
+      if (!close) return;
+      connection.close(close);
+      connection.webSocket.close(close.code, close.reason);
     },
     async onDestroy() {
       subscriber?.disconnect();

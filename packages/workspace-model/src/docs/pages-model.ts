@@ -139,9 +139,22 @@ export function ancestorsOf(id: string, byId: Map<string, PageRecord>): PageReco
 /** Live pages as a tree. A page whose parent is gone sits at the root. */
 export function buildTree(pages: PageRecord[]): PageNode[] {
   const byId = new Map(pages.map((p) => [p.id, p]));
-  const live = pages.filter((p) => isLive(p, byId));
+  // As isLive, for all of them: each page is gone through once, however deep they are.
+  const live = new Map<string, boolean>();
+  for (const page of pages) {
+    const way = new Set<PageRecord>();
+    let up: PageRecord | undefined = page;
+    for (; up && !live.has(up.id) && !way.has(up); up = up.parentId ? byId.get(up.parentId) : undefined) way.add(up);
+    // One inside itself isn't anywhere.
+    let shows = up ? (live.get(up.id) ?? false) : true;
+    for (const one of [...way].reverse()) {
+      shows &&= one.trashedAt === null;
+      live.set(one.id, shows);
+    }
+  }
   const children = new Map<string | null, PageRecord[]>();
-  for (const page of live) {
+  for (const page of pages) {
+    if (!live.get(page.id)) continue;
     const parent = page.parentId && byId.has(page.parentId) ? page.parentId : null;
     const list = children.get(parent) ?? [];
     list.push(page);

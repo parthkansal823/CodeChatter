@@ -10,7 +10,7 @@ import { docNodes } from "./docs/fragment.js";
 import { linkPath } from "./docs/images.js";
 import { toMarkdown, type Resolve } from "./docs/markdown.js";
 import { allPages, buildTree, titleOf, type PageNode } from "./docs/pages-model.js";
-import { flatten, listTree, pathOf, textOf } from "./model.js";
+import { flatten, listTree, textOf } from "./model.js";
 import { postmanCollection, postmanEnvironment } from "./postman.js";
 import { CodeTaskIndex, type CodeTaskScanResult } from "./task-scan.js";
 import { readTasks, TASK_COLUMNS, type BoardTask } from "./tasks.js";
@@ -88,7 +88,7 @@ function pageComments(page: Y.Doc): string {
 /** Those the board shows, with the ones it finds in the code's own comments. Found a little at a time: other people's edits come first. */
 async function boardOf(tasks: Y.Doc, files: Y.Doc): Promise<BoardTask[]> {
   const index = new CodeTaskIndex(files, LONGEST_SCANNED);
-  index.setFiles(flatten(listTree(files)).flatMap((node) => (node.kind === "file" ? [{ id: node.id, path: pathOf(files, node.id) ?? node.name }] : [])));
+  index.setFiles(flatten(listTree(files)).flatMap((node) => (node.kind === "file" ? [{ id: node.id, path: node.path }] : [])));
   const scan = index.scan(readTasks(tasks).filter((card) => card.source));
   let found: CodeTaskScanResult | null = null;
   while (!found) {
@@ -138,9 +138,10 @@ export async function* takeOut({ name: roomName = "Saved requests", open, names 
     files = new Y.Doc();
     yield { problem: "Its files' names couldn't be read, so its comments, tours and tasks don't say which file they're about." };
   }
-  const fileOf = (id: string) => (textOf(files, id) ? pathOf(files, id) : null);
+  // Looked up once: a room can have thousands of files, and as many comments and tasks that name one.
+  const paths = new Map(flatten(listTree(files)).map((node) => [node.id, node.path]));
   // Pictures are binary files, which have no text.
-  const pictures = new Map(flatten(listTree(files)).map((node) => [node.id, node.path]));
+  const fileOf = (id: string) => (textOf(files, id) ? (paths.get(id) ?? null) : null);
 
   try {
     const index = await read("Its pages", () => open("pages"), (doc) => allPages(doc));
@@ -152,7 +153,7 @@ export async function* takeOut({ name: roomName = "Saved requests", open, names 
       pageTitle: (id) => (byId.has(id) ? titleOf(byId.get(id)!) : null),
       filePath: fileOf,
       image: ({ fileId, path }) => {
-        const file = (fileId && pictures.get(fileId)) ?? path;
+        const file = (fileId && paths.get(fileId)) ?? path;
         return file ? `${"../".repeat(depth)}files/${linkPath(file)}` : null;
       },
     });

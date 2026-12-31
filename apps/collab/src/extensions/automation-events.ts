@@ -120,8 +120,8 @@ export function watchFileChanges(doc: Y.Doc, onChange: (id: string, change: File
       const id = event.path[0];
       if (typeof id !== "string") continue;
       for (const [key, change] of changes) {
-        if (key === "name") onChange(id, "renamed", who, rawPath(doc, id, { name: String(change.oldValue ?? "") }) ?? undefined);
-        else if (key === "parentId") onChange(id, "moved", who, rawPath(doc, id, { parentId: (change.oldValue as string | null | undefined) ?? null }) ?? undefined);
+        if (key === "name") onChange(id, "renamed", who, rawPath(doc, id, { name: typeof change.oldValue === "string" ? change.oldValue : "" }) ?? undefined);
+        else if (key === "parentId") onChange(id, "moved", who, rawPath(doc, id, { parentId: typeof change.oldValue === "string" ? change.oldValue : null }) ?? undefined);
         else if (key === "trashedAt") onChange(id, getNode(doc, id)?.trashedAt ? "deleted" : "restored", who);
         else if (key === "blob") onChange(id, "changed", who);
       }

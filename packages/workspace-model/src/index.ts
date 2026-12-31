@@ -1,4 +1,5 @@
 export * from "./model.js";
+export * from "./places.js";
 export * from "./templates.js";
 export * from "./languages.js";
 export * from "./notebook.js";

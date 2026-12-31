@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Hocuspocus } from "@hocuspocus/server";
+import { ROOM_ACCESS_CHANNEL, roomAccessMessage, SESSION_ENDED_CHANNEL } from "@codechatter/contracts";
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
+import { Server, type Hocuspocus } from "@hocuspocus/server";
+import { EventEmitter } from "node:events";
 
-import { closeRoomConnections, closeSessionConnections } from "./revocation.js";
+import { closeRoomConnections, closeSessionConnections, revocationExtension } from "./revocation.js";
 
 function connection(userId: string | null = "ana") {
   const log: string[] = [];
@@ -51,4 +54,65 @@ test("a sign-in ending closes that device's connections in every room: not their
   assert.deepEqual(there.log, ["detached", "socket 4206"]);
   assert.deepEqual(other.log, []);
   assert.deepEqual(runner.log, []);
+});
+
+/** A server where Ana's document takes until `load()` to open, and Valkey says what the test tells it. */
+async function opening(during: (say: (channel: string, message: string) => void) => void, before: (say: (channel: string, message: string) => void) => void = () => {}) {
+  const valkey = Object.assign(new EventEmitter(), { subscribe: async () => 2, disconnect: () => {} });
+  const say = (channel: string, message: string) => void valkey.emit("message", channel, message);
+  let load = () => {};
+  const loading = new Promise<void>((resolve) => (load = resolve));
+  let asked = () => {};
+  const isOpening = new Promise<void>((resolve) => (asked = resolve));
+  const server = new Server({
+    port: 0,
+    quiet: true,
+    stopOnSignals: false,
+    extensions: [
+      {
+        async onAuthenticate() {
+          return { userId: "ana", sessionId: "ana-laptop", roomId: "ABC234", askedAt: Date.now() };
+        },
+        async onLoadDocument() {
+          asked();
+          await loading;
+        },
+      },
+      revocationExtension("", () => valkey as never),
+    ],
+  });
+  await server.listen();
+  before(say);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  let closed: number | null = null;
+  const socket = new HocuspocusProviderWebsocket({ url: `ws://127.0.0.1:${server.address.port}`, maxAttempts: 1, onClose: ({ event }) => (closed ??= event.code) });
+  const provider = new HocuspocusProvider({ websocketProvider: socket, name: "room:ABC234:files", token: "cookie" });
+  provider.attach();
+  try {
+    await isOpening;
+    during(say);
+    load();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return { closed, open: [...server.hocuspocus.documents.values()].reduce((all, document) => all + document.getConnectionsCount(), 0) };
+  } finally {
+    provider.destroy();
+    socket.destroy();
+    await server.destroy();
+  }
+}
+
+test("someone whose rights went while their document was opening doesn't keep it", async () => {
+  assert.deepEqual(await opening((say) => say(ROOM_ACCESS_CHANNEL, roomAccessMessage({ roomId: "ABC234", userId: "ana" }))), { closed: 4205, open: 0 });
+  assert.deepEqual(await opening((say) => say(ROOM_ACCESS_CHANNEL, roomAccessMessage({ roomId: "ABC234" }))), { closed: 4205, open: 0 });
+  assert.deepEqual(await opening((say) => say(SESSION_ENDED_CHANNEL, "ana-laptop")), { closed: 4206, open: 0 });
+});
+
+test("and someone it isn't about does, as does whoever asks after it", async () => {
+  const other = (say: (channel: string, message: string) => void) => {
+    say(ROOM_ACCESS_CHANNEL, roomAccessMessage({ roomId: "ABC234", userId: "ben" }));
+    say(ROOM_ACCESS_CHANNEL, roomAccessMessage({ roomId: "XYZ789" }));
+    say(SESSION_ENDED_CHANNEL, "ana-phone");
+  };
+  assert.deepEqual(await opening(other), { closed: null, open: 1 });
+  assert.deepEqual(await opening(() => {}, (say) => say(ROOM_ACCESS_CHANNEL, roomAccessMessage({ roomId: "ABC234", userId: "ana" }))), { closed: null, open: 1 });
 });

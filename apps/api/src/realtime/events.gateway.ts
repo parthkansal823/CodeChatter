@@ -138,6 +138,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
   /** A tab opened or closed: both can change whether every tab they have is unused. */
   handleConnection(socket: RoomSocket) {
+    // Signed out while it was connecting: it wasn't among the connections closed then.
+    if (socket.data.session && this.live.endedLately(socket.data.session.session.id)) return void socket.disconnect(true);
     if (socket.data.session) this.statuses.tabsChanged(socket.data.session.user.id);
   }
 
@@ -182,11 +184,15 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     const parsed = RoomCode.safeParse(roomId);
     if (!parsed.success || !socket.data.session) return { ok: false, error: "Unknown room." };
     try {
-      await this.rooms.require(parsed.data, socket.data.session.user.id, "room.view");
+      const userId = socket.data.session.user.id;
+      await this.rooms.require(parsed.data, userId, "room.view");
       await socket.join(channel(parsed.data));
+      // Their rights may have gone between the two, when they weren't among the room's listeners yet.
+      if (this.live.changedLately(parsed.data, userId)) await this.rooms.require(parsed.data, userId, "room.view");
       this.rooms.opened([parsed.data]);
       return { ok: true, data: null };
     } catch {
+      void socket.leave(channel(parsed.data));
       return { ok: false, error: "You don't have access to this room." };
     }
   }
