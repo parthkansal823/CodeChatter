@@ -3,7 +3,7 @@
 // leaving, and foreign sites, signed-out visitors and outsiders are refused.
 //   node test/collab.e2e.mjs        (from apps/collab, with the dev stack running)
 import { createDb, schema } from "@codechatter/db";
-import { findByPath, flatten, listTree, textOf } from "@codechatter/workspace-model";
+import { BIN_KEPT_MS, binEntries, createFileAtPath, findByPath, flatten, listTree, maps, textOf, trash } from "@codechatter/workspace-model";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { like } from "drizzle-orm";
 import WebSocket from "ws";
@@ -172,6 +172,12 @@ try {
   ]);
   record("nothing of a deleted room is left in the database", updates.length === 0 && snapshots.length === 0, `${updates.length} updates, ${snapshots.length} snapshots`);
 
+  // Two files deleted: one just now, one over a month ago.
+  const [recent, old] = ["recent.txt", "old.txt"].map((name) => createFileAtPath(owner.doc, name, `${name} ${"x".repeat(5000)}`));
+  for (const id of [recent, old]) trash(owner.doc, id);
+  maps(owner.doc).nodes.get(old).set("trashedAt", Date.now() - BIN_KEPT_MS - 60_000);
+  record("a deleted file can be put back by the others", await until(() => binEntries(editor.doc).length === 2));
+
   // Everyone leaves: the document unloads, and comes back from Postgres.
   owner.close();
   editor.close();
@@ -181,6 +187,19 @@ try {
   const kept = text(back.doc, "main.py")?.toString() ?? "";
   record("edits survive everyone leaving", kept.startsWith(fromOwner) && kept.includes(fromEditor), kept.slice(0, 80));
   record("the template isn't seeded a second time", paths(back.doc).filter((path) => path === "main.py").length === 1 && kept.split(seeded).length === 2);
+  const waiting = () => binEntries(back.doc).map((entry) => entry.id);
+  record("a file deleted over a month ago is gone for good", (await until(() => !waiting().includes(old))) && !maps(back.doc).contents.has(old), waiting().join(", "));
+  record("one deleted today isn't", waiting().includes(recent) && textOf(back.doc, recent)?.length > 5000);
+  // The clean-up is saved like anyone's edit, not made again each time.
+  const saved = async () => (await database.db.select({ seq: schema.docUpdates.seq }).from(schema.docUpdates).where(like(schema.docUpdates.docName, docOf(room)))).length;
+  await sleep(500);
+  const written = await saved();
+  back.close();
+  await sleep(2500);
+  const later = connect(docOf(room), { cookie: c1 });
+  await later.outcome;
+  await sleep(500);
+  record("and it's done once", !maps(later.doc).nodes.has(old) && (await saved()) === written, `${written} saved edits, then ${await saved()}`);
 } catch (error) {
   record("the flow completes", false, error instanceof Error ? error.stack : String(error));
 } finally {

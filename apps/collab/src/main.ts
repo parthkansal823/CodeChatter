@@ -9,6 +9,7 @@ import { loadEnv } from "./env.js";
 import { accessExtension } from "./extensions/access.js";
 import { automationEventsExtension } from "./extensions/automation-events.js";
 import { checkpointsExtension } from "./extensions/checkpoints.js";
+import { deletedFilesExtension } from "./extensions/deleted-files.js";
 import { LARGEST_MESSAGE, limitsExtension } from "./extensions/limits.js";
 import { lineStoryExtension } from "./extensions/line-story.js";
 import { metricsExtension } from "./extensions/metrics.js";
@@ -67,6 +68,7 @@ const server = new Server({
     limitsExtension(),
     persistenceExtension(handle, instance),
     checkpointsExtension(handle),
+    deletedFilesExtension(),
     lineStoryExtension(handle),
     automationEventsExtension(redis),
     pagePublishingExtension(redis),

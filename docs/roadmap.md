@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 31 Dec | Deleted files: Undo, a list to put them back from for 30 days, and then they go for good, so a room doesn't get slower with everything ever deleted in it. And edits are saved once in the database, not twice |
 | 31 Dec | A mock server in API Studio: each saved request can have an example response, and one switch gives them all an address, so a frontend can be started before its backend |
 | 31 Dec | The check of the whole code, seventh part: output nobody reads no longer fills the servers' memory, one large download doesn't hold up the rest of a room, and a slow one arrives whole ([the list](security.md#the-check-of-the-whole-code)) |
 | 31 Dec | The check of the whole code, sixth part: a page in the preview can't take the room's screen down any more, and the room's browser reads pages with odd forms and cookies ([the list](security.md#the-check-of-the-whole-code)) |
@@ -179,6 +180,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - 🟡 **Phone apps:** Kotlin, React Native and Flutter apps built in the room, once its owner has accepted Google's licence for the Android SDK, and put on a phone by scanning a code. An emulator ⬜
 - 🟡 **Kubernetes** (§14 F): the playground, the panel, a Kubernetes-aware editor, the Helm chart, a Kubernetes runner driver and a free demo
 - ✅ **GitHub** (§14 E): sign in, import, source control, pull requests, webhooks, export
+- ✅ **Deleted files:** Undo, put back for 30 days, or deleted for good
 - ✅ **A tidier room** (§1): the apps under one Apps list, pinned ones in the bar, and a shorter title bar
 - ✅ **The room's browser** (§2): a dev server's page beside the code, with DevTools (Console, Network, Elements, Performance, SEO, storage), click to code for React, Vue, Svelte and plain HTML, and Google's Lighthouse
 

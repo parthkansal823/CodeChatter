@@ -84,6 +84,7 @@ const SUITES = [
   ...service("apps/runner", [["databases-runner", "databases"], ["table-previews", "table-previews"]]).map((suite) => ({ ...suite, onlyNamed: true })),
   ...service("apps/collab", [
     ["collab", "collab"],
+    ["collab-replicas", "replicas"],
     ["checkpoints", "checkpoints"],
     ["odd-messages", "odd-messages"],
     ["line-story-rules", "line-story"],
@@ -150,6 +151,7 @@ const SUITES = [
     "editor",
     "files",
     "binary-files",
+    "deleted-files",
     "sandbox-git",
     "sandbox-size",
     "android",

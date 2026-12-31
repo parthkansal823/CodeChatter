@@ -6,6 +6,7 @@ import {
   move,
   pathOf,
   rename,
+  restore,
   trash,
   validateName,
   type TreeNode,
@@ -28,6 +29,7 @@ import { toast } from "sonner";
 import type * as Y from "yjs";
 
 import { Threads, type PresenceSlot } from "@/components/presence/presence";
+import { DeletedFilesDialog } from "@/components/room/deleted-files-dialog";
 import { FileIcon, FolderIcon } from "@/components/room/file-icon";
 import { downloadZip, importSummary, planImport, readUpload, uploadBinaries } from "@/components/room/files-transfer";
 import { requestCheckpoint } from "@/components/room/history/checkpoints";
@@ -69,6 +71,7 @@ type TreeCtx = {
   commitDraft: (name: string | null) => void;
   commitRename: (id: string, name: string | null) => void;
   drop: (event: DragEvent, folderId: string | null) => void;
+  remove: (node: TreeNode) => void;
 };
 
 export function Explorer({ activeFileId, onOpen, draft, onDraft: setDraft }: { activeFileId: string | null; onOpen: (node: TreeNode) => void; draft: Draft; onDraft: (next: Draft) => void }) {
@@ -81,6 +84,7 @@ export function Explorer({ activeFileId, onOpen, draft, onDraft: setDraft }: { a
   const editable = can("files.edit");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(tree.filter((n) => n.kind === "folder").map((n) => n.id)));
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [binOpen, setBinOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | "root" | null>(null);
 
   const expand = (id: string) => setExpanded((s) => new Set(s).add(id));
@@ -177,6 +181,11 @@ export function Explorer({ activeFileId, onOpen, draft, onDraft: setDraft }: { a
       if (!move(doc, id, folderId)) toast.error("A folder can't be moved inside itself.");
       else if (folderId) expand(folderId);
     },
+    remove: (node) => {
+      trash(doc, node.id);
+      // One at a time: the others are in Deleted files.
+      toast(`Deleted ${node.name}`, { id: "deleted-file", duration: 8000, action: { label: "Undo", onClick: () => restore(doc, node.id) } });
+    },
   };
 
   return (
@@ -229,6 +238,14 @@ export function Explorer({ activeFileId, onOpen, draft, onDraft: setDraft }: { a
               >
                 <Download className="size-4" /> Download as zip
               </DropdownMenuItem>
+              {editable && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setBinOpen(true)}>
+                    <Trash2 className="size-4" /> Deleted files…
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           {editable && (
@@ -250,6 +267,7 @@ export function Explorer({ activeFileId, onOpen, draft, onDraft: setDraft }: { a
           )}
         </div>
       </div>
+      {editable && <DeletedFilesDialog open={binOpen} onOpenChange={setBinOpen} />}
       {tree.length === 0 && !draft && (
         <EmptyState
           size="panel"
@@ -331,7 +349,7 @@ function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Tre
           const tree = e.currentTarget.closest<HTMLElement>("[role=tree]");
           const rows = () => [...(tree?.querySelectorAll<HTMLElement>("[role=treeitem]") ?? [])];
           const at = rows().indexOf(e.currentTarget);
-          trash(ctx.doc, node.id);
+          ctx.remove(node);
           requestAnimationFrame(() => (rows()[at] ?? rows().at(-1) ?? tree)?.focus());
         }
       }}
@@ -389,7 +407,7 @@ function TreeRow({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Tre
             <ContextMenuItem onSelect={() => (afterMenu.current = () => ctx.setRenaming(node.id))}>
               <Pencil className="size-4" /> Rename
             </ContextMenuItem>
-            <ContextMenuItem className="text-destructive focus:text-destructive" onSelect={() => trash(ctx.doc, node.id)}>
+            <ContextMenuItem className="text-destructive focus:text-destructive" onSelect={() => ctx.remove(node)}>
               <Trash2 className="size-4" /> Delete
             </ContextMenuItem>
           </ContextMenuContent>

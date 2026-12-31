@@ -1755,6 +1755,16 @@ Also: the step panel's "it works on a list of items" now shows only for the step
 - `apps/runner/test/automation-hooks.e2e.mjs` (28 checks, the whole way: turned on through the API and called from outside, with Activepieces' engine running it; the test address showing what it was sent, without cookies, and running nothing; answering when finished with the last step's output, the query and a header; the run saying a webhook started it; answering at once; a form, plain text and GET; turned off; a new address and the old one stopping; a moved file still found; wrong addresses and another room's; someone signed out; too many calls; and forgetting it)
 - `apps/web/test/automations.e2e.mjs` (87 checks), adding: turning on, the address, a test call shown and used as what to send, a call from outside running it and showing as "Webhook", and forgetting it
 
+### Deleted files, and edits saved once ✅ (2026-12-31)
+
+Deleting a file only ever hid it, and nothing showed where it had gone. The automated tests' room had 6,777 deleted files behind the 241 anyone could see: 5.5 MB for everyone to load, and over a minute to open on a busy computer. Without them it's 1.4 MB and opens in under a second.
+
+- **Undo** for a few seconds after a file or folder is deleted, and **Deleted files…** in the ⋯ menu of Files: what was deleted, by anyone, the latest first. A file goes back where it was with everything in it, and a folder with its files. Those who may edit the room see it.
+- **For good:** one, or all of them, after a question; and by themselves 30 days after they were deleted, as the room opens. A notebook's cells and a file's breakpoints go along. Checkpoints in History keep theirs.
+- **Edits are saved once.** Each save of a document also wrote its recent edits a second time, with everything ever deleted in it, in case another server's edits had been lost. That was half of the edits table here (10 of 19 MB for that room). Now it's written only when another server sent something, or something is missing ([ADR 0005](adr/0005-collab-hocuspocus.md)).
+- **Where:** `packages/workspace-model/src/bin.ts`, `apps/collab/src/extensions/{deleted-files,persistence}.ts`, `apps/web/components/room/deleted-files-dialog.tsx`.
+- **Tests:** `apps/web/test/deleted-files.e2e.mjs` (18 checks, two people), `apps/collab/test/collab.e2e.mjs` (28, a file deleted a month ago among them), `apps/collab/test/replicas.e2e.mjs` (7: two live-document servers on one database, one of them killed), `bin.test.ts` and `persistence.test.ts`.
+
 ### Code tours ✅ (checked 2026-11-18)
 
 **What:** a guided walk through the room's code, as CodeTour does in VS Code: a tour is stops, each at lines of a file with a title and a note in Markdown. **Tours** is beside the code (Apps, "Beside the code").

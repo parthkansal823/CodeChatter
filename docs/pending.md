@@ -97,6 +97,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - huddles;
   - slash commands and bots;
   - search across future channels and conversations (room chat unread tracking and search are complete).
+- ⬜ **What was deleted long ago:** pages, designs, boards and diagrams stay in the trash until someone deletes them for good. Files go by themselves after 30 days;
 - ⬜ **Across the suite:**
   - one command bar (Ctrl+K);
   - one permissions model;

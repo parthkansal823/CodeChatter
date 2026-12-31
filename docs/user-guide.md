@@ -64,7 +64,7 @@ When a key ends up somewhere else, the room says so:
 - **In chat or a comment:** you're asked before it's sent, and can send it with the key hidden.
 - **Before the room is public:** you see which files have keys in them.
 
-A key that others could have seen is best replaced with a new one: the room's History remembers the old one.
+A key that others could have seen is best replaced with a new one: the room's History remembers the old one, and so do its deleted files.
 
 ## Run code
 
@@ -337,7 +337,7 @@ A few worth knowing:
 
 ## Bring files in, and take them out
 
-The **⋯** menu of **Files** uploads files or a folder, imports a zip, and downloads the whole room as a zip. You can also drop files on the list. **Fork…**, in the title bar's **More** menu, makes a room of your own from this one.
+The **⋯** menu of **Files** uploads files or a folder, imports a zip, and downloads the whole room as a zip. You can also drop files on the list. A file you delete can be brought back with **Undo**, or for 30 days from **Deleted files…** in the same menu, with everything that was in it. From there you can also delete it for good. **Fork…**, in the title bar's **More** menu, makes a room of your own from this one.
 
 ## GitHub
 

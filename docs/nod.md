@@ -27,7 +27,7 @@ Then ask Nod something, such as "Run the tests in my Payments room and post what
 - **Never more than you.** If you're a viewer in a room, your agent only reads there. If you leave the room, so does it.
 - **Never in** interview rooms, public rooms you haven't joined, or rooms whose organisation has the AI turned off.
 - **People see it.** Its edits appear in everyone's editor as it makes them. In the chat it's named, with you: "Nod, for Asha: …". Someone it names with an @ is notified.
-- **You can undo it.** The files as they were before it began are in the room's **History**. A deleted file goes to the bin.
+- **You can undo it.** The files as they were before it began are in the room's **History**. A deleted file waits in **Deleted files…**, in the **⋯** menu of **Files**, for 30 days.
 - **Nod asks you too.** It has its own checks before it changes something, on top of these.
 
 What it reads in a room may have been written by anyone. When some of it is written to tell an AI what to do, CodeChatter adds a note saying so. What the agent does then is up to its maker, so start with the least it needs ([more](ai-security.md#agents-from-outside)).
