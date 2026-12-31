@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { ConsolePanel, ElementsPanel, NetworkPanel, pathOf, PerformancePanel, SeoPanel, StoragePanel, type ConsoleEntry, type DomNode, type NetworkEntry, type PageStorage, type Vitals } from "./devtools-panels";
 import { LighthousePanel } from "./lighthouse-panel";
+import { domOf, elementOf, seoOf, storageOf, vitalsOf } from "./page-said";
 import type { PageSeo } from "./seo";
 import { codePlaceOf, type CodePlace, type InspectedElement } from "./source-map";
 
@@ -154,17 +155,18 @@ export function BrowserPane({ onClose, onOpenCode }: { onClose: () => void; onOp
         const entry: NetworkEntry = { key: `s${counter.current}`, method: "GET", url: String(data.url ?? ""), initiator: String(data.initiator ?? ""), status: typeof data.status === "number" ? data.status : null, failed: Boolean(data.failed) || (typeof data.status === "number" && data.status >= 400), size: typeof data.size === "number" ? data.size : null, durationMs: typeof data.durationMs === "number" ? data.durationMs : null };
         setRequests((all) => [...all.slice(-(MOST_ROWS - 1)), entry]);
       } else if (data.type === "vitals") {
-        setVitals((data.vitals as Vitals) ?? {});
+        setVitals((all) => vitalsOf(data.vitals) ?? all);
       } else if (data.type === "seo") {
-        setSeo(data.seo as PageSeo);
+        setSeo((last) => seoOf(data.seo) ?? last);
       } else if (data.type === "storage") {
-        setStorage(data.storage as PageStorage);
+        setStorage((last) => storageOf(data.storage) ?? last);
       } else if (data.type === "dom") {
-        setDom(data.dom as { root: DomNode; cut: boolean });
+        setDom((last) => domOf(data.dom) ?? last);
       } else if (data.type === "inspect") {
         setInspecting(Boolean(data.on));
       } else if (data.type === "inspected") {
-        const info = data.element as InspectedElement;
+        const info = elementOf(data.element);
+        if (!info) return;
         // The room's files with their text, for an element its page says nothing about.
         const known = latest.current.files.filter((file) => !file.blob).map((file) => ({ id: file.id, path: file.path, text: textOf(doc, file.id)?.toString() ?? "" }));
         const place = codePlaceOf(info, known);

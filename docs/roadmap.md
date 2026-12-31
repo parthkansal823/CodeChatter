@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 31 Dec | The check of the whole code, sixth part: a page in the preview can't take the room's screen down any more, and the room's browser reads pages with odd forms and cookies ([the list](security.md#the-check-of-the-whole-code)) |
 | 31 Dec | API Studio signs in with OAuth 2.0: a program's own token, or each person's, got in a window of their browser and kept in their tab. And a server in the room gets the `Authorization` header it's sent, from API Studio and from a page in the preview, so apps that sign in with a token work there |
 | 31 Dec | The check of the whole code, fifth part: no large request, message, text or page can keep the servers from everybody else any more, and one person has a share of them ([the list](security.md#the-check-of-the-whole-code)) |
 | 31 Dec | Flutter apps, with the whole SDK: a template and projects of your own, whose web version changes in the preview as you type and keeps what was in it, and which the room builds into an app for Android phones |

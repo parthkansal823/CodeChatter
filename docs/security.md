@@ -222,6 +222,7 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | One page, exported, kept the server busy for minutes | Anyone who may write a page | It goes through once |
 | A public room's chat could be filled as fast as someone could send | Anyone signed in | Messages and runs count with a person's other requests, and one from GitHub has lines of 500 letters at most |
 | The AI's agent could make the code send something to a new address without asking first, if that address already stood in one of the file's comments | Whoever wrote the comment | It asks |
+| A page could put the error screen in the place of the whole room, for everyone who previewed it | Whoever wrote the page, or a repository someone imported | What a page says of itself is checked first, and an odd message is left out |
 
 *Tests:* `preview-doors`, `table-previews` and `look-only` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
 

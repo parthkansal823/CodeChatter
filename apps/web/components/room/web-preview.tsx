@@ -85,14 +85,15 @@ export function WebPreview({ preferred, onClose }: { preferred: string | null; o
         frame.current?.contentWindow?.postMessage({ __ccDocument: true, html }, "*");
         return;
       }
-      const data = event.data as { __ccPreview?: boolean; level?: string; text?: string; navigate?: string };
+      // From the page's own code, so of any shape.
+      const data = event.data as { __ccPreview?: boolean; level?: unknown; text?: unknown; navigate?: unknown };
       if (!data?.__ccPreview) return;
-      if (data.navigate && entry) {
+      if (typeof data.navigate === "string" && data.navigate && entry) {
         const target = resolvePath(entry, data.navigate);
         if (target && pages.some((p) => p.path === target)) setChosen(target);
         else setLogs((l) => [...l, { level: "warn", text: `Link to ${data.navigate} isn't a page in this room.` }]);
       } else if (data.text !== undefined) {
-        setLogs((l) => [...l.slice(-199), { level: data.level ?? "log", text: data.text! }]);
+        setLogs((l) => [...l.slice(-199), { level: String(data.level ?? "log"), text: String(data.text) }]);
       }
     };
     window.addEventListener("message", onMessage);

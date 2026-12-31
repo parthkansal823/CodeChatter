@@ -12,6 +12,7 @@ const stamp = Date.now().toString(36);
 const csv = `pv_${stamp}.csv`;
 const tsv = `pv_${stamp}.tsv`;
 const svg = `pv_${stamp}.svg`;
+const page = `pv_${stamp}.html`;
 const ok = (promise) =>
   promise.then(
     () => true,
@@ -112,6 +113,16 @@ try {
   await a.keyboard.insertText("<svg");
   check("brokenSvgSaysSo", await ok(preview(svg).getByText(/isn't a valid SVG yet/).waitFor({ timeout: 5_000 })));
   await a.screenshot({ path: join(process.env.SHOT_DIR ?? tmpdir(), "preview.png") });
+  await preview(svg).getByRole("button", { name: "Close the preview" }).click();
+
+  // A page's script can say anything to the room: it shows as text, and the room stays as it was.
+  await newFile(page, '<!doctype html><title>Odd</title><script>parent.postMessage({ __ccPreview: true, text: { not: "text" } }, "*"); parent.postMessage({ __ccPreview: true, navigate: 7 }, "*"); console.log("still here");</script>\n');
+  // The one by the tabs: a page has another at the top, which opens it in a tab of the browser's own.
+  await a.getByRole("button", { name: "Preview", exact: true }).last().click();
+  const shown = a.getByRole("region", { name: "Web preview" });
+  check("anHtmlPageRuns", await ok(shown.getByText("Console").waitFor({ timeout: 10_000 })));
+  await shown.getByText("Console").click();
+  check("oddMessagesFromItLeaveTheRoomAsItWas", await ok(shown.getByText("still here").waitFor({ timeout: 10_000 })) && (await shown.getByText("[object Object]").count()) === 1);
 } catch (error) {
   const shot = join(tmpdir(), "preview-failed.png");
   await a.screenshot({ path: shot }).catch(() => {});

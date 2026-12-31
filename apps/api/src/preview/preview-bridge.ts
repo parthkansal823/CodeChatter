@@ -150,11 +150,13 @@ export function previewBridge(appOrigin: string): string {
     }
     return element.__ccComponent ? { framework: "react", component: element.__ccComponent } : null;
   };
+  // Not element.id: on a form with a field named "id", that's the field.
+  const idOf = (element) => element.getAttribute("id") || null;
   const selectorOf = (element) => {
     const parts = [];
     for (let node = element; node && node.nodeType === 1 && parts.length < 5; node = node.parentElement) {
       let part = node.tagName.toLowerCase();
-      if (node.id) { parts.unshift(part + "#" + node.id); break; }
+      if (idOf(node)) { parts.unshift(part + "#" + idOf(node)); break; }
       if (node.classList.length) part += "." + [...node.classList].slice(0, 2).join(".");
       parts.unshift(part);
     }
@@ -165,7 +167,7 @@ export function previewBridge(appOrigin: string): string {
     const style = getComputedStyle(element);
     return {
       tag: element.tagName.toLowerCase(),
-      id: element.id || null,
+      id: idOf(element),
       classes: [...element.classList].slice(0, 12),
       text: (element.innerText || element.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 120),
       selector: selectorOf(element),
@@ -231,7 +233,7 @@ export function previewBridge(appOrigin: string): string {
     if (page) { vitals.ttfb = Math.round(page.responseStart); sendVitals(); }
   } catch {}
   watch("paint", (entry) => { if (entry.name === "first-contentful-paint") vitals.fcp = Math.round(entry.startTime); });
-  watch("largest-contentful-paint", (entry) => { vitals.lcp = Math.round(entry.startTime); vitals.lcpElement = entry.element ? entry.element.tagName.toLowerCase() + (entry.element.id ? "#" + entry.element.id : "") : null; });
+  watch("largest-contentful-paint", (entry) => { vitals.lcp = Math.round(entry.startTime); vitals.lcpElement = entry.element ? entry.element.tagName.toLowerCase() + (idOf(entry.element) ? "#" + idOf(entry.element) : "") : null; });
   let cls = 0;
   watch("layout-shift", (entry) => { if (!entry.hadRecentInput) { cls += entry.value; vitals.cls = Math.round(cls * 1000) / 1000; } });
   // INP: the slowest interaction so far, as each interaction's longest event.
@@ -276,9 +278,11 @@ export function previewBridge(appOrigin: string): string {
 
   // ---- Storage ----
   const areaOf = (name) => (name === "session" ? sessionStorage : localStorage);
+  // A cookie can hold a "%" that isn't an escape.
+  const decoded = (text) => { try { return decodeURIComponent(text); } catch { return text; } };
   const storage = () => {
     const read = (area) => { try { return Object.keys(area).slice(0, 500).map((key) => [key, String(area.getItem(key)).slice(0, 2000)]); } catch { return []; } };
-    return { local: read(localStorage), session: read(sessionStorage), cookies: document.cookie ? document.cookie.split("; ").slice(0, 200).map((pair) => { const at = pair.indexOf("="); return [decodeURIComponent(pair.slice(0, at)), decodeURIComponent(pair.slice(at + 1)).slice(0, 2000)]; }) : [] };
+    return { local: read(localStorage), session: read(sessionStorage), cookies: document.cookie ? document.cookie.split("; ").slice(0, 200).map((pair) => { const at = pair.indexOf("="); return [decoded(pair.slice(0, at)), decoded(pair.slice(at + 1)).slice(0, 2000)]; }) : [] };
   };
 
   // ---- The DOM, as a tree; a node is its path of child positions from <html> ----
@@ -290,7 +294,7 @@ export function previewBridge(appOrigin: string): string {
       const children = [];
       if (depth < 40) for (const child of element.children) { if (count >= MOST_NODES) break; if (child === box || child === label) continue; children.push(walk(child, depth + 1)); }
       const own = [...element.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent).join(" ").trim().replace(/\\s+/g, " ");
-      return { tag: element.tagName.toLowerCase(), id: element.id || null, classes: [...element.classList].slice(0, 4), text: own.slice(0, 80), children };
+      return { tag: element.tagName.toLowerCase(), id: idOf(element), classes: [...element.classList].slice(0, 4), text: own.slice(0, 80), children };
     };
     return { root: walk(document.documentElement, 0), cut: count >= MOST_NODES };
   };

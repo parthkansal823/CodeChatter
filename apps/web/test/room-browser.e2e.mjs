@@ -18,13 +18,14 @@ const lines = [
   '<p id="react">React made this</p>',
   '<p id="vue">Vue made this</p>',
   '<button id="load">Load data</button>',
-  '<a href="/second">Second page</a>',
+  // A form with a field called "id" (form.id is then the field), and a cookie that isn't encoded as it should be: both are common, and both still show.
+  '<a href="/second">Second page</a><form><input type="hidden" name="id" value="7"></form>',
   "<script>",
   `document.getElementById("react").__reactFiber$stand = { type: "p", _debugSource: { fileName: "/home/sandbox/workspace/${serverFile}", lineNumber: 3, columnNumber: 1 }, _debugOwner: { type: function Widget() {} } };`,
   `document.getElementById("vue").__vueParentComponent = { type: { __file: "${serverFile}", __name: "Card" } };`,
   'console.log("hello from the page", { n: 1 });',
   'console.error("something went wrong");',
-  'document.getElementById("load").onclick = () => fetch("/data").then((r) => r.json()).then((d) => console.log("got " + d.ok));',
+  'document.getElementById("load").onclick = () => fetch("/data").then((r) => r.json()).then((d) => console.log("got " + d.ok)); document.cookie = "discount=50%; SameSite=None; Secure; Partitioned";',
   "</script></body></html>`;",
   'require("http").createServer((q, s) => {',
   '  if (q.url === "/data") { s.setHeader("content-type", "application/json"); return s.end(JSON.stringify({ ok: true })); }',
@@ -97,13 +98,14 @@ try {
   await pane.getByRole("tab", { name: "Application" }).click();
   const local = tools.getByRole("region", { name: "Local storage" });
   check("itsStorageShows", await ok(local.getByText("theme").waitFor({ timeout: 10_000 })) && (await local.getByText("dark").count()) === 1);
+  check("andItsCookies", await ok(tools.getByText("50%").waitFor({ timeout: 5000 })));
   await local.getByRole("button", { name: "Delete theme" }).click();
   check("aKeyCanBeDeleted", await ok(local.getByText("theme").waitFor({ state: "detached", timeout: 10_000 })));
 
   // ---- The Elements, as a tree ----
   await pane.getByRole("tab", { name: "Elements" }).click();
   const tree = tools.getByRole("list", { name: "The page's elements" });
-  check("theElementsShowAsATree", await ok(tree.getByText("<html>").waitFor({ timeout: 10_000 })) && (await tree.getByText("<h1>").count()) === 1);
+  check("theElementsShowAsATree", await ok(tree.getByText("<html>").waitFor({ timeout: 10_000 })) && (await tree.getByText("<h1>").count()) === 1 && (await tree.getByText("<form>").count()) === 1);
   await tree.getByRole("button", { name: /^<h1>/ }).click();
   check("pickingOneSaysWhatItIsAndWhereItsCodeIs", await ok(tools.getByRole("region", { name: "The element picked" }).getByText(/found by its text/).first().waitFor({ timeout: 10_000 })));
 
@@ -112,6 +114,14 @@ try {
   const found = tools.getByRole("list", { name: "What was found" });
   check("seoSaysWhatsMissing", await ok(found.getByText(/^Problem: No meta description/).waitFor({ timeout: 10_000 })) && (await found.getByText("Good: One h1.").count()) === 1 && (await found.getByText(/^Problem: No language on <html>/).count()) === 1, await found.innerText().catch(() => "none"));
   check("andShowsTheHeadings", (await tools.getByRole("region", { name: "Headings" }).getByText(heading).count()) === 1);
+  // The page is anyone's code: a message of another shape is left out, and the room stays as it was.
+  await page.locator("body").evaluate(() => {
+    const odd = { seo: [{}, { title: {} }], storage: [{}, { local: "x" }], vitals: [{ lcp: {} }], dom: [{}, { root: { tag: {} } }], element: [{}, { classes: 1 }] };
+    for (const [key, all] of Object.entries(odd)) for (const one of all) parent.postMessage({ source: "codechatter-preview", type: key === "element" ? "inspected" : key, [key]: one }, "*");
+    console.log("said odd things");
+  });
+  await sleep(500);
+  check("oddMessagesFromThePageChangeNothing", (await tools.getByRole("region", { name: "Headings" }).getByText(heading).count()) === 1);
 
   // ---- Performance: what the browser measured ----
   await pane.getByRole("tab", { name: "Performance" }).click();
