@@ -31,7 +31,8 @@ const RETRY_MS = 2_000;
  *    and flushed every 100 ms, or kept until the database takes them. Updates relayed from another instance carry
  *    origin {source:"redis"} and are logged by the instance they came from.
  *  - onStoreDocument appends whatever this replica holds beyond what it has
- *    persisted, so a crash of the originating instance loses nothing.
+ *    persisted, so a crash of the originating instance loses nothing. What was
+ *    typed here is in the log already, and isn't written again.
  *  - Snapshots are compacted from the log (never from a live replica) under an
  *    advisory lock, so a snapshot can't claim a seq whose update it lacks.
  *  - Everything written is sealed with the room's key, and opened as it's read
@@ -43,7 +44,20 @@ const RETRY_MS = 2_000;
 export function persistenceExtension(handle: DbHandle, instance: string): Extension {
   const { db, vault } = handle;
   const pending = new Map<string, Array<{ update: Uint8Array; userId: string | null }>>();
-  const persistedSV = new Map<string, Uint8Array>();
+  /** How far the database has each open document, as this replica knows it: what it loaded, and what it wrote since. */
+  const persisted = new Map<string, Map<number, number>>();
+  /** Those another replica sent something for since they were last saved: what it deleted can't be told from how far they go. */
+  const relayed = new Set<string>();
+
+  function wrote(docName: string, update: Uint8Array) {
+    const known = persisted.get(docName);
+    if (!known) return;
+    const { from, to } = Y.parseUpdateMeta(update);
+    for (const [client, end] of to) {
+      const had = known.get(client) ?? 0;
+      if ((from.get(client) ?? 0) <= had && end > had) known.set(client, end);
+    }
+  }
 
   /** Writes down what these documents have waiting. What the database doesn't take waits on, in its order, before what came meanwhile. */
   async function write(docNames: string[]) {
@@ -61,6 +75,7 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       for (const { docName, updates } of batch) pending.set(docName, [...updates, ...(pending.get(docName) ?? [])]);
       throw error;
     }
+    for (const { docName, updates } of batch) for (const { update } of updates) wrote(docName, update);
   }
 
   /** All of them at once; when that fails, each by itself, so that one document's trouble isn't everyone's. */
@@ -153,15 +168,24 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       await db.delete(schema.docSnapshots).where(eq(schema.docSnapshots.docName, documentName));
       return;
     }
-    const known = persistedSV.get(documentName);
+    const known = persisted.get(documentName);
     // Taken together: what's typed while this is being written is the next one's.
-    const held = Y.encodeStateVector(document);
-    const missing = known ? Y.encodeStateAsUpdate(document, known) : Y.encodeStateAsUpdate(document);
-    // An empty diff encodes to 2 bytes (no structs, empty delete set).
-    if (missing.length > 2) {
-      await db.insert(schema.docUpdates).values({ docName: documentName, origin: `${instance}:store`, update: vault.sealBytes("doc", documentName, missing) });
+    const held = Y.decodeStateVector(Y.encodeStateVector(document));
+    const theirs = relayed.delete(documentName);
+    // Only what the edits above don't have: a difference holds everything ever deleted, so one at each save was half of what the log took.
+    if (!known || theirs || [...held].some(([client, end]) => end > (known.get(client) ?? 0))) {
+      const missing = known ? Y.encodeStateAsUpdate(document, Y.encodeStateVector(known)) : Y.encodeStateAsUpdate(document);
+      try {
+        // An empty diff encodes to 2 bytes (no structs, empty delete set).
+        if (missing.length > 2) {
+          await db.insert(schema.docUpdates).values({ docName: documentName, origin: `${instance}:store`, update: vault.sealBytes("doc", documentName, missing) });
+        }
+      } catch (error) {
+        if (theirs) relayed.add(documentName);
+        throw error;
+      }
     }
-    persistedSV.set(documentName, held);
+    persisted.set(documentName, held);
     await compact(documentName);
   }
 
@@ -172,11 +196,14 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       await loadInto(handle, document, documentName);
       // Only the files document is seeded from the room's template.
       if (parseDocName(documentName)?.kind === "files" && !isInitialised(document)) await seedIfEmpty(document, documentName);
-      persistedSV.set(documentName, Y.encodeStateVector(document));
+      persisted.set(documentName, Y.decodeStateVector(Y.encodeStateVector(document)));
     },
 
     async onChange({ documentName, update, transactionOrigin, context }: onChangePayload<CollabContext>) {
-      if (transactionOrigin && (transactionOrigin as { source?: string }).source === "redis") return;
+      if (transactionOrigin && (transactionOrigin as { source?: string }).source === "redis") {
+        relayed.add(documentName);
+        return;
+      }
       if (!pending.has(documentName)) pending.set(documentName, []);
       pending.get(documentName)!.push({ update, userId: context?.userId ?? null });
     },
@@ -191,7 +218,8 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
     },
 
     async afterUnloadDocument({ documentName }) {
-      persistedSV.delete(documentName);
+      persisted.delete(documentName);
+      relayed.delete(documentName);
     },
 
     async onDestroy() {

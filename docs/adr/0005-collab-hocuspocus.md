@@ -29,7 +29,8 @@
      - Each update is its own timestamped row. This log is the source for history and replay.
   2. **`onStoreDocument`**
      - Flushes the buffer.
-     - Appends `Y.encodeStateAsUpdate(doc, persistedSV)`: whatever this replica holds beyond what it has already persisted. If the originating instance died before flushing, a surviving replica still writes those updates. Duplicates are harmless because Yjs updates are idempotent.
+     - Appends whatever this replica holds beyond what it loaded and wrote itself. If the originating instance died before flushing, a surviving replica still writes those updates. Duplicates are harmless because Yjs updates are idempotent.
+     - Writes nothing when everything came from here (since 2026-12-31). Before, each save wrote the recent edits a second time, with everything ever deleted in the document, which was half of the log.
   3. **Compaction** builds snapshots **from the database, never from a live replica**, under `pg_try_advisory_xact_lock`. A snapshot therefore cannot claim a `seq` whose update it lacks.
      - In the app this runs as a BullMQ job instead of inline.
 

@@ -75,6 +75,66 @@ test("a document the database won't take doesn't hold up the others", async () =
   }
 });
 
+test("what's typed here is saved once, and what another replica sent, deletions too, is saved in case that one couldn't", async () => {
+  const { kept, handle } = database(() => false);
+  Object.assign(handle.db, { select: () => ({ from: () => ({ where: () => Object.assign(Promise.resolve([{ n: 0, max: 0 }]), { orderBy: async () => [] }) }) }) });
+  const extension = persistenceExtension(handle, "one");
+  const documentName = "room:ROOM01:pages";
+  const document = new Y.Doc();
+  const save = () => extension.onStoreDocument!({ documentName, document } as unknown as onStoreDocumentPayload);
+  try {
+    await extension.onLoadDocument!({ document, documentName } as never);
+    document.on("update", (update: Uint8Array, transactionOrigin: unknown) => void extension.onChange!({ documentName, update, transactionOrigin, context: { userId: "u" } } as unknown as onChangePayload));
+    document.getText("t").insert(0, "mine is here");
+    await save();
+    document.getText("t").delete(0, 5);
+    await save();
+    await save();
+    assert.equal(read(kept, documentName), "is here");
+    assert.equal(kept.length, 2, "one for the text, one for what was deleted");
+
+    const other = new Y.Doc();
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(document));
+    other.getText("t").insert(7, " too");
+    Y.applyUpdate(document, Y.encodeStateAsUpdate(other), { source: "redis" });
+    await save();
+    assert.equal(read(kept, documentName), "is here too");
+    other.getText("t").delete(0, 3);
+    Y.applyUpdate(document, Y.encodeStateAsUpdate(other), { source: "redis" });
+    await save();
+    assert.equal(read(kept, documentName), "here too");
+    assert.equal(kept.length, 4);
+    await save();
+    assert.equal(kept.length, 4);
+  } finally {
+    await extension.onDestroy!({} as never);
+  }
+});
+
+test("what another replica sent is tried again when the database wouldn't take it", async () => {
+  let away = false;
+  const { kept, handle } = database(() => away);
+  Object.assign(handle.db, { select: () => ({ from: () => ({ where: () => Object.assign(Promise.resolve([{ n: 0, max: 0 }]), { orderBy: async () => [] }) }) }) });
+  const extension = persistenceExtension(handle, "one");
+  const documentName = "room:ROOM01:pages";
+  const document = new Y.Doc();
+  const save = () => extension.onStoreDocument!({ documentName, document } as unknown as onStoreDocumentPayload);
+  try {
+    document.getText("t").insert(0, "abc");
+    kept.push({ docName: documentName, update: Y.encodeStateAsUpdate(document) });
+    await extension.onLoadDocument!({ document, documentName } as never);
+    document.on("update", (update: Uint8Array, transactionOrigin: unknown) => void extension.onChange!({ documentName, update, transactionOrigin, context: {} } as unknown as onChangePayload));
+    document.transact(() => document.getText("t").delete(0, 1), { source: "redis" });
+    away = true;
+    await assert.rejects(async () => save());
+    away = false;
+    await save();
+    assert.equal(read(kept, documentName), "bc");
+  } finally {
+    await extension.onDestroy!({} as never);
+  }
+});
+
 test("what's typed while a document is being saved isn't taken for saved", async () => {
   let slow: (() => void) | null = null;
   const { kept, handle } = database(() => false);
