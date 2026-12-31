@@ -30,7 +30,7 @@ export type AdminHealth = { checkedAt: string; checks: Array<{ id: string; label
 /** The kinds of thing in the server's own log: what its admins did, what happened to accounts, and people's own agents. */
 export const ADMIN_LOG_KINDS = ["admins", "accounts", "agents"] as const;
 export type AdminLogKind = (typeof ADMIN_LOG_KINDS)[number];
-export const AdminLogQuery = z.strictObject({
+const LogFilters = z.strictObject({
   kind: z.enum(ADMIN_LOG_KINDS).optional(),
   action: z.string().trim().min(1).max(64).optional(),
   /** Part of the name or address of whoever did it, or whom it's about. */
@@ -39,10 +39,17 @@ export const AdminLogQuery = z.strictObject({
   address: z.string().trim().max(64).regex(/^[0-9a-fA-F.:]*$/, "An address has only digits, letters a to f, dots and colons.").default(""),
   from: z.iso.datetime({ offset: true }).optional(),
   to: z.iso.datetime({ offset: true }).optional(),
+});
+const inOrder = (query: { from?: string; to?: string }) => !query.from || !query.to || Date.parse(query.from) <= Date.parse(query.to);
+const OUT_OF_ORDER = { path: ["to"], message: "To must be at or after From." };
+export const AdminLogQuery = LogFilters.extend({
   before: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
-}).refine((query) => !query.from || !query.to || Date.parse(query.from) <= Date.parse(query.to), { path: ["to"], message: "To must be at or after From." });
+}).refine(inOrder, OUT_OF_ORDER);
 export type AdminLogQuery = z.output<typeof AdminLogQuery>;
+/** The log as a file: the same filters, and all of what they find. */
+export const AdminLogExportQuery = LogFilters.refine(inOrder, OUT_OF_ORDER);
+export type AdminLogExportQuery = z.output<typeof AdminLogExportQuery>;
 /** `about`: whose account it happened to. Null when there's nobody (left) to name; `targetId` still says which it was. */
 export type AdminLogItem = {
   id: string; at: string; action: string;

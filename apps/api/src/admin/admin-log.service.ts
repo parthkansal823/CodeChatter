@@ -2,12 +2,14 @@
  * The server's own log for its admins: what they did, what happened to people's accounts, and the agents people connected. It's read from the audit log.
  * What people do in an organisation's rooms stays with that organisation's owners and admins (audit.controller.ts), and isn't in here.
  */
-import type { AdminLocks, AdminLogActions, AdminLogItem, AdminLogKind, AdminLogPage, AdminLogQuery } from "@codechatter/contracts";
+import type { AdminLocks, AdminLogActions, AdminLogExportQuery, AdminLogItem, AdminLogKind, AdminLogPage, AdminLogQuery } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { and, desc, eq, gte, ilike, like, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import type { Response } from "express";
 
+import { auditCsvCell, streamEventsCsv } from "../audit/audit-csv.js";
 import { DB } from "../infra/tokens.js";
 
 const { auditEvents: events, user } = schema;
@@ -29,8 +31,14 @@ const ADDRESSES_SHOWN = 50;
 
 const literal = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
+const CSV_HEADER = ["Time", "Action", "Who", "Who's email", "To whom", "Their email", "Target type", "Target", "Details", "IP", "User agent"];
+const csvRow = (cells: Array<string | null | undefined>) => `${cells.map(auditCsvCell).join(",")}\r\n`;
+const csvEvent = (item: AdminLogItem) => csvRow([item.at, item.action, item.actor?.name, item.actor?.email, item.about?.name, item.about?.email, item.targetType, item.targetId, item.data && JSON.stringify(item.data), item.ip, item.userAgent]);
+
 @Injectable()
 export class AdminLogService {
+  private readonly logger = new Logger(AdminLogService.name);
+
   constructor(@Inject(DB) private readonly handle: DbHandle) {}
 
   async list(query: AdminLogQuery): Promise<AdminLogPage> {
@@ -60,6 +68,21 @@ export class AdminLogService {
       .limit(query.limit + 1);
     const items = rows.slice(0, query.limit).map((row): AdminLogItem => ({ ...row, at: row.at.toISOString(), data: withoutTheirPlace(row.data) }));
     return { items, next: rows.length > query.limit ? items.at(-1)?.id ?? null : null };
+  }
+
+  /** The same events as a file for a spreadsheet, a page at a time. Taking it is in the log, too, with what was asked for. */
+  async csv(response: Response, query: AdminLogExportQuery, by: { actorId: string; ip: string | null; userAgent: string | null }): Promise<void> {
+    const { person, address, ...rest } = query;
+    await this.handle.db.insert(events).values({ orgId: null, action: "instance.log.export", ...by, data: { ...rest, ...(person && { person }), ...(address && { address }) } });
+    response.setHeader("Content-Type", "text/csv; charset=utf-8");
+    response.setHeader("Content-Disposition", `attachment; filename="server-log-${new Date().toISOString().slice(0, 10)}.csv"`);
+    let more = false;
+    // The BOM is for Excel, which reads the file as UTF-8 with it.
+    await streamEventsCsv(response, async (before, limit) => {
+      const page = await this.list({ ...query, before, limit });
+      more = page.next !== null;
+      return page.items;
+    }, { head: `\uFEFF${csvRow(CSV_HEADER)}`, row: csvEvent, truncated: () => more, onError: () => this.logger.error("The server log's CSV failed after it had begun.") });
   }
 
   async actions(): Promise<AdminLogActions> {

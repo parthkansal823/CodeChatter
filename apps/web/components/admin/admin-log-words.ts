@@ -33,6 +33,10 @@ export function whatElse({ action, data }: AdminLogItem): string {
       const until = day(data.expiresAt);
       return [text(data.reason) && `Reason: ${text(data.reason)}`, until ? `Until ${until}` : "Until it's lifted"].filter(Boolean).join(" · ");
     }
+    case "instance.log.export": {
+      const [from, to] = [day(data.from), day(data.to)];
+      return [data.kind && `Only ${String(data.kind)}`, text(data.action), text(data.person) && `Person: ${text(data.person)}`, text(data.address) && `Address: ${text(data.address)}`, from && `From ${from}`, to && `To ${to}`].filter(Boolean).join(" · ") || "All of it";
+    }
     case "instance.user.role":
       return data.unchanged ? (data.role === "admin" ? "Was an instance admin already" : "Wasn't one already") : data.role === "admin" ? "Made an instance admin" : "No longer an instance admin";
     // Its browser is in the address's column, and asking for it is all there is to a sign-out.

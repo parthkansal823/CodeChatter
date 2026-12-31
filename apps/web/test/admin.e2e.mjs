@@ -1,5 +1,6 @@
 /** Exercise instance-admin views and confirmed account changes with a disposable account and private room, leaving seeded roles and memberships untouched. */
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -80,7 +81,8 @@ async function cleanup() {
   if (!auth || !dbHandle) return;
   const { schema: tables } = await load("@codechatter/db");
   const { and: both, eq: is } = await load("drizzle-orm");
-  // The locks this made up: what really happened stays in the log.
+  // The file this took is the test's own, and so are the locks it made up: what really happened stays in the log.
+  await dbHandle.db.delete(tables.auditEvents).where(both(is(tables.auditEvents.action, "instance.log.export"), (await load("drizzle-orm")).sql`${tables.auditEvents.data}->>'person' = ${email}`));
   if (userId) await dbHandle.db.delete(tables.auditEvents).where(both(is(tables.auditEvents.targetId, userId), is(tables.auditEvents.action, "account.locked")));
   const adapter = (await auth.$context).internalAdapter;
   const own = (await adapter.findUserByEmail(email))?.user;
@@ -205,6 +207,9 @@ try {
   verify("the log finds everything that happened to one account, on a page that says how much there is", await settled(7) && await admin.page.getByText(/^7 events, back to /).isVisible());
   verify("a ban says who, whom and why", await lines.filter({ hasText: "Banned an account" }).innerText().then((text) => text.includes("Disposable browser moderation check") && text.includes("test1@codechatter.local") && text.includes(email)));
   await shot("admin-log");
+  const [taken] = await Promise.all([admin.page.waitForEvent("download"), admin.page.getByRole("link", { name: "Download CSV", exact: true }).click()]);
+  const csv = await readFile(await taken.path(), "utf8");
+  verify("what the filters find downloads as a file for a spreadsheet", /^server-log-.*\.csv$/.test(taken.suggestedFilename()) && csv.trimEnd().split("\r\n").length === 8 && csv.includes("instance.user.ban") && csv.includes("Disposable browser moderation check"));
   await admin.page.getByRole("combobox", { name: "What happened", exact: true }).click();
   await admin.page.getByRole("option", { name: "What happened to accounts", exact: true }).click();
   verify("a kind of event can be chosen, and a lock doesn't pretend to know who tried", await settled(2) && (await lines.first().innerText()).includes("Nobody knows") && (await lines.first().innerText()).includes("Firefox on Linux"));

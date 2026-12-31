@@ -163,7 +163,7 @@ An **instance admin** looks after the whole installation, across organisations. 
 pnpm --filter @codechatter/api admin:grant someone@example.com
 ```
 
-`admin:revoke` takes it back. The **Instance admin** page then has every person and room, and whether the services, the backups and the mail are healthy. What admins do there is recorded: **Log** shows it, with accounts that were locked and from which addresses. It has nothing of what people do in their organisations' rooms, which each organisation's own audit log has. An admin can sign someone out everywhere, or ban an account for a time or for good. There's always at least one instance admin.
+`admin:revoke` takes it back. The **Instance admin** page then has every person and room, and whether the services, the backups and the mail are healthy. What admins do there is recorded: **Log** shows it (and **Download CSV** gives it as a file), with accounts that were locked and from which addresses. It has nothing of what people do in their organisations' rooms, which each organisation's own audit log has. An admin can sign someone out everywhere, or ban an account for a time or for good. There's always at least one instance admin.
 
 - [Deploying](deploy.md): one server, or Kubernetes, with backups and restoring
 - [Settings](configuration.md): every one, and its default

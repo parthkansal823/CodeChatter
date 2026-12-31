@@ -1,8 +1,8 @@
 /** Expose only guarded, bounded instance metadata and confirmed-user actions; organisation roles never authorise this controller. */
 import type { AuthSession } from "@codechatter/auth";
-import { AdminBanInput, AdminLocksQuery, AdminLogQuery, AdminPageQuery, AdminRoleInput, type AdminAccess } from "@codechatter/contracts";
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
-import type { Request } from "express";
+import { AdminBanInput, AdminLocksQuery, AdminLogExportQuery, AdminLogQuery, AdminPageQuery, AdminRoleInput, type AdminAccess } from "@codechatter/contracts";
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { CurrentSession } from "../auth/current-session.decorator.js";
@@ -36,6 +36,11 @@ export class AdminController {
 
   @Get("log") @Header("Cache-Control", "private, no-store")
   events(@Query(new ZodPipe(AdminLogQuery)) query: AdminLogQuery) { return this.log.list(query); }
+
+  @Get("log/export.csv") @Header("Cache-Control", "private, no-store")
+  download(@CurrentSession() session: AuthSession, @Query(new ZodPipe(AdminLogExportQuery)) query: AdminLogExportQuery, @Req() request: Request, @Res() response: Response) {
+    return this.log.csv(response, query, { actorId: session.user.id, ip: request.ip ?? null, userAgent: request.get("user-agent") ?? null });
+  }
 
   @Get("log/actions") @Header("Cache-Control", "private, no-store")
   actions(@Query(new ZodPipe(Empty)) _query: unknown) { return this.log.actions(); }

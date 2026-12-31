@@ -31,6 +31,7 @@ const LABELS: Record<string, string> = {
   "dev.stop": "Stopped a dev server",
   "duckdb.dump": "Downloaded a DuckDB backup",
   "duckdb.export": "Downloaded a DuckDB table",
+  "instance.log.export": "Downloaded the server's log",
   "instance.sessions.revoke": "Signed someone out everywhere",
   "instance.user.ban": "Banned an account",
   "instance.user.role": "Changed who is an instance admin",

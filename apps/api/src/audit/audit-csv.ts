@@ -36,11 +36,17 @@ export function auditCsvRow(item: AuditEventItem): string {
     ].map(auditCsvCell).join(",") + "\r\n";
 }
 
-/** Keep one page in memory, respect socket backpressure and mark errors after CSV output has begun. */
-export async function streamAuditCsv(
+export const streamAuditCsv = (
   response: Writable,
   readPage: (before: string | undefined, limit: number) => Promise<readonly AuditEventItem[]>,
   options: { truncated: boolean; onError: (error: unknown) => void },
+): Promise<void> => streamEventsCsv(response, readPage, { ...options, head: auditCsv([]), row: auditCsvRow, truncated: () => options.truncated });
+
+/** Keep one page in memory, respect socket backpressure and mark errors after CSV output has begun. `truncated` is asked once all of it is written. */
+export async function streamEventsCsv<Item extends { id: string }>(
+  response: Writable,
+  readPage: (before: string | undefined, limit: number) => Promise<readonly Item[]>,
+  options: { head: string; row: (item: Item) => string; truncated: () => boolean; onError: (error: unknown) => void },
 ): Promise<void> {
   const cancellation = new AbortController();
   const closed = () => cancellation.abort();
@@ -56,7 +62,7 @@ export async function streamAuditCsv(
     return !response.destroyed && !cancellation.signal.aborted;
   };
   try {
-    if (!await write(auditCsv([]))) return;
+    if (!await write(options.head)) return;
     let before: string | undefined;
     let count = 0;
     while (count < AUDIT_CSV_LIMIT && !cancellation.signal.aborted) {
@@ -65,12 +71,12 @@ export async function streamAuditCsv(
       if (cancellation.signal.aborted) break;
       if (page.length > limit) throw new Error("Audit export page exceeded its limit.");
       if (!page.length) break;
-      if (!await write(page.map(auditCsvRow).join(""))) return;
+      if (!await write(page.map(options.row).join(""))) return;
       count += page.length;
       before = page.at(-1)!.id;
       if (page.length < limit) break;
     }
-    if (options.truncated && !await write(AUDIT_CSV_TRUNCATED)) return;
+    if (options.truncated() && !await write(AUDIT_CSV_TRUNCATED)) return;
     if (!response.destroyed && !response.writableEnded) response.end();
   } catch (error) {
     if (outputError || !cancellation.signal.aborted) report(outputError ?? error);

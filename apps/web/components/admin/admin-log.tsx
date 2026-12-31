@@ -3,6 +3,7 @@
 
 import { ADMIN_LOCK_DAYS, browserName, type AdminLocks, type AdminLogActions, type AdminLogItem, type AdminLogKind, type AdminLogPage } from "@codechatter/contracts";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Download } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -140,7 +141,11 @@ export function AdminLog() {
         <div className="grid min-w-0 gap-1.5"><Label htmlFor={`${id}-from`} className="text-xs">From</Label><Input id={`${id}-from`} type="date" value={filters.from} max={filters.to || undefined} className="h-8 text-xs" onChange={(event) => change({ from: event.target.value })} /></div>
         <div className="grid min-w-0 gap-1.5"><Label htmlFor={`${id}-to`} className="text-xs">To</Label><Input id={`${id}-to`} type="date" value={filters.to} min={filters.from || undefined} className="h-8 text-xs" onChange={(event) => change({ to: event.target.value })} /></div>
       </div>
-      <div className="flex min-h-6 flex-wrap items-center gap-2 text-xs text-muted-foreground"><Button size="xs" variant="ghost" disabled={!filtered} onClick={() => setFilters(NOTHING)}>Clear filters</Button>{wrong ? <span id={`${id}-wrong`} role="status">{wrong}</span> : <span>Dates are in your own time.</span>}</div>
+      <div className="flex min-h-6 flex-wrap items-center gap-2 text-xs text-muted-foreground"><Button size="xs" variant="ghost" disabled={!filtered} onClick={() => setFilters(NOTHING)}>Clear filters</Button>{wrong ? <span id={`${id}-wrong`} role="status">{wrong}</span> : <span>Dates are in your own time.</span>}
+        {/* A link to the API, so a long log goes to the disk as it comes rather than through the page. */}
+        {wrong ? <Button size="xs" variant="outline" className="ml-auto" disabled><Download /> Download CSV</Button>
+          : <Button size="xs" variant="outline" className="ml-auto" asChild><a href={`/api/admin/log/export.csv${query ? `?${query}` : ""}`} download title="What these filters find, up to 100,000 events"><Download /> Download CSV</a></Button>}
+      </div>
       {wrong ? null : events.isError && !items.length ? <RequestError error={events.error} retry={() => void events.refetch()} /> : (
         <>
           <div className="surface overflow-hidden" aria-busy={events.isPending}>

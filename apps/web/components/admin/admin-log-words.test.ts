@@ -34,6 +34,8 @@ test("what else there is to say", () => {
   assert.equal(whatElse(event({ action: "account.password", data: { byLink: true } })), "With a link from their email");
   assert.equal(whatElse(event({ action: "agent.connect", data: { access: "run", rooms: ["AAAAAA"], expiresAt: null } })), "Edit and run · 1 room");
   assert.equal(whatElse(event({ action: "agent.connect", data: { access: "read", rooms: null } })), "Look only · All their rooms");
+  assert.equal(whatElse(event({ action: "instance.log.export", targetType: null, targetId: null, about: null, data: {} })), "All of it");
+  assert.match(whatElse(event({ action: "instance.log.export", data: { kind: "accounts", person: "ana@", address: "203.0.113.", from: "2026-12-01T00:00:00.000Z" } })), /^Only accounts · Person: ana@ · Address: 203\.0\.113\. · From .*2026/);
   // One this page doesn't know says what's in it.
   assert.equal(whatElse(event({ action: "account.new-thing", data: { how: "by post", list: [1] } })), "how: by post");
 });

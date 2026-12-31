@@ -150,7 +150,7 @@ try {
   stage = "authorization";
   const routes = [
     ["admin/access", "GET"], ["admin/users", "GET"], ["admin/rooms", "GET"], ["admin/health", "GET"],
-    ["admin/log", "GET"], ["admin/log/actions", "GET"], ["admin/log/locks", "GET"],
+    ["admin/log", "GET"], ["admin/log/actions", "GET"], ["admin/log/locks", "GET"], ["admin/log/export.csv", "GET"],
     [`admin/users/${target.id}/ban`, "POST", { reason: "Unauthorised fixture request" }],
     [`admin/users/${target.id}/unban`, "POST", {}], [`admin/users/${target.id}/sessions/revoke`, "POST", {}],
     [`admin/users/${target.id}/role`, "POST", { role: "admin" }],
@@ -278,6 +278,15 @@ try {
   const listed = (await admin("admin/log/actions")).body?.actions ?? [];
   verify("the choices are the server's own events only", listed.includes("account.locked") && listed.includes("instance.user.ban") && !listed.includes("account.ban") && listed.every((action) => /^(instance|account|agent)\./.test(action)));
   for (const bad of ["limit=0", "limit=1000", "kind=rooms", "before=1", "address=%25", "orgId=x", "from=yesterday", "from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"]) verify(`the log refuses ${bad}`, (await admin(`admin/log?${bad}`)).status === 400);
+  for (const bad of ["limit=5", "before=0199a000-0000-7000-8000-000000000001", "kind=rooms", "orgId=x"]) verify(`the log's file refuses ${bad}`, (await admin(`admin/log/export.csv?${bad}`)).status === 400);
+  const taken = await fetch(`${BASE}/api/admin/log/export.csv?${new URLSearchParams({ person: target.email })}`, { headers: { cookie: admin.cookie() } });
+  // Not text(), which drops the mark that tells Excel it's UTF-8.
+  const csv = Buffer.from(await taken.arrayBuffer()).toString("utf8");
+  const lines = csv.split("\r\n");
+  const shown = await log({ person: target.email, limit: "200" });
+  verify("the log comes as a file for a spreadsheet, with the same events the page shows", taken.status === 200 && /^attachment; filename="server-log-\d{4}-\d\d-\d\d\.csv"$/.test(taken.headers.get("content-disposition") ?? "") && lines[0].startsWith("\uFEFFTime,Action,Who,") && lines.length === shown.items.length + 2 && lines[1].startsWith(shown.items[0].at) && csv.includes("instance.user.ban") && csv.includes(target.email));
+  verify("with no credentials in it, and no organisation's events", !/token|cookie|"password"/i.test(csv.replaceAll("account.password", "")) && !csv.includes("room.update"));
+  verify("and the log says who took it, and what they asked for", (await log({ action: "instance.log.export", person: operator.email })).items[0]?.data?.person === target.email);
   verify("and so does the count of locked accounts", (await admin("admin/log/locks?days=365")).status === 400);
 } catch (error) {
   results.push(false);
