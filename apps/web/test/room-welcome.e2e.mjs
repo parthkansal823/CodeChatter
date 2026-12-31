@@ -1,7 +1,7 @@
-// Someone's first time in a room, and a room on a phone: the "New to rooms?" card and its guide, put away for good and brought back from the
+// Someone's first time in a room, and a room on a phone: the "New to rooms?" card and its guide, put away on every device and brought back from the
 // palette; and on a phone, one thing at a time: the files, then the editor once a file's opened, then the side panel over it.
 //   node test/room-welcome.e2e.mjs        (from apps/web, with the dev stack running)
-import { check, finish, launch } from "./browser.mjs";
+import { BASE, check, finish, launch } from "./browser.mjs";
 
 const { browser, errors, signIn } = await launch();
 const ok = (promise) => promise.then(() => true, () => false);
@@ -10,6 +10,10 @@ const gone = (locator) => ok(locator.waitFor({ state: "detached", timeout: 5_000
 try {
   const { page, context } = await signIn("test1@codechatter.local");
   const card = page.getByRole("region", { name: "Getting started" });
+  // Someone new: this account may have put it away in an earlier run.
+  const set = (done) => context.request.put(`${BASE}/api/me/room-welcome`, { headers: { origin: new URL(BASE).origin }, data: { done } });
+  await set(false);
+  await page.reload();
   check("someone new is offered a look around", await ok(card.waitFor({ timeout: 10_000 })));
   await card.getByRole("button", { name: "Show me around" }).click();
   const guide = page.getByRole("dialog", { name: "What's where in a room" });
@@ -27,6 +31,19 @@ try {
   await page.keyboard.type("Show me around");
   await page.keyboard.press("Enter");
   check("the palette brings the guide back", await ok(guide.waitFor({ timeout: 5_000 })));
+
+  const elsewhere = await signIn("test1@codechatter.local");
+  await elsewhere.page.getByRole("tree", { name: "Files" }).waitFor({ timeout: 60_000 });
+  await elsewhere.page.locator(".monaco-editor").first().waitFor({ timeout: 30_000 });
+  check("another device of theirs doesn't offer it again", (await elsewhere.page.getByRole("region", { name: "Getting started" }).count()) === 0);
+  // A browser that put it away before accounts kept that passes it on.
+  await set(false);
+  await elsewhere.page.evaluate(() => localStorage.setItem("cc:room-welcome", "seen"));
+  await elsewhere.page.reload();
+  const told = await ok(elsewhere.page.waitForFunction(() => localStorage.getItem("cc:room-welcome") === null, null, { timeout: 30_000 }));
+  const me = await (await context.request.get(`${BASE}/api/me`)).json();
+  check("what a browser remembered goes to the account", told && me.roomWelcomeDone === true && (await elsewhere.page.getByRole("region", { name: "Getting started" }).count()) === 0);
+  await elsewhere.context.close();
   await context.close();
 
   const phone = await signIn("test2@codechatter.local", { width: 390, height: 844 });

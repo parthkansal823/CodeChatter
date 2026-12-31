@@ -1,41 +1,56 @@
 /**
  * Getting started, for someone's first time in a room: a small card under the file list that opens a short list of what's where. Dismissing it, or reading it,
- * puts it away on this device for every room; "Show me around the room" in the command palette brings the list back. Interview rooms don't have it: they say
+ * puts it away for every room, on every device they sign in on; "Show me around the room" in the command palette brings the list back. Interview rooms don't have it: they say
  * what to do in their own banner.
  */
 "use client";
 
 import { Compass, FileCode2, LayoutGrid, Play, Sparkles, UserPlus, X, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconTile, type Tone } from "@/components/ui/icon-tile";
 import { Kbd } from "@/components/ui/kbd";
+import { api } from "@/lib/api";
 
-const KEY = "cc:room-welcome";
+/** Where a browser kept it before accounts did. What's there is passed on to the account once. */
+const OLD_KEY = "cc:room-welcome";
 
-const seenBefore = () => {
+const putAwayHere = () => {
   try {
-    return localStorage.getItem(KEY) !== null;
+    return localStorage.getItem(OLD_KEY) !== null;
   } catch {
-    // Storage is off (a private window): don't show it on every visit.
-    return true;
+    return false;
+  }
+};
+
+/** Put away in this page: going back to a room may show it as it was fetched before that. */
+let done = false;
+
+const putAway = async () => {
+  done = true;
+  try {
+    await api("/api/me/room-welcome", { method: "PUT", json: { done: true } });
+    localStorage.removeItem(OLD_KEY);
+  } catch {
+    // Offline, or storage is off: it's gone for this visit, then.
   }
 };
 
 /** Whether to show the card, and how to put it away for good. */
-export function useRoomWelcome(): [boolean, () => void] {
-  const [show, setShow] = useState(() => !seenBefore());
-  const done = () => {
-    setShow(false);
-    try {
-      localStorage.setItem(KEY, "seen");
-    } catch {
-      // Gone for this visit, then.
-    }
-  };
-  return [show, done];
+export function useRoomWelcome(doneBefore: boolean): [boolean, () => void] {
+  const [show, setShow] = useState(() => !doneBefore && !done && !putAwayHere());
+  useEffect(() => {
+    if (!doneBefore && !done && putAwayHere()) void putAway();
+  }, [doneBefore]);
+  return [
+    show,
+    () => {
+      setShow(false);
+      if (!doneBefore && !done) void putAway();
+    },
+  ];
 }
 
 export function RoomWelcomeCard({ onLook, onDismiss }: { onLook: () => void; onDismiss: () => void }) {

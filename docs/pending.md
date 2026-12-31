@@ -54,7 +54,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - CloudNativePG;
   - the browser suites on Docker Desktop's Kubernetes with the chart's network rules on: they were proved with stand-ins, not yet with the real app;
   - an address of its own for LiveKit's API: the localhost demo can't take people out of calls, and the API needs 443 and 8443 open to any address for it.
-- ⬜ The look, later: the "New to rooms?" card put away on every device, not just this browser; the tools' own header icons in their group's colour
 - ⬜ The room's browser, later: click to code for Angular and Solid (they leave nothing on an element saying where its code is), slowing the network to a phone's, and breakpoints in the page's own JavaScript (the shared debugger does the server's)
 - ⬜ Scale and run: autoscaling (HPA, KEDA), images built to GHCR, Argo CD
 
@@ -126,13 +125,13 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Step 9 · Automations and platform
 
-- 🟡 **Automations.** What's done, piece by piece, and why it runs on Activepieces' engine: roadmap-details, "Automations, part one" to "part thirty-five". The checklist is every feature of n8n, or better (the owner's request, 2026-11-07). Left:
+- 🟡 **Automations.** What's done, piece by piece, and why it runs on Activepieces' engine: roadmap-details, "Automations, part one" to "part thirty-six". The checklist is every feature of n8n, or better (the owner's request, 2026-11-07). Left:
   - **Starting a flow:** a form or a chat with a page of its own, and waiting for a form in the middle of a run; services calling in (pieces' webhook triggers), which needs the room reachable from the internet
   - **Connections:** signing in to services with OAuth (10 of the 44 pieces need it); which hosts each secret may go to
   - **The internet:** a limit on how much goes out, and a look from the tool at which hosts were reached, and when
   - **The chart:** boxes drawn round a group of steps
-  - **Steps:** Edit Image, which needs an image library in the sandbox (a package: ask the owner first); an @mention in a post to the chat telling whoever it names
-  - **Runs:** hiding what a run's steps got and gave; keeping runs for a number of days (each flow keeps a number of runs now); each person's favourite flows
+  - **Steps:** Edit Image, which needs an image library in the sandbox (a package: ask the owner first)
+  - **Runs:** hiding what a run's steps got and gave; keeping runs for a number of days (each flow keeps a number of runs now)
   - **AI:** questions answered from documents, and a step that changes data as you describe; more tools for the agent (a table searched by meaning, an MCP client); the other AI steps pointing out text written to steer an AI, as the agent's does; memory in the room's PostgreSQL or Redis; guardrails; a flow as an MCP server; test cases for a flow; a flow written from a sentence, checked against the real pieces
   - **Services:** the rest of Activepieces' MIT pieces (n8n has 363 services, we have 44: measure the image first); a room's own pieces; flows in the REST API and `cc`
 - 🟡 **Werk** (n8n's agent, a panel in the room). Left: a try with a stronger model, and with Claude's; a task's `.mcp.json` servers; a step that gives Werk a task from a flow
@@ -147,7 +146,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - docker: `internal` networks publish no ports, and Caddy's image won't start with every capability dropped;
   - a dev server's preview isn't routed in production (`PREVIEW_ORIGIN`, a wildcard host). The web needs `PREVIEW_ORIGIN` too: the room's browser is a frame on that host, and the app's security policy only lets it in when the web knows it.
 - ⬜ OpenTelemetry traces
-- ⬜ Instance admin's log, later: a download, as an organisation's audit log has
 - ⬜ Metrics, later:
   - move from `prom-client` to `@prometheus-io/client`.
 - ⬜ gVisor, later:

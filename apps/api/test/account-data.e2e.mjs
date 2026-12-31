@@ -82,6 +82,11 @@ try {
   // The file.
   const file = await mine("me/export");
   check("the export is a file to save", file.status === 200 && /attachment; filename="codechatter-my-data\.json"/.test(file.headers.get("content-disposition") ?? ""), file.text);
+  check("the room's welcome card isn't put away for someone new", (await mine("me")).body?.roomWelcomeDone === false);
+  check("putting it away is kept with the account, and isn't taken for saved editor settings", (await mine("me/room-welcome", "PUT", { done: true })).status === 204 && (await mine("me")).body?.roomWelcomeDone === true && (await mine("me/settings")).body?.settings === null);
+  await mine("me/settings", "PUT", { editor: { fontSize: 15 }, themes: [] });
+  check("saving the editor's settings doesn't bring it back, and only yes or no is taken", (await mine("me")).body?.roomWelcomeDone === true && (await mine("me/room-welcome", "PUT", { done: "yes" })).status === 400);
+  check("it's nobody else's", (await other("me")).body?.roomWelcomeDone === false);
   check("it has their profile, rooms, organisations and messages", file.body?.profile.email === leaver.email && file.body.rooms.length === 3 && file.body.organisations.length === 2 && file.body.messages.length === 1, file.text);
   check("and what they did, with where from", file.body?.activity.some((event) => event.action === "room.update" && event.ip === "10.1.2.3"));
   check("nobody else's messages, and no secrets", !file.text.includes("from the colleague") && !file.text.includes(hash) && !/"(token|password|secret|sealed)"/i.test(file.text));

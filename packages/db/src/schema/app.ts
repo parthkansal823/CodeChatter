@@ -458,6 +458,8 @@ export const userSettings = pgTable("user_settings", {
   emailDigest: boolean().notNull().default(true),
   /** Do not disturb on a schedule (contracts: quiet-hours.ts), theirs alone: others are told only of the next stretch. */
   quietHours: jsonb().$type<{ times: Array<{ days: number[]; from: string; to: string }>; zone: string; since: string }>(),
+  /** They've put the room's "New to rooms?" card away. */
+  roomWelcomeDone: boolean().notNull().default(false),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

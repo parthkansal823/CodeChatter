@@ -321,7 +321,7 @@ A few worth knowing:
   - A WebSocket or event stream stays open for 30 minutes at most, five at a time, and closes when you close API. Viewers can look at requests but not send them.
 - **Prompts** tries one prompt on several models side by side. Its test cases give a pass rate, so you see whether a change helped.
 - **Pipelines** runs your lint, tests and build stage by stage, as Jenkins does: by hand, on a schedule, after a commit or from the chat. It makes the first one from the room's files, and can ask someone before a step such as a deploy, and keeps what a run made for you to download. See [Pipelines](pipelines.md).
-- **Automations** starts a flow on a schedule, from a webhook, or when something happens in the room, such as a failed test. It can import n8n's workflows.
+- **Automations** starts a flow on a schedule, from a webhook, or when something happens in the room, such as a failed test. It can import n8n's workflows. The star beside the list puts one among your own favourites, first in the list. In a message that a flow posts in the chat, write @ and someone's name to notify them.
 - **References** finds a paper by its DOI or arXiv id, for papers written in LaTeX with the PDF beside them.
 
 ## Bring files in, and take them out

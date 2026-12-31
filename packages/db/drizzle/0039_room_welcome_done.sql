@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "room_welcome_done" boolean DEFAULT false NOT NULL;

@@ -15,6 +15,7 @@ const SettingsInput = z.object({
   editor: z.record(z.string(), z.unknown()),
   themes: z.array(z.object({ id: z.string().max(64), name: z.string().max(80), data: z.record(z.string(), z.unknown()) })).max(20),
 });
+const RoomWelcomeInput = z.strictObject({ done: z.boolean() });
 /** Twenty themes of the usual size fit with room to spare; the API's JSON limit is 1 MB. */
 const MAX_SETTINGS_BYTES = 900 * 1024;
 
@@ -31,16 +32,18 @@ export class MeController {
     // Normally created by the sign-up hook; this covers users from before it
     // existed and any hook failure, so every user always has an org.
     const personalOrgId = await ensurePersonalOrg(db, session.user);
-    const organizations = await db
-      .select({
-        id: schema.organization.id,
-        name: schema.organization.name,
-        slug: schema.organization.slug,
-        role: schema.member.role,
-      })
-      .from(schema.member)
-      .innerJoin(schema.organization, eq(schema.member.organizationId, schema.organization.id))
-      .where(eq(schema.member.userId, session.user.id));
+    const [organizations, [settings]] = await Promise.all([
+      db.select({
+          id: schema.organization.id,
+          name: schema.organization.name,
+          slug: schema.organization.slug,
+          role: schema.member.role,
+        })
+        .from(schema.member)
+        .innerJoin(schema.organization, eq(schema.member.organizationId, schema.organization.id))
+        .where(eq(schema.member.userId, session.user.id)),
+      db.select({ roomWelcomeDone: schema.userSettings.roomWelcomeDone }).from(schema.userSettings).where(eq(schema.userSettings.userId, session.user.id)),
+    ]);
 
     return {
       user: session.user,
@@ -52,6 +55,7 @@ export class MeController {
       },
       personalOrgId,
       organizations,
+      roomWelcomeDone: settings?.roomWelcomeDone ?? false,
     };
   }
 
@@ -76,11 +80,19 @@ export class MeController {
     return this.data.delete(session, input);
   }
 
+  /** The "New to rooms?" card, put away on every device at once. */
+  @Put("room-welcome")
+  @HttpCode(204)
+  async roomWelcome(@CurrentSession() session: AuthSession, @Body(new ZodPipe(RoomWelcomeInput)) { done }: z.infer<typeof RoomWelcomeInput>): Promise<void> {
+    await this.handle.db.insert(schema.userSettings).values({ userId: session.user.id, roomWelcomeDone: done })
+      .onConflictDoUpdate({ target: schema.userSettings.userId, set: { roomWelcomeDone: done } });
+  }
+
   /** Your editor settings and imported themes, as you last saved them from any browser (null before the first save). */
   @Get("settings")
   async settings(@CurrentSession() session: AuthSession) {
     const [row] = await this.handle.db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, session.user.id));
-    // The row may only be there for the email digest or the quiet times: then nothing of the editor's was saved, and the browser's own stands.
+    // The row may only be there for something else (the email digest, the quiet times, a card put away): then nothing of the editor's was saved, and the browser's own stands.
     const saved = row && (Object.keys(row.editor).length > 0 || row.themes.length > 0);
     return { settings: saved ? { editor: row.editor, themes: row.themes, updatedAt: row.updatedAt } : null };
   }

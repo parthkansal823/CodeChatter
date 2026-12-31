@@ -146,7 +146,7 @@ type Right = string;
 type Sidebar = "files" | "search" | "outline" | "scm" | "history" | "comments" | "debug";
 
 function Workspace() {
-  const { room, doc, provider, synced, can } = useRoom();
+  const { room, me, doc, provider, synced, can } = useRoom();
   useInlineCompletions();
   useSecretWatch();
   // Your editor settings and themes, from and to your account.
@@ -547,7 +547,7 @@ function Workspace() {
     [],
   );
   // Getting started, for someone's first time in a room.
-  const [welcome, dismissWelcome] = useRoomWelcome();
+  const [welcome, dismissWelcome] = useRoomWelcome(me.roomWelcomeDone);
   const [lookingAround, setLookingAround] = useState(false);
   const lookAround = () => {
     dismissWelcome();
