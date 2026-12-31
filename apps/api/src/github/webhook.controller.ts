@@ -1,6 +1,5 @@
 import { RoomCode } from "@codechatter/contracts";
-import { Controller, Headers, HttpCode, Logger, NotFoundException, Param, Post, Req, UnauthorizedException } from "@nestjs/common";
-import type { Request } from "express";
+import { BadRequestException, Body, Controller, Headers, HttpCode, Logger, NotFoundException, Param, Post, UnauthorizedException } from "@nestjs/common";
 
 import { Public } from "../auth/public.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
@@ -8,6 +7,14 @@ import { MessagesService } from "../messages/messages.service.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { SourceControlService } from "./source-control.service.js";
 import { signatureOk, webhookMessage } from "./webhook-messages.js";
+
+function read(body: Buffer): Parameters<typeof webhookMessage>[1] {
+  try {
+    const payload = JSON.parse(body.toString("utf8")) as unknown;
+    if (payload && typeof payload === "object") return payload;
+  } catch {}
+  throw new BadRequestException("The delivery isn't JSON.");
+}
 
 /**
  * Where GitHub delivers a room's webhook (made from the Source Control view). No session:
@@ -31,12 +38,13 @@ export class WebhookController {
     @Param("roomId", new ZodPipe(RoomCode)) roomId: string,
     @Headers("x-github-event") event: string | undefined,
     @Headers("x-hub-signature-256") signature: string | undefined,
-    @Req() request: Request & { rawBody?: Buffer },
+    @Body() body: unknown,
   ): Promise<void> {
     const target = await this.sourceControl.webhookTarget(roomId);
     if (!target) throw new NotFoundException("This room doesn't take GitHub deliveries.");
-    if (!request.rawBody || !signatureOk(target.secret, request.rawBody, signature)) throw new UnauthorizedException("The delivery isn't signed with this room's secret.");
-    const payload = request.body as Parameters<typeof webhookMessage>[1];
+    // The bytes as they came (main.ts): what isn't signed isn't worked through.
+    if (!Buffer.isBuffer(body) || !signatureOk(target.secret, body, signature)) throw new UnauthorizedException("The delivery isn't signed with this room's secret.");
+    const payload = read(body);
     // A webhook moved to another repository speaks for that one, not the room's.
     if (payload.repository?.full_name?.toLowerCase() !== target.repo.toLowerCase()) return;
     const text = webhookMessage(event ?? "", payload);

@@ -3,7 +3,7 @@
  * the runner. The runner's token says which room; no session, and no key leaves this server.
  */
 import { verifyServiceToken } from "@codechatter/auth/service-token";
-import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Logger, PayloadTooLargeException, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 
 import { Public } from "../auth/public.decorator.js";
@@ -117,7 +117,8 @@ export class AiGatewayController {
       const shield = await this.shields.forRoom(admitted.roomId, KNOWN_WITHIN_MS);
       return { shield, body: shield.look(body) };
     } catch (error) {
-      fail(res, { status: 503, message: error instanceof Error ? error.message : "Try again in a moment.", type: "api_error" });
+      const tooMuch = error instanceof PayloadTooLargeException;
+      fail(res, { status: tooMuch ? 413 : 503, message: error instanceof Error ? error.message : "Try again in a moment.", type: tooMuch ? "invalid_request_error" : "api_error" });
       return null;
     }
   }

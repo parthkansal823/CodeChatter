@@ -18,6 +18,14 @@ describe("signatureOk", () => {
   });
 });
 
+describe("a commit whose first line goes on and on", () => {
+  it("says the start of it", () => {
+    const text = webhookMessage("push", { ref: "refs/heads/main", pusher: { name: "ana" }, commits: [{ id: "a".repeat(40), message: "x".repeat(4_000_000) }] })!;
+    expect(text.length).toBeLessThan(700);
+    expect(text).toMatch(/^ana pushed 1 commit to main:\n`aaaaaaa` x+…$/);
+  });
+});
+
 describe("webhookMessage", () => {
   const commit = (n: number) => ({ id: `${n}`.repeat(40).slice(0, 40), message: `Change ${n}\n\nDetails` });
 

@@ -130,6 +130,7 @@ const SUITES = [
     ["api-published", "published"],
     ["api-app-links", "app-links"],
     ["api-limits", "api-limits"],
+    ["api-floods", "floods"],
     ["api-wrong-passwords", "wrong-passwords"],
     ["api-preview-paths", "preview-paths"],
     ["api-signed-out", "signed-out"],

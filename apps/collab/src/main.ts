@@ -9,6 +9,7 @@ import { loadEnv } from "./env.js";
 import { accessExtension } from "./extensions/access.js";
 import { automationEventsExtension } from "./extensions/automation-events.js";
 import { checkpointsExtension } from "./extensions/checkpoints.js";
+import { LARGEST_MESSAGE, limitsExtension } from "./extensions/limits.js";
 import { lineStoryExtension } from "./extensions/line-story.js";
 import { metricsExtension } from "./extensions/metrics.js";
 import { persistenceExtension } from "./extensions/persistence.js";
@@ -56,11 +57,13 @@ const server = new Server({
   quiet: true,
   debounce: 1000,
   maxDebounce: 5000,
+  websocketOptions: { maxPayload: LARGEST_MESSAGE },
   extensions: [
     metricsExtension(env),
     new RedisExtension({ createClient: () => new Redis(env.VALKEY_URL) }),
     revocationExtension(env.VALKEY_URL),
     accessExtension({ auth, db: handle.db, origins, serviceSecret: env.SERVICE_SECRET }),
+    limitsExtension(),
     persistenceExtension(handle, instance),
     checkpointsExtension(handle),
     lineStoryExtension(handle),

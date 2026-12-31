@@ -29,7 +29,10 @@ type Rule = {
   skip?: (match: RegExpExecArray) => boolean;
 };
 
-/** Every run of letters below has a longest length: a file can be one word of a million letters, and this mustn't take a minute over it. */
+/**
+ * Every run of letters below has a longest length, or is gone through once: a file can be one word of a million letters, and this mustn't take a minute
+ * over it. (`(?=run*?word)run+` is a run with that word in it. `run*word run*` tries every place it could be split.)
+ */
 const NAME = "(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|access[_-]?token|client[_-]?secret|private[_-]?key)";
 const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[a-z0-9_-]+)(?::\d+)?$/i;
 
@@ -82,7 +85,7 @@ const RULES: Rule[] = [
   { kind: "Sign-in header", pattern: /\b(?:bearer|basic)[ \t]+([A-Za-z0-9._~+/=-]{16,})/gi, group: 1, random: true, strict: true },
   {
     kind: "Secret in an .env file",
-    pattern: /^[ \t]*(?:export[ \t]+)?[A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*[ \t]*=[ \t]*["']?([^\s"']{8,})/gm,
+    pattern: /^[ \t]*(?:export[ \t]+)?(?=[A-Z0-9_]*?(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|PRIVATE_KEY|ACCESS_KEY))[A-Z0-9_]+[ \t]*=[ \t]*["']?([^\s"']{8,})/gm,
     group: 1,
     files: /(?:^|\/)\.env(?:\.[^/]*)?$/,
     random: true,
@@ -97,7 +100,7 @@ const RULES: Rule[] = [
   { kind: "Password or key", pattern: new RegExp(`(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,60}${NAME}\\d{0,3}["']?\\s*(?::=|=>|[:=])\\s*["'\`]([^"'\`\\s]{6,})["'\`]`, "gi"), group: 1, strict: true },
   // As `env` prints them, or in a script or a Dockerfile.
   { kind: "Password or key", pattern: /\b[A-Z0-9_]*(?:SECRET(?:_KEY)?(?:_BASE)?|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_KEY|ACCESS_KEY)(?:_?\d{1,3})?=([^\s"'`;&|)]{6,})/g, group: 1, strict: true },
-  { kind: "Password or key", pattern: /\b[A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASS|PWD|CREDENTIALS?|AUTH|DSN)[A-Z0-9_]*=([^\s"'`;&|)]{12,})/g, group: 1, random: true, strict: true },
+  { kind: "Password or key", pattern: /\b(?=[A-Z0-9_]*?(?:KEY|SECRET|TOKEN|PASS|PWD|CREDENTIAL|AUTH|DSN))[A-Z0-9_]+=([^\s"'`;&|)]{12,})/g, group: 1, random: true, strict: true },
   { kind: "Password or key", pattern: /(?<![A-Za-z0-9-])--?(?:password|passwd|token|secret|api-?key|access-?key)[= ]([^\s"'`;&|)]{6,})/gi, group: 1, strict: true },
   {
     kind: "Password or key",
@@ -109,7 +112,7 @@ const RULES: Rule[] = [
 ];
 
 const ALLOW_LINE = /gitleaks:allow|pragma: allowlist secret/;
-const PLACEHOLDER = /^(?:x+|\*+|\.+|-+|_+)$|change[_-]?me|placeholder|your[_-]|<[^>]*>|^\$|\$\{|\{\{|%[a-z(]|process\.env|os\.environ|getenv|env\(|dummy|sample|redacted|replace|insert|todo|secret_here|key_here|password_here/i;
+const PLACEHOLDER = /^(?:x+|\*+|\.+|-+|_+)$|change[_-]?me|placeholder|your[_-]|<[^<>]*>|^\$|\$\{|\{\{|%[a-z(]|process\.env|os\.environ|getenv|env\(|dummy|sample|redacted|replace|insert|todo|secret_here|key_here|password_here/i;
 /** What isn't a secret however strictly it's looked at. */
 const NOT_ONE = /^(?:\$|<|\{\{|%[a-z(]|changeme|change-me|your[_-]|example|xxx|placeholder|dummy|fake|process\.env|os\.environ|\[removed)|^(?:\.{0,2}\/|https?:\/\/)[^@]*$/i;
 /** A documentation or test value in a real token's shape: the docs' EXAMPLE, or a run like "abcdefg" or "1234567". */
@@ -218,6 +221,13 @@ export const HIDDEN_MARK = /HIDDEN_SECRET_[0-9A-F]{8}/;
 
 type Setting = { name: string | null; value: string; start: number; end: number };
 
+/** A comment goes to the line's end, but not past a lone carriage return: what's after one may be a value. */
+function withoutComment(said: string): string {
+  const from = Math.max(0, ...["\r", "\u2028", "\u2029"].map((end) => said.lastIndexOf(end)));
+  const at = said.slice(from).search(from ? /\s#/ : /(?:^|\s)#/);
+  return (at === -1 ? said : said.slice(0, from + at)).trimEnd();
+}
+
 /** A settings file's values (`NAME=value`, quoted or not, over several lines or commented out), and any line that isn't one, which has no name. */
 export function readSettings(text: string): Setting[] {
   const settings: Setting[] = [];
@@ -247,7 +257,7 @@ export function readSettings(text: string): Setting[] {
       at = rest === -1 ? text.length : rest + 1;
       continue;
     }
-    const value = said.slice(assigned[0].length).replace(/(^|\s)#.*$/, "").trimEnd();
+    const value = withoutComment(said.slice(assigned[0].length));
     if (value) settings.push({ name: assigned[1]!, value, start: from, end: from + value.length });
     at = next;
   }
@@ -347,42 +357,68 @@ const isWordy = (char: string | undefined) => char !== undefined && /[A-Za-z0-9_
 const CUT_OFF = 8;
 const isTelling = (piece: string) => piece.length >= 12 || /\d/.test(piece);
 
-function knownPlaces(text: string, known: KnownSecrets): SecretPlace[] {
+/** Looking was stopped at its time: the text isn't known to be clean. */
+export class TooMuchToLookThrough extends Error {}
+
+function knownPlaces(text: string, known: KnownSecrets, tick: () => void): SecretPlace[] {
   const places: SecretPlace[] = [];
+  // Every value has at least six letters.
+  if (text.length < 6) return places;
+  const [first, last] = [text.slice(0, CUT_OFF), text.slice(-CUT_OFF)];
   for (const [value, what] of known.values) {
+    tick();
     for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) {
+      tick();
       const end = at + value.length;
       // A short one could be part of a longer word that has nothing to do with it.
       if (value.length < 16 && ((isWordy(value[0]) && isWordy(text[at - 1])) || (isWordy(value.at(-1)) && isWordy(text[end])))) continue;
       places.push({ start: at, end, what });
     }
-    for (let left = Math.min(value.length - 1, text.length); left >= CUT_OFF; left -= 1) {
-      const [end, start] = [value.slice(-left), value.slice(0, left)];
-      if (text.startsWith(end) && !isWordy(text[left]) && isTelling(end)) places.push({ start: 0, end: left, what });
+    if (text.length < CUT_OFF) continue;
+    // The text may begin with the value's end, wherever its first letters are in the value, or end with the value's beginning.
+    for (let from = value.indexOf(first, 1); from !== -1; from = value.indexOf(first, from + 1)) {
+      tick();
+      const end = value.slice(from);
+      if (text.startsWith(end) && !isWordy(text[end.length]) && isTelling(end)) places.push({ start: 0, end: end.length, what });
+    }
+    for (let at = value.indexOf(last); at !== -1 && at + CUT_OFF < value.length; at = value.indexOf(last, at + 1)) {
+      tick();
+      const start = value.slice(0, at + CUT_OFF), left = start.length;
       if (text.endsWith(start) && !isWordy(text[text.length - left - 1]) && isTelling(start)) places.push({ start: text.length - left, end: text.length, what });
     }
   }
   if (known.named.size > 0) {
     for (const match of text.matchAll(/(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_.-]{0,100})["']?[ \t]{0,20}[:=][ \t]{0,20}["'`]?/g)) {
       const at = match.index + match[0].length;
-      for (const value of known.named.get(match[1]!) ?? []) if (text.startsWith(value, at)) places.push({ start: at, end: at + value.length, what: match[1]! });
+      for (const value of known.named.get(match[1]!) ?? []) {
+        tick();
+        if (text.startsWith(value, at)) places.push({ start: at, end: at + value.length, what: match[1]! });
+      }
     }
   }
   return places;
 }
 
-/** Everything in a text that an AI shouldn't see, in order and never overlapping. */
-export function secretPlaces(text: string, { path, known }: { path?: string | undefined; known?: KnownSecrets } = {}): SecretPlace[] {
+/**
+ * Everything in a text that an AI shouldn't see, in order and never overlapping. How long it takes depends on the room's own values as well as the text, so a
+ * server gives it a time to stop at (`until`, by performance.now()): then it throws TooMuchToLookThrough, and the text isn't sent.
+ */
+export function secretPlaces(text: string, { path, known, until }: { path?: string | undefined; known?: KnownSecrets; until?: number | undefined } = {}): SecretPlace[] {
   if (!text) return [];
+  let ticks = 0;
+  const tick = () => {
+    if (until !== undefined && (ticks++ & 63) === 0 && performance.now() > until) throw new TooMuchToLookThrough("There's too much here to look through for keys and passwords.");
+  };
   const places: SecretPlace[] = [];
   if (path && isKeyFile(path)) places.push({ start: 0, end: text.length, what: path.slice(path.lastIndexOf("/") + 1) });
   else if (path && isPrivateFile(path)) {
     for (const setting of readSettings(text)) if (!isPlainSetting(setting)) places.push({ start: setting.start, end: setting.end, what: setting.name ?? path.slice(path.lastIndexOf("/") + 1) });
   }
-  if (known) places.push(...knownPlaces(text, known));
+  if (known) for (const place of knownPlaces(text, known, tick)) places.push(place);
   for (const rule of RULES) {
     if (rule.plain || (rule.files && !(path && rule.files.test(path)))) continue;
     for (const { start, end, secret } of matches(rule, text)) {
+      tick();
       if (rule.group && (NOT_ONE.test(secret) || COMMON.has(secret.toLowerCase()) || PLAIN_WORD.test(secret) || WORDS_ONLY.test(secret) || /^\d{1,7}$/.test(secret))) continue;
       places.push({ start, end, what: rule.kind });
     }

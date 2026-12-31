@@ -138,6 +138,42 @@ try {
   for (const payload of ["", "null", "[]", "7", '"checkpoint"', '{"type":{}}', "{"]) await send(visitor, payload)();
   await check("messages that aren't objects", async () => {});
 
+  // What someone sends before they've said who they are is held in memory, so there's an end to it. Once they have, they may paste a lot.
+  const stranger = new WebSocket(`ws://127.0.0.1:${PORT}`);
+  let cut = false;
+  stranger.on("error", () => {});
+  stranger.on("close", () => (cut = true));
+  await new Promise((resolve) => stranger.once("open", resolve));
+  stranger.send(Buffer.alloc(20 * 1024 * 1024), { fin: false });
+  for (let i = 0; i < 60 && !cut; i++) await sleep(50);
+  record("a stranger's large message isn't waited for", cut);
+  stranger.terminate();
+  await check("a large paste by someone who may edit", async () => {
+    const person = connect(owner, files);
+    await person.synced;
+    const large = createFile(person.doc, { name: "large.txt", content: "z".repeat(3_000_000) });
+    const other = connect(owner, files);
+    await other.synced;
+    for (let i = 0; i < 60 && String(textOf(other.doc, large) ?? "").length !== 3_000_000; i++) await sleep(50);
+    record("someone else has all of it", String(textOf(other.doc, large) ?? "").length === 3_000_000);
+    person.close();
+    other.close();
+  });
+  await check("the document asked for over and over, by a visitor who isn't reading", async () => {
+    const memory = async () => Number(/^codechatter_process_resident_memory_bytes\S* (\S+)/m.exec(await fetch(`http://127.0.0.1:${PORT}/metrics`, { headers: { authorization: `Bearer ${process.env.METRICS_TOKEN ?? ""}` } }).then((answer) => answer.text()))?.[1] ?? 0);
+    const person = connect(visitor, files);
+    await person.synced;
+    const before = await memory();
+    const socket = person.socket.webSocket;
+    socket.pause();
+    for (let i = 0; i < 110; i++) socket.send(new Uint8Array([...words(files), SYNC, 0, ...bytes([0])]));
+    await sleep(1500);
+    const more = Math.round(((await memory()) - before) / 1e6);
+    record("doesn't fill the server's memory", before > 0 && more < 250, `${more} MB more`);
+    socket.terminate();
+    person.close();
+  });
+
   // An id that isn't text is still answered.
   const asker = connect(visitor, files);
   await asker.synced;

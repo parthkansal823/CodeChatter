@@ -26,12 +26,21 @@ const MAX_COMMITS = 5;
 const RESULT: Record<string, string> = { success: "passed", failure: "failed", cancelled: "was cancelled", timed_out: "timed out", action_required: "needs approval", skipped: "was skipped" };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** The most one line says in the chat. A commit's first line can be megabytes, and everyone in the room is sent it. */
+const LINE = 500;
+
+/** What a GitHub event says in the room's chat, if anything. */
+export function webhookMessage(event: string, payload: Payload): string | null {
+  const said = messageOf(event, payload);
+  return said && said.split("\n").map((line) => (line.length > LINE ? `${line.slice(0, LINE - 1)}…` : line)).join("\n");
+}
+
 /**
- * What a GitHub event says in the room's chat: pushes, pull requests opened, merged,
+ * What it says: pushes, pull requests opened, merged,
  * closed or reopened, and Actions runs when they finish. Null for anything else (a
  * label added, a commit pushed to an open pull request's branch is its push, and so on).
  */
-export function webhookMessage(event: string, payload: Payload): string | null {
+function messageOf(event: string, payload: Payload): string | null {
   const who = payload.pusher?.name ?? payload.sender?.login ?? "Someone";
   if (event === "ping") return `GitHub is connected: pushes, pull requests and Actions results for ${payload.repository?.full_name ?? "the repository"} will show here.`;
 

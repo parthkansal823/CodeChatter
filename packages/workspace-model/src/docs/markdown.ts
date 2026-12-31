@@ -75,9 +75,10 @@ function summaryHtml(nodes: DocNode[] | undefined, resolve: Resolve): string {
 
 /** Wrap text in a Markdown delimiter, keeping edge spaces outside it (`** bold**` isn't bold). */
 function wrap(text: string, open: string, close = open): string {
-  const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
-  const [, lead = "", core = "", trail = ""] = match ?? [];
-  return core ? `${lead}${open}${core}${close}${trail}` : text;
+  const core = text.trim();
+  if (!core) return text;
+  const from = text.length - text.trimStart().length;
+  return `${text.slice(0, from)}${open}${core}${close}${text.slice(from + core.length)}`;
 }
 
 function inline(nodes: DocNode[] | undefined, resolve: Resolve): string {

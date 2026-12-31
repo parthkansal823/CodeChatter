@@ -2,15 +2,18 @@ import "reflect-metadata";
 
 import type { Auth, OriginPolicy } from "@codechatter/auth";
 import { NestFactory } from "@nestjs/core";
-import { json, text, urlencoded } from "express";
+import { json, raw, text, urlencoded, type Request } from "express";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { RoomCode } from "@codechatter/contracts";
 import { useDataKey, type DbHandle } from "@codechatter/db";
 import { toNodeHandler } from "better-auth/node";
 import { Logger } from "nestjs-pino";
 
 import { AppModule } from "./app.module.js";
 import { addressLimit } from "./common/api-limits.js";
+import { largeBodies, ourService, signedIn } from "./common/large-bodies.js";
 import type { Env } from "./config/env.js";
+import { SourceControlService } from "./github/source-control.service.js";
 import { attachRequestSocket, REQUEST_SOCKET_PATH } from "./http-studio/socket.proxy.js";
 import { HttpStudioService } from "./http-studio/http-studio.service.js";
 import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./infra/tokens.js";
@@ -63,11 +66,14 @@ express.use("/api", (_request, response, next) => {
 express.use(addressLimit(app.get(VALKEY), env.API_ADDRESS_RATE_LIMIT));
 express.all("/api/auth/{*splat}", toNodeHandler(app.get<Auth>(AUTH)));
 
-// GitHub's webhook deliveries are checked against their exact bytes (github/webhook.controller.ts).
-express.use(
-  "/api/github/webhooks",
-  json({ limit: "5mb", verify: (req, _res, raw) => void ((req as unknown as { rawBody: Buffer }).rawBody = raw) }),
-);
+// GitHub's webhook deliveries are checked against their exact bytes, and only then taken for JSON (github/webhook.controller.ts). A large one is
+// read for a room that has a webhook.
+const delivery = (limit: string) => raw({ type: "application/json", limit });
+const hasWebhook = async (request: Request) => {
+  const room = RoomCode.safeParse(request.params.roomId);
+  return room.success && (await app.get(SourceControlService).webhookTarget(room.data)) ? room.data : null;
+};
+express.use("/api/github/webhooks/:roomId", largeBodies(hasWebhook, delivery("5mb"), { atOnce: 10 }), delivery("1mb"));
 const keepRawBody = (req: unknown, _res: unknown, raw: Buffer) => void ((req as { rawBody: Buffer }).rawBody = raw);
 // A call to an automation's webhook: JSON, a form or plain text, as the services that call webhooks send them (automations/automation-hooks.controller.ts).
 express.use(
@@ -79,17 +85,18 @@ express.use(
 );
 // What a company's directory sends (scim/scim.controller.ts): JSON, by the protocol's own name for it too.
 express.use("/api/scim/v2", json({ limit: "2mb", type: ["application/json", "application/scim+json"] }));
+const large = (limit: string) => largeBodies(signedIn(app.get<Auth>(AUTH)), json({ limit }));
 // A commit carries the room's changed files, up to what an import takes; everything else stays at 1 MB.
-express.use("/api/rooms/:roomId/repo/commit", json({ limit: "30mb" }));
-express.use("/api/rooms/:roomId/repo/publish", json({ limit: "30mb" }));
+express.use("/api/rooms/:roomId/repo/commit", large("30mb"));
+express.use("/api/rooms/:roomId/repo/publish", large("30mb"));
 // A sitting's code, and stills from its recording.
-express.use("/api/interviews/:id/ai-review", json({ limit: "20mb" }));
+express.use("/api/interviews/:id/ai-review", large("20mb"));
 // Code in a sandbox calling the AI: messages can hold images, and embeddings long lists of text.
-express.use("/api/internal/ai-gateway", json({ limit: "6mb" }));
+express.use("/api/internal/ai-gateway", largeBodies(ourService(env.SERVICE_SECRET), json({ limit: "6mb" }), { atOnce: 20 }));
 // A prompt's test cases, with long values.
-express.use("/api/rooms/:roomId/evals", json({ limit: "8mb" }));
+express.use("/api/rooms/:roomId/evals", large("8mb"));
 // A table of results, to work out its numbers.
-express.use("/api/rooms/:roomId/data/summary", json({ limit: "12mb" }));
+express.use("/api/rooms/:roomId/data/summary", large("12mb"));
 app.useBodyParser("json", { limit: "1mb" });
 app.useWebSocketAdapter(new ValkeyIoAdapter(app, env.VALKEY_URL));
 app.setGlobalPrefix("api");

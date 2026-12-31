@@ -15,6 +15,21 @@ const page = (...content: DocNode[]) => toMarkdown("T", { content }, resolve).sl
 const picture = (attrs: object): DocNode => ({ type: "roomImage", attrs });
 const span = (tex: string) => `\`${MATHS_OPEN}${tex}${MATHS_CLOSE}\``;
 
+describe("bold text in Markdown", () => {
+  const bold = (value: string): DocNode => ({ type: "text", text: value, marks: [{ type: "bold" }] });
+
+  it("keeps the spaces at its ends outside the stars", () => {
+    expect(page(paragraph(text("a"), bold("  very  big \t"), text("b")))).toBe("a  **very  big** \tb\n");
+    expect(page(paragraph(text("a"), bold("  "), text("b")))).toBe("a  b\n");
+  });
+
+  it("is written quickly, however many spaces are in it: an export runs where everyone's documents do", () => {
+    const started = performance.now();
+    page(paragraph(bold(`a${" ".repeat(200_000)}b`)));
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
 describe("a picture in Markdown", () => {
   it("is a link to the room's file, where it is now", () => {
     expect(page(picture({ fileId: "f1", path: "old.png", alt: "A [small] cat" }))).toBe("![A \\[small\\] cat](docs/images/new%20name%20%281%29.png)\n");

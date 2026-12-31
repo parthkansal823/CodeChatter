@@ -53,7 +53,7 @@ Past a limit the API answers 429 and says when to try again. Sign-in, the AI, we
 
 | Setting | Default | What it does |
 |---|---|---|
-| `API_RATE_LIMIT` | 600 | Requests a minute from one signed-in person. 0 turns it off. |
+| `API_RATE_LIMIT` | 600 | Requests a minute from one signed-in person, chat messages and runs included. 0 turns it off. |
 | `API_ADDRESS_RATE_LIMIT` | 6000 | Requests a minute from one address. High, as a whole office can share one. 0 turns it off. |
 | `AGENT_RATE_LIMIT` | 120 | Requests a minute from one agent's token, over MCP and the REST API together. |
 

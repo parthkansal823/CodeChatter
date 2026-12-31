@@ -6,13 +6,17 @@
  */
 import { createHmac } from "node:crypto";
 
-import { HIDDEN_PREFIX, isPrivateFile, isTellingSecret, REMOVED_SECRET, secretPlaces, swapSecrets, type AiRestored, type KnownSecrets } from "@codechatter/contracts";
+import { HIDDEN_PREFIX, isPrivateFile, isTellingSecret, REMOVED_SECRET, secretPlaces, swapSecrets, TooMuchToLookThrough, type AiRestored, type KnownSecrets, type SecretPlace } from "@codechatter/contracts";
+import { PayloadTooLargeException } from "@nestjs/common";
 
 declare const looked: unique symbol;
 export type Shielded<T> = T & { readonly [looked]: true };
 
 /** For words of our own, with nothing of anyone's in them. */
 export const nothingToHide = <T>(ours: T): Shielded<T> => ours as Shielded<T>;
+
+/** The API answers nobody else meanwhile, and usually it takes a few thousandths of a second. */
+const LOOK_FOR_MS = 2000;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
@@ -29,8 +33,8 @@ export class SecretShield {
   }
 
   /** A text without its secrets. In a room's own .env (`path`), every value that could be one is. */
-  hide(text: string, path?: string): string {
-    return swapSecrets(text, secretPlaces(text, { path, known: { values: this.values, named: this.known.named } }), (secret, what) => {
+  hide(text: string, path?: string, until = performance.now() + LOOK_FOR_MS): string {
+    return swapSecrets(text, this.places(text, path, until), (secret, what) => {
       // The same secret has the same mark each time, so an earlier answer in the conversation still makes sense. Without the key it says nothing about the secret.
       const mark = HIDDEN_PREFIX + createHmac("sha256", this.key).update(secret).digest("hex").slice(0, 8).toUpperCase();
       if (!this.hidden.has(mark)) this.hidden.set(mark, { secret, what });
@@ -40,35 +44,47 @@ export class SecretShield {
     });
   }
 
+  private places(text: string, path: string | undefined, until: number): SecretPlace[] {
+    try {
+      return secretPlaces(text, { path, known: { values: this.values, named: this.known.named }, until });
+    } catch (error) {
+      if (!(error instanceof TooMuchToLookThrough)) throw error;
+      throw new PayloadTooLargeException("There's too much in this to look through for keys and passwords, so nothing was sent to the AI. Try again with a shorter text or fewer files.");
+    }
+  }
+
   /** Every text in it, however deep. A picture or a recording can't be looked through. */
   look<T>(value: T): Shielded<T> {
     const before = this.values.size;
-    const seen = this.walk(value);
+    const until = performance.now() + LOOK_FOR_MS;
+    const seen = this.walk(value, until);
     // Again if it found one that nobody knew of, which the texts before it may have too.
-    return (this.values.size > before ? this.walk(seen) : seen) as Shielded<T>;
+    return (this.values.size > before ? this.walk(seen, until) : seen) as Shielded<T>;
   }
 
-  private walk(value: unknown, path?: string): unknown {
-    if (typeof value === "string") return value.startsWith("data:") ? value : this.hide(value, path);
-    if (Array.isArray(value)) return value.map((item) => this.walk(item));
+  private walk(value: unknown, until: number, path?: string): unknown {
+    if (typeof value === "string") return value.startsWith("data:") ? value : this.hide(value, path, until);
+    if (Array.isArray(value)) return value.map((item) => this.walk(item, until));
     if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype) return value;
     const file = typeof value.path === "string" && isPrivateFile(value.path) ? value.path : undefined;
     const recorded = typeof value.data === "string" && (typeof value.mediaType === "string" || typeof value.format === "string");
     return Object.fromEntries(
       Object.entries(value).map(([name, item]) => {
         if ((name === "data" && recorded) || name === "path") return [name, item];
-        return [name, name === "arguments" && typeof item === "string" ? this.inJson(item) : this.walk(item, file)];
+        return [name, name === "arguments" && typeof item === "string" ? this.inJson(item, until) : this.walk(item, until, file)];
       }),
     );
   }
 
   /** What an earlier call gave a tool is JSON inside a text: looked through as what it says, so a secret is the same one however it's written. */
-  private inJson(text: string): string {
+  private inJson(text: string, until: number): string {
+    let said: unknown;
     try {
-      return JSON.stringify(this.walk(JSON.parse(text)));
+      said = JSON.parse(text);
     } catch {
-      return this.hide(text);
+      return this.hide(text, undefined, until);
     }
+    return JSON.stringify(this.walk(said, until));
   }
 
   /** The marks this shield made, put back. `as` writes a secret for where it goes. Marks it doesn't know are still there: `left`. */
@@ -110,6 +126,8 @@ const inJson = (secret: string) => JSON.stringify(secret).slice(1, -1);
  * mark where a key was. A command or a web request gets none, as it could carry one out of the room; nor does a script that has either in it.
  */
 export function mendCall(tool: string, given: string, shield: Pick<SecretShield, "restore">): string {
+  // A tool's name is 64 letters at most. What a longer one does can't be told quickly, so it gets nothing.
+  if (tool.length > 200) return given;
   if (WRITES.test(tool) && !REACHES_OUT.test(tool)) return shield.restore(given, inJson).text;
   // Werk's one tool: a script that reads, writes and edits files.
   if (/script/i.test(tool) && !SCRIPT_REACHES_OUT.test(given)) return shield.restore(given, (secret) => inJson(inJson(secret))).text;

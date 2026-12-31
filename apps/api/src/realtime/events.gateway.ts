@@ -32,7 +32,9 @@ import type { Redis } from "ioredis";
 import type { Server, Socket } from "socket.io";
 
 import { CallsService } from "../calls/calls.service.js";
-import { AUTH, ORIGINS, VALKEY } from "../infra/tokens.js";
+import { PersonLimit, tooManyRequests } from "../common/api-limits.js";
+import type { Env } from "../config/env.js";
+import { AUTH, ENV, ORIGINS, VALKEY } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { bindSocketMetrics, chatMessages } from "../metrics/metrics.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
@@ -42,7 +44,9 @@ import { queueRoomEvent, runEventOf } from "../automations/room-activity.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
 import { RoomWatchService } from "../security/room-watch.service.js";
 import { StatusService } from "../status/status.service.js";
+import { endFloods } from "./flood.js";
 import { LiveSockets } from "./live-sockets.js";
+import { TypedInput } from "./typed-input.js";
 
 // `idle`: this tab says nobody has used it for a while.
 type SocketData = { session: AuthSession; idle?: boolean };
@@ -65,6 +69,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   private readonly logger = new Logger(EventsGateway.name);
   private accessChanges: Redis | null = null;
   private openRooms: NodeJS.Timeout | null = null;
+  /** A message in the chat or a Run counts with a person's requests. Joining a room doesn't: many tabs coming back after a lost connection would use it up. */
+  private readonly limit: PersonLimit;
   @WebSocketServer() server!: Server<ClientToServerEvents, ServerToClientEvents>;
 
   constructor(
@@ -80,7 +86,10 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     private readonly usage: OrgUsageService,
     private readonly watch: RoomWatchService,
     private readonly statuses: StatusService,
-  ) {}
+    @Inject(ENV) env: Env,
+  ) {
+    this.limit = new PersonLimit(valkey, env.API_RATE_LIMIT);
+  }
 
   /**
    * Authenticate in middleware, which finishes before the connection is
@@ -121,6 +130,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
         const session = await this.auth.api.getSession({ headers: fromNodeHeaders(socket.handshake.headers) });
         if (!session) return next(new Error("not signed in"));
         (socket as RoomSocket).data.session = session;
+        endFloods(socket, () => this.logger.warn(`ended a connection that sent without stopping, of ${session.user.id}`));
         // Their own channel, for notifications wherever they're signed in.
         void socket.join(userChannel(session.user.id));
         next();
@@ -229,6 +239,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     } catch {
       return { ok: false, error: "You can't post in this room." };
     }
+    const seconds = await this.limit.count(session.user.id);
+    if (seconds) return { ok: false, error: tooManyRequests(seconds) };
     const message = await this.messages.create({ ...input.data, userId: session.user.id });
     chatMessages.inc();
     // People mentioned by name hear about it wherever they are.
@@ -253,6 +265,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     const { roomId, ...what } = input.data;
     const user = await this.allowed(socket, roomId, "code.run");
     if (!user) return { ok: false, error: "You can't run code in this room." };
+    const seconds = await this.limit.count(user.id);
+    if (seconds) return { ok: false, error: tooManyRequests(seconds) };
 
     const room = this.server.to(channel(roomId));
     return new Promise((resolve) => {
@@ -328,26 +342,20 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
   /**
    * Keystrokes for the running program; the runner only accepts them from
-   * whoever started it. Handlers run concurrently, so each socket's input is
-   * chained: "Ananya" must not arrive as "Anaany".
+   * whoever started it.
    */
   @SubscribeMessage("run:input")
   runInput(@ConnectedSocket() socket: RoomSocket, @MessageBody() body: unknown): void {
     const input = RunInput.safeParse(body);
     if (!input.success) return;
     const { roomId, runId, data } = input.data;
-    const previous = this.inputQueues.get(socket.id) ?? Promise.resolve();
-    const next = previous
-      .then(async () => {
-        const user = await this.allowedCached(socket, roomId, "code.run");
-        if (user) await this.runner.input(roomId, user, runId, data);
-      })
-      .catch(() => {});
-    this.inputQueues.set(socket.id, next);
-    void next.finally(() => this.inputQueues.get(socket.id) === next && this.inputQueues.delete(socket.id));
+    this.typed.add(socket.id, data.length, async () => {
+      const user = await this.allowedCached(socket, roomId, "code.run");
+      if (user) await this.runner.input(roomId, user, runId, data);
+    });
   }
 
-  private readonly inputQueues = new Map<string, Promise<void>>();
+  private readonly typed = new TypedInput();
   private readonly permissionCache = new Map<string, { user: { id: string; name: string } | null; until: number }>();
 
   /** `allowed`, remembered for a few seconds per socket (typing sends many events). */

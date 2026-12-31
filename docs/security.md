@@ -212,6 +212,11 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | One connection could make any number of demo guests and interview guests, and look up any number of sign-in domains | Anyone whose provider gives them IPv6 | They're counted for the whole network, not for each of its addresses |
 | An interview's room could be made public, and a candidate's work read by anyone signed in | Its interviewers, by mistake | It stays private. The database refuses anything else |
 | On a developer's own computer, the test database and the mail in it could be opened from the same Wi-Fi | Anyone on that network | They listen on that computer alone |
+| One large request could stop the API for seconds, or fill its memory, before anyone asked who had sent it. So could messages to the server that holds the open files | Anyone, without signing in | Past 1 MB, both read only from people who are signed in, a few at a time |
+| Asking for a file's contents over and over kept the server that holds the open files busy, and filled its memory | Anyone signed in who may open a public room | There's an end to what waits for one person, and to how much of the server's time they take |
+| A text made for it kept the filter that hides keys from the AI busy for minutes | Anyone who may use the AI, or run code that does | It goes through once. After two seconds it gives up, and nothing is sent to the AI |
+| One page, exported, kept the server busy for minutes | Anyone who may write a page | It goes through once |
+| A public room's chat could be filled as fast as someone could send | Anyone signed in | Messages and runs count with a person's other requests, and one from GitHub has lines of 500 letters at most |
 | The AI's agent could make the code send something to a new address without asking first, if that address already stood in one of the file's comments | Whoever wrote the comment | It asks |
 
 *Tests:* `preview-doors`, `table-previews` and `look-only` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
