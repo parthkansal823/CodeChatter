@@ -84,6 +84,11 @@ if op == "files":
     done(found)
 
 path = "/workspace/" + request["path"]
+if request.get("look"):
+    # Looking needs no right to run code, so it doesn't follow a link that leads out of the project.
+    path = os.path.realpath(path)
+    if not path.startswith("/workspace/"):
+        done({"missing": request["path"] + " is a link to something outside the project, which can't be looked at here."})
 if not os.path.isfile(path):
     done({"missing": request["path"] + " isn't in the sandbox."})
 try:
@@ -248,25 +253,26 @@ export function sqliteFiles(sandbox: RoomSandbox): Promise<SqliteFile[]> {
   return askPython<SqliteFile[]>(sandbox, SCRIPT, { op: "files" });
 }
 
-export function sqliteTables(sandbox: RoomSandbox, path: string): Promise<DatabaseTable[]> {
-  return askPython<DatabaseTable[]>(sandbox, SCRIPT, { op: "tables", path });
+/** `look`: for someone who may only look, so nothing outside the project. */
+export function sqliteTables(sandbox: RoomSandbox, path: string, look = false): Promise<DatabaseTable[]> {
+  return askPython<DatabaseTable[]>(sandbox, SCRIPT, { op: "tables", path, look });
 }
 
 /** The file's tables with their columns, keys, indexes and rows, as for the servers (database-schema.ts). */
 export function sqliteSchema(sandbox: RoomSandbox, path: string): Promise<DatabaseSchema> {
-  return askPython<DatabaseSchema>(sandbox, SCRIPT, { op: "schema", path, maxTables: MAX_TABLES });
+  return askPython<DatabaseSchema>(sandbox, SCRIPT, { op: "schema", path, maxTables: MAX_TABLES, look: true });
 }
 
 /** The console: statements in turn, as for the server databases (a QueryResult). */
-export async function sqliteQuery(sandbox: RoomSandbox, path: string, query: string, maxRows = MAX_ROWS): Promise<QueryResult> {
+export async function sqliteQuery(sandbox: RoomSandbox, path: string, query: string, look = false): Promise<QueryResult> {
   const started = Date.now();
-  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path, query, maxRows, cells: CELL_CHARS });
+  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path, query, maxRows: MAX_ROWS, cells: CELL_CHARS, look });
   return { ...answer, ms: Date.now() - started };
 }
 
 /** A page of a table's rows, sorted and filtered, with the query that made it to edit in the console. */
 export function sqlitePreview(sandbox: RoomSandbox, path: string, name: string, view: TableView = {}): Promise<QueryResult> {
-  return browse("sqlite", quoteName("sqlite", name), view, (query) => sqliteQuery(sandbox, path, query));
+  return browse("sqlite", quoteName("sqlite", name), view, (query) => sqliteQuery(sandbox, path, query, true));
 }
 
 /** A page of rows from a file's table, one row more asked for to know whether there's another page. */

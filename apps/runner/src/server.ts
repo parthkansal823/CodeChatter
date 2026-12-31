@@ -1038,7 +1038,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
       const { sandbox } = session;
       if (route === "GET files") return json(res, 200, await duckdbFiles(sandbox));
       if (route === "GET dump") return await sendDownload(res, await openDuckdbDump(sandbox, body.path!));
-      if (route === "POST tables") return json(res, 200, await duckdbTables(sandbox, body.path));
+      if (route === "POST tables") return json(res, 200, await duckdbTables(sandbox, body.path, true));
       if (route === "POST schema") return json(res, 200, await duckdbSchema(sandbox, body.path));
       if (route === "POST query") return json(res, 200, await duckdbQuery(sandbox, body.path, body.query!));
       const table = { name: body.name!, ...(body.schema && { schema: body.schema }) };
@@ -1070,7 +1070,7 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
         const body = await parse(SqliteTarget);
         if (!body) return;
         await session.ready();
-        return json(res, 200, await sqliteTables(session.sandbox, body.path));
+        return json(res, 200, await sqliteTables(session.sandbox, body.path, true));
       }
       if (route === "POST schema") {
         const body = await parse(SqliteTarget);

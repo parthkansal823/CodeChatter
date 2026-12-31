@@ -12,6 +12,7 @@ import { RateLimiter } from "../ai/rate-limit.js";
 import { AuditService } from "../audit/audit.service.js";
 import { CurrentSession } from "../auth/current-session.decorator.js";
 import { Public } from "../auth/public.decorator.js";
+import { addressKey } from "../common/api-limits.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { DB, VALKEY } from "../infra/tokens.js";
 import { OrgSsoService } from "./org-sso.service.js";
@@ -37,7 +38,7 @@ export class SsoController {
   @Get("for")
   @Header("Cache-Control", "private, no-store")
   async forDomain(@Query("domain") raw: unknown, @Req() request: Request): Promise<SsoFor> {
-    const limit = await this.lookups.hit(request.ip ?? "unknown");
+    const limit = await this.lookups.hit(addressKey(request.ip ?? "unknown"));
     if (!limit.allowed) throw new HttpException(`Too many tries. Try again in ${limit.retryAfterSeconds} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
     const found = typeof raw === "string" && raw.length <= 300 ? await ssoForDomain(this.handle.db, readDomain(raw)) : null;
     return { sso: found && { providerId: ssoProviderId(found.orgId), name: found.name, required: found.required } };

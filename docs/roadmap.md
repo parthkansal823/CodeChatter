@@ -31,6 +31,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 31 Dec | The check of the whole code, fourth part: looking at a room's data no longer reaches files outside its project, and guests are counted for each network ([the list](security.md#the-check-of-the-whole-code)) |
 | 31 Dec | A message that an automation or someone's own agent posts in the chat notifies whoever it names |
 | 31 Dec | Your own favourite automations, first in the list; the instance admin's log as a CSV; the "New to rooms?" card, put away once for all your devices; and each app's page with its icon in its group's colour |
 | 29 Dec | The check of the whole code, third part: no message, and no number of files, can stop a server for everyone, someone who's removed while their page is connecting is out at once, an automation turned off while it starts stays off, and a slow sandbox no longer holds up other rooms' schedules ([the list](security.md#the-check-of-the-whole-code)) |

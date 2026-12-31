@@ -131,7 +131,7 @@ A room needs at least 1.5 GB of memory for this; one with less says so at once. 
 
 ### Databases
 
-**Databases** starts PostgreSQL, MySQL, MariaDB, MongoDB or Redis in one click. Your code finds the address in its environment, for example `DATABASE_URL`, and **Example code** has a small program that connects, for Node.js, Python and (for PostgreSQL and Redis) Go. The room's SQLite and DuckDB files are listed under them, and so are its CSV, Parquet and JSON files.
+**Databases** starts PostgreSQL, MySQL, MariaDB, MongoDB or Redis in one click. Your code finds the address in its environment, for example `DATABASE_URL`, and **Example code** has a small program that connects, for Node.js, Python and (for PostgreSQL and Redis) Go. The room's SQLite and DuckDB files are listed under them, and so are its CSV, Parquet and JSON files. One that's a link to somewhere outside the project opens only in the query console.
 
 **Open** shows a database:
 

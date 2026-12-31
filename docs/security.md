@@ -208,9 +208,11 @@ On 29 December 2026 all of the code was read again, with every scanner we have b
 | An automation turned off or removed while it was starting could turn itself on again, with the room's connections | Nobody had to mean it | Only what changed is written, and only if it's still there |
 | A sandbox that didn't answer held up the schedules of every other room | Anyone with an automation | Rooms don't wait for each other |
 | A stranger could keep waking a room's sandbox with addresses they made up | Anyone who knows the room's code | A waiting run's address carries a mark that the server checks first |
+| Files in a room's sandbox outside its project, such as what automations had been sent, could be read through the preview of a data file | Anyone who may look at a room, a public one included | Looking is kept to the project's files. The query console isn't, and it needs the right to use the terminal |
+| One connection could make any number of demo guests and interview guests, and look up any number of sign-in domains | Anyone whose provider gives them IPv6 | They're counted for the whole network, not for each of its addresses |
 | The AI's agent could make the code send something to a new address without asking first, if that address already stood in one of the file's comments | Whoever wrote the comment | It asks |
 
-*Tests:* `preview-doors` and `table-previews` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
+*Tests:* `preview-doors`, `table-previews` and `look-only` in `apps/runner/test`, `interview-access` in `apps/api/test`, `interviews` in `apps/collab/test`, and unit tests beside the code.
 
 ## Checked on every push
 

@@ -14,7 +14,11 @@ import { quoteValue, selectRows, tableName } from "./table-sql.js";
  * runs in the sandbox inside the jail as the room's user, from the room's folder, so
  * `select * from 'data/sales.csv'` reads the room's file; without a path it's an empty
  * database in memory. A file is opened only if it exists. Its scratch space is in /tmp,
- * not the room.
+ * not the room. Looking (tables, schema, a page of rows) needs no right to run code, and
+ * DuckDB takes a table it doesn't know for a file of that name, so a look is kept to the
+ * project's folder; the query console, for those with terminal rights, isn't. (A link swapped
+ * just as DuckDB opens it would get past, but only a program in the sandbox can do that, and
+ * whoever runs one reads all of it anyway.)
  *
  *   files     DuckDB files (by their header) and data files (by their extension), at most
  *             50 and 200, dependency and build folders skipped
@@ -103,13 +107,24 @@ import duckdb
 os.makedirs("/tmp/cc-duckdb", exist_ok=True)
 os.chdir("/workspace")
 config = {"autoinstall_known_extensions": False, "temp_directory": "/tmp/cc-duckdb"}
-path = request.get("path")
+path, look = request.get("path"), request.get("look")
+if path and look:
+    path = os.path.realpath(path)
+    if not path.startswith("/workspace/"):
+        done({"missing": request["path"] + " is a link to something outside the project, which can't be looked at here."})
 if path and not os.path.isfile(path):
-    done({"missing": path + " isn't in the sandbox."})
+    done({"missing": request["path"] + " isn't in the sandbox."})
 try:
     db = duckdb.connect(path or ":memory:", config=config)
+    if look:
+        # Links that lead out are refused too. The switch comes last: nothing can be set after it.
+        db.execute("set allowed_directories = ['/workspace/']")
+        db.execute("set enable_external_access = false")
 except Exception as error:
-    done({"missing": "Couldn't open " + (path or "DuckDB") + ": " + str(error)})
+    done({"missing": "Couldn't open " + (request.get("path") or "DuckDB") + ": " + str(error)})
+
+def said(error):
+    return "Only files in the project can be looked at here." if look and isinstance(error, duckdb.PermissionException) else str(error)
 
 if op == "tables":
     rows = db.execute("select table_name, table_type from information_schema.tables where table_schema = 'main' order by table_name").fetchall()
@@ -224,7 +239,7 @@ try:
         results.append(result)
     done({"results": results, "error": None})
 except Exception as error:
-    done({"results": results, "error": str(error)})
+    done({"results": results, "error": said(error)})
 `;
 
 /** The room's DuckDB files and data files, as the sandbox has them. */
@@ -233,24 +248,24 @@ export function duckdbFiles(sandbox: RoomSandbox): Promise<DuckdbListing> {
 }
 
 /** A DuckDB file's tables and views, or (without a path) the room's data files. */
-export function duckdbTables(sandbox: RoomSandbox, path: string | undefined): Promise<DatabaseTable[]> {
-  return askPython<DatabaseTable[]>(sandbox, SCRIPT, { op: "tables", path: path ?? null });
+export function duckdbTables(sandbox: RoomSandbox, path: string | undefined, look = false): Promise<DatabaseTable[]> {
+  return askPython<DatabaseTable[]>(sandbox, SCRIPT, { op: "tables", path: path ?? null, look });
 }
 
 /** The same with their columns, keys, indexes and rows, as for the servers (database-schema.ts). */
 export function duckdbSchema(sandbox: RoomSandbox, path: string | undefined): Promise<DatabaseSchema> {
-  return askPython<DatabaseSchema>(sandbox, SCRIPT, { op: "schema", path: path ?? null, maxTables: MAX_TABLES });
+  return askPython<DatabaseSchema>(sandbox, SCRIPT, { op: "schema", path: path ?? null, maxTables: MAX_TABLES, look: true });
 }
 
-export async function duckdbQuery(sandbox: RoomSandbox, path: string | undefined, query: string, maxRows = MAX_ROWS): Promise<QueryResult> {
+export async function duckdbQuery(sandbox: RoomSandbox, path: string | undefined, query: string, look = false): Promise<QueryResult> {
   const started = Date.now();
-  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path: path ?? null, query, maxRows, cells: CELL_CHARS });
+  const answer = await askPython<Omit<QueryResult, "ms">>(sandbox, SCRIPT, { op: "query", path: path ?? null, query, maxRows: MAX_ROWS, cells: CELL_CHARS, look });
   return { ...answer, ms: Date.now() - started };
 }
 
 /** A page of a table's rows, or a data file's (DuckDB reads it by its path), with the query to edit in the console. */
 export function duckdbPreview(sandbox: RoomSandbox, path: string | undefined, table: { name: string; schema?: string }, view: TableView = {}): Promise<QueryResult> {
-  return browse("duckdb", sourceOf(path, table), view, (query) => duckdbQuery(sandbox, path, query));
+  return browse("duckdb", sourceOf(path, table), view, (query) => duckdbQuery(sandbox, path, query, true));
 }
 
 const sourceOf = (path: string | undefined, table: { name: string; schema?: string }) => (path ? tableName("duckdb", table) : quoteValue("duckdb", table.name));

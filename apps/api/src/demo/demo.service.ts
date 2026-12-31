@@ -7,6 +7,7 @@ import type { Request, Response } from "express";
 import type { Redis } from "ioredis";
 import { randomBytes, randomInt } from "node:crypto";
 
+import { addressKey } from "../common/api-limits.js";
 import type { Env } from "../config/env.js";
 import { AUTH, DB, ENV, VALKEY } from "../infra/tokens.js";
 import { RoomsService } from "../rooms/rooms.service.js";
@@ -53,12 +54,12 @@ export class DemoService implements OnModuleInit, OnModuleDestroy {
     if (this.sweeper) clearInterval(this.sweeper);
   }
 
-  /** At most `max` new guests per IP per hour (a demo, not free accounts). */
+  /** At most `max` new guests per network per hour (a demo, not free accounts). */
   async allow(ip: string, max = 5, scope = "demo"): Promise<boolean> {
-    const key = `${scope}:ip:${ip}`;
-    const count = await this.redis.incr(key);
-    if (count === 1) await this.redis.expire(key, 3600);
-    return count <= max;
+    const key = `${scope}:ip:${addressKey(ip)}`;
+    // Both at once: a count that never ended would keep a network out for good.
+    const results = await this.redis.multi().incr(key).expire(key, 3600, "NX").exec();
+    return Number(results?.[0]?.[1] ?? Infinity) <= max;
   }
 
   /** A guest account and nothing else; returns the credentials to sign in with. */

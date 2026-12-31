@@ -31,7 +31,9 @@ async function startApi(env = {}) {
   return () => new Promise((resolve) => (child.once("exit", resolve), child.kill()));
 }
 /** Addresses kept for documentation, so that the count of guests is this run's own. */
-const network = () => `2001:db8:${randomBytes(2).toString("hex")}::${randomInt(1, 9999)}`;
+const network = () => `2001:db8:${randomInt(1, 0xffff).toString(16)}::${randomInt(1, 9999)}`;
+/** Another address of the same network: whoever has one IPv6 address has the 2^64 beside it too. */
+const beside = (address) => address.replace(/::.*/, `::${randomInt(10_000, 0xffff).toString(16)}:${randomInt(1, 0xffff).toString(16)}`);
 async function start(from) {
   const response = await fetch(`${API}/demo/start`, { method: "POST", headers: { origin: ORIGIN, "x-forwarded-for": from } });
   return { status: response.status, cookie: response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; "), body: await response.json() };
@@ -66,9 +68,9 @@ try {
   check("a guest can't connect an agent", (await api(guest.cookie, "POST", "/me/agents", { name: "Nod" })).status === 403);
 
   // How many from one network.
-  const more = await Promise.all(Array.from({ length: 5 }, () => start(from)));
+  const more = await Promise.all(Array.from({ length: 5 }, () => start(beside(from))));
   for (const { status, cookie } of more) if (status === 200) made.push((await api(cookie, "GET", "/me")).body.user.id);
-  check("five an hour from one network, even all at once", more.filter(({ status }) => status === 200).length === 3 && more.filter(({ status }) => status === 429).length === 2, more.map(({ status }) => status).join());
+  check("five an hour from one network, even all at once and each from an address of its own", more.filter(({ status }) => status === 200).length === 3 && more.filter(({ status }) => status === 429).length === 2, more.map(({ status }) => status).join());
 
   // The cleanup, which runs as an API starts.
   const [today, old, sitting, done] = made;
@@ -108,7 +110,7 @@ try {
     await db.delete(organization).where(inArray(organization.slug, made.map((id) => `u-${id}`)));
     await db.delete(user).where(inArray(user.id, made));
   }
-  await redis.del(`demo:ip:${from}`).catch(() => {});
+  await redis.del(`demo:ip:${from.replace(/::.*/, ":0")}`).catch(() => {});
   redis.disconnect();
   await close();
 }
