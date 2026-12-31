@@ -7,6 +7,7 @@
 import { AI_TEMPLATES } from "./ai-templates.js";
 import { ANDROID_TEMPLATES } from "./android-template.js";
 import { EXPO_TEMPLATES } from "./expo-template.js";
+import { FLUTTER_TEMPLATES } from "./flutter-template.js";
 import { lines, type TemplateFile } from "./template-lines.js";
 
 export type { TemplateFile };
@@ -42,7 +43,8 @@ export type TemplateId =
   | "laravel"
   | keyof typeof AI_TEMPLATES
   | keyof typeof ANDROID_TEMPLATES
-  | keyof typeof EXPO_TEMPLATES;
+  | keyof typeof EXPO_TEMPLATES
+  | keyof typeof FLUTTER_TEMPLATES;
 
 const RESEARCH_NOTEBOOK = JSON.stringify(
   {
@@ -64,6 +66,7 @@ export const TEMPLATE_FILES: Record<TemplateId, TemplateFile[]> = {
   ...AI_TEMPLATES,
   ...ANDROID_TEMPLATES,
   ...EXPO_TEMPLATES,
+  ...FLUTTER_TEMPLATES,
   blank: [
     {
       path: "README.md",

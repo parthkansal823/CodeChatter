@@ -5,7 +5,7 @@ A room is a project that several people work in at once: the same files, a compu
 ## Start a room
 
 1. Open the dashboard and choose **New room**.
-2. Start from a template, a GitHub repository, or an empty room. A framework template (React, Vue, Svelte, Next.js, FastAPI, Django, Spring Boot and more) comes ready to start, and so do [phone apps](#phone-apps) in Kotlin and React Native. Three start as [an AI project](#build-an-ai-app).
+2. Start from a template, a GitHub repository, or an empty room. A framework template (React, Vue, Svelte, Next.js, FastAPI, Django, Spring Boot and more) comes ready to start, and so do [phone apps](#phone-apps) in Kotlin, React Native and Flutter. Three start as [an AI project](#build-an-ai-app).
 3. The room opens. What you type is saved as you type; there's no Save to remember.
 
 ## Your company's organisation
@@ -128,6 +128,15 @@ The first build of a room downloads Google's SDK, and turns the app's libraries 
 A room needs at least 1.5 GB of memory for this; one with less says so at once. A room made from the template gets this server's larger size, if it has one. For any other room, its owner can pick **Large** under **Sandbox size** in the **Ports** tab. The sandbox restarts, and files are kept.
 
 **React Native apps:** the **React Native (Expo)** template is one app for Android, iPhone and the web. **Start** shows its web version in the preview, which updates as you type. For the app itself, type `npm run apk` in a terminal: it's built and listed as above, once the licence is accepted. The room needs 2 GB of memory (**Sandbox size**, in **Ports**). The first build can take twenty minutes, later ones two or three. In a project of your own, the same is `npx expo prebuild --platform android`, then `gradle assembleRelease` in its `android` folder. An iPhone app needs a Mac: download the files, and run `npx expo run:ios` there.
+
+**Flutter apps:** the **Flutter** template is one app in Dart for Android, iPhone and the web, with tests. A project of your own works the same way.
+
+- **Start** shows the app in the preview. It changes as you type, and keeps what was in it: a count stays counted. The first start in a room gets the whole Flutter SDK, 2.6 GB of it, which takes about six minutes, or less than one where the server keeps it ready. Later ones take half a minute.
+- **For a phone:** type `flutter build apk --target-platform android-arm64` in a terminal. The app is built and listed as above, once the licence is accepted. The first build took 15 minutes, most of it downloads, and one after a change 37 seconds.
+- **The rest of Flutter:** any of its commands work in a terminal, such as `flutter test`, `flutter analyze` and `flutter pub add`, and so does `dart`.
+- **Which version:** a recent one, or the one your project names in `.fvmrc` (`{"flutter": "3.41.2"}`) or in `pubspec.yaml`. `flutter upgrade` is replaced by that file, so everyone in the room has the same one.
+- **The room** needs 1.5 GB of memory, and 2 GB to build the app for phones (**Sandbox size**, in **Ports**). One with less says so. A room made from the template gets the larger size, if the server has one.
+- **For an iPhone** you need a Mac: download the files, and type `flutter run` there.
 
 ### Databases
 

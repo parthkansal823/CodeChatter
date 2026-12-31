@@ -52,10 +52,10 @@ export function sandboxOf(room: { settings: Record<string, unknown> }): RoomSand
   return { image: image === "base" || image === "full" ? image : "default", size: size === "large" ? "large" : "usual" };
 }
 
-/** What a new room's template needs of its sandbox, where a server offers it: LaTeX comes with the full image, and Android apps need memory to build. */
+/** What a new room's template needs of its sandbox, where a server offers it: LaTeX comes with the full image, Android apps need memory to build, and Flutter to run at all. */
 function sandboxFor(templateId: string, guest: boolean): Record<string, string> {
   if (templateId === "research") return { sandboxImage: "full" };
-  return templateId === "android" && !guest ? { sandboxSize: "large" } : {};
+  return (templateId === "android" || templateId === "flutter") && !guest ? { sandboxSize: "large" } : {};
 }
 
 @Injectable()

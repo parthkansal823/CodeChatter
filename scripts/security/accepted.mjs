@@ -71,6 +71,10 @@ export const CODE = [
   { rule: "dynamic-urllib-use-detected", path: "sandbox/image/codebase_search.py", line: "urlopen(request", why: "the AI gateway's address, from the sandbox's own settings" },
   { rule: "insecure-file-permissions", path: "sandbox/image/gradle", line: 'os.path.join(inside, "bin", "gradle"), 0o700', why: "Gradle's own program, for the room's user alone, who has to be able to run it" },
   { rule: "dangerous-os-exec-tainted-env-args", path: "sandbox/image/gradle", line: 'os.execve(os.path.join(inside, "bin", "gradle")', why: "a command in the person's own terminal, run as them with their own words: nothing it can do that they can't" },
+  { rule: "tarfile-extractall-traversal", path: "sandbox/image/flutter", line: "with tarfile.open(fileobj=download", why: "unpacked with Python's \"data\" filter, which refuses anything outside the folder, and used only once its SHA-256 is the one Google published" },
+  { rule: "dangerous-subprocess-use-tainted-env-args", path: "sandbox/image/flutter", line: "subprocess.run([GRADLE,", why: "the room's own gradle command, with fixed words, run as the person who typed it" },
+  { rule: "dangerous-subprocess-use-tainted-env-args", path: "sandbox/image/flutter", line: "subprocess.run(step,", why: "the room's own gradle and the SDK's own flutter, with fixed words, run as the person who typed the command" },
+  { rule: "dangerous-os-exec-tainted-env-args", path: "sandbox/image/flutter", line: 'os.execve(command, ["flutter"', why: "a command in the person's own terminal, run as them with their own words: nothing it can do that they can't" },
   { rule: "missing-user-entrypoint", path: "sandbox/image/Dockerfile", why: "the container's own program sets up each room's user; what people run never runs as root (ADR 0002)" },
 ];
 

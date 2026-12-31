@@ -48,7 +48,8 @@ const IGNORED_DIRS = new Set([
   "vendor",
 ]);
 
-const IGNORED_SUFFIXES = [".pyc", ".class", ".o", ".so", ".swp"];
+// The last is what Flutter notes about an app's plugins at every start, with this sandbox's own paths in it.
+const IGNORED_SUFFIXES = [".pyc", ".class", ".o", ".so", ".swp", ".flutter-plugins-dependencies"];
 
 /** Our own temp files for atomic writes. */
 export const TEMP_PREFIX = ".cc-tmp-";

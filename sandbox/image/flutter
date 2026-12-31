@@ -1,0 +1,365 @@
+#!/usr/bin/python3 -I
+"""flutter: the room's own. It gets the whole Flutter SDK the first time, and runs it with what a room needs.
+
+  flutter run -d web-server      what you'd type anywhere; any of Flutter's commands work
+
+- The SDK is Google's own release, all of it, once per room and version, in ~/.flutter-sdk. It comes through the room's package proxy and is
+  checked against the SHA-256 that's published with it, or it's copied from what the server keeps ready (pnpm sandbox:warm flutter). Which version: the project's .fvmrc or pubspec.yaml, when it names one, or a recent one.
+- A web app that's running reloads by itself when a file in the project changes, as someone types: Flutter does that when it's told to, and in a
+  room nobody is there to press r. The page keeps what was in it.
+- An Android app needs Gradle, its settings for the room and the Android SDK's licence. The room's gradle command (sandbox/image/gradle) sees to
+  all of that first, and says what's missing.
+"""
+import fcntl
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+sys.dont_write_bytecode = True
+GRADLE = os.environ.get("CC_GRADLE") or "/usr/local/bin/gradle"
+room = importlib.util.module_from_spec(importlib.util.spec_from_loader("room_gradle", importlib.machinery.SourceFileLoader("room_gradle", GRADLE)))
+room.__spec__.loader.exec_module(room)
+Trouble, say = room.Trouble, room.say
+
+PROXY = "http://127.0.0.1:3128"
+RELEASES = "https://storage.googleapis.com/flutter_infra_release/releases/"
+#: For a project that names no version, with its SHA-256 as Google publishes it.
+RECENT = "3.50.4"
+RECENT_IS = ("stable/linux/flutter_linux_3.50.4-stable.tar.xz", "42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468")
+VERSION = re.compile(r"\d{1,2}\.\d{1,3}\.\d{1,3}(?:-\d{1,3}\.\d{1,3}\.pre)?")
+HOME = os.path.join(os.path.expanduser("~"), ".flutter-sdk")
+KEPT = os.path.join(os.path.dirname(room.WARM), "flutter")  # What the server keeps ready, the same for every room, which can only read it.
+TRIES = 6
+NEEDS = room.ANDROID_NEEDS  # MB, a little under 1.5 GB. The web version took all of 1 GB and never answered; in 1.5 GB it did after 20 seconds. An app for phones takes 2 GB, which the room's gradle says.
+#: What a change to makes the app reload. Everything else a build makes or a tool writes doesn't count.
+WATCHED = (".dart", ".arb", ".json", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".ttf", ".otf", ".frag")
+ELSEWHERE = {"build", "android", "ios", "web", "linux", "macos", "windows", "test", "integration_test", "node_modules"}
+MOST_FILES = 20_000
+ROOMY = 3000  # MB. With this much, Gradle and Flutter's own compiler fit beside each other however much is downloaded.
+
+
+def project_of(folder):
+    """The project's folder: the nearest one up with a pubspec.yaml, or the folder itself."""
+    at = os.path.abspath(folder)
+    while not os.path.isfile(os.path.join(at, "pubspec.yaml")):
+        if os.path.dirname(at) == at:
+            return os.path.abspath(folder)
+        at = os.path.dirname(at)
+    return at
+
+
+def text_of(*path):
+    try:
+        with open(os.path.join(*path), encoding="utf-8", errors="replace") as opened:
+            return opened.read(262144)
+    except OSError:
+        return ""
+
+
+def wanted(project):
+    """The version a project names: in FVM's files, or as the one version its pubspec allows. A range is Flutter's own to check."""
+    for file, key in ((".fvmrc", "flutter"), (os.path.join(".fvm", "fvm_config.json"), "flutterSdkVersion")):
+        try:
+            named = json.loads(text_of(project, file)).get(key)
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(named, str) and VERSION.fullmatch(named):
+            return named
+    found = re.search(r"^environment:\s*\n(?:[ \t]+.*\n|[ \t]*\n)*?[ \t]+flutter:[ \t]*[\"']?([^\"'#\s]+)[\"']?[ \t]*(?:#.*)?$", text_of(project, "pubspec.yaml"), re.M)
+    return found[1] if found and VERSION.fullmatch(found[1]) else RECENT
+
+
+class Download:
+    """A file as it comes through the room's proxy, to read once from start to end. A download that breaks off carries on where it stopped."""
+
+    def __init__(self, link):
+        self.link, self.at, self.length, self.digest, self.answer = link, 0, None, hashlib.sha256(), None
+        self.tries, self.told = TRIES, 0
+        self.open = urllib.request.build_opener(urllib.request.ProxyHandler({"https": PROXY, "http": PROXY})).open
+
+    def connect(self):
+        asked = urllib.request.Request(self.link, headers={"range": f"bytes={self.at}-"} if self.at else {})
+        self.answer = self.open(asked, timeout=60)
+        if self.at and self.answer.status != 206:
+            raise Trouble("The download broke off, and couldn't be carried on. Try again.")
+        if self.length is None:
+            self.length = int(self.answer.headers.get("content-length") or 0)
+
+    def read(self, size=1 << 20):
+        while self.length is None or self.at < self.length or not self.length:
+            try:
+                if self.answer is None:
+                    self.connect()
+                chunk = self.answer.read(size)
+                if chunk:
+                    self.at += len(chunk)
+                    self.digest.update(chunk)
+                    self.tell()
+                    return chunk
+                if not self.length or self.at >= self.length:
+                    return b""
+                raise OSError("it ended early")
+            except urllib.error.HTTPError as error:
+                raise Trouble(f"Google's server answered {error.code} for {self.link}.") from error
+            except (OSError, urllib.error.URLError) as error:
+                self.answer = None
+                refused = re.search(r"Tunnel connection failed: 403 (.+?)[>')]*$", str(error))
+                if refused:
+                    raise Trouble(refused[1]) from error
+                self.tries -= 1
+                if self.tries <= 0:
+                    raise Trouble(f"The download broke off ({error}). Try again.") from error
+                time.sleep(min(8, 2 ** (TRIES - self.tries)) / 2)
+        return b""
+
+    def tell(self):
+        """How far it is, every tenth."""
+        tenth = self.at * 10 // self.length if self.length else 0
+        if tenth > self.told and self.length > 100 << 20:
+            self.told = tenth
+            say(f"  {tenth * 10}% of {self.length >> 20} MB")
+
+
+def release(version):
+    """Where a version's archive is, and its SHA-256."""
+    if version == RECENT:
+        return RECENT_IS
+    listing = Download(f"{RELEASES}releases_linux.json")
+    text = b"".join(iter(listing.read, b""))
+    for each in json.loads(text)["releases"]:
+        if each.get("version") == version and each.get("dart_sdk_arch", "x64") == "x64":
+            return each["archive"], each["sha256"]
+    raise Trouble(f"Google has published no Flutter {version} for Linux. The project names it in .fvmrc or pubspec.yaml.")
+
+
+def kept_ready(version, to):
+    """The SDK, when the server keeps it ready: copied, as Flutter writes in its own folder. Its SHA-256 was checked when the server fetched it."""
+    kept = os.path.join(KEPT, version)
+    if not os.path.isfile(f"{kept}.ok"):
+        return False
+    say(f"Copying Flutter {version}, all 2.6 GB of it: this server keeps it ready. This is once per room.")
+    if subprocess.run(["cp", "-a", kept, to], stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0:
+        return True
+    # The server may have been changing it for a newer one just then.
+    shutil.rmtree(to, ignore_errors=True)
+    return False
+
+
+def fetched(version, folder):
+    """The SDK as Google publishes it, unpacked into the folder and checked."""
+    archive, published = release(version)
+    say(f"Getting Flutter {version}, all of it: a gigabyte and a half, unpacked to 2.6 GB. This is once per room for each version.")
+    download = Download(RELEASES + archive)
+    try:
+        # Unpacked as it comes, so the room needs no space for the archive too. Nothing in it runs before the check below.
+        with tarfile.open(fileobj=download, mode="r|xz") as unpacking:
+            unpacking.extractall(folder, filter="data")
+    except tarfile.TarError as error:
+        raise Trouble(f"Flutter's archive couldn't be unpacked ({error}). Try again.") from error
+    while download.read():
+        pass
+    if download.digest.hexdigest() != published:
+        raise Trouble(f"What came isn't the Flutter {version} that Google published (its SHA-256 is {download.digest.hexdigest()}), so it wasn't used.")
+
+
+def sdk(version):
+    """The SDK's folder, fetched the first time."""
+    inside = os.path.join(HOME, version)
+    ready = os.path.join(HOME, f"{version}.ok")
+    os.makedirs(HOME, exist_ok=True)
+    # One at a time: a terminal and the dev server may ask together.
+    with open(os.path.join(HOME, ".room-lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.path.exists(ready) and os.path.isfile(os.path.join(inside, "bin", "flutter")):
+            return inside
+        for left in os.listdir(HOME):
+            if left.startswith("getting-"):
+                shutil.rmtree(os.path.join(HOME, left), ignore_errors=True)
+        with tempfile.TemporaryDirectory(dir=HOME, prefix="getting-") as folder:
+            if not kept_ready(version, os.path.join(folder, "flutter")):
+                fetched(version, folder)
+            shutil.rmtree(inside, ignore_errors=True)
+            os.rename(os.path.join(folder, "flutter"), inside)
+        open(ready, "w").close()
+    return inside
+
+
+def offer_dart(inside):
+    """Flutter's own Dart, for typing `dart format` and the like, unless the room has one."""
+    link = os.path.join(os.path.expanduser("~"), ".local", "bin", "dart")
+    if os.path.islink(link) and not os.path.exists(link):
+        os.unlink(link)
+    if not shutil.which("dart") and not os.path.lexists(link):
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        os.symlink(os.path.join(inside, "bin", "dart"), link)
+
+
+def check_size(arguments):
+    """Before anything is downloaded: in a smaller room, running or building an app never ended or was ended, and so was looking for mistakes in a small one."""
+    memory = room.room_size()[0]
+    if arguments[:1] and arguments[0] in ("run", "build", "test", "analyze", "drive") and not {"-h", "--help"} & set(arguments) and memory < NEEDS:
+        raise Trouble(f"This room has {memory} MB of memory, and running, testing or building a Flutter app takes at least 1.5 GB.\nIts owner can pick a larger size in the Ports tab, if this server has one. Whoever runs the server sets that (SANDBOX_LARGE_MEMORY_MB).")
+
+
+def for_android(arguments):
+    """Whether a command builds something for Android."""
+    words = [each for each in arguments if not each.startswith("-")]
+    return words[:1] == ["build"] and words[1:2] and words[1] in ("apk", "appbundle", "aar") and not {"-h", "--help"} & set(arguments)
+
+
+def decides(folder):
+    """What decides what Gradle gets and makes for an app before it builds anything, as one hash: its build files, and its packages."""
+    files = [os.path.join(os.path.dirname(folder), "pubspec.lock")]
+    for at, inside, names in os.walk(folder):
+        inside[:] = [name for name in inside if not name.startswith(".") and name not in ("build", "src")]
+        files += [os.path.join(at, name) for name in names if name.endswith((".gradle", ".gradle.kts", ".toml", ".properties")) and name != "local.properties"]
+    all_of_it = hashlib.sha256()
+    for file in sorted(files):
+        try:
+            with open(file, "rb") as opened:
+                all_of_it.update(f"{os.path.relpath(file, folder)}\0".encode() + hashlib.sha256(opened.read()).digest())
+        except OSError:
+            continue
+    return all_of_it.hexdigest()
+
+
+def get_ready(folder, command, arguments, settings):
+    """
+    What a first build downloads and makes of the build files, in a Gradle of its own that ends before the real one starts. Java keeps the memory that takes
+    (1.2 GB), and Flutter's compiler, which comes next, needs nearly 900 MB: together they're more than a room of 2 GB has.
+    """
+    notes = os.path.join(room.USER_HOME, "flutter")
+    if os.path.isfile(os.path.join(notes, decides(folder))) and os.path.isdir(os.path.join(settings["ANDROID_HOME"], "ndk")):
+        return
+    say("Getting what the app is built with: Android's tools and its libraries. The first time takes some minutes.")
+    around = {**settings, **os.environ}
+    kind = "Debug" if "--debug" in arguments else "Release"
+    for step in (
+        # Writes where Flutter is into the android folder, which its build files read.
+        [command, "--no-version-check", "build", "apk", "--config-only"],
+        [GRADLE, "--quiet", "--dry-run", f"assemble{kind}"],
+    ):
+        if subprocess.run(step, cwd=folder if step[0] == GRADLE else os.path.dirname(folder), env=around, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False).returncode != 0:
+            sys.exit(1)  # It has said why.
+    os.makedirs(notes, exist_ok=True)
+    with open(os.path.join(notes, decides(folder)), "w", encoding="ascii"):
+        pass
+
+
+def prepare_android(project, command, arguments, settings):
+    """Gradle, its settings, the memory it takes and the licence: the room's gradle knows them, and says what's missing."""
+    folder = next((each for each in (os.path.join(project, "android"), os.path.join(project, ".android")) if os.path.isdir(each)), None)
+    if not folder:
+        raise Trouble("This project has no android folder. `flutter create --platforms android .` makes one.")
+    if subprocess.run([GRADLE, "--version"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False).returncode != 0:
+        sys.exit(1)  # It has said why.
+    settings = {**settings, "ANDROID_HOME": os.environ.get("ANDROID_HOME") or os.path.join(os.path.expanduser("~"), ".android-sdk")}
+    if not {"aar", "--config-only"} & set(arguments) and room.room_size()[0] < ROOMY:
+        get_ready(folder, command, arguments, settings)
+    return settings
+
+
+def option(arguments, *names):
+    """What an option is set to, as `-d x`, `--device-id x` or `--device-id=x`; None without it."""
+    for at, each in enumerate(arguments):
+        for name in names:
+            if each == name:
+                return arguments[at + 1] if at + 1 < len(arguments) else ""
+            if name.startswith("--") and each.startswith(f"{name}="):
+                return each[len(name) + 1:]
+    return None
+
+
+def seen(project):
+    """Every file that's part of the app, and when it was last written."""
+    files = {}
+    for folder, inside, names in os.walk(project):
+        inside[:] = [name for name in inside if not name.startswith(".") and not (folder == project and name in ELSEWHERE)]
+        for name in names:
+            if name.endswith(WATCHED):
+                try:
+                    known = os.stat(os.path.join(folder, name))
+                except OSError:
+                    continue
+                files[os.path.join(folder, name)] = (known.st_mtime_ns, known.st_size)
+        if len(files) > MOST_FILES:
+            break
+    return files
+
+
+def reload_on_changes(project, pid_file, runs, every=0.4):
+    """Tells Flutter to reload whenever the app's files have changed, and are done changing, for as long as `runs` says it does."""
+    before = seen(project)
+    waiting = False
+    while runs():
+        time.sleep(every)
+        now = seen(project)
+        if now != before:
+            before, waiting = now, True
+            continue
+        if not waiting:
+            continue
+        try:
+            # Flutter writes this once it listens for the signal. Before that the signal would end it, and what changed is in its first build anyway.
+            with open(pid_file, encoding="ascii") as opened:
+                os.kill(int(opened.read()), signal.SIGUSR1)
+        except (OSError, ValueError):
+            pass
+        waiting = False
+
+
+def watch(project, arguments):
+    """For `flutter run` on the web: the options to add, with a helper started beside it that ends when it does."""
+    if arguments[:1] != ["run"] or option(arguments, "-d", "--device-id") != "web-server" or {"--release", "--profile", "--no-hot"} & set(arguments):
+        return []
+    pid_file = option(arguments, "--pid-file")
+    added = []
+    if not pid_file:
+        pid_file = os.path.join(tempfile.mkdtemp(prefix="flutter-run-"), "pid")
+        added = ["--pid-file", pid_file]
+    parent = os.getpid()
+    if os.fork() == 0:
+        try:
+            reload_on_changes(project, pid_file, lambda: os.getppid() == parent)
+        finally:
+            if added:
+                shutil.rmtree(os.path.dirname(pid_file), ignore_errors=True)
+            os._exit(0)
+    return added
+
+
+def main(arguments):
+    if arguments[:1] and arguments[0] in ("upgrade", "downgrade", "channel"):
+        raise Trouble(f'In a room, the project says which Flutter it uses. Put it in a file called .fvmrc: {{"flutter": "{RECENT}"}}')
+    check_size(arguments)
+    project = project_of(os.getcwd())
+    inside = sdk(wanted(project))
+    offer_dart(inside)
+    settings = {"FLUTTER_SUPPRESS_ANALYTICS": "true", "DART_SUPPRESS_ANALYTICS": "true"}
+    command = os.path.join(inside, "bin", "flutter")
+    if for_android(arguments):
+        room.keep_to(room.room_size()[1])
+        settings = prepare_android(project, command, arguments, settings)
+    os.execve(command, ["flutter", "--no-version-check", *arguments, *watch(project, arguments)], {**settings, **os.environ})
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except Trouble as trouble:
+        print(trouble, file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)

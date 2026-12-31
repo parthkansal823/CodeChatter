@@ -25,6 +25,7 @@ const service = (cwd, names) => names.map(([name, file]) => ({ name, cwd, file: 
 const SUITES = [
   ...service("apps/runner", [
     ["runner", "runner"],
+    ["many-files", "many-files"],
     // On a Docker without gVisor, only that a missing runtime starts nothing.
     ["runtime", "runtime"],
     ["disk-limit", "disk-limit"],
@@ -32,6 +33,7 @@ const SUITES = [
     // Without ANDROID_LICENCE it stops before the licence is accepted, and builds nothing: accepting it is for a person.
     ["android-runner", "android"],
     ["react-native", "react-native"],
+    ["flutter-runner", "flutter"],
     ["judge", "judge"],
     ["judge-isolated", "judge-isolated"],
     ["when-broke-runner", "when-broke"],
@@ -79,6 +81,7 @@ const SUITES = [
   ...service("apps/collab", [
     ["collab", "collab"],
     ["checkpoints", "checkpoints"],
+    ["odd-messages", "odd-messages"],
     ["line-story-rules", "line-story"],
     ["notes-access", "notes-access"],
     ["interview-rules", "interviews"],
@@ -92,6 +95,7 @@ const SUITES = [
   ]),
   ...service("apps/api", [
     ["api-binary-files", "blobs"],
+    ["api-automation-starts", "automation-starts"],
     ["unused-files", "unused-files"],
     ["account-data-rules", "account-data"],
     ["api-audit", "audit"],

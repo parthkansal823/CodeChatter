@@ -234,6 +234,13 @@ export const TEMPLATES: Array<{ id: TemplateId; name: string; description: strin
     tone: "blue",
   },
   {
+    id: "flutter",
+    name: "Flutter",
+    description: "One app in Dart for Android, iPhone and the web, with tests. Needs a larger sandbox.",
+    icon: Smartphone,
+    tone: "teal",
+  },
+  {
     id: "dsa",
     name: "DSA practice",
     description: "A problem, starter code in your language and tests.",

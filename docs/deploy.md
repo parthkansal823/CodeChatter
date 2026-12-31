@@ -23,7 +23,7 @@ Files: [`infra/compose.yaml`](../infra/compose.yaml), [`infra/docker/app.Dockerf
 - Login cookies and every socket rely on one shared origin. Splitting web and API across providers breaks that.
 
 Any VM works: Hetzner, DigitalOcean, AWS Lightsail/EC2, Azure, GCP.
-Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and suits a small team. Each room in use can take up to `SANDBOX_MEMORY_MB` (768 MB), so add memory for more rooms at once. If some rooms need more, as those that build Android apps do, set `SANDBOX_LARGE_MEMORY_MB` and their owners can pick it. Those rooms take disk too: Google's SDK, Gradle and the app's libraries come to 5 to 8 GB each. Any owner can, so leave memory for several. On the disk, a room's files and what it installs can take 10 GB ([Disk space](#disk-space)).
+Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images and suits a small team. Each room in use can take up to `SANDBOX_MEMORY_MB` (768 MB), so add memory for more rooms at once. If some rooms need more, as those that build Android apps do, set `SANDBOX_LARGE_MEMORY_MB` and their owners can pick it. Those rooms take disk too: Google's SDK, Gradle and the app's libraries come to 5 to 8 GB each, most of it in the home folder. On Kubernetes, where that folder has a volume of its own, a Flutter app built for Android needs `SANDBOX_STORAGE_GB` at 9 or more. Any owner can, so leave memory for several. On the disk, a room's files and what it installs can take 10 GB ([Disk space](#disk-space)).
 
 ## First deploy
 
@@ -55,6 +55,8 @@ Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images 
    pnpm --filter @codechatter/runner exec tsx --env-file=../../infra/.env.production scripts/warm.ts
    ```
    **The Android template** is skipped unless you say yes to a licence. Keeping its libraries ready takes one build here, with Google's Android SDK. Read [its licence](https://developer.android.com/studio/terms), and if you accept it, put `ANDROID_LICENCE=accepted` in front of the same command. A room's first Android build then takes two or three minutes instead of a quarter of an hour. The copy takes about 400 MB and has none of the SDK in it: each room's owner still accepts the licence for that room.
+
+   **The Flutter template** needs no licence. What's kept for it is the whole Flutter SDK, 2.6 GB, which each room then copies instead of downloading. Warm it again after an update of CodeChatter that brings a newer Flutter: the older one makes way.
 7. **Sign-in providers (optional).** Add these redirect URLs, then set the client id and secret in `.env.production` and run `dc up -d`:
    - Google Cloud Console → Credentials → your OAuth client: `https://<DOMAIN>/api/auth/callback/google`
    - GitHub → Settings → Developer settings → OAuth Apps: `https://<DOMAIN>/api/auth/callback/github`

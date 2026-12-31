@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ANDROID_MEMORY_MB, androidMemory, REACT_NATIVE_MEMORY_MB } from "./android.js";
+import { ANDROID_MEMORY_MB, LARGER_APP_MEMORY_MB, phoneAppMemory } from "./android.js";
 import { detectApps, portIn } from "./detect-app.js";
 import { RoomConfig } from "./room-config.js";
 
@@ -46,11 +46,28 @@ describe("detectApps", () => {
     expect(project(both).map((app) => [app.name, app.folder])).toEqual([["Spring Boot", ""], ["Android", "phone"]]);
   });
 
-  it("knows how much memory building an Android project takes", () => {
-    const needs = (files: Record<string, string>) => androidMemory({ paths: Object.keys(files), read: (path) => files[path] ?? "" });
+  it("shows a Flutter app's web version, and makes that first where there's none", () => {
+    const app = { "pubspec.yaml": "name: water\ndependencies:\n  flutter:\n    sdk: flutter\nflutter:\n  uses-material-design: true\n", "lib/main.dart": "" };
+    const phone = { "android/settings.gradle.kts": 'id("dev.flutter.flutter-plugin-loader")', "android/app/build.gradle.kts": 'id("com.android.application")' };
+    const dev = "flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0 --no-web-resources-cdn";
+    expect(one({ ...app, ...phone })).toMatchObject({ name: "Flutter", config: { install: "flutter create --platforms web .", dev, port: 8080 } });
+    expect(one({ ...app, ...phone, "web/index.html": "" })?.config).toEqual({ install: "flutter pub get", installed: ".dart_tool/package_config.json", dev, port: 8080 });
+    // Its Android side is a part of it, wherever the app is, and a package has nothing to start.
+    const inside = Object.fromEntries(Object.entries({ ...app, ...phone, "web/index.html": "" }).map(([path, text]) => [`phone/${path}`, text]));
+    expect(project(inside).map((each) => [each.name, each.folder])).toEqual([["Flutter", "phone"]]);
+    expect(project({ "pubspec.yaml": app["pubspec.yaml"], "lib/ring.dart": "" })).toEqual([]);
+  });
+
+  it("knows how much memory a phone app takes", () => {
+    const needs = (files: Record<string, string>) => phoneAppMemory({ paths: Object.keys(files), read: (path) => files[path] ?? "" });
     const android = { "android/build.gradle": "classpath('com.android.tools.build:gradle')" };
     expect(needs(android)).toBe(ANDROID_MEMORY_MB);
-    expect(needs({ ...android, "package.json": pkg({ dependencies: { "react-native": "0.88.2" } }) })).toBe(REACT_NATIVE_MEMORY_MB);
+    expect(needs({ ...android, "package.json": pkg({ dependencies: { "react-native": "0.88.2" } }) })).toBe(LARGER_APP_MEMORY_MB);
+    // Flutter takes as much to show an app at all, and more to build it for a phone. A Dart program has none of it.
+    const flutter = { "phone/pubspec.yaml": "dependencies:\n  flutter:\n    sdk: flutter\n" };
+    expect(needs(flutter)).toBe(ANDROID_MEMORY_MB);
+    expect(needs({ ...flutter, "phone/android/app/build.gradle.kts": 'plugins { id("com.android.application") }' })).toBe(LARGER_APP_MEMORY_MB);
+    expect(needs({ "pubspec.yaml": "name: x\nenvironment:\n  sdk: ^3.14.0\n" })).toBe(0);
     // Expo makes the android folder when it's asked for an app, and until then nothing here is Android's.
     expect(needs({ "package.json": pkg({ dependencies: { "react-native": "0.88.2" } }) })).toBe(0);
   });

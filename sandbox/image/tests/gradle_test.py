@@ -282,6 +282,34 @@ class Android(unittest.TestCase):
         self.write("app/build.gradle.kts", 'plugins { id("com.android.application") }\nandroid { externalNativeBuild { cmake { path = file("CMakeLists.txt") } } }')
         self.assertTrue(gradle.names(self.top, gradle.NATIVE))
 
+    def test_flutters_compiler_runs_beside_gradle_too(self):
+        self.write("app/build.gradle.kts", 'plugins { id("com.android.application") }')
+        self.write("settings.gradle.kts", 'plugins { id("dev.flutter.flutter-plugin-loader") version "1.0.0" }')
+        self.assertTrue(gradle.names(self.top, gradle.FLUTTER))
+        # Its first build ran out of memory in 1.5 GB. The rest of Flutter runs there.
+        with mock.patch.object(gradle, "room_size", lambda: (1536, 1)), self.assertRaisesRegex(gradle.Trouble, "building a Flutter app for phones takes at least 2 GB"):
+            gradle.main(["-p", self.top, "--version"])
+
+    def test_flutters_part_goes_first_and_only_there(self):
+        """The order is a Gradle script of our own. What it does to a real build is in apps/runner/test/flutter.e2e.mjs."""
+        home, asked = os.path.join(self.place.name, "home"), {}
+        script = os.path.join(home, "init.d", "codechatter.gradle")
+        self.write("app/build.gradle.kts", 'plugins { id("com.android.application") }')
+        for name, value in (("USER_HOME", home), ("room_size", lambda: (2048, 1)), ("javas", lambda: ["/java"]), ("java_version", lambda _: 21), ("get", lambda *_: "/release"), ("android_sdk", lambda _: self.sdk), ("builds_kept_ready", lambda: None), ("keep_to", lambda _: None)):
+            patched = mock.patch.object(gradle, name, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+        with mock.patch.object(gradle.os, "execve", lambda _path, _arguments, environment: asked.update(environment)):
+            for flutter in (True, True, False, False):
+                with self.subTest(flutter):
+                    self.write("settings.gradle.kts", 'plugins { id("dev.flutter.flutter-plugin-loader") version "1.0.0" }' if flutter else "")
+                    gradle.main(["-p", self.top, "assembleRelease"])
+                    self.assertEqual(os.path.exists(script), flutter)
+                    self.assertIn("-Xmx768m" if flutter else "-Xmx1024m", asked["GRADLE_OPTS"])
+                    if flutter:
+                        with open(script) as opened:
+                            self.assertIn("shouldRunAfter", opened.read())
+
     def test_no_more_compilers_than_the_room_has_processors(self):
         kept = []
         with mock.patch.object(gradle.os, "sched_getaffinity", lambda _: set(range(22)), create=True), mock.patch.object(gradle.os, "sched_setaffinity", lambda _, to: kept.append(to), create=True):

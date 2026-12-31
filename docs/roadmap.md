@@ -15,12 +15,11 @@ Both this page and pending.md are updated after every finished piece.
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
 **Happening now**
-- **Flutter apps in a room.** Kotlin and React Native apps are already built there and put on a phone.
 - **A check of the whole code** for mistakes and ways round the rules, by hand and with every tool the project has. Each one found is fixed, with a test that failed before.
 - **Small pieces from [pending.md](pending.md),** one after another.
 
 **Next, in this order**
-1. **Phone apps in a room:** after Flutter, an emulator beside the code on servers that can run one.
+1. **Phone apps in a room:** an emulator beside the code, on servers that can run one.
 2. The other improvements in [pending.md](pending.md), one at a time.
 3. At the very end, a video explaining every feature (step 12).
 
@@ -31,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 31 Dec | Flutter apps, with the whole SDK: a template and projects of your own, whose web version changes in the preview as you type and keeps what was in it, and which the room builds into an app for Android phones |
 | 31 Dec | The check of the whole code, fourth part: looking at a room's data no longer reaches files outside its project, and guests are counted for each network ([the list](security.md#the-check-of-the-whole-code)) |
 | 31 Dec | A message that an automation or someone's own agent posts in the chat notifies whoever it names |
 | 31 Dec | Your own favourite automations, first in the list; the instance admin's log as a CSV; the "New to rooms?" card, put away once for all your devices; and each app's page with its icon in its group's colour |
@@ -113,7 +113,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 |---|---|---|
 | 1 · Foundations and live editor | ✅ | |
 | 2 · Sandbox: run, terminal, preview | ✅ | |
-| 3 · A full IDE | 🟡 | Flutter apps, extensions from Open VSX, more for Kubernetes |
+| 3 · A full IDE | 🟡 | An Android emulator, extensions from Open VSX, more for Kubernetes |
 | 4 · AI copilot and agent | 🟡 | The agent's own typeface; a model for searching in an organisation's own AI account |
 | 5 · Workspace suite | 🟡 | Chat channels and threads; more in Docs, API studio and the canvas |
 | 6 · Collaboration tools | ✅ | |
@@ -171,7 +171,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ **Room network** and **Docker housekeeping**: isolation, package installs, cleanup
 - ✅ **One-click databases** (§14 D): Postgres, MySQL, MariaDB, MongoDB, Redis; SQLite and DuckDB files; rows to sort, filter, follow and edit, a query editor that knows the tables, queries from the AI, a diagram
 - 🟡 **Frameworks** (§14 C): `room.json`, the Dev server tab, over 30 templates, those of 20 web frameworks starting in one click, warmed caches
-- 🟡 **Phone apps:** Kotlin and React Native apps built in the room, once its owner has accepted Google's licence for the Android SDK, and put on a phone by scanning a code. Flutter is being added; an emulator ⬜
+- 🟡 **Phone apps:** Kotlin, React Native and Flutter apps built in the room, once its owner has accepted Google's licence for the Android SDK, and put on a phone by scanning a code. An emulator ⬜
 - 🟡 **Kubernetes** (§14 F): the playground, the panel, a Kubernetes-aware editor, the Helm chart, a Kubernetes runner driver and a free demo
 - ✅ **GitHub** (§14 E): sign in, import, source control, pull requests, webhooks, export
 - ✅ **A tidier room** (§1): the apps under one Apps list, pinned ones in the bar, and a shorter title bar

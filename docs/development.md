@@ -28,7 +28,7 @@ Two accounts come with it: `test1@codechatter.local`, who owns the rooms, and `t
 | `pnpm db:generate`, `pnpm db:migrate` | Make a migration from the schema, and apply it |
 | `pnpm sandbox:build` | The sandbox image |
 | `pnpm sandbox:build:full` | The one with every language (several GB) |
-| `pnpm sandbox:warm` | Stores the templates' packages, so new rooms start without downloading. The Android template's too, with `ANDROID_LICENCE=accepted` in front, once you've read and accepted [the SDK's licence](https://developer.android.com/studio/terms) |
+| `pnpm sandbox:warm` | Stores the templates' packages, so new rooms start without downloading. The Android template's too, with `ANDROID_LICENCE=accepted` in front, once you've read and accepted [the SDK's licence](https://developer.android.com/studio/terms), and the whole Flutter SDK for the Flutter one |
 | `pnpm ai:up`, `pnpm ai:pull <model>` | A free model on your own machine |
 | `pnpm map` | Remakes the code map |
 

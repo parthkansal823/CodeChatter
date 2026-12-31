@@ -3,7 +3,7 @@
  * The Dev server tab offers these for a room with no room.json yet; the person sees and can change the command before anything runs.
  * It's a head start, not a list of what works: any command does.
  */
-import { isAndroid } from "./android.js";
+import { isAndroid, isFlutterPubspec } from "./android.js";
 import type { DatabaseKind } from "./databases.js";
 import { DEVCONTAINER_PATHS, readDevcontainer, withDevcontainer } from "./devcontainer.js";
 import type { RoomConfig } from "./room-config.js";
@@ -128,6 +128,16 @@ function python(folder: Folder): Found | null {
 const mainInGo = (folder: Folder) => folder.names.some((name) => /^[^/]+(?<!_test)\.go$/.test(name) && /^package main\b/m.test(folder.read(name)));
 
 /** Everything told apart by one file. A tool is named for what the full image doesn't have either. */
+const isFlutter = (folder: Folder) => isFlutterPubspec(folder.read("pubspec.yaml"));
+
+/** A Flutter app, shown as its web version with the room's own flutter command. A package of widgets has nothing to start. */
+function flutter(folder: Folder): Found | null {
+  if (!folder.has("lib/main.dart")) return null;
+  // An app made for phones alone has no web folder, and Flutter doesn't show it in a browser until it does.
+  const install = folder.has("web/index.html") ? "flutter pub get" : "flutter create --platforms web .";
+  return { name: "Flutter", because: "pubspec.yaml", config: { install, installed: ".dart_tool/package_config.json", dev: "flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0 --no-web-resources-cdn", port: 8080 } };
+}
+
 const BY_FILE: Array<(folder: Folder) => Found | null> = [
   (f) => (f.has("artisan") ? { name: "Laravel", because: "artisan", config: { install: "composer install", installed: "vendor", dev: "php artisan serve --host=0.0.0.0 --port=8000", port: 8000 } } : null),
   (f) => {
@@ -179,7 +189,8 @@ const BY_FILE: Array<(folder: Folder) => Found | null> = [
     const main = ["main.ts", "mod.ts", "main.js", "server.ts"].find(f.has);
     return task || main ? { name: "Deno", because: file, config: { tools: ["deno"], dev: task ? `deno task ${task}` : `deno run --watch --allow-all ${main}` } } : null;
   },
-  (f) => (f.has("pubspec.yaml") && !/^\s*flutter:/m.test(f.read("pubspec.yaml")) ? { name: "Dart", because: "pubspec.yaml", config: { tools: ["dart-sdk"], install: "dart pub get", installed: ".dart_tool", dev: f.has("bin/server.dart") ? "dart run bin/server.dart" : "dart run" } } : null),
+  (f) => (isFlutter(f) ? flutter(f) : null),
+  (f) => (f.has("pubspec.yaml") && !isFlutter(f) ? { name: "Dart", because: "pubspec.yaml", config: { tools: ["dart-sdk"], install: "dart pub get", installed: ".dart_tool", dev: f.has("bin/server.dart") ? "dart run bin/server.dart" : "dart run" } } : null),
   (f) => (f.has("gleam.toml") ? { name: "Gleam", because: "gleam.toml", config: { tools: ["gleam", "erlang"], dev: "gleam run" } } : null),
   (f) => (f.has("build.zig") ? { name: "Zig", because: "build.zig", config: { tools: ["zig"], dev: "zig build run" } } : null),
   (f) => (f.has("build.sbt") ? { name: "Scala (sbt)", because: "build.sbt", config: { tools: ["sbt"], dev: "sbt run" } } : null),
@@ -239,6 +250,8 @@ export function detectApps(files: ProjectFiles, most = 6): DetectedApp[] {
     if (!app) continue;
     // An Android project's folders are its parts, built from its top, unless one has settings of its own.
     if (app.name === "Android" && inside && !folder.has("settings.gradle") && !folder.has("settings.gradle.kts")) continue;
+    // Nor is a Flutter app's Android side an app of its own: `flutter build apk` builds it.
+    if (app.name === "Android" && found.some((each) => each.name === "Flutter" && name === (each.folder ? `${each.folder}/android` : "android"))) continue;
     const databases = databasesOf(folder);
     found.push({ name: app.name, folder: name, because: at(app.because), config: { ...inFolder(app.config, name), ...(databases.length > 0 && { databases }) } });
   }

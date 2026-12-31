@@ -8,9 +8,8 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 🟡 means started, ⬜ not started.
 
-## In progress (2026-12-29)
+## In progress (2026-12-31)
 
-- **Flutter apps in a room** (item 1 below).
 - **A check of the whole code, by hand and with every tool we have,** for mistakes and ways round the rules. Each one found is fixed with a test that failed before.
 - **Small pieces from this page:** those marked 🟡, one after another.
 
@@ -18,8 +17,8 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Up next, in order
 
-1. **Phone apps in a room** (the owner's request, 2026-12-28). A room builds Kotlin and React Native apps for Android, from a template or a repository, once its owner has accepted the Android SDK's licence. What's left:
-   - 🟡 **Flutter:** the web version in the room's preview, changing as you type, and the app for Android as for the others. It's the whole SDK, fetched once per room, and its packages come from `pub.dev`;
+1. **Phone apps in a room** (the owner's request, 2026-12-28). A room builds Kotlin, React Native and Flutter apps for Android, from a template or a repository, once its owner has accepted the Android SDK's licence. What's left:
+   - ⬜ **Flutter, later:** the libraries its first Android build downloads kept ready on the server, and the same on the Kubernetes driver, where it hasn't been tried;
    - ⬜ **React Native, later:** its libraries kept ready on the server as the Android template's are (a first build is most of twenty minutes), and the app reloading on a phone while someone types, which needs a way from the phone into the room;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
 2. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.

@@ -11,6 +11,9 @@
  * An Android app's packages come with its first build, so for the android template that's built once here, and Gradle, the libraries and what the
  * build made of them are kept in the volume's gradle folder (warm-gradle.py), where rooms' gradle command finds them. It takes Google's Android SDK,
  * whose licence somebody has to accept: whoever runs this says so with ANDROID_LICENCE=accepted, and without that it's skipped. The SDK isn't kept.
+ *
+ * Flutter is one download of a gigabyte and a half, so for the flutter template that's what's kept: the whole SDK, unpacked, in the volume's flutter
+ * folder. Rooms' flutter command copies it from there (sandbox/image/flutter), and it needs no licence of Google's.
  */
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
@@ -109,12 +112,37 @@ async function warmBuild(id: string, build: string, files: { path: string; conte
   return code === 0;
 }
 
+/** The Flutter that rooms get when their project names none, fetched and checked by the rooms' own command. Whether it's kept now. */
+async function warmFlutter(id: string): Promise<boolean> {
+  const started = Date.now();
+  const script = [
+    "set -e",
+    `version=$(sed -n 's/^RECENT = "\\([0-9.]*\\)"$/\\1/p' /usr/local/bin/flutter); test -n "$version"; kept="/out/flutter/$version"`,
+    `if [ -f "$kept.ok" ] && [ -z "$CC_FORCE" ]; then echo "Flutter $version is kept already"; exit 0; fi`,
+    "node /opt/ccagent/egress.mjs >/tmp/proxy.log 2>&1 &",
+    "until (echo >/dev/tcp/127.0.0.1/3128) 2>/dev/null; do sleep 0.2; done",
+    "cd /tmp && flutter --version",
+    // Put in place whole. Rooms look for the note first, and get Flutter from Google while there's none.
+    'mkdir -p /out/flutter && rm -f "$kept.ok" && rm -rf "$kept" "$kept.part" && cp -a ~/.flutter-sdk/"$version" "$kept.part" && mv "$kept.part" "$kept" && touch "$kept.ok"',
+    // What was kept for an older one is 2.6 GB that new rooms don't ask for.
+    'for old in /out/flutter/*; do case "$old" in "$kept"|"$kept.ok") ;; *) rm -f "$old.ok"; rm -rf "$old";; esac; done',
+  ].join("\n");
+  console.log(`${id}: getting Flutter…`);
+  const { code } = await run(id, "10001", script, [`CC_FORCE=${force ? "1" : ""}`, `EGRESS_ALLOW=${EGRESS_HOSTS}`, `EGRESS_UNTIL=${Date.now() + 60 * 60_000}`]);
+  console.log(code === 0 ? `${id}: warm in ${Math.round((Date.now() - started) / 1000)}s` : `${id}: that failed (exit code ${code}); rooms get Flutter from Google as usual.`);
+  return code === 0;
+}
+
 let failed = 0;
 for (const id of Object.keys(TEMPLATE_FILES).filter((id) => !wanted.length || wanted.includes(id))) {
   const files = templateFiles(id);
   const build = GRADLE_BUILDS[id];
   if (build) {
     if ((await warmBuild(id, build, files)) === false) failed++;
+    continue;
+  }
+  if (id === "flutter") {
+    if (!(await warmFlutter(id))) failed++;
     continue;
   }
   const roomJson = files.find((file) => file.path === ROOM_CONFIG_PATH);

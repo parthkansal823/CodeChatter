@@ -113,6 +113,8 @@ export const PACKAGE_REGISTRIES = [
   { name: "Packagist", hosts: ["repo.packagist.org", "api.github.com", "codeload.github.com"] },
   { name: "NuGet", hosts: ["api.nuget.org"] },
   { name: "Hex", hosts: ["repo.hex.pm", "builds.hex.pm"] },
+  // Dart's packages and Flutter's. Flutter itself comes from Google's Cloud Storage, as Go's larger modules do.
+  { name: "pub.dev", hosts: ["pub.dev"] },
   { name: "CRAN", hosts: ["cloud.r-project.org"] },
   // Languages and tools the image doesn't have (room.json's "tools", and Run), through pixi.
   { name: "conda-forge", hosts: ["conda.anaconda.org"] },

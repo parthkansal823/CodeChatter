@@ -1,7 +1,7 @@
-/** The Android SDK in a room with an Android project: its licence, which the room's owner reads and accepts here before Google's SDK is downloaded, the parts builds have got since, and whether the room is large enough to build in. */
+/** The Android SDK in a room with an Android project: its licence, which the room's owner reads and accepts here before Google's SDK is downloaded, the parts builds have got since, and whether the room is large enough for it, or for a Flutter one. */
 "use client";
 
-import { androidMemory, type AndroidLicence, type AndroidStatus, type SandboxStatus } from "@codechatter/contracts";
+import { ANDROID_MEMORY_MB, type AndroidLicence, type AndroidStatus, hasAndroid, hasFlutter, phoneAppMemory, type SandboxStatus } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, FileText, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -19,8 +19,9 @@ import { cn } from "@/lib/utils";
 /** The licence's part and the apps that were built. `untilAccepted` is for where the licence is only in the way once it's accepted. */
 export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolean; untilAccepted?: boolean }) {
   const { room, doc, can } = useRoom();
-  const needs = useProjectFiles(doc, androidMemory);
-  const android = needs > 0;
+  const needs = useProjectFiles(doc, phoneAppMemory);
+  const android = useProjectFiles(doc, hasAndroid);
+  const flutter = useProjectFiles(doc, hasFlutter);
   const [reading, setReading] = useState(false);
   const status = useQuery({
     queryKey: ["android", room.id],
@@ -29,13 +30,28 @@ export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolea
     enabled: visible && android,
   });
   // The Ports panel's query, shared.
-  const sandbox = useQuery({ queryKey: ["sandbox", room.id], queryFn: () => api<SandboxStatus>(`/api/rooms/${room.id}/sandbox`), enabled: visible && android });
-  if (!android || !status.data) return null;
-  const { accepted, parts, apps } = status.data;
-  const built = <AndroidApps apps={apps} />;
+  const sandbox = useQuery({ queryKey: ["sandbox", room.id], queryFn: () => api<SandboxStatus>(`/api/rooms/${room.id}/sandbox`), enabled: visible && needs > 0 });
   const size = sandbox.data?.size;
   const memory = size ? (size.choice === "large" && size.large ? size.large : size.usual).memoryMb : null;
   const small = memory !== null && memory < needs;
+  // Flutter shows an app's web version in less than it takes to build one for a phone.
+  const runs = !flutter || (memory ?? 0) >= ANDROID_MEMORY_MB;
+  const least = runs ? needs : ANDROID_MEMORY_MB;
+  const tooSmall = small && (
+    <Banner kind="warning" title={runs ? `This room is too small to build ${flutter ? "a phone" : "an Android"} app` : "This room is too small for a Flutter app"} className="mt-2">
+      It has {memory} MB of memory, and {runs ? "a build" : "running one"} needs {Math.ceil(least / 500) / 2} GB.{flutter && runs && " The app's web version runs in this one."}{" "}
+      {!size?.large || size.large.memoryMb < least
+        ? "Whoever runs this server sets how much rooms get."
+        : can("room.manage")
+          ? "Pick Large under Sandbox size, in the Ports tab."
+          : "The room's owner can pick a larger size in the Ports tab."}
+    </Banner>
+  );
+  // A Flutter project has an Android side once Flutter has made its folder.
+  if (!android) return tooSmall || null;
+  if (!status.data) return null;
+  const { accepted, parts, apps } = status.data;
+  const built = <AndroidApps apps={apps} />;
   if (accepted && untilAccepted && !small) return built;
   const owner = can("sandbox.network");
   return (
@@ -67,16 +83,7 @@ export function AndroidSdk({ visible, untilAccepted = false }: { visible: boolea
             </Button>
           )}
         </div>
-        {small && (
-          <Banner kind="warning" title="This room is too small to build an Android app" className="mt-2">
-            It has {memory} MB of memory, and a build needs {Math.ceil(needs / 500) / 2} GB.{" "}
-            {!size?.large || size.large.memoryMb < needs
-              ? "Whoever runs this server sets how much rooms get."
-              : can("room.manage")
-                ? "Pick Large under Sandbox size, in the Ports tab."
-                : "The room's owner can pick a larger size in the Ports tab."}
-          </Banner>
-        )}
+        {tooSmall}
         {reading && <LicenceDialog accepted={accepted === true} onClose={() => setReading(false)} />}
       </section>
     </>

@@ -33,6 +33,19 @@ WARM = "/usr/local/share/cc-warm/gradle"  # What the server keeps ready, the sam
 WARM_SINCE = (7, 0)  # The first Gradle that can use it. Libraries kept elsewhere came in 6.2, and were a trial until 7.
 RELEASE = re.compile(r"https://(?:services|downloads)\.gradle\.org/distributions/(gradle-(\d+(?:\.\d+){1,2}(?:-(?:rc|milestone)-\d+)?)-(?:bin|all)\.zip)")
 OURS = "# Written by the room's gradle command, and again each time it runs. Take this line out to keep changes of your own."
+# What Gradle is told in a Flutter project. Flutter compiles the app beside Java, with 700 MB of its own, and Gradle would only get to that once Java
+# had grown by a gigabyte over the Android part: a 2 GB room ran out right there. Asked first, there's room for both. shouldRunAfter is only a wish:
+# what Flutter's part itself needs still comes before it.
+FLUTTER_INIT = """// Written by the room's gradle command: Flutter compiles the app first, while Java is still small.
+def flutters = null
+allprojects {
+    tasks.configureEach { task ->
+        if (!task.name.startsWith("compileFlutterBuild")) task.shouldRunAfter {
+            flutters = flutters ?: rootProject.allprojects.collectMany { each -> each.tasks.names.findAll { it.startsWith("compileFlutterBuild") }.collect { each.absoluteProjectPath(it) } }
+        }
+    }
+}
+"""
 # The first Gradle that runs on each Java.
 RUNS_ON = {11: (5, 0), 17: (7, 3), 21: (8, 5), 25: (9, 1)}
 ANDROID_NEEDS = 1400  # MB. Turning its libraries into a phone's format ran out of memory in a 768 MB room, a quarter of an hour in; 1.5 GB did it.
@@ -46,13 +59,15 @@ INSIDE = [
     "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
 ]
 USER_HOME = os.environ.get("GRADLE_USER_HOME") or os.path.join(os.path.expanduser("~"), ".gradle")
-# MB. React Native's bundler and the C++ compiler run beside Gradle. 2 GB did it, in twelve minutes.
-REACT_NATIVE_NEEDS = 1900
+# MB, for React Native, whose bundler and C++ compiler run beside Gradle, and for Flutter, whose compiler does. Flutter's first build ran out of
+# memory in 1.5 GB, nine minutes in, with Gradle in more than 1 GB of it. 2 GB did both.
+LARGER_NEEDS = 1900
 ANDROID = re.compile(r"\bcom\.android\.(?:application|library|test|dynamic-feature|kotlin\.multiplatform\.library|tools\.build:gradle)\b")
 # Where React Native's Gradle plugin says which Java it's built with, from the folder that has node_modules.
 REACT_NATIVE = os.path.join("node_modules", "@react-native", "gradle-plugin", "settings-plugin", "build.gradle.kts")
-# How a project says that some of it is C or C++, which Android's tools compile with CMake or ndk-build.
+# How a project says that something large runs beside Gradle: C or C++, which Android's tools compile with CMake or ndk-build, or Flutter's own compiler.
 NATIVE = re.compile(r"\bexternalNativeBuild\b")
+FLUTTER = re.compile(r"\bdev\.flutter\.flutter-(?:plugin-loader|gradle-plugin)\b")
 BUILD_FILES = ("settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", os.path.join("gradle", "libs.versions.toml"))
 
 
@@ -297,7 +312,7 @@ def java_options(memory, java=21, company=False):
     One Java for all of it: half the room for the build's own data, and the rest for its classes, its tests' Java and the room. A room with the
     usual 768 MB needs more care: only Java's quick compiler (the thorough one takes 100 MB or so, and pays off in builds longer than a room's),
     and memory given back when it's free. Without the first, a Kotlin project's first build there was ended for taking too much.
-    With company, which is React Native's bundler and the C++ compiler, it leaves more to them: a 2 GB room ran out without.
+    With company, which is React Native's bundler, the C++ compiler or Flutter's, it leaves more to them: a 2 GB room ran out without.
     """
     small = memory < 1536
     heap = max(256, min(4096, memory * 3 // 8 if company else memory * 2 // 5 if small else memory // 2))
@@ -356,6 +371,24 @@ def settings(memory, cpus, javas, java=21, caching=False, company=False):
     if javas:
         lines.append(f"org.gradle.java.installations.paths={','.join(javas)}")
     return "\n".join(lines) + "\n"
+
+
+def write_init(text):
+    """What Gradle runs before each build, or nothing: other projects in the room have no use for it."""
+    file = os.path.join(USER_HOME, "init.d", "codechatter.gradle")
+    try:
+        with open(file, encoding="utf-8") as opened:
+            there = opened.read()
+    except FileNotFoundError:
+        there = ""
+    if there == text:
+        return
+    if not text:
+        return os.unlink(file)
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=USER_HOME, delete=False, encoding="utf-8") as opened:
+        opened.write(text)
+    os.replace(opened.name, file)
 
 
 def write_settings(text):
@@ -447,16 +480,16 @@ def main(arguments):
     link, file, version, checksum = wanted(wrapper_of(folder))
     memory, cpus = room_size()
     top = top_of(folder)
-    android, asked = {}, None
+    android, asked, flutter = {}, None, False
     if is_android(top):
-        asked = react_native_java(top)
-        if memory < (REACT_NATIVE_NEEDS if asked else ANDROID_NEEDS):
-            raise Trouble(f"This room has {memory} MB of memory, and building {'a React Native app takes at least 2 GB' if asked else 'an Android app takes at least 1.5 GB'}.\nIts owner can pick a larger size in the Ports tab, if this server has one. Whoever runs the server sets that (SANDBOX_LARGE_MEMORY_MB).")
+        asked, flutter = react_native_java(top), names(top, FLUTTER)
+        if memory < (LARGER_NEEDS if asked or flutter else ANDROID_NEEDS):
+            raise Trouble(f"This room has {memory} MB of memory, and building {'a React Native app takes at least 2 GB' if asked else 'a Flutter app for phones takes at least 2 GB' if flutter else 'an Android app takes at least 1.5 GB'}.\nIts owner can pick a larger size in the Ports tab, if this server has one. Whoever runs the server sets that (SANDBOX_LARGE_MEMORY_MB).")
         android = {"ANDROID_HOME": android_sdk(top)}
     folders = javas()
     if asked:
         folders = with_java(asked, folders)
-    company = bool(asked) or (bool(android) and names(top, NATIVE))
+    company = bool(asked) or flutter or (bool(android) and names(top, NATIVE))
     if company:
         keep_to(cpus)
     java = java_for(version, folders)
@@ -464,6 +497,7 @@ def main(arguments):
     # Turning an app's libraries into a phone's format is most of its first build, and the build cache is where that's kept ready.
     caching = bool(android) and not names_caching(top)
     write_settings(settings(memory, cpus, folders, java_version(java), caching, company))
+    write_init(FLUTTER_INIT if flutter else "")
     ready = {}
     if tuple(int(part) for part in re.match(r"(\d+)\.(\d+)", version).groups()) >= WARM_SINCE:
         if os.path.isdir(os.path.join(WARM, "modules", "modules-2")):

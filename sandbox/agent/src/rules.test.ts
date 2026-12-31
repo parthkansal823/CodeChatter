@@ -17,7 +17,7 @@ describe("isIgnored", () => {
   });
 
   it("skips dependencies, caches, build output and our temp files", () => {
-    for (const path of ["node_modules/x/index.js", "app/__pycache__/m.cpython-313.pyc", ".venv/bin/python", ".git/HEAD", "target/classes/A.class", "vendor/laravel/framework/composer.json", "src/.cc-tmp-12-3", "lib/a.o", "android/app/.cxx/Release/x/build.ninja", "android/.kotlin/sessions/a.salive", ".expo/README.md"]) {
+    for (const path of ["node_modules/x/index.js", "app/__pycache__/m.cpython-313.pyc", ".venv/bin/python", ".git/HEAD", "target/classes/A.class", "vendor/laravel/framework/composer.json", "src/.cc-tmp-12-3", "lib/a.o", "phone/.flutter-plugins-dependencies", "android/app/.cxx/Release/x/build.ninja", "android/.kotlin/sessions/a.salive", ".expo/README.md"]) {
       expect(isIgnored(path), path).toBe(true);
     }
   });

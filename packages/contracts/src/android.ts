@@ -1,4 +1,4 @@
-/** Android projects in a room: how they're told apart, the SDK's licence, which a person accepts before Google's SDK is downloaded, and the apps builds have made (sandbox/image/android.py). */
+/** Android and Flutter projects in a room: how they're told apart, the SDK's licence, which a person accepts before Google's SDK is downloaded, and the apps builds have made (sandbox/image/android.py). */
 import { z } from "zod";
 
 /** Android's Gradle plugin, by any of its names: the ones sandbox/image/gradle looks for. */
@@ -18,16 +18,24 @@ export function isAndroid(files: Files): boolean {
   return hasAndroid({ read: files.read, paths: files.paths.filter((path) => /^(?:gradle\/libs\.versions\.toml|[^/]+)$/.test(path) || (/^[^/]+\/[^/]+$/.test(path) && !others.has(path.split("/")[0]!))) });
 }
 
-/** The least memory a room needs to build an Android app, in MB, a little under 1.5 GB (the room's gradle says the same: sandbox/image/gradle). */
-export const ANDROID_MEMORY_MB = 1400;
-/** And for a React Native one, a little under 2 GB: its bundler and the C++ compiler run beside Gradle. */
-export const REACT_NATIVE_MEMORY_MB = 1900;
+/** Whether a pubspec.yaml is a Flutter project's, from the package it asks the SDK for. */
+export const isFlutterPubspec = (text: string): boolean => /^\s+sdk:\s*["']?flutter\b/m.test(text);
 
-/** What building the room's Android project takes, in MB; 0 when there's none. */
-export function androidMemory(files: Files): number {
-  if (!hasAndroid(files)) return 0;
+/** Whether some of the files are a Flutter project's, wherever it is in the room. */
+export function hasFlutter(files: Files): boolean {
+  return files.paths.some((path) => /(?:^|\/)pubspec\.yaml$/.test(path) && isFlutterPubspec(files.read(path)));
+}
+
+/** The least memory a room needs to build an Android app, in MB, a little under 1.5 GB (the room's gradle says the same: sandbox/image/gradle). A Flutter project takes that to run at all (sandbox/image/flutter). */
+export const ANDROID_MEMORY_MB = 1400;
+/** And for a React Native or a Flutter one, a little under 2 GB: their own compilers run beside Gradle. */
+export const LARGER_APP_MEMORY_MB = 1900;
+
+/** What building the room's phone app takes, in MB, or running it for a Flutter one that has no Android side yet; 0 when there's none. */
+export function phoneAppMemory(files: Files): number {
+  if (!hasAndroid(files)) return hasFlutter(files) ? ANDROID_MEMORY_MB : 0;
   const reactNative = files.paths.some((path) => /(?:^|\/)package\.json$/.test(path) && /"react-native"\s*:/.test(files.read(path)));
-  return reactNative ? REACT_NATIVE_MEMORY_MB : ANDROID_MEMORY_MB;
+  return reactNative || hasFlutter(files) ? LARGER_APP_MEMORY_MB : ANDROID_MEMORY_MB;
 }
 
 /** An app that a build made. `path` is from the top of the project; its id and version are what the build says, when it says so. */
