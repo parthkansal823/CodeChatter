@@ -536,6 +536,6 @@ On Kubernetes, set `runner.sandbox.runtimeClass` in the Helm chart to your clust
 
 ## Not in production yet
 
-- **Dev-server previews.** Compose doesn't route `PREVIEW_ORIGIN` yet, so previews are off on one server. The Helm chart has `previewOrigin`.
+- **Dev-server previews.** Compose doesn't route `PREVIEW_ORIGIN` yet, so previews are off on one server. The Helm chart has `previewOrigin`. If you put a password or a sign-in proxy in front of CodeChatter, leave the preview addresses out of it, or have it remove the `Authorization` header there: that header goes on to the server in the room.
 - **Several collab instances behind the load balancer.** The Valkey extension already supports this; one instance is plenty to start.
 - **Prebuilt images from CI** (GitHub Actions to GHCR), so the server pulls images instead of building them.

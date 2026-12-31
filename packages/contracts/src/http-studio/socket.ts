@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 
+import type { OAuthToken } from "./oauth.js";
 import { emptyBody, resolveRequest, substituteVariables, type RequestSpec, type VariableLookup } from "./request.js";
 import { HttpHeaderInput, HTTP_STUDIO_LIMITS, LIVE_LIMITS, type HttpSendErrorCode, type HttpSendTarget } from "./send.js";
 
@@ -31,7 +32,7 @@ export type SocketClientMessage = z.infer<typeof SocketClientMessage>;
 /** Who ended it: the server at the other end, a limit of ours, the person's rights changing, or the person. */
 export type SocketEndedBy = "server" | "size" | "time" | "access" | "you";
 export type SocketServerMessage =
-  | { type: "open"; target: HttpSendTarget; protocol: string; headers: Array<[string, string]>; ms: number; notice?: string }
+  | { type: "open"; target: HttpSendTarget; protocol: string; headers: Array<[string, string]>; ms: number }
   /** Text as it came, or base64 for a binary message. */
   | { type: "message"; data: string; binary: boolean; size: number }
   | { type: "closed"; by: SocketEndedBy; code: number; reason: string }
@@ -48,8 +49,8 @@ export type SocketSpec = Pick<RequestSpec, "url" | "headers" | "auth"> & { subpr
 export type ResolvedSocket = { input: SocketConnectInput; missing: string[]; problems: string[] };
 
 /** A saved WebSocket request with its variables filled in, as an ordinary one is (resolveRequest): the Auth tab's header or parameter goes with it too. */
-export function resolveSocket(spec: SocketSpec, lookup: VariableLookup): ResolvedSocket {
-  const { input, missing, problems } = resolveRequest({ method: "GET", url: spec.url, headers: spec.headers, auth: spec.auth, body: emptyBody() }, lookup);
+export function resolveSocket(spec: SocketSpec, lookup: VariableLookup, oauth?: Pick<OAuthToken, "access" | "type"> | null): ResolvedSocket {
+  const { input, missing, problems } = resolveRequest({ method: "GET", url: spec.url, headers: spec.headers, auth: spec.auth, body: emptyBody() }, lookup, oauth);
   const asked = substituteVariables(spec.subprotocols, lookup);
   const isProtocols = (name: string) => name.toLowerCase() === "sec-websocket-protocol";
   const protocols = [asked.text, ...input.headers.filter((header) => isProtocols(header.name)).map((header) => header.value)].flatMap((text) => text.split(/[\s,]+/)).filter(Boolean);

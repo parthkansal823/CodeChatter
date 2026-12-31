@@ -231,3 +231,23 @@ paths:
   assert.equal(plan.requests[0]!.params[0]!.value, "shoes", "a search word is not a secret");
   assert.throws(() => parseOpenApi("openapi: 3.0.3\nbomb: &a [1]\nmore: [*a, *a]\n"), /aliases/);
 });
+
+test("OAuth 2.0 comes with its addresses and the scopes an operation asks for", () => {
+  const flows = { implicit: { authorizationUrl: "https://id.test/a", scopes: {} }, authorizationCode: { authorizationUrl: "https://id.test/authorize", tokenUrl: "/oauth/token", scopes: { "pets:read": "" } } };
+  const auths = (schemes: unknown) => {
+    const plan = parse(openApi({ servers: [{ url: "https://example.test" }], components: { securitySchemes: { Id: schemes } }, paths: { "/pets": { get: { security: [{ Id: ["pets:read", "pets:write"] }] } } } }));
+    return { auth: plan.requests[0]!.auth, secret: plan.variables.find((variable) => variable.key === "clientSecret")?.secret, warnings: plan.warnings };
+  };
+  const person = auths({ type: "oauth2", flows });
+  assert.equal(person.secret, true);
+  assert.deepEqual([person.auth.type, person.auth.grant, person.auth.authUrl, person.auth.tokenUrl, person.auth.scope, person.auth.clientId, person.auth.clientSecret],
+    ["oauth2", "authorizationCode", "https://id.test/authorize", "{{baseUrl}}/oauth/token", "pets:read pets:write", "{{clientId}}", "{{clientSecret}}"]);
+  assert.equal(auths({ type: "oauth2", flows: { ...flows, clientCredentials: { tokenUrl: "https://id.test/token" } } }).auth.grant, "clientCredentials");
+  const implicit = auths({ type: "oauth2", flows: { implicit: flows.implicit } });
+  assert.equal(implicit.auth.type, "none");
+  assert.ok(implicit.warnings.some((warning) => /Unsupported security/.test(warning)));
+
+  const swagger = parse({ swagger: "2.0", info: { title: "Old", version: "1" }, host: "example.test", schemes: ["https"], securityDefinitions: { Id: { type: "oauth2", flow: "application", tokenUrl: "https://id.test/token", scopes: {} } },
+    paths: { "/pets": { get: { security: [{ Id: [] }] } } } });
+  assert.deepEqual([swagger.requests[0]!.auth.grant, swagger.requests[0]!.auth.tokenUrl], ["clientCredentials", "https://id.test/token"]);
+});

@@ -72,7 +72,7 @@ function Studio() {
       if (request?.protocol !== "ws") return void send(selectedId);
       const session = socketFor(selectedId);
       if (session.snapshot().phase === "open") session.send(session.draft.snapshot().text);
-      else session.connect();
+      else void session.connect();
     };
   });
   useEffect(() => {

@@ -10,7 +10,7 @@ import WebSocket from "ws";
 import { describe, notListening, SANDBOX_UNAVAILABLE, TransportError } from "./transport.js";
 
 export type SocketLimits = { ms: number; messageBytes: number; socketBytes: number; socketMessages: number; openingMs: number };
-export type SocketTarget = { url: URL; options: Pick<ClientRequestArgs, "headers" | "lookup">; notice?: string } & ({ target: "internet"; port?: undefined } | { target: "sandbox"; port: number });
+export type SocketTarget = { url: URL; options: Pick<ClientRequestArgs, "headers" | "lookup"> } & ({ target: "internet"; port?: undefined } | { target: "sandbox"; port: number });
 export type SocketDeps = {
   limits: SocketLimits;
   /** A place for one more, as how to give it back. Throws a TransportError when they may not. */
@@ -111,7 +111,7 @@ export function relaySocket(client: WebSocket, deps: SocketDeps): { end: (by: So
     if (over) return place();
     release = place;
     const way = await deps.prepare(input);
-    const { url, options, target, port, notice } = way;
+    const { url, options, target, port } = way;
     if (over) return;
     // No compression: a small message that grows into a big one isn't worth guarding against.
     const how = { ...options, followRedirects: false, perMessageDeflate: false, maxPayload: limits.messageBytes, handshakeTimeout: limits.openingMs, closeTimeout: CLOSE_MS };
@@ -130,7 +130,7 @@ export function relaySocket(client: WebSocket, deps: SocketDeps): { end: (by: So
       open = true;
       clearTimeout(timer);
       timer = setTimeout(() => end("time"), limits.ms);
-      tell({ type: "open", target, protocol: socket.protocol, headers, ms: Math.round(performance.now() - started), ...(notice && { notice }) });
+      tell({ type: "open", target, protocol: socket.protocol, headers, ms: Math.round(performance.now() - started) });
     });
     socket.on("message", (data, binary) => {
       if (over) return;

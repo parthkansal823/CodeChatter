@@ -76,6 +76,8 @@ function authOf(value: unknown): RequestAuth {
   if (type === "bearer") return { ...auth, type: "bearer", token: fields.token ?? "" };
   if (type === "basic") return { ...auth, type: "basic", username: fields.username ?? "", password: fields.password ?? "" };
   if (type === "apikey") return { ...auth, type: "apiKey", key: fields.key ?? "", value: fields.value ?? "", in: fields.in === "query" ? "query" : "header" };
+  // Postman's scripts have the token by then: they've asked for it themselves.
+  if (type === "oauth2" && fields.accessToken) return { ...auth, type: "bearer", token: fields.accessToken };
   throw new Error(`A script can't send "${String(type)}" authorization. Set its header instead.`);
 }
 

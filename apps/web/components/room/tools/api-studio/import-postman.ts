@@ -34,6 +34,22 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
     const obj = record(value);
     return !obj || obj.type === "inherit" ? previous : obj;
   };
+  const oauthInto = (out: RequestAuth, fields: Map<string, unknown>): void => {
+    if (fields.get("addTokenTo") === "queryParams") builder.warn("OAuth tokens are sent in the Authorization header, not in the address.");
+    const text = (name: string) => builder.publicText(fields.get(name), 2048);
+    if (!text("accessTokenUrl")) {
+      // Somebody's token and no way to get another: it's sent as it is.
+      out.type = "bearer"; out.token = builder.credential(fields.get("accessToken"), "token");
+      return;
+    }
+    const grant = string(fields.get("grant_type")) || "authorization_code";
+    if (grant === "implicit") builder.warn("OAuth's implicit sign-in isn't supported: those requests use an authorization code.");
+    Object.assign(out, { type: "oauth2", grant: grant === "client_credentials" ? "clientCredentials" : grant.startsWith("password") ? "password" : "authorizationCode",
+      authUrl: text("authUrl"), tokenUrl: text("accessTokenUrl"), clientId: builder.clip(fields.get("clientId"), 1024), scope: builder.clip(fields.get("scope"), 2048), audience: builder.clip(fields.get("audience"), 1024),
+      clientIn: fields.get("client_authentication") === "body" ? "body" : "header" } satisfies Partial<RequestAuth>);
+    if (string(fields.get("clientSecret"))) out.clientSecret = builder.credential(fields.get("clientSecret"), "clientSecret");
+    if (out.grant === "password") { out.username = builder.credential(fields.get("username"), "username"); out.password = builder.credential(fields.get("password"), "password"); }
+  };
   const requestAuth = (auth: Obj | undefined): RequestAuth => {
     const out = emptyImportAuth();
     if (!auth || auth.type === "noauth") return out;
@@ -44,7 +60,8 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
     } else if (auth.type === "apikey") {
       const fields = authFields(auth, "apikey");
       out.type = "apiKey"; out.key = builder.clip(fields.get("key"), 256); out.value = builder.credential(fields.get("value"), "apiKey"); out.in = fields.get("in") === "query" ? "query" : "header";
-    } else builder.unsupported("Unsupported authentication was skipped. Configure it manually before sending.");
+    } else if (auth.type === "oauth2") oauthInto(out, authFields(auth, "oauth2"));
+    else builder.unsupported("Unsupported authentication was skipped. Configure it manually before sending.");
     return out;
   };
   const hasScript = (value: unknown): boolean => array(value).some((event) => Boolean(record(event)?.script));

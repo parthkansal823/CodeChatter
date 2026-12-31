@@ -2,6 +2,8 @@ import { createServer, get, type RequestListener, type Server } from "node:http"
 import { connect, createServer as createTcpServer, type AddressInfo, type Server as TcpServer } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { THEIR_AUTHORIZATION } from "@codechatter/auth/service-token";
+
 import { proxyPreviewHttp, proxyPreviewUpgrade, requestUrl } from "./preview.js";
 import type { PortKind } from "./preview-ports.js";
 import type { RoomSession } from "./room-session.js";
@@ -120,6 +122,33 @@ describe("a port that isn't a page", () => {
     expect(await opening(true, kind)).toEqual([200, 101]);
     expect(kind).not.toHaveBeenCalled();
     expect(await opening(false, () => Promise.resolve("page"))).toEqual([200, 101]);
+  });
+});
+
+describe("someone's own Authorization header", () => {
+  it("reaches the server in the sandbox, and the API's doesn't", async () => {
+    const got: Array<Record<string, unknown>> = [];
+    const heard = (req: { headers: Record<string, unknown> }) => got.push({ authorization: req.headers.authorization, ours: req.headers[THEIR_AUTHORIZATION] });
+    const dev = createServer((req, res) => (heard(req), res.end("ok"))).on("upgrade", (req, socket) => (heard(req), socket.end("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")));
+    const listen = async (server: Server) => (await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)), (server.address() as AddressInfo).port);
+    const port = await listen(dev);
+    const session = { ready: () => Promise.resolve(), touch: () => {}, tunnels: { open: () => Promise.resolve(connect(port, "127.0.0.1")) } } as unknown as RoomSession;
+    const runner = createServer((req, res) => void proxyPreviewHttp(session, { port, mayRun: true }, req.url!, req, res));
+    runner.on("upgrade", (req, socket, head) => void proxyPreviewUpgrade(session, { port, mayRun: true }, req.url!, req, socket, head));
+    const front = await listen(runner);
+    const ask = (headers: Record<string, string>) =>
+      new Promise<void>((resolve) => {
+        const asked = get({ port: front, host: "127.0.0.1", headers: { authorization: "Bearer svc.ours", ...headers } }, (answer) => answer.resume().on("end", resolve));
+        asked.on("upgrade", (_answer, socket) => (socket.destroy(), resolve()));
+      });
+    const socket = { connection: "Upgrade", upgrade: "websocket" };
+    for (const extra of [{}, socket]) {
+      await ask(extra);
+      await ask({ ...extra, [THEIR_AUTHORIZATION]: "Bearer mine" });
+    }
+    const nobody = { authorization: undefined, ours: undefined }, mine = { authorization: "Bearer mine", ours: undefined };
+    expect(got).toEqual([nobody, mine, nobody, mine]);
+    for (const server of [dev, runner]) (server.closeAllConnections(), server.close());
   });
 });
 

@@ -48,7 +48,7 @@ export function RequestPane({ request }: { request: RequestData }) {
 
   const submit = () => {
     if (!canSend || sending) return;
-    if (isSocket) session.connect();
+    if (isSocket) void session.connect();
     else void send(request.id);
   };
 

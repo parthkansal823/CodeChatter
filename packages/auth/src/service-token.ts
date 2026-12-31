@@ -12,6 +12,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * token minted for room A can't open room B or be replayed at another service.
  * Import from "@codechatter/auth/service-token" (no Better Auth, no database).
  */
+/**
+ * What a person's own Authorization header is called between the API and the runner, where Authorization is the service token: the runner gives it its name back
+ * for the server in the sandbox. Only the API says it, and never one that came from outside under this name.
+ */
+export const THEIR_AUTHORIZATION = "x-cc-their-authorization";
+
 export type ServiceAudience = "runner" | "collab" | "preview" | "api";
 
 export interface ServiceClaims {

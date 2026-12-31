@@ -234,11 +234,10 @@ function Answer({ request, run, response, live = false }: { request: RequestData
           </Button>
         </div>
       </div>
-      {(response.notice || run.warnings.length > 0 || response.truncated || ended) && (
+      {(run.warnings.length > 0 || response.truncated || ended) && (
         <ul className="shrink-0 border-b bg-panel px-3 py-1 text-xs text-warning">
           {ended && <li className={cn(!ended.bad && "text-muted-foreground")}>{ended.text}</li>}
           {response.truncated && <li>The response was cut at 5 MB. Download keeps what was received.</li>}
-          {response.notice && <li>{response.notice}</li>}
           {run.warnings.map((warning, index) => (
             <li key={`${index}-${warning}`}>{warning}</li>
           ))}

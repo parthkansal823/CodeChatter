@@ -41,6 +41,12 @@ describe("a Postman collection", () => {
     expect(auth({ type: "none", token: "kept from before" })).toEqual({ type: "noauth" });
     expect(auth({ type: "bearer", token: "{{token}}" })).toEqual({ type: "bearer", bearer: [{ key: "token", value: "{{token}}", type: "string" }] });
     expect(auth({ type: "basic", username: "ada", password: "pw" }).basic).toMatchObject([{ key: "username", value: "ada" }, { key: "password", value: "pw" }]);
+    const fields = (value: Record<string, unknown>) => Object.fromEntries((auth({ type: "oauth2", ...value }).oauth2 as Array<{ key: string; value: string }>).map((one) => [one.key, one.value]));
+    expect(fields({ grant: "clientCredentials", tokenUrl: "https://id.test/token", clientId: "app", clientSecret: "{{s}}", authUrl: "left over", clientIn: "body" })).toEqual({
+      grant_type: "client_credentials", accessTokenUrl: "https://id.test/token", clientId: "app", clientSecret: "{{s}}", client_authentication: "body", addTokenTo: "header" });
+    expect(fields({ grant: "authorizationCode", authUrl: "https://id.test/a", tokenUrl: "https://id.test/t", clientId: "app", scope: "read" })).toMatchObject({ grant_type: "authorization_code_with_pkce", authUrl: "https://id.test/a", challengeAlgorithm: "S256", scope: "read", client_authentication: "header" });
+    const named = (value: Record<string, unknown>) => postmanCollection({ a: request({ name: "It", auth: { type: "oauth2", clientSecret: "{{s}}", ...value } }) }, { name: "x" }).withCredentials.length;
+    expect([named({}), named({ clientSecret: "typed" }), named({ grant: "password", password: "typed" }), named({ grant: "clientCredentials", password: "left over" })]).toEqual([0, 1, 1, 0]);
     expect(auth({ type: "apiKey", key: "x-key", value: "1", in: "query" }).apikey).toMatchObject([{ value: "x-key" }, { value: "1" }, { value: "query" }]);
     const { withCredentials } = postmanCollection({ a: request({ name: "Typed", auth: { type: "bearer", token: "abc" } }), b: request({ name: "Named", auth: { type: "bearer", token: "{{token}}" } }), c: request({ name: "Empty", auth: { type: "basic", username: "x", password: "" } }), d: request({ name: "In a header", headers: [{ key: "Authorization", value: "Bearer abc" }] }), e: request({ name: "Named there", headers: [{ key: "X-API-Key", value: "{{key}}" }] }) }, { name: "Mine" });
     expect(withCredentials).toEqual(["Typed", "In a header"]);

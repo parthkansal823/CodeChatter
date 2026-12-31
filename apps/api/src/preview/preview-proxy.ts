@@ -1,4 +1,4 @@
-import { signServiceToken, verifyServiceToken } from "@codechatter/auth/service-token";
+import { signServiceToken, THEIR_AUTHORIZATION, verifyServiceToken } from "@codechatter/auth/service-token";
 import { can, RoomCode, type RoomRole } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import { Logger } from "@nestjs/common";
@@ -239,6 +239,9 @@ export function previewProxy(deps: Deps) {
     const cookie = withoutOurCookie(req.headers.cookie);
     if (cookie) headers.cookie = cookie;
     else delete headers.cookie;
+    // A page signs in to its own server with this.
+    delete headers[THEIR_AUTHORIZATION];
+    if (headers.authorization) headers[THEIR_AUTHORIZATION] = headers.authorization;
     headers.authorization = deps.runner.headers(target.roomId, user, user).authorization!;
     // Servers check a WebSocket's Origin against Host, or for localhost. One from anywhere else goes on as it came, for the server to refuse.
     if (headers.origin === deps.hosts.url(target, "") && (socket || comparesWithHost(req.url, cookie))) headers.origin = `http://localhost:${target.port}`;

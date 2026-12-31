@@ -11,6 +11,7 @@ import {
   type HttpStreamHead,
   type SocketConnectInput,
 } from "@codechatter/contracts";
+import { THEIR_AUTHORIZATION } from "@codechatter/auth/service-token";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Redis } from "ioredis";
 import { lookup } from "node:dns/promises";
@@ -44,7 +45,7 @@ const resolveAll: Resolver = (host) =>
   ]);
 
 /** Where a request goes, once it may: the runner for a port of the sandbox, or the address on the internet that was checked. */
-type Way = { url: URL; headers: Record<string, string | string[]>; address?: { address: string; family: 4 | 6 }; port?: number; notice?: string };
+type Way = { url: URL; headers: Record<string, string | string[]>; address?: { address: string; family: 4 | 6 }; port?: number };
 
 /** An event stream that has started: read it, and give its place back. */
 export type LiveAnswer = { live: Readable; head: HttpStreamHead; started: number; release: () => void };
@@ -120,13 +121,12 @@ export class HttpStudioService {
         ...(options.live && { live: (type) => /^\s*text\/event-stream\s*(;|$)/i.test(type) }),
       });
       const { status, statusText, headers, firstByteMs, live } = response;
-      const notice = way.notice ? { notice: way.notice } : {};
 
       if (live) {
         try {
           const release = await this.holdOpen(user.id);
           this.logger.debug(`${user.id} ${roomId} ${input.method} ${target} ${status} event stream`);
-          return { live, head: { target, status, statusText, headers, firstByteMs, ...notice }, started, release };
+          return { live, head: { target, status, statusText, headers, firstByteMs }, started, release };
         } catch (error) {
           live.destroy();
           throw error;
@@ -145,7 +145,6 @@ export class HttpStudioService {
         size: response.body.length,
         truncated: response.truncated,
         timing: { totalMs: elapsed(), firstByteMs },
-        ...notice,
       };
     } catch (error) {
       const known = asTransportError(error);
@@ -169,7 +168,6 @@ export class HttpStudioService {
         url,
         options: { headers: way.headers, ...(way.address && { lookup: pinnedLookup(way.address.address, way.address.family) }) },
         ...(way.port === undefined ? { target: "internet" } : { target: "sandbox", port: way.port }),
-        ...(way.notice && { notice: way.notice }),
       };
     } catch (error) {
       throw asTransportError(error) ?? error;
@@ -184,17 +182,14 @@ export class HttpStudioService {
       return { url, headers, address: { address, family } };
     }
     if (sandbox.secure) throw new InvalidTargetError("The sandbox is reached without TLS. Use http://localhost:<port>, or ws:// for a WebSocket.");
-    let notice: string | undefined;
-    // The runner's preview route takes Authorization for its own token and
-    // drops it before the dev server, so the person's can't ride along.
-    for (const name of Object.keys(headers)) {
-      if (name.toLowerCase() === "authorization") {
-        delete headers[name];
-        notice = "The Authorization header isn't passed to servers in the sandbox yet, so this request went without it. Use an API key header to test auth for now.";
-      }
+    for (const [name, value] of Object.entries(headers)) {
+      const lower = name.toLowerCase();
+      if (lower !== "authorization" && lower !== THEIR_AUTHORIZATION) continue;
+      delete headers[name];
+      if (lower === "authorization") headers[THEIR_AUTHORIZATION] = value;
     }
     headers.authorization = this.runner.headers(roomId, user).authorization!;
-    return { url: new URL(sandboxRunnerPath(roomId, sandbox.port, sandbox.path), this.env.RUNNER_URL), headers, port: sandbox.port, ...(notice && { notice }) };
+    return { url: new URL(sandboxRunnerPath(roomId, sandbox.port, sandbox.path), this.env.RUNNER_URL), headers, port: sandbox.port };
   }
 
   private async exchange(way: Way, how: { method: string; body: Buffer | null; timeoutMs: number; signal: AbortSignal; live?: (type: string) => boolean }): Promise<TransportResponse> {

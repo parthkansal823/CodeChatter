@@ -30,6 +30,9 @@ import type { RequestData } from "./model";
 import { Segmented } from "./segmented";
 import { useStudio } from "./studio-context";
 
+/** Nobody's token goes into code that's copied: it runs out within the hour, and whoever has it is you. */
+const TOKEN_HERE = { type: "Bearer", access: "YOUR_ACCESS_TOKEN" };
+
 export function SnippetsDialog() {
   const { dialog, openDialog } = useStudio();
   const requestId = dialog?.kind === "snippets" ? dialog.requestId : null;
@@ -56,7 +59,7 @@ function SnippetBody({ requestId }: { requestId: string }) {
 function RequestSnippet({ request }: { request: RequestData }) {
   const files = useRoomFiles();
   const generate = (language: SnippetLanguage, lookup: VariableLookup) => {
-    const { input, parts } = resolveRequest(request, lookup);
+    const { input, parts } = resolveRequest(request, lookup, TOKEN_HERE);
     // A file of the room's is where it is now, whatever it was called when it was chosen.
     return generateSnippet(language, input, parts && parts.map((part) => (part.file ? { ...part, file: { ...part.file, fileName: roomFileOf(files, part.file)?.path ?? part.file.fileName } } : part)));
   };
@@ -66,7 +69,7 @@ function RequestSnippet({ request }: { request: RequestData }) {
 function SocketSnippet({ request }: { request: RequestData }) {
   const { socketFor } = useStudio();
   const message = socketFor(request.id).draft.snapshot().text || request.messages[0]?.value || "Hello";
-  const generate = (language: SocketSnippetLanguage, lookup: VariableLookup) => generateSocketSnippet(language, resolveSocket(request, lookup).input, substituteVariables(message, lookup).text);
+  const generate = (language: SocketSnippetLanguage, lookup: VariableLookup) => generateSocketSnippet(language, resolveSocket(request, lookup, TOKEN_HERE).input, substituteVariables(message, lookup).text);
   return <Snippet languages={SOCKET_SNIPPET_LANGUAGES} generate={generate} />;
 }
 

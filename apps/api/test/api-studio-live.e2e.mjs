@@ -65,7 +65,7 @@ runner.on("upgrade", (req, socket, head) => {
   sockets.handleUpgrade(req, socket, head, (client) => {
     seen.sockets += 1;
     client.on("close", (code) => ((seen.sockets -= 1), seen.codes.push(code)));
-    client.send(json({ path: req.url.split("/preview/3000")[1], key: req.headers["x-key"], service: Boolean(req.headers.authorization) }));
+    client.send(json({ path: req.url.split("/preview/3000")[1], key: req.headers["x-key"], service: Boolean(req.headers.authorization), theirs: req.headers["x-cc-their-authorization"] }));
     client.on("message", (data, binary) => {
       const text = String(data);
       if (text === "bye") client.close(4001, "token expired");
@@ -206,10 +206,10 @@ try {
   record("pressing Stop lets the server go", await until(() => seen.streams === 0), seen.streams);
 
   // WebSockets
-  const talk = await socket(owner, { url: "ws://localhost:3000/chat?room=1", headers: [{ name: "X-Key", value: KEY }, { name: "Sec-WebSocket-Key", value: "mine" }], protocols: ["chat.v1", "chat.v2"] });
+  const talk = await socket(owner, { url: "ws://localhost:3000/chat?room=1", headers: [{ name: "X-Key", value: KEY }, { name: "Sec-WebSocket-Key", value: "mine" }, { name: "Authorization", value: "Basic bWU6cHc=" }], protocols: ["chat.v1", "chat.v2"] });
   await until(() => talk.of("message").length === 1);
   record("a WebSocket opens with its headers and subprotocols", talk.heard[0].type === "open" && talk.heard[0].target === "sandbox" && talk.heard[0].protocol === "chat.v2" && talk.heard[0].headers.some(([name]) => name.toLowerCase() === "sec-websocket-accept"), json(talk.heard));
-  record("at the right place in the sandbox", talk.of("message")[0]?.data === json({ path: "/chat?room=1", key: KEY, service: true }), json(talk.last()));
+  record("at the right place in the sandbox", talk.of("message")[0]?.data === json({ path: "/chat?room=1", key: KEY, service: true, theirs: "Basic bWU6cHc=" }), json(talk.last()));
   record("without the runner's pass among what comes back", !json(talk.heard).includes("Bearer"));
   talk.say({ type: "send", text: '{"héllo":"你好"}' });
   await until(() => talk.of("message").length === 2);

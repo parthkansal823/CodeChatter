@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { postmanCollection } from "@codechatter/workspace-model/postman";
 
-import { resolveRequest, withQuery } from "../../../../../../packages/contracts/src/http-studio/request";
+import { emptyAuth, resolveRequest, withQuery } from "../../../../../../packages/contracts/src/http-studio/request";
 import { IMPORT_TEXT_LIMIT } from "./import-openapi";
 import { parsePostman } from "./import-postman";
 import { variableLookup } from "./local-store";
@@ -131,9 +131,26 @@ test("structured URLs work without raw, inherit collection auth and redact liter
   ] }));
   assert.equal(plan.requests[0]!.url, "https://api.example.test:8443/pets/{{id}}");
   assert.equal(plan.requests[0]!.auth.token, "{{token}}");
-  assert.deepEqual(plan.requests[1]!.auth, { type: "apiKey", token: "", username: "", password: "", key: "X-Key", value: "{{apiKey}}", in: "query" });
+  assert.deepEqual(plan.requests[1]!.auth, { ...emptyAuth(), type: "apiKey", key: "X-Key", value: "{{apiKey}}", in: "query" });
   assert.equal(plan.requests[2]!.url, "https://example.test");
   assert.ok(!JSON.stringify(plan).includes("private-"));
+});
+
+test("OAuth 2.0 comes with how to get a token, and no secret or token", () => {
+  const oauth = (fields: Record<string, string>) => ({ request: { method: "GET", url: "https://example.test", auth: { type: "oauth2", oauth2: Object.entries(fields).map(([key, value]) => ({ key, value })) } } });
+  const plan = parse(collection({ item: [
+    oauth({ grant_type: "client_credentials", accessTokenUrl: "{{id}}/token", clientId: "app", clientSecret: "private-1", scope: "read write", client_authentication: "body", accessToken: "private-2" }),
+    oauth({ accessTokenUrl: "https://u:private-3@id.test/token", authUrl: "https://id.test/authorize?prompt=login", clientId: "{{app}}", clientSecret: "{{mySecret}}" }),
+    oauth({ grant_type: "password_credentials", accessTokenUrl: "https://id.test/token", clientId: "app", username: "private-ada", password: "private-4", addTokenTo: "queryParams" }),
+    oauth({ accessToken: "private-5", addTokenTo: "header" }),
+  ] }));
+  const [program, person, password, typed] = plan.requests.map((request) => request.auth);
+  assert.deepEqual(program, { ...emptyAuth(), type: "oauth2", grant: "clientCredentials", tokenUrl: "{{id}}/token", clientId: "app", clientSecret: "{{clientSecret}}", scope: "read write", clientIn: "body" });
+  assert.deepEqual(person, { ...emptyAuth(), type: "oauth2", grant: "authorizationCode", authUrl: "https://id.test/authorize?prompt=login", tokenUrl: "https://id.test/token", clientId: "{{app}}", clientSecret: "{{mySecret}}" });
+  assert.deepEqual([password!.grant, password!.username, password!.password], ["password", "{{username}}", "{{password}}"]);
+  assert.deepEqual([typed!.type, typed!.token], ["bearer", "{{token}}"]);
+  assert.ok(!JSON.stringify(plan).includes("private-"));
+  assert.ok(plan.warnings.some((warning) => /Authorization header/.test(warning)));
 });
 
 test("prototype properties cannot pollute globals and long names are clipped as literal data", () => {
@@ -234,6 +251,9 @@ test("what Export writes for Postman can be imported here again as it was", () =
     b: { kind: "request", name: "Ask", parentId: "f", order: 2, method: "POST", url: "https://api.example.test/graphql", auth: { type: "none" }, body: { mode: "graphql", query: "query ($id: ID) { pet(id: $id) { name } }", variables: '{\n  "id": 5\n}' } },
     c: { kind: "request", name: "Upload", parentId: null, order: 2, method: "PUT", url: "https://api.example.test/file", auth: { type: "apiKey", key: "x-key", value: "{{key}}", in: "query" }, body: { mode: "multipart", form: [{ key: "note", value: "hello", enabled: true }, { key: "doc", kind: "file", fileName: "docs/plan.pdf", enabled: true }] } },
   };
+  const oauth = { ...emptyAuth(), type: "oauth2", grant: "authorizationCode", authUrl: "https://id.test/a", tokenUrl: "https://id.test/t", clientId: "app", clientSecret: "{{s}}", scope: "read", audience: "pets", clientIn: "body" };
+  const again = parsePostman(JSON.stringify(postmanCollection({ o: { kind: "request", name: "Mine", parentId: null, order: 1, method: "GET", url: "https://example.test", auth: oauth } }, { name: "Shop" }).collection));
+  assert.deepEqual(again.requests[0]!.auth, oauth);
   const plan = parsePostman(JSON.stringify(postmanCollection(nodes, { name: "Shop" }).collection), { scripts: true });
   assert.equal(plan.name, "Shop");
   assert.deepEqual(plan.folders.map(({ name }) => name), ["Pets"]);

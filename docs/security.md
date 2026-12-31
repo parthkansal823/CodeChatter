@@ -75,7 +75,11 @@ A page in Docs can be published to the web by anyone who can edit the room. Its 
 
 What API Studio sends (requests, what their scripts send, forms with files, event streams and WebSockets) goes through the API, and only for people who may run code in the room. It reaches the room's own servers and public addresses. Private addresses, the server's own network and cloud metadata are refused, also when a name points at them. Streams and WebSockets have limits on their size, their time and how many are open, and close when the person leaves, signs out or may no longer run code.
 
-*Tests:* `route-access`, `api-studio-live`, `published` and `app-links`, in `apps/api/test`, and `room-people` and `policies`, in `apps/collab/test`.
+A request that signs in with OAuth 2.0 says only how to get a token. The token is the person's own: it stays in their tab's session storage and goes nowhere but to the request's address. It's never in the shared request, the history, a script's log or the code to copy. People sign in on the provider's page, in a window that has no hold on ours, with a one-time `state` and PKCE. Only an `http` or `https` address is opened, and its host is shown first, as anyone who can edit the request can change it.
+
+A person's own `Authorization` header goes on to the server in the sandbox. Between the API and the runner it travels under another name, so it can't be taken for the service token there. So a password or a sign-in proxy put in front of CodeChatter mustn't cover the preview addresses: a browser sends the same header for it, and whoever runs code in the room could read it.
+
+*Tests:* `route-access`, `api-studio-live`, `published` and `app-links`, in `apps/api/test`, `api-studio-oauth`, in `apps/web/test`, and `room-people` and `policies`, in `apps/collab/test`.
 
 ## In the browser
 

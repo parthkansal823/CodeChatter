@@ -189,6 +189,7 @@ const SUITES = [
     "api-studio-cookies",
     "api-studio-import",
     "api-studio-live",
+    "api-studio-oauth",
     "task-board",
     "docs",
     "docs-blocks",

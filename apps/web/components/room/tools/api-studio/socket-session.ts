@@ -5,12 +5,14 @@
 import {
   closeCodeText,
   LIVE_LIMITS,
+  oauthSetup,
   resolveSocket,
   ROOM_ACCESS_CLOSE,
   SocketConnectInput,
   socketHttpUrl,
   substituteVariables,
   type HttpSendErrorCode,
+  type OAuthToken,
   type SocketEndedBy,
   type SocketServerMessage,
 } from "@codechatter/contracts";
@@ -18,9 +20,12 @@ import { randomId } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
 import { applySetCookies, redactCookieValues, requestCookies } from "./cookies";
+import { problemFrom } from "./execute";
 import { LiveLog } from "./live-log";
 import { getCookieJar, getSelectedEnvironment, getValues, recordHistory, setCookieJar, variableLookup } from "./local-store";
 import { readEnvironments, readRequest } from "./model";
+import { tokenFor } from "./oauth-session";
+import { sendRequest } from "./send-request";
 
 export type SocketOpen = Extract<SocketServerMessage, { type: "open" }>;
 /** `failed`: it never opened. */
@@ -58,6 +63,8 @@ export class SocketSession {
   readonly draft = new Draft();
   private state = IDLE;
   private socket: WebSocket | null = null;
+  /** Getting an OAuth token, before there's a socket. */
+  private asking: AbortController | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly place: SocketPlace) {}
@@ -80,7 +87,7 @@ export class SocketSession {
     return { key: env?.id ?? "", lookup: variableLookup(env, getValues(roomId, userId, env?.id ?? "")) };
   }
 
-  connect(): void {
+  async connect(): Promise<void> {
     if (this.state.phase === "connecting" || this.state.phase === "open") return;
     const { doc, roomId, userId, requestId } = this.place;
     const fail = (reason: string) => this.set({ ...IDLE, phase: "closed", end: { by: "failed", code: null, reason }, since: Date.now() });
@@ -89,7 +96,24 @@ export class SocketSession {
     const { key, lookup } = this.environment();
     const missingInUrl = substituteVariables(request.url, lookup).missing;
     if (missingInUrl.length) return fail(`No value for ${namesOf(missingInUrl)}. Pick an environment, or add ${missingInUrl.length > 1 ? "them" : "it"} under Environments.`);
-    const { input, missing, problems } = resolveSocket(request, lookup);
+    let oauth: OAuthToken | null = null;
+    if (request.auth.type === "oauth2") {
+      const { setup, problems } = oauthSetup(request.auth, lookup);
+      if (problems.length) return fail(problems.join(" "));
+      const asking = new AbortController();
+      this.asking = asking;
+      this.set({ ...IDLE, phase: "connecting", url: request.url, since: Date.now() });
+      try {
+        oauth = await tokenFor({ roomId, userId, envKey: key }, setup, (input) => sendRequest(roomId, input, null, null), asking.signal);
+      } catch (error) {
+        // Stopped by the person, who has been told.
+        return asking.signal.aborted ? undefined : fail(problemFrom(error));
+      } finally {
+        if (this.asking === asking) this.asking = null;
+      }
+      if (asking.signal.aborted) return;
+    }
+    const { input, missing, problems } = resolveSocket(request, lookup, oauth);
     if (problems.length) return fail(problems.join(" "));
 
     // Its cookies are the ones the same server would get over HTTP.
@@ -99,7 +123,7 @@ export class SocketSession {
     const cookies = requestCookies(jar, web, input.headers, useJar);
     const wire = SocketConnectInput.safeParse({ ...input, headers: cookies.headers });
     if (!wire.success) return fail(wire.error.issues.map((issue) => issue.message).join(" "));
-    const safe = (text: string) => redactCookieValues(text, [...jar.map((cookie) => cookie.value), ...Object.values(cookies.cookies)]);
+    const safe = (text: string) => redactCookieValues(text, [...jar.map((cookie) => cookie.value), ...Object.values(cookies.cookies), ...(oauth ? [oauth.access] : [])]);
     const warnings = [...(missing.length ? [`No value for ${namesOf(missing)}. They were sent as written.`] : []), ...(cookies.warning ? [cookies.warning] : [])].map(safe);
 
     const started = Date.now();
@@ -131,7 +155,7 @@ export class SocketSession {
       else {
         const received = applySetCookies(getCookieJar(roomId, userId, key), said.headers, web);
         if (useJar) setCookieJar(roomId, userId, key, received.jar);
-        this.set({ phase: "open", open: said, warnings: [...warnings, ...(said.notice ? [said.notice] : []), ...received.warnings], since: Date.now() });
+        this.set({ phase: "open", open: said, warnings: [...warnings, ...received.warnings], since: Date.now() });
         record(null);
       }
     };
@@ -161,10 +185,12 @@ export class SocketSession {
 
   /** Lets go at once: the person has left, or lost the right to be here. */
   dispose(): void {
-    const socket = this.socket;
+    const { socket, asking } = this;
     this.socket = null;
-    if (!socket) return;
-    socket.close();
+    this.asking = null;
+    if (!socket && !asking) return;
+    asking?.abort();
+    socket?.close();
     this.set({ phase: "closed", end: { by: "you", code: 1000, reason: "" }, since: Date.now() });
   }
 }

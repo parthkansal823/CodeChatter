@@ -10,6 +10,7 @@ export * from "./http-studio/curl.js";
 export * from "./http-studio/event-stream.js";
 export * from "./http-studio/json-lines.js";
 export * from "./http-studio/multipart.js";
+export * from "./http-studio/oauth.js";
 export * from "./http-studio/request.js";
 export * from "./http-studio/send.js";
 export * from "./http-studio/snippets.js";

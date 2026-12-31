@@ -1,4 +1,5 @@
 import type { FormPart } from "./multipart.js";
+import { emptyOAuth, type OAuthFields, type OAuthToken } from "./oauth.js";
 import type { HttpHeaderInput, HttpMethod, HttpSendInput } from "./send.js";
 
 // The request model (stored in the room's Yjs `api` document)
@@ -17,7 +18,7 @@ export type FormField = KeyValue & { id?: string; kind?: "text" | "file"; fileNa
 /** Every mode's fields are kept, so switching modes back and forth loses nothing. Both kinds of form have the same rows. */
 export type RequestBody = { mode: BodyMode; text: string; form: FormField[]; query: string; variables: string };
 
-export const AUTH_TYPES = ["none", "bearer", "basic", "apiKey"] as const;
+export const AUTH_TYPES = ["none", "bearer", "basic", "apiKey", "oauth2"] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
 
 export type RequestAuth = {
@@ -29,13 +30,13 @@ export type RequestAuth = {
   key: string;
   value: string;
   in: "header" | "query";
-};
+} & OAuthFields;
 
 /** What resolution needs. Enabled query parameters live in the URL itself. */
 export type RequestSpec = { method: HttpMethod; url: string; headers: KeyValue[]; body: RequestBody; auth: RequestAuth };
 
 export const emptyBody = (): RequestBody => ({ mode: "none", text: "", form: [], query: "", variables: "" });
-export const emptyAuth = (): RequestAuth => ({ type: "none", token: "", username: "", password: "", key: "", value: "", in: "header" });
+export const emptyAuth = (): RequestAuth => ({ type: "none", token: "", username: "", password: "", key: "", value: "", in: "header", ...emptyOAuth() });
 
 // ---------------------------------------------------------------------------
 // Variables: {{name}}
@@ -133,7 +134,7 @@ function appendQuery(url: string, key: string, value: string): string {
 // ---------------------------------------------------------------------------
 // Resolution: model + variables -> the request the API sends
 
-function base64Utf8(text: string): string {
+export function base64Utf8(text: string): string {
   let binary = "";
   for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
   return btoa(binary);
@@ -149,7 +150,8 @@ export type ResolvedRequest = {
   problems: string[];
 };
 
-export function resolveRequest(spec: RequestSpec, lookup: VariableLookup): ResolvedRequest {
+/** `oauth`: the token this person has for it (oauth.ts), when its auth is OAuth 2.0. */
+export function resolveRequest(spec: RequestSpec, lookup: VariableLookup, oauth?: Pick<OAuthToken, "access" | "type"> | null): ResolvedRequest {
   const missing = new Set<string>();
   const problems: string[] = [];
   const sub = (text: string) => {
@@ -177,6 +179,10 @@ export function resolveRequest(spec: RequestSpec, lookup: VariableLookup): Resol
   const { auth } = spec;
   if (auth.type === "bearer") setHeader("Authorization", `Bearer ${sub(auth.token).trim()}`);
   if (auth.type === "basic") setHeader("Authorization", `Basic ${base64Utf8(`${sub(auth.username)}:${sub(auth.password)}`)}`);
+  if (auth.type === "oauth2") {
+    if (oauth) setHeader("Authorization", `${oauth.type} ${oauth.access}`);
+    else problems.push("This request needs a token. Get one in the Auth tab.");
+  }
   if (auth.type === "apiKey") {
     const key = sub(auth.key).trim();
     if (!key) problems.push("The API key has no name. Add one in the Auth tab.");

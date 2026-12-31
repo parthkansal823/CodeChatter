@@ -1,6 +1,6 @@
 "use client";
 
-import type { HttpMethod, VariableLookup } from "@codechatter/contracts";
+import type { HttpMethod, OAuthToken, VariableLookup } from "@codechatter/contracts";
 import { useCallback, useSyncExternalStore } from "react";
 
 import type { Environment } from "./model";
@@ -193,6 +193,23 @@ export function recordHistory(roomId: string, userId: string, entry: HistoryEntr
 
 export function clearHistory(roomId: string, userId: string): void {
   setStored(historyKeyOf(roomId, userId), []);
+}
+
+/** Whose token, and in which environment ("" = none). */
+export type TokenPlace = { roomId: string; userId: string; envKey: string };
+const NO_TOKENS: Record<string, OAuthToken> = {};
+const tokensKey = ({ roomId, userId, envKey }: TokenPlace) => `${prefix(roomId, userId)}:oauth:${envKey}`;
+
+/** OAuth tokens are for this tab only. `key`: which token (oauthKey). */
+export const getOAuthToken = (place: TokenPlace, key: string): OAuthToken | null => getStored(tokensKey(place), NO_TOKENS, true)[key] ?? null;
+
+export function setOAuthToken(place: TokenPlace, key: string, token: OAuthToken | null): void {
+  const { [key]: _old, ...others } = getStored(tokensKey(place), NO_TOKENS, true);
+  setStored(tokensKey(place), token ? { ...others, [key]: token } : others, true);
+}
+
+export function useOAuthToken(place: TokenPlace, key: string): OAuthToken | null {
+  return useStored(tokensKey(place), NO_TOKENS, true)[0][key] ?? null;
 }
 
 const NO_COOKIES: StudioCookie[] = [];

@@ -85,8 +85,6 @@ export type HttpResponseData = {
   /** The body was cut at HTTP_STUDIO_LIMITS.responseBytes. */
   truncated: boolean;
   timing: { totalMs: number; firstByteMs: number };
-  /** Something about how the request was sent that the person should know. */
-  notice?: string;
   /** The answer was an event stream: how it ended. */
   ended?: HttpStreamEnd;
 };
@@ -99,7 +97,7 @@ export type HttpStreamEnd = { reason: "server" | "size" | "time" | "broken" | "a
  * as it comes, then the end. Empty lines keep the connection alive. Every other answer is one HttpSendResult, as JSON.
  */
 export const HTTP_STREAM_TYPE = "application/x-ndjson";
-export type HttpStreamHead = Pick<HttpResponseData, "target" | "status" | "statusText" | "headers" | "notice"> & { firstByteMs: number };
+export type HttpStreamHead = Pick<HttpResponseData, "target" | "status" | "statusText" | "headers"> & { firstByteMs: number };
 export type HttpStreamLine = { type: "head"; head: HttpStreamHead } | { type: "text"; text: string } | { type: "end"; end: HttpStreamEnd };
 
 /** The request never produced a response (refused, blocked, timed out). */

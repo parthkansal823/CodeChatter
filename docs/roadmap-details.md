@@ -2474,7 +2474,7 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
   - ✅ bodies: none, JSON, form, text, GraphQL
   - ✅ auth: Bearer, Basic, API key (in a header or the query)
   - ✅ multipart forms with files (2026-12-27)
-  - ⬜ OAuth 2.0
+  - ✅ OAuth 2.0 (below)
 - ✅ **Environments and variables** (`{{baseUrl}}`). A secret's value stays on your device and is never saved in the room.
 - ✅ **Two ways to send**, with time and size:
   - **from the sandbox:** `http://localhost:<port>` reaches the server running in the room
@@ -2527,6 +2527,15 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
     - **Where:** `apps/web/components/room/tools/api-studio/`: `cookies.ts` (reading `Set-Cookie` as RFC 6265 says, matching, the limits, redacting), `public-suffix-list.ts`, `cookies-dialog.tsx`, `execute.ts`, `local-store.ts`, `model.ts` (`useCookieJar`), `request-pane.tsx`, `response-pane.tsx`, `sidebar.tsx`, `run-dialog.tsx`, `script-worker-source.ts`.
     - **Changed when checking it:** the Public Suffix List (MPL-2.0) was inside `cookies.ts`, which would have put API Studio's own code under the MPL as well; it's now its own file, `public-suffix-list.ts`, with its notice. "Host only" broke in the middle of a word in both cookie tables; it stays whole.
     - **Tests:** `cookies.test.ts` (with `scripts.test.ts` and `import-postman.test.ts`, 61/61 with tsx); `apps/web/test/api-studio-cookies.e2e.mjs` (34/34: a server in the sandbox setting two cookies, the tab, sending them back with Secure on localhost, scripts reading them and logs redacted, no shared example, a second person and a second environment getting none, deleting one, the runner carrying them, the jar off, a typed header winning); `api-studio.e2e.mjs` (20/20); `a11y.e2e.mjs` (166/166). Looked at in a browser, light and dark.
+- ✅ **OAuth 2.0** (2026-12-31), in the Auth tab:
+    - **Three ways to a token:** client credentials (the app as itself), an authorization code (each person signs in, with PKCE) and a password. The shared request has the addresses, the client ID, scopes and the like; the secret is best a secret variable, and one typed in is warned about.
+    - **Sending gets a token by itself,** once for sends at the same time, and renews one that has run out: with its refresh token, or by asking again. Only where a person has to sign in does it stop and say so. A refusal is explained, with the server's own words after it. A 401 says to get a new one.
+    - **Signing in** opens the provider's page in a window. It ends at `/frames/oauth`, a page of ours with no rights but its own script, which tells the tab over a `BroadcastChannel` and takes the code out of the address. That works too when the provider's page cuts itself off from the window that opened it. **Cancel** stops waiting, and it gives up after ten minutes.
+    - **Tokens** are kept for a tab, a person, an environment and that exact setup: change the address and it's another token, so one server's never goes to another.
+    - **WebSockets** use it too. The code to copy has `YOUR_ACCESS_TOKEN` in it. Postman's collections and OpenAPI's (and Swagger's) bring theirs in, and Export writes it for Postman. The implicit way isn't supported: nobody should use it now.
+    - **Found on the way:** a server in the sandbox never got the `Authorization` header, from API Studio (which said so) or from a page in the preview (which didn't), so an app that signs in with a token couldn't. The API now sends it to the runner under another name (`THEIR_AUTHORIZATION`, `packages/auth/src/service-token.ts`), and the runner gives it its own back.
+    - **Where:** `packages/contracts/src/http-studio/oauth.ts` (what's asked and what the answer says), `oauth-session.ts`, `oauth-fields.tsx` and `auth-field.tsx` in `apps/web/components/room/tools/api-studio`, `apps/web/app/frames/oauth/route.ts`, `apps/runner/src/preview.ts`, `apps/api/src/preview/preview-proxy.ts`.
+    - **Tests:** `apps/web/test/api-studio-oauth.e2e.mjs` (39: two people, a server in the sandbox that gives tokens, a sign-in page that cuts itself off), `api-studio-live` in `apps/api/test` (55), and `oauth.test.ts`, `oauth-session.test.ts`, `import-postman.test.ts`, `import-openapi.test.ts`, `postman.test.ts` and `preview.test.ts`.
 - ⬜ **Mock server:** example responses served at a room URL, so the frontend can start before the backend.
 - ✅ **Files, WebSockets and events** (2026-12-27):
     - **Forms** go as `multipart/form-data`, with files from the room or a person's device. A device file stays there: the shared request has only its name, and others choose their own.
@@ -2534,7 +2543,7 @@ The **API** tool in the activity bar. Browser tests: `apps/web/test/api-studio.e
     - **A `text/event-stream` answer** shows its events as they come, until Stop.
     - **The way out is the one ordinary requests have:** `code.run`, the guard against private addresses, the runner's tunnel. New ways in are `/http/send-files` and `/ws/request`. Five streams and WebSockets at once per person, 30 minutes each, with limits on size. They close when the person leaves, signs out or may no longer run code.
     - **Changed on the way:** the runner's preview now lets go of a dev server when the person has gone.
-    - **Not covered:** the policy that turns the internet off for sandboxes doesn't apply to API Studio, as before. `Authorization` headers still don't reach a server in the sandbox.
+    - **Not covered:** the policy that turns the internet off for sandboxes doesn't apply to API Studio, as before.
     - **Where:** `packages/contracts/src/http-studio`, `apps/api/src/http-studio` (`event-relay`, `socket-relay`, `socket.proxy`, `live-slots`), `apps/runner/src/preview.ts`, `apps/web/components/room/tools/api-studio`.
     - **Tests:** `api-studio-live` in `apps/api/test` (55) and `apps/web/test` (58), and unit tests beside the code.
 

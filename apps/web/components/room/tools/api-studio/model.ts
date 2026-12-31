@@ -1,6 +1,7 @@
 import {
   baseName,
   emptyAuth,
+  emptyOAuth,
   emptyBody,
   parseQuery,
   withQuery,
@@ -290,6 +291,8 @@ function requestNode(doc: Y.Doc, input: NewRequest): { id: string; node: YNode }
   yBody.set("query", textOf(body.query));
   yBody.set("variables", textOf(body.variables));
   node.set("body", yBody);
+  // Only an OAuth request needs OAuth's fields written down: reading gives the others theirs.
+  if (auth.type !== "oauth2") for (const key of Object.keys(emptyOAuth()) as Array<keyof typeof auth>) if (auth[key] === emptyAuth()[key]) delete auth[key];
   node.set("auth", rowMap(auth));
   node.set("assertions", rowArray(input.assertions ?? []));
   node.set("extracts", rowArray(input.extracts ?? []));

@@ -43,6 +43,7 @@ test("each kind of body has its type", () => {
 test("authorization is Postman's, in both of its forms", () => {
   const header = (auth: unknown) => sent({ url: "https://a.example", auth }).headers;
   assert.deepEqual(header({ type: "bearer", bearer: [{ key: "token", value: "t" }] }), [{ name: "Authorization", value: "Bearer t" }]);
+  assert.deepEqual(header({ type: "oauth2", oauth2: [{ key: "accessToken", value: "t" }] }), [{ name: "Authorization", value: "Bearer t" }]);
   assert.deepEqual(header({ type: "basic", basic: { username: "u", password: "p" } }), [{ name: "Authorization", value: "Basic dTpw" }]);
   assert.deepEqual(header({ type: "noauth" }), []);
 });

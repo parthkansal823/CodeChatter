@@ -1,6 +1,8 @@
 import { Agent, request, type IncomingMessage, type ServerResponse } from "node:http";
 import { pipeline, type Duplex } from "node:stream";
 
+import { THEIR_AUTHORIZATION } from "@codechatter/auth/service-token";
+
 import { log, messageOf } from "./log.js";
 import type { RoomSession } from "./room-session.js";
 import { SandboxUnavailableError } from "./sandbox.js";
@@ -20,14 +22,16 @@ export function requestUrl(raw: string | undefined): URL | null {
   return url && asked && PREVIEW_START.exec(url.pathname)?.[0] !== asked ? null : url;
 }
 
-const HOP_BY_HOP = new Set(["authorization", "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade"]);
+const HOP_BY_HOP = new Set(["authorization", THEIR_AUTHORIZATION, "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade"]);
 
-/** Request headers for the dev server: our auth removed, Host rewritten so Vite and friends accept it. */
+/** Request headers for the dev server: our auth replaced by the person's own, if they sent any, and Host rewritten so Vite and friends accept it. */
 function forwardHeaders(req: IncomingMessage, port: number): Record<string, string | string[]> {
   const headers: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(req.headers)) {
     if (value !== undefined && !HOP_BY_HOP.has(name)) headers[name] = value;
   }
+  const theirs = req.headers[THEIR_AUTHORIZATION];
+  if (theirs) headers.authorization = theirs;
   headers.host = `localhost:${port}`;
   return headers;
 }
@@ -167,7 +171,7 @@ export async function proxyPreviewUpgrade(session: RoomSession, asked: Asked, pa
     const name = req.rawHeaders[i]!;
     const lower = name.toLowerCase();
     if (lower === "authorization" || lower === "host") continue;
-    lines.push(`${name}: ${req.rawHeaders[i + 1]}`);
+    lines.push(`${lower === THEIR_AUTHORIZATION ? "Authorization" : name}: ${req.rawHeaders[i + 1]}`);
   }
   lines.push(`Host: localhost:${port}`);
   tunnel.write(`${lines.join("\r\n")}\r\n\r\n`);

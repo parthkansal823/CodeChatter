@@ -1,5 +1,5 @@
 /** Parse bounded, untrusted OpenAPI JSON/YAML into plain import data without fetching or touching the shared document. */
-import { baseName, type FormField, type HttpMethod, type KeyValue, type RequestAuth, type RequestBody } from "@codechatter/contracts";
+import { baseName, emptyAuth, type FormField, type HttpMethod, type KeyValue, type OAuthGrant, type RequestAuth, type RequestBody } from "@codechatter/contracts";
 import { parseDocument } from "yaml";
 
 export type ImportFolder = { id: string; name: string; parentId: string | null };
@@ -31,7 +31,7 @@ export const record = (value: unknown): Obj | undefined => value !== null && typ
 export const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 export const string = (value: unknown): string => typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 export const emptyImportBody = (): RequestBody => ({ mode: "none", text: "", form: [], query: "", variables: "" });
-export const emptyImportAuth = (): RequestAuth => ({ type: "none", token: "", username: "", password: "", key: "", value: "", in: "header" });
+export const emptyImportAuth = (): RequestAuth => emptyAuth();
 export const secretName = (key: string) =>
   key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -243,6 +243,18 @@ export function importUrl(builder: ImportBuilder, input: unknown): { url: string
   return { url: url.slice(0, queryAt), params, credentials };
 }
 
+/** How a described API gives its tokens: the way made for programs first, as it needs nobody to sign in. The implicit flow has no token address, and nobody should use it. */
+const OAUTH_FLOWS = [["clientCredentials", ["clientCredentials", "application"]], ["authorizationCode", ["authorizationCode", "accessCode"]], ["password", ["password"]]] as const;
+function oauthFlow(scheme: Obj): { grant: OAuthGrant; flow: Obj } | null {
+  const flows = record(scheme.flows);
+  for (const [grant, names] of OAUTH_FLOWS) for (const name of names) {
+    // Swagger 2 has one, written on the scheme itself.
+    const flow = flows ? record(flows[name]) : scheme.flow === name ? scheme : undefined;
+    if (string(flow?.tokenUrl)) return { grant, flow: flow! };
+  }
+  return null;
+}
+
 /** Whether a field of a multipart schema is a file, as OpenAPI 3.0 and 3.1 say it. */
 const isFileSchema = (schema: Obj | undefined): boolean => schema?.format === "binary" || schema?.format === "base64" || (typeof schema?.contentMediaType === "string" && schema.type !== "object" && !/json|^text\//.test(schema.contentMediaType));
 
@@ -400,6 +412,14 @@ export function parseOpenApi(text: string): ImportPlan {
       else if (scheme.type === "apiKey" && (scheme.in === "header" || scheme.in === "query")) {
         const row = builder.row(scheme.name, builder.variable(name, "", true));
         if (row) (scheme.in === "header" ? headers : params).push(scheme.in === "query" ? encodeStructuredQuery(row) : row);
+      } else if (scheme.type === "oauth2" && oauthFlow(scheme)) {
+        const { grant, flow } = oauthFlow(scheme)!;
+        const wanted = array(record(alternatives[0])?.[name]).map((scope) => string(scope)).filter(Boolean);
+        // OpenAPI 3 allows an address on the API itself.
+        const address = (value: unknown) => { const url = builder.publicText(value, 2048); return url.startsWith("/") && !url.startsWith("//") ? `{{baseUrl}}${url}` : url; };
+        Object.assign(auth, { type: "oauth2", grant, authUrl: grant === "authorizationCode" ? address(flow.authorizationUrl) : "", tokenUrl: address(flow.tokenUrl), scope: builder.clip(wanted.join(" "), 2048),
+          clientId: builder.variable("clientId", ""), clientSecret: builder.variable("clientSecret", "", true) });
+        if (grant === "password") { auth.username = builder.variable("username", "", true); auth.password = builder.variable("password", "", true); }
       } else builder.unsupported("Unsupported security schemes were skipped; add their credentials manually.");
     }
     return auth;

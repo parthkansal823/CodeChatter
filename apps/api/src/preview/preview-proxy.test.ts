@@ -1,4 +1,4 @@
-import { signServiceToken } from "@codechatter/auth/service-token";
+import { signServiceToken, THEIR_AUTHORIZATION } from "@codechatter/auth/service-token";
 import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
 import { createServer as createTcpServer, type AddressInfo, type Server as TcpServer } from "node:net";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -128,14 +128,19 @@ describe("a preview, when a program in the room or another room's page means har
 
   it("says who may run code in the room, and lets go of what they opened when they can't any more", async () => {
     const asked: unknown[] = [];
-    const runner = await portOf(createServer((req, res) => (asked.push(req.headers.authorization), res.end("ok"))));
+    const theirs: unknown[] = [];
+    const runner = await portOf(createServer((req, res) => (asked.push(req.headers.authorization), theirs.push(req.headers[THEIR_AUTHORIZATION]), res.end("ok"))));
     for (const [role, authorization] of [["viewer", "Bearer runner"], ["runner", "Bearer may run"], ["editor", "Bearer may run"]] as const) {
       const live: { stillAllowed?: (role: string) => boolean } = {};
       await (await preview(runner, () => role, live))({ authorization: "Bearer their own" });
       expect(asked.pop()).toBe(authorization);
+      // Theirs goes along under another name, for the server in the sandbox.
+      expect(theirs.pop()).toBe("Bearer their own");
       expect(live.stillAllowed!("viewer")).toBe(role === "viewer");
       expect(live.stillAllowed!("runner")).toBe(true);
     }
+    await (await preview(runner))({ [THEIR_AUTHORIZATION]: "Bearer under our name" });
+    expect(theirs.pop()).toBeUndefined();
   });
 
   it("takes nothing from another room's page, which a browser sends this room's cookie with", async () => {

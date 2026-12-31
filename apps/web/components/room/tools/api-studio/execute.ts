@@ -2,6 +2,7 @@ import {
   describeAssertion,
   evaluateAssertion,
   evaluateExtraction,
+  oauthSetup,
   resolveRequest,
   substituteVariables,
   HttpSendInput,
@@ -9,6 +10,7 @@ import {
   type CheckResult,
   type HttpSendResult,
   type HttpStreamHead,
+  type OAuthToken,
   type SentPart,
 } from "@codechatter/contracts";
 import { randomId } from "@codechatter/workspace-model";
@@ -22,6 +24,7 @@ import { eventReader, LiveLog } from "./live-log";
 import { getCookieJar, getSelectedEnvironment, getValues, patchValues, recordHistory, setCookieJar, variableLookup, variableSnapshot } from "./local-store";
 import { applySetCookies, redactCookieValues, requestCookies, type CookieChange } from "./cookies";
 import { readEnvironments, readRequest } from "./model";
+import { NoTokenError, tokenFor } from "./oauth-session";
 import { runScript } from "./script-sandbox";
 import type { CookieScriptInput } from "./script-worker-source";
 import { sendRequest, TooBigError } from "./send-request";
@@ -88,9 +91,9 @@ export type ExecuteOptions = {
   eventsForMs?: number;
 };
 
-function problemFrom(error: unknown): string {
+export function problemFrom(error: unknown): string {
   if (error instanceof DOMException && error.name === "AbortError") return "Cancelled.";
-  if (error instanceof MissingFileError || error instanceof TooBigError) return error.message;
+  if (error instanceof MissingFileError || error instanceof TooBigError || error instanceof NoTokenError) return error.message;
   if (error instanceof ApiError) {
     if (error.status === 403) return "You can look at this room but not send requests. Ask the owner for run access.";
     if (error.status === 400 && error.errors?.length) return error.errors.map((e) => e.message).join(" ");
@@ -181,7 +184,19 @@ export async function execute({ doc, roomId, userId, requestId, signal, files, d
     const names = missingInUrl.map((n) => `{{${n}}}`).join(", ");
     return done({ problem: `${names} ${missingInUrl.length > 1 ? "have" : "has"} no value. Pick an environment, or add ${missingInUrl.length > 1 ? "them" : "it"} under Environments.`, logs });
   }
-  const resolved = resolveRequest(request, lookup);
+  let oauth: OAuthToken | null = null;
+  if (request.auth.type === "oauth2") {
+    const { setup, problems } = oauthSetup(request.auth, lookup);
+    if (problems.length) return done({ problem: problems.join(" "), logs });
+    try {
+      oauth = await tokenFor({ roomId, userId, envKey }, setup, (input) => sendRequest(roomId, input, null, null), signal);
+    } catch (error) {
+      return done({ problem: problemFrom(error), logs });
+    }
+    // Scripts and logs may repeat what was sent.
+    cookieSecrets.push(oauth.access);
+  }
+  const resolved = resolveRequest(request, lookup, oauth);
   if (resolved.problems.length) return done({ problem: resolved.problems.join(" "), logs });
   const warnings = resolved.missing.length ? [`No value for ${resolved.missing.map((n) => `{{${n}}}`).join(", ")}. They were sent as written.`] : [];
   const sendingJar = getCookieJar(roomId, userId, envKey);
@@ -233,6 +248,7 @@ export async function execute({ doc, roomId, userId, requestId, signal, files, d
   let cookieChanges: CookieChange[] = [];
   let extracted: ExtractedValue[] = [];
   if (result.ok) {
+    if (oauth && result.status === 401) warnings.push("The server didn't take the token (401). Get a new one in the Auth tab.");
     cookieSecrets.push(...privateCookieValues(result.headers));
     const received = applySetCookies(getCookieJar(roomId, userId, envKey), result.headers, wire.url);
     cookieChanges = received.changes;

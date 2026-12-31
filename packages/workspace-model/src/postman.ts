@@ -61,6 +61,25 @@ function authOf(auth: Row): Record<string, unknown> {
   if (auth.type === "bearer") return { type: "bearer", bearer: [field("token", auth.token)] };
   if (auth.type === "basic") return { type: "basic", basic: [field("username", auth.username), field("password", auth.password)] };
   if (auth.type === "apiKey") return { type: "apikey", apikey: [field("key", auth.key), field("value", auth.value), field("in", auth.in === "query" ? "query" : "header")] };
+  if (auth.type === "oauth2") {
+    const grant = { authorizationCode: "authorization_code_with_pkce", password: "password_credentials" }[str(auth.grant)] ?? "client_credentials";
+    const said = (key: string, value: unknown) => (str(value) ? [field(key, value)] : []);
+    return {
+      type: "oauth2",
+      oauth2: [
+        field("grant_type", grant),
+        ...(auth.grant === "authorizationCode" ? [field("authUrl", auth.authUrl), field("challengeAlgorithm", "S256")] : []),
+        field("accessTokenUrl", auth.tokenUrl),
+        field("clientId", auth.clientId),
+        ...said("clientSecret", auth.clientSecret),
+        ...(auth.grant === "password" ? [field("username", auth.username), field("password", auth.password)] : []),
+        ...said("scope", auth.scope),
+        ...said("audience", auth.audience),
+        field("client_authentication", auth.clientIn === "body" ? "body" : "header"),
+        field("addTokenTo", "header"),
+      ],
+    };
+  }
   // Said, or it would take that of whatever folder it's put in.
   return { type: "noauth" };
 }
@@ -179,7 +198,7 @@ const isVariable = (value: unknown) => /^\s*$|\{\{[^{}]+\}\}/.test(str(value));
 const SIGN_IN_HEADER = /^\s*(?:(?:proxy-)?authorization|cookie|(?:x-)?api-?key|x-(?:auth|access)-token)\s*$/i;
 /** A password, token or key is written in it, where a {{variable}} could be. */
 const hasCredential = (auth: Row, headers: Row[]) =>
-  (auth.type === "bearer" && !isVariable(auth.token)) || (auth.type === "basic" && !isVariable(auth.password)) || (auth.type === "apiKey" && !isVariable(auth.value)) || headers.some((row) => SIGN_IN_HEADER.test(str(row.key)) && !isVariable(row.value));
+  (auth.type === "bearer" && !isVariable(auth.token)) || (auth.type === "basic" && !isVariable(auth.password)) || (auth.type === "apiKey" && !isVariable(auth.value)) || (auth.type === "oauth2" && !(isVariable(auth.clientSecret) && (auth.grant !== "password" || isVariable(auth.password)))) || headers.some((row) => SIGN_IN_HEADER.test(str(row.key)) && !isVariable(row.value));
 
 /** A name in the same order for everybody: two made at once can have the same place. */
 const inOrder = ([a, one]: [string, SavedNode], [b, other]: [string, SavedNode]) => Number(one.order ?? 0) - Number(other.order ?? 0) || (a < b ? -1 : 1);
