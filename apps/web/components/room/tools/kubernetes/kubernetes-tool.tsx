@@ -16,6 +16,7 @@ import { Boxes, CircleAlert, CircleCheck, ListChecks, Loader2, Play, RefreshCw, 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
@@ -160,7 +161,7 @@ export default function KubernetesTool({ activeFile, close }: RoomToolProps) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex h-10 shrink-0 items-center gap-2 border-b bg-chrome px-3">
-        <Boxes className="size-4 text-muted-foreground" />
+        <ToolMark id="kubernetes" />
         <h2 className="text-sm font-medium">Kubernetes</h2>
         {status.data?.available && (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">

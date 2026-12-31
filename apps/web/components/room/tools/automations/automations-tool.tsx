@@ -4,11 +4,12 @@
 import { isFlowFile, type AutomationInput, type AutomationLive, type AutomationManifest } from "@codechatter/contracts";
 import { createFileAtPath, findByPath, flatten, textOf } from "@codechatter/workspace-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Braces, FileClock, FileCode, FileUp, Globe, History, KeyRound, Plus, Table2, Zap } from "lucide-react";
+import { BarChart3, Braces, FileClock, FileCode, FileUp, Globe, History, KeyRound, Plus, Star, Table2, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type * as Y from "yjs";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { LoadError } from "@/components/room/load-error";
 import { useFileTree } from "@/components/room/hooks";
 import { useKeyCommands } from "@/components/room/editor/shortcuts";
@@ -23,6 +24,7 @@ import { api, ApiError } from "@/lib/api";
 
 import { ConnectionsDialog, openConnections } from "./connections";
 import { ExamplesView } from "./examples-view";
+import { useFavouriteFlows } from "./favourites";
 import { InternetDialog, openInternet } from "./internet-settings";
 import { openVariables, VariablesDialog } from "./variables-settings";
 import { AllRuns } from "./all-runs";
@@ -102,6 +104,15 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
   const allTags = tagsOfFlows(flowTags.map((each) => ({ tags: [...each.tags] })));
   const tagged = (node: (typeof flows)[number]) => (tagsByPath.get(node.path) ?? []).some((each) => each.toLowerCase() === tag.toLowerCase());
   const chooserFlows = tag && allTags.some((each) => each.toLowerCase() === tag.toLowerCase()) ? flows.filter((node) => node === current || tagged(node)) : flows;
+  // Yours first in the chooser; everyone chooses their own.
+  const favourites = useFavouriteFlows();
+  const starred = chooserFlows.filter((node) => favourites.has(node.id));
+  const others = chooserFlows.filter((node) => !favourites.has(node.id));
+  const option = (node: (typeof flows)[number]) => (
+    <option key={node.id} value={node.path}>
+      {node.name.replace(/\.flow\.json$/i, "")}
+    </option>
+  );
   // In the command palette (Ctrl+Shift+P) while the tool is open, as n8n's command bar: what's in its header, and each automation by name.
   const group = "Automations";
   useKeyCommands("tool:automations", [
@@ -148,7 +159,7 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
   return (
     <section aria-label="Automations" className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1">
-        <Zap className="size-4 text-muted-foreground" aria-hidden />
+        <ToolMark id="automations" />
         <h2 className="font-medium">Automations</h2>
         {allTags.length > 0 && (view === "flow" || view === "versions") && (
           <select aria-label="Show the automations tagged" className="h-7 max-w-40 rounded-md border bg-background px-2 text-xs" value={tag} onChange={(event) => setTag(event.target.value)}>
@@ -162,12 +173,27 @@ export default function AutomationsTool({ openFile }: RoomToolProps) {
         )}
         {flows.length > 0 && (view === "flow" || view === "versions") && (
           <select aria-label="Automation to show" className="h-7 max-w-56 rounded-md border bg-background px-2 text-xs" value={current?.path ?? ""} onChange={(event) => setChosen(event.target.value)}>
-            {chooserFlows.map((node) => (
-              <option key={node.id} value={node.path}>
-                {node.name.replace(/\.flow\.json$/i, "")}
-              </option>
-            ))}
+            {starred.length > 0 && others.length > 0 ? (
+              <>
+                <optgroup label="Your favourites">{starred.map(option)}</optgroup>
+                <optgroup label="Others">{others.map(option)}</optgroup>
+              </>
+            ) : (
+              chooserFlows.map(option)
+            )}
           </select>
+        )}
+        {current && favourites.ready && (view === "flow" || view === "versions") && (
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Favourite"
+            aria-pressed={favourites.has(current.id)}
+            title={favourites.has(current.id) ? "One of your favourites: press to take it out" : "Put it among your favourites, first in this list. Only you see them."}
+            onClick={() => favourites.toggle(current.id)}
+          >
+            <Star className={favourites.has(current.id) ? "fill-current text-brand" : undefined} />
+          </Button>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {canEdit && current && view === "flow" && (

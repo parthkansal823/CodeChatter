@@ -46,6 +46,7 @@ export default function BoardTool({ close }: RoomToolProps) {
   }
   return (
     <ItemList
+      tool="board"
       live={list}
       noun={{ one: "whiteboard", many: "Whiteboards", untitled: "Untitled whiteboard" }}
       icon={Presentation}

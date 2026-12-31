@@ -479,6 +479,22 @@ try {
   await openTool();
   check("andWorksAgainOnceItsFixed", await ok(box("Catch Webhook").or(chart.getByRole("button", { name: /^Step / })).first().waitFor({ timeout: 10_000 })));
 
+  // ---- A favourite: first in your own list, there in your other tabs, and nobody else's ----
+  const star = tool.getByRole("button", { name: "Favourite", exact: true });
+  await star.click();
+  const favourites = (inTool) => inTool.getByLabel("Automation to show").locator('optgroup[label="Your favourites"]');
+  check("aFavouriteComesFirst", (await star.getAttribute("aria-pressed")) === "true" && (await flowList.getByRole("option").first().textContent()) === "from-scratch" && (await favourites(tool).getByRole("option").count()) === 1, await flowList.innerHTML());
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/favourite.png` });
+  const again = await a.context().newPage();
+  await again.goto(a.url());
+  await openTool(again);
+  check("itsThereInAnotherTabOfTheirs", await ok(favourites(again.getByRole("region", { name: "Automations", exact: true })).waitFor({ state: "attached", timeout: 30_000 })));
+  await again.close();
+  await toolB.getByRole("button", { name: "Favourite", exact: true }).waitFor({ timeout: 30_000 });
+  check("andNobodyElseHasIt", (await favourites(toolB).count()) === 0 && (await toolB.getByLabel("Automation to show").getByRole("option").count()) === 2);
+  await star.click();
+  check("untilItsTakenOut", (await favourites(tool).count()) === 0 && (await flowList.getByRole("option").count()) === 2);
+
   // ---- On a schedule: the times it'll run, a wrong cron, turned on, its times changed, and forgotten ----
   await chart.getByRole("button", { name: /^Step / }).first().click();
   await details.getByRole("button", { name: "Change the trigger" }).click();

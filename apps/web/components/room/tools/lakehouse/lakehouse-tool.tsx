@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, Play, RotateCw, Warehouse } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { LoadError } from "@/components/room/load-error";
 import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
@@ -243,7 +244,7 @@ export default function LakehouseTool({ openFile }: RoomToolProps) {
   return (
     <section aria-label="Lakehouse" className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-        <Warehouse className="size-4 text-muted-foreground" aria-hidden />
+        <ToolMark id="lakehouse" />
         <h2 className="font-medium">Lakehouse</h2>
         <div role="group" aria-label="What to look at" className="flex items-center gap-1">
           <Button size="xs" variant={view === "tables" ? "secondary" : "ghost"} aria-pressed={view === "tables"} onClick={() => setView("tables")}>

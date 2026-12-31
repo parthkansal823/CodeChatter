@@ -8,6 +8,7 @@ import { Database, FileSpreadsheet, GitFork, Hammer, Loader2, Play, RotateCw, Sq
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Flowchart, type FlowchartNode } from "@/components/flowchart/flowchart";
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { LoadError } from "@/components/room/load-error";
 import { useFileTree } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
@@ -234,7 +235,7 @@ export default function FlowTool({ openFile }: RoomToolProps) {
   return (
     <section aria-label="Flow" className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1">
-        <GitFork className="size-4 text-muted-foreground" aria-hidden />
+        <ToolMark id="flow" />
         <h2 className="font-medium">Flow</h2>
         {project && (
           <span className="truncate font-mono text-xs text-muted-foreground" title={project.path}>

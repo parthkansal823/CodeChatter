@@ -10,10 +10,11 @@
 
 import { DATABASE_KINDS, DATABASES, type DatabaseConnection, type DatabaseKind, type DatabaseStatus, type DuckdbListing, type SqliteFile } from "@codechatter/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Code2, Copy, Database, Loader2, Play, RefreshCw, Square, Table2, Trash2, TriangleAlert, X } from "lucide-react";
+import { Code2, Copy, Loader2, Play, RefreshCw, Square, Table2, Trash2, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
 import { formatBytes } from "@/components/room/tools/api-studio/format";
@@ -73,7 +74,7 @@ export default function DatabasesTool({ close, openFile }: RoomToolProps) {
   return (
     <div className="@container flex h-full min-h-0 flex-col bg-background">
       <header className="flex h-10 shrink-0 items-center gap-2 border-b bg-chrome px-3">
-        <Database className="size-4 text-muted-foreground" />
+        <ToolMark id="databases" />
         <h2 className="text-sm font-medium">Databases</h2>
         <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label="Close" onClick={close}>
           <X />

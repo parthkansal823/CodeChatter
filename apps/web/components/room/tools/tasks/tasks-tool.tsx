@@ -12,6 +12,7 @@ import { revealInFile } from "@/components/room/editor/reveal";
 import { useRoomFiles } from "@/components/room/editor/room-files";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -144,7 +145,7 @@ function TaskBoard({ connection, openFile, close }: RoomToolProps & { connection
 
   return (
     <>
-      <header className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5"><h1 className="mr-auto font-medium">Tasks</h1><label className="sr-only" htmlFor={`${id}-filter`}>Task filter</label><select id={`${id}-filter`} value={filter} onChange={(event) => setFilter(event.target.value as Filter)} className="h-7 rounded-md border border-input bg-background px-2 text-xs"><option value="all">Everything</option><option value="code">From the code</option><option value="mine">Only mine</option></select><Button size="icon-xs" variant="ghost" aria-label="Close task board" onClick={close}><X /></Button></header>
+      <header className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5"><ToolMark id="tasks" /><h1 className="mr-auto font-medium">Tasks</h1><label className="sr-only" htmlFor={`${id}-filter`}>Task filter</label><select id={`${id}-filter`} value={filter} onChange={(event) => setFilter(event.target.value as Filter)} className="h-7 rounded-md border border-input bg-background px-2 text-xs"><option value="all">Everything</option><option value="code">From the code</option><option value="mine">Only mine</option></select><Button size="icon-xs" variant="ghost" aria-label="Close task board" onClick={close}><X /></Button></header>
       <div className="grid shrink-0 gap-1 px-3 py-2 text-xs text-muted-foreground">
         {!editable && <p>You can read this board. Editing tasks needs file-editing permission.</p>}
         {editable && <p id={`${id}-keys`}>Use a card&apos;s Move menu or focus it and press Left or Right to change columns.</p>}

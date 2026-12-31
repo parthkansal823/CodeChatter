@@ -47,6 +47,7 @@ export default function DesignTool({ close }: RoomToolProps) {
   }
   return (
     <ItemList
+      tool="design"
       live={list}
       noun={{ one: "design", many: "Designs", untitled: "Untitled design" }}
       icon={PenTool}

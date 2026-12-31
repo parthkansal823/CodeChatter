@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileCode, ListChecks, Loader2, Play, Plus, Square, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { useFileTree } from "@/components/room/hooks";
 import { LoadError } from "@/components/room/load-error";
 import { useRoom } from "@/components/room/room-context";
@@ -326,7 +327,7 @@ export default function PipelinesTool({ openFile }: RoomToolProps) {
   return (
     <section aria-label="Pipelines" className="@container flex h-full min-h-0 flex-col bg-background">
       <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b bg-chrome px-3 py-1">
-        <ListChecks className="size-4 text-muted-foreground" aria-hidden />
+        <ToolMark id="pipelines" />
         <h2 className="font-medium">Pipelines</h2>
         {canEdit && pipelines.length > 0 && (
           <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setMaking(create())}>

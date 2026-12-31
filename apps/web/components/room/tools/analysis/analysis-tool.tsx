@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, RotateCw, ScanSearch, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { openRoomFile } from "@/components/room/editor/editor-opener";
 import { useRoom } from "@/components/room/room-context";
 import { useAiRequests } from "@/components/room/tools/ai/ai-requests";
@@ -236,7 +237,7 @@ export default function AnalysisTool(_: RoomToolProps) {
   return (
     <section aria-label="Analysis" className="flex h-full min-h-0 flex-col bg-background">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-chrome px-3">
-        <ScanSearch className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <ToolMark id="analysis" />
         <h2 className="font-medium">Analysis</h2>
         {analysis.data && !busy && <span className="text-xs text-muted-foreground">at {new Date(analysis.data.at).toLocaleTimeString()}</span>}
         {analysis.data && (

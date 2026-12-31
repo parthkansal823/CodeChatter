@@ -36,6 +36,7 @@ export default function DiagramsTool({ close }: RoomToolProps) {
   }
   return (
     <ItemList
+      tool="diagrams"
       live={list}
       noun={{ one: "diagram", many: "Diagrams", untitled: "Untitled diagram" }}
       icon={Workflow}

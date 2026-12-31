@@ -20,6 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { ToolMark } from "../tool-mark";
 import { useDocs } from "./docs-context";
 import { useRoomDocsState } from "./docs-store";
 import { NewPageMenu } from "./page-menus";
@@ -44,6 +45,7 @@ export function PageSidebar() {
   return (
     <aside aria-label="Pages" className="flex w-60 shrink-0 flex-col border-r bg-panel">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b pr-1.5 pl-3">
+        <ToolMark id="docs" className="mr-1" />
         <span className="text-xs font-medium text-muted-foreground">Docs</span>
         {docs.editable && (
           <div className="ml-auto flex">

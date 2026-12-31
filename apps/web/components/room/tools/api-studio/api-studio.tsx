@@ -1,9 +1,10 @@
 "use client";
 
-import { Download, Import, List, Send, X } from "lucide-react";
+import { Download, Import, List, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { PresenceAvatar } from "@/components/presence/presence";
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { useRoom } from "@/components/room/room-context";
 import type { RoomToolProps } from "@/components/room/tools/registry";
 import { Button } from "@/components/ui/button";
@@ -131,7 +132,7 @@ function Header({ close, full }: { close: () => void; full?: boolean }) {
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-chrome px-2">
       {full && <ListButton />}
-      <Send className={cn("size-4 text-muted-foreground", full && "max-sm:hidden")} aria-hidden />
+      <ToolMark id="api" className={cn(full && "max-sm:hidden")} />
       <h2 className="text-sm font-medium">API Studio</h2>
       {full && <HeaderActions />}
       <Button size="icon-xs" variant="ghost" className={full ? undefined : "ml-auto"} aria-label="Close API Studio" onClick={close}>

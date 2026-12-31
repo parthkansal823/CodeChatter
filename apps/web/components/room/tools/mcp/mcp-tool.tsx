@@ -8,6 +8,7 @@ import { Loader2, Play, Plug, Plus, RotateCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import * as Y from "yjs";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { useFileTree } from "@/components/room/hooks";
 import { useYSnapshot } from "@/components/room/notebook/use-y";
 import { useRoom } from "@/components/room/room-context";
@@ -370,7 +371,7 @@ export default function McpTool(_props: RoomToolProps) {
   return (
     <section aria-label="MCP servers" className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-        <Plug className="size-4 text-muted-foreground" aria-hidden />
+        <ToolMark id="mcp" />
         <h2 className="font-medium">MCP servers</h2>
         <span className="truncate text-xs text-muted-foreground">Through the official MCP Inspector, in this room&apos;s sandbox</span>
       </header>

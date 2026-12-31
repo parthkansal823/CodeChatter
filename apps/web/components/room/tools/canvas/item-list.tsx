@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRelativeTime } from "@/lib/format";
 
+import { ToolMark } from "../tool-mark";
 import { createItem, nextName, renameItem, restoreItem, trashItem } from "./list";
 import type { LiveDoc } from "./live-doc";
 import { useListItems } from "./use-canvas";
@@ -22,6 +23,7 @@ type Noun = { one: string; many: string; untitled: string };
  * restore. The list is one shared document, so everyone sees changes live.
  */
 export function ItemList({
+  tool,
   live,
   noun,
   icon: Icon,
@@ -31,6 +33,8 @@ export function ItemList({
   onOpen,
   onClose,
 }: {
+  /** The tool whose list this is (registry.ts). */
+  tool: string;
   live: LiveDoc | null;
   noun: Noun;
   icon: LucideIcon;
@@ -54,7 +58,7 @@ export function ItemList({
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex h-10 shrink-0 items-center gap-2 border-b bg-chrome px-3">
-        <Icon className="size-4 text-muted-foreground" />
+        <ToolMark id={tool} />
         <h2 className="text-sm font-medium">{noun.many}</h2>
         <div className="ml-auto flex items-center gap-1.5">
           {editable && (

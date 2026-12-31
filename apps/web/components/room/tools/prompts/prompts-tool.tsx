@@ -8,6 +8,7 @@ import { Check, Copy, FlaskConical, Loader2, Play, Plus, Square, Trash2, X } fro
 import { useMemo, useState } from "react";
 import type * as Y from "yjs";
 
+import { ToolMark } from "@/components/room/tools/tool-mark";
 import { useRoom } from "@/components/room/room-context";
 import { hiddenLine } from "@/components/room/tools/ai/hidden-secrets";
 import { useRoomDoc, useYVersion } from "@/components/room/tools/api-studio/connection";
@@ -601,7 +602,7 @@ export default function PromptsTool({ close }: RoomToolProps) {
     // Ctrl+Enter runs the prompt here, not the room's open file.
     <section aria-label="Prompts" data-own-run-key className="flex h-full min-h-0 flex-col bg-background">
       <header className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-        <FlaskConical className="size-4 text-muted-foreground" aria-hidden />
+        <ToolMark id="prompts" />
         <h2 className="font-medium">Prompts</h2>
         {models.data?.default && <span className="truncate font-mono text-xs text-muted-foreground">{models.data.models.length === 1 ? models.data.default : `${models.data.models.length} models`}</span>}
         <div role="group" aria-label="What to look at" className="ml-auto flex items-center gap-1">
