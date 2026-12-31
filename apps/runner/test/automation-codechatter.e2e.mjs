@@ -185,6 +185,13 @@ try {
   check("aStrangerCantPost", stranger.status === 401, stranger.status);
   const empty = await fetch(`${API}/api/internal/automations/chat`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${signServiceToken(SECRET, { aud: "api", sub: ROOM }, 60)}` }, body: JSON.stringify({ text: "   " }) });
   check("anEmptyMessageIsRefused", empty.status === 400, empty.status);
+  // A flow can tell someone: whoever its message names is notified, as from a person.
+  const me = (await call("/api/me")).body.user;
+  const naming = await fetch(`${API}/api/internal/automations/chat`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${signServiceToken(SECRET, { aud: "api", sub: ROOM }, 60)}` }, body: JSON.stringify({ text: `@${me.name} the nightly run ${stamp} failed` }) });
+  let told;
+  for (let i = 0; i < 20 && !told; i++, await sleep(250)) told = (await call("/api/me/notifications")).body.items.find((item) => item.payload.excerpt?.includes(`nightly run ${stamp}`));
+  check("someoneAFlowNamesIsTold", naming.status === 201 && told?.type === "mention" && told.room?.id === ROOM && told.actor === null && told.payload.by === "An automation", told ?? naming.status);
+  if (told) await call("/api/me/notifications/read", { method: "POST", json: { ids: [told.id] } });
   const fromBrowsers = await fetch(`${BASE}/api/internal/automations/chat`, { method: "POST", headers: { "content-type": "application/json", origin: BASE }, body: JSON.stringify({ text: "hello" }) });
   check("andBrowsersCantReachIt", fromBrowsers.status === 404, fromBrowsers.status);
 } catch (error) {

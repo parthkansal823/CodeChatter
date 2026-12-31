@@ -93,6 +93,12 @@ try {
   const failing = await v1(runs, "POST", `/rooms/${room}/commands`, { command: "node src/a.js; exit 7" });
   check("a command's output and exit code", failing.status === 200 && failing.body.exitCode === 7 && failing.body.output === "one\n" && failing.body.timedOut === false, JSON.stringify(failing.body));
   check("a message is posted, and says who for", (await v1(runs, "POST", `/rooms/${room}/messages`, { text: `Build ${tag} is green` })).status === 204 && (await v1(looks, "GET", `/rooms/${room}/messages?count=5`)).body.messages.at(-1)?.text.match(new RegExp(`^CI, for .+: Build ${tag} is green$`)));
+  // Someone named in it is told, as for a person's message: here the person whose token it is.
+  const me = (await app("GET", "/me")).body.user;
+  await v1(runs, "POST", `/rooms/${room}/messages`, { text: `@${me.name} ${tag} is out` });
+  let told;
+  for (let i = 0; i < 20 && !told; i++, await new Promise((done) => setTimeout(done, 250))) told = (await app("GET", "/me/notifications")).body.items.find((item) => item.payload.excerpt?.includes(`${tag} is out`));
+  check("someone it names is told, and by which agent", told?.type === "mention" && told.room?.id === room && told.actor === null && told.payload.by === `CI, for ${me.name},`, JSON.stringify(told));
   const description = await v1(null, "GET", "/openapi.json");
   check("it describes itself", description.body.openapi === "3.1.0" && Object.keys(description.body.paths).length === 13 && !JSON.stringify(description.body).includes("undefined"));
 

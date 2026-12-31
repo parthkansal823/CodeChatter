@@ -24,6 +24,7 @@ import { z } from "zod";
 import { Public } from "../auth/public.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { MessagesService } from "../messages/messages.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
 import { sendDownload } from "../sandbox/send-download.js";
 import { RoomWatchService } from "../security/room-watch.service.js";
@@ -49,6 +50,7 @@ export class PublicApiController {
     private readonly runner: RunnerClient,
     private readonly messages: MessagesService,
     private readonly watch: RoomWatchService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Get("openapi.json")
@@ -166,6 +168,7 @@ export class PublicApiController {
     const { id, agent } = await this.enter(room, "send_chat", request, response);
     await this.messages.post(id, "automation", `${agent.name}, for ${agent.user.name}: ${text}`);
     this.watch.chatLater(id, agent.user.id, text);
+    this.notifications.mentionsLater(id, `${agent.name}, for ${agent.user.name},`, text);
   }
 
   private async agent(request: Request, response: Response): Promise<Agent> {

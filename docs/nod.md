@@ -26,7 +26,7 @@ Then ask Nod something, such as "Run the tests in my Payments room and post what
 
 - **Never more than you.** If you're a viewer in a room, your agent only reads there. If you leave the room, so does it.
 - **Never in** interview rooms, public rooms you haven't joined, or rooms whose organisation has the AI turned off.
-- **People see it.** Its edits appear in everyone's editor as it makes them. In the chat it's named, with you: "Nod, for Asha: …".
+- **People see it.** Its edits appear in everyone's editor as it makes them. In the chat it's named, with you: "Nod, for Asha: …". Someone it names with an @ is notified.
 - **You can undo it.** The files as they were before it began are in the room's **History**. A deleted file goes to the bin.
 - **Nod asks you too.** It has its own checks before it changes something, on top of these.
 

@@ -56,6 +56,7 @@ describe("notificationText", () => {
     const actor = { id: "1", name: "Ana", image: null };
     const room = { id: "TEAM22", name: "Team playground" };
     expect(notificationText({ type: "mention", actor, room, payload: { excerpt: "@Ben look" } })).toBe("Ana mentioned you in Team playground: “@Ben look”");
+    expect(notificationText({ type: "mention", actor: null, room, payload: { excerpt: "@Ben it failed", by: "An automation" } })).toBe("An automation mentioned you in Team playground: “@Ben it failed”");
     expect(notificationText({ type: "comment.reply", actor, room, payload: { path: "app.py", line: 4, excerpt: "done" } })).toBe(
       "Ana replied on app.py:4 in Team playground: “done”",
     );

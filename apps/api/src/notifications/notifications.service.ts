@@ -73,13 +73,18 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     for (const { userId, item } of items) this.push?.(userId, item);
   }
 
-  /** Everyone in the room a chat message mentions by name ("@Ana"). */
-  async notifyMentions(roomId: string, actorId: string, body: string): Promise<void> {
+  /** Everyone in the room a chat message mentions by name ("@Ana"). `by` is a flow or someone's own agent, which can tell anyone, its owner too. */
+  async notifyMentions(roomId: string, actor: string | { by: string }, body: string): Promise<void> {
     if (!body.includes("@")) return;
     const members = await this.members(roomId);
     const mentioned = mentionedIn(body, members);
     if (!mentioned.length) return;
-    await this.notify({ userIds: mentioned.map((m) => m.id), type: "mention", actorId, roomId, payload: { excerpt: body.slice(0, 140) } });
+    await this.notify({ userIds: mentioned.map((m) => m.id), type: "mention", actorId: typeof actor === "string" ? actor : null, roomId, payload: { excerpt: body.slice(0, 140), ...(typeof actor !== "string" && actor) } });
+  }
+
+  /** The same for what a flow or an agent posted: the message is in the chat already, whatever becomes of this. */
+  mentionsLater(roomId: string, by: string, body: string): void {
+    void this.notifyMentions(roomId, { by }, body).catch((error: unknown) => this.logger.warn(`mentions: ${String(error)}`));
   }
 
   /** The room's owners hear who joined, or asked to. */

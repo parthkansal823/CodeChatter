@@ -11,6 +11,8 @@ export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export type NotificationPayload = {
   /** A few words of what was said (a chat message or a comment). */
   excerpt?: string;
+  /** Who it was, when it isn't a person: a flow, or someone's own agent. */
+  by?: string;
   /** A code comment's thread, file and line. */
   threadId?: string;
   path?: string;
@@ -83,7 +85,7 @@ export function notificationPath(item: Pick<NotificationItem, "type" | "room"> &
 
 /** A notification in a sentence, for the inbox and the email digest. */
 export function notificationText(item: Pick<NotificationItem, "type" | "actor" | "room" | "payload">): string {
-  const who = item.actor?.name ?? "Someone";
+  const who = item.payload.by ?? item.actor?.name ?? "Someone";
   const room = item.room?.name ?? "a room";
   const quote = item.payload.excerpt ? `: “${item.payload.excerpt}”` : "";
   const at = item.payload.path ? `${item.payload.path}${item.payload.line ? `:${item.payload.line}` : ""}` : "the code";

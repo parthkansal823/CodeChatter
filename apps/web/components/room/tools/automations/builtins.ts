@@ -267,7 +267,7 @@ export const BUILTINS: Record<string, Builtin> = {
     group: "room",
     label: "Post to the room's chat",
     description: "A message everyone in the room sees, from Automations",
-    fields: { text: long("Message", "Up to 4,000 characters, such as: Deployed {{trigger.output.data.args}}.", true) },
+    fields: { text: long("Message", "Up to 4,000 characters, such as: Deployed {{trigger.output.data.args}}. Write @ and someone's name to notify them.", true) },
     defaults: { text: "" },
   },
   read_files: {

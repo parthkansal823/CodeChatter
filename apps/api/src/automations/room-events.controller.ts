@@ -18,6 +18,7 @@ import { Public } from "../auth/public.decorator.js";
 import type { Env } from "../config/env.js";
 import { ENV, VALKEY } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { EventsGateway } from "../realtime/events.gateway.js";
 import { RoomsRepository } from "../rooms/rooms.repository.js";
 import { RoomWatchService } from "../security/room-watch.service.js";
@@ -63,6 +64,8 @@ const ToLookAt = z.object({ texts: z.array(z.object({ where: z.string().trim().m
 export class RoomEventsController {
   /** A room's code can't flood its chat: 20 messages a minute. */
   private readonly chatLimiter: RateLimiter;
+  /** Nor people's notifications: past 30 messages an hour that name someone, they're only in the chat. */
+  private readonly mentionLimiter: RateLimiter;
   /** An agent asks once for each thing it reads, 25 rounds long at most. */
   private readonly lookLimiter: RateLimiter;
 
@@ -73,8 +76,10 @@ export class RoomEventsController {
     private readonly messages: MessagesService,
     private readonly gateway: EventsGateway,
     private readonly watch: RoomWatchService,
+    private readonly notifications: NotificationsService,
   ) {
     this.chatLimiter = new RateLimiter(redis, { limit: 20, windowSeconds: 60, prefix: "automations:chat-post" });
+    this.mentionLimiter = new RateLimiter(redis, { limit: 30, windowSeconds: 3600, prefix: "automations:chat-mention" });
     this.lookLimiter = new RateLimiter(redis, { limit: 600, windowSeconds: 60, prefix: "automations:steering" });
   }
 
@@ -100,6 +105,7 @@ export class RoomEventsController {
     const message = await this.messages.post(roomId, "automation", input.data.text);
     this.watch.chatLater(roomId, null, input.data.text);
     this.gateway.postToChat(roomId, message);
+    if (input.data.text.includes("@") && (await this.mentionLimiter.hit(roomId)).allowed) this.notifications.mentionsLater(roomId, "An automation", input.data.text);
     return { id: message.id, createdAt: message.createdAt };
   }
 
