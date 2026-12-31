@@ -10,6 +10,12 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
+	# A preview is shown in a frame of the app, so nothing here is said of one.
+	@app not header_regexp Host ^p[0-9]+-[a-z0-9]{6}\.preview\.
+	header @app X-Frame-Options SAMEORIGIN
+{{- if hasPrefix "https://" .Values.url }}
+	header @app Strict-Transport-Security "max-age=31536000"
+{{- end }}
 	# Dev-server previews, each on its own origin (p3000-<room>.preview.<host>).
 	@preview header_regexp Host ^p[0-9]+-[a-z0-9]{6}\.preview\.
 	handle @preview {

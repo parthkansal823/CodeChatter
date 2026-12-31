@@ -182,6 +182,19 @@ describe("what a room holds, taken out", () => {
     expect(Object.values(files).join("\n")).not.toMatch(/slipped-in|mock-secret/);
   });
 
+  it("goes through thousands of saved requests once", async () => {
+    const api = new Y.Doc();
+    api.transact(() => {
+      for (let n = 0; n < 4000; n++) api.getMap("nodes").set(`n${n}`, new Y.Map(Object.entries({ kind: n < 2000 ? "folder" : "request", name: `${n}`, parentId: n < 2000 ? null : `n${n - 2000}`, order: n, method: "GET" })));
+    });
+    const started = Date.now();
+    const { files } = await takenFrom({ api });
+    const saved = JSON.parse(files["api-requests.json"]!).requests as Array<{ items: unknown[] }>;
+    expect(saved).toHaveLength(2000);
+    expect(saved.every(({ items }) => items.length === 1)).toBe(true);
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
   it("says what couldn't be read, and goes on", async () => {
     const pages = new Y.Doc();
     const page = createPage(pages, { title: "Torn", createdBy: null });

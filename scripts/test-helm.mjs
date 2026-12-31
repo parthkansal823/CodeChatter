@@ -237,6 +237,13 @@ check("without the policies, everything is open as before, and nothing else abou
   ...demo.items.filter(({ kind }) => kind !== "NetworkPolicy").map(({ kind, metadata }) => `${kind} ${metadata.name}`).filter((each) => !rendered["no policies"].items.some(({ kind, metadata }) => `${kind} ${metadata.name}` === each)),
 ]);
 
+const edgeOf = (name) => rendered[name].items.find(({ kind, metadata }) => kind === "ConfigMap" && metadata.name === `${RELEASE}-edge`).data.Caddyfile;
+check("no other site can show the app in a frame, and at an https address browsers stay on https", [
+  ...["the defaults", "a production of its own"].filter((name) => !/^\theader @app X-Frame-Options SAMEORIGIN$/m.test(edgeOf(name))).map((name) => `${name}: no X-Frame-Options`),
+  ...(/^\theader @app Strict-Transport-Security "max-age=\d{8}"$/m.test(edgeOf("a production of its own")) ? [] : ["https without Strict-Transport-Security"]),
+  ...(/Strict-Transport-Security/.test(edgeOf("the defaults")) ? ["the demo's plain http with it"] : []),
+]);
+
 // The connections as the parts' own settings name them: Caddy's routes, and every address in their environment.
 function namedIn({ items, parts }) {
   const found = [];

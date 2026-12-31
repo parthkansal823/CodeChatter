@@ -140,5 +140,9 @@ attachRequestSocket(app.getHttpServer(), {
   live,
 });
 
+// One request's or one room's stray failure must not close everyone's: say what it was and carry on, as the runner and collab do.
+process.on("unhandledRejection", (reason) => app.get(Logger).error("unhandled rejection", reason instanceof Error ? reason.stack : String(reason)));
+process.on("uncaughtException", (error) => app.get(Logger).error("uncaught exception", error?.stack ?? String(error)));
+
 await app.listen(env.API_PORT);
 app.get(Logger).log(`API listening on :${env.API_PORT} (public origin ${env.APP_URL})`);

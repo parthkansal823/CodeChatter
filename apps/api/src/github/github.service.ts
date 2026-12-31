@@ -161,7 +161,9 @@ export class GithubService {
     if (parent.status !== 200) throw new BadGatewayException(`GitHub couldn't find the room's last synced commit (status ${parent.status}). Try again.`);
     // Keep each file's mode (an executable script stays executable).
     const listing = await send<{ tree: Array<{ path: string; mode: string; type: string }> }>(`/trees/${parent.data.tree.sha}?recursive=1`, "GET");
-    const modes = new Map((listing.status === 200 ? listing.data.tree : []).filter((e) => e.type === "blob").map((e) => [e.path, e.mode]));
+    // Without it, every script in the commit would stop being executable, and nothing would say so.
+    if (listing.status !== 200 || !Array.isArray(listing.data?.tree)) throw new BadGatewayException(`GitHub couldn't list the repository's files (status ${listing.status}). Nothing was committed. Try again.`);
+    const modes = new Map(listing.data.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.mode]));
     const tree = await send<{ sha: string }>("/trees", "POST", {
       base_tree: parent.data.tree.sha,
       tree: commit.changes.map(({ path, content }) =>

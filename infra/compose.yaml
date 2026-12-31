@@ -20,6 +20,13 @@ x-app: &app
     driver: local
     options: { max-size: 20m, max-file: "5" }
 
+# Our own services write nowhere but /tmp, and can do nothing a plain program can't. The chart says the same (infra/helm).
+x-locked: &locked
+  read_only: true
+  tmpfs: ["/tmp:size=256m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 x-server-env: &server-env
   NODE_ENV: production
   APP_URL: https://${DOMAIN:?set DOMAIN in infra/.env.production}
@@ -89,15 +96,17 @@ services:
       livekit: { condition: service_started }
 
   web:
-    <<: *app
+    <<: [*app, *locked]
     build: { <<: *build, target: web }
+    # Next.js caches rendered pages and images in the second.
+    tmpfs: ["/tmp:size=256m,mode=1777", "/app/apps/web/.next/cache:size=512m,mode=0700,uid=1000,gid=1000"]
     environment:
       API_INTERNAL_URL: http://api:4000
       # So the security policy lets calls reach LiveKit when it isn't this site's /livekit.
       LIVEKIT_URL: ${LIVEKIT_URL:-}
 
   api:
-    <<: *app
+    <<: [*app, *locked]
     build: { <<: *build, target: api }
     environment:
       <<: [*server-env, *object-store, *ai]
@@ -131,7 +140,7 @@ services:
       valkey: { condition: service_healthy }
 
   collab:
-    <<: *app
+    <<: [*app, *locked]
     build: { <<: *build, target: collab }
     environment:
       <<: *server-env
@@ -157,7 +166,7 @@ services:
   # Run button and terminals: one sandbox container per room (ADR 0003). The
   # only service with the Docker socket; reachable only by the API.
   runner:
-    <<: *app
+    <<: [*app, *locked]
     build: { <<: *build, target: runner }
     environment:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -176,6 +185,7 @@ services:
       SANDBOX_RUNTIME: ${SANDBOX_RUNTIME:-}
       # A room may fill twice this: its files, and its home folder with what it installs.
       SANDBOX_STORAGE_GB: ${SANDBOX_STORAGE_GB:-5}
+      DATABASE_STORAGE_GB: ${DATABASE_STORAGE_GB:-2}
       # And under this much free, nothing starts and whoever is filling the disk stops.
       SANDBOX_DISK_PATH: /disk
       SANDBOX_DISK_RESERVE_GB: ${SANDBOX_DISK_RESERVE_GB:-3}
@@ -198,6 +208,7 @@ services:
 
   # Runs on every `up` and exits; already-applied migrations are skipped.
   migrate:
+    <<: *locked
     build: { <<: *build, target: migrate }
     restart: "no"
     environment:

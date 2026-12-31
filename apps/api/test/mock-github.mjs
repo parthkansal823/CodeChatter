@@ -12,6 +12,8 @@ const sha1 = (value) => createHash("sha1").update(value).digest("hex");
 export function mockGithub({ owner = "cc-test", name = "demo", files = {}, modes = {} } = {}) {
   // Git objects, shared by every repository.
   const blobs = new Map();
+  /** How many times the next listings of a tree fail. */
+  const away = { trees: 0 };
   const trees = new Map(); // sha → [{ path, mode, type: "blob", sha }]
   const commits = new Map(); // sha → { tree, parents, message }
   const repos = new Map(); // "owner/name" (lower case) → { owner, name, refs, pulls, hooks, private }
@@ -187,6 +189,7 @@ export function mockGithub({ owner = "cc-test", name = "demo", files = {}, modes
     }
     if ((match = /^\/git\/trees\/([0-9a-f]{40})$/.exec(path))) {
       const tree = trees.get(match[1]);
+      if (away.trees > 0) return away.trees--, send(502, { message: "Server Error" });
       return tree ? send(200, { sha: match[1], tree, truncated: false }) : send(404, { message: "Not Found" });
     }
     if (path === "/git/trees" && req.method === "POST") {
@@ -257,6 +260,7 @@ export function mockGithub({ owner = "cc-test", name = "demo", files = {}, modes
 
   return {
     server,
+    away,
     // The first repository's state, as the tests read it.
     refs: main.refs,
     hooks: main.hooks,

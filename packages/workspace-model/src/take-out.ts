@@ -11,7 +11,7 @@ import { linkPath } from "./docs/images.js";
 import { toMarkdown, type Resolve } from "./docs/markdown.js";
 import { allPages, buildTree, titleOf, type PageNode } from "./docs/pages-model.js";
 import { flatten, listTree, textOf } from "./model.js";
-import { postmanCollection, postmanEnvironment } from "./postman.js";
+import { byFolder, postmanCollection, postmanEnvironment } from "./postman.js";
 import { CodeTaskIndex, type CodeTaskScanResult } from "./task-scan.js";
 import { readTasks, TASK_COLUMNS, type BoardTask } from "./tasks.js";
 import { listTours, resolveTourStop } from "./tours.js";
@@ -106,13 +106,10 @@ type Environment = { name?: string; order?: number; variables?: Array<{ key?: st
 
 /** Requests in their folders. */
 function requests(nodes: Record<string, Node>): unknown[] {
+  // Gathered once: a room can have thousands of requests.
+  const children = byFolder(nodes);
   const under = (parent: string | null, depth: number): unknown[] =>
-    depth > 32
-      ? []
-      : Object.entries(nodes)
-          .filter(([, node]) => (typeof node.parentId === "string" && nodes[node.parentId] ? node.parentId : null) === parent)
-          .sort(([, a], [, b]) => Number(a.order ?? 0) - Number(b.order ?? 0))
-          .map(([id, { id: _, parentId: __, order: ___, ...node }]) => ({ ...node, ...(node.kind === "folder" && { items: under(id, depth + 1) }) }));
+    depth > 32 ? [] : (children.get(parent) ?? []).map(([id, { id: _, parentId: __, order: ___, ...node }]) => ({ ...node, ...(node.kind === "folder" && { items: under(id, depth + 1) }) }));
   return under(null, 0);
 }
 

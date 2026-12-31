@@ -110,6 +110,11 @@ try {
     leaky.text,
   );
 
+  // GitHub can't say which files are executable: nothing is committed rather than a script that no longer runs.
+  github.away.trees = 1;
+  const unlisted = await call(`${repo}/commit`, { method: "POST", body: { since: first, message: "Edit in the room", changes } });
+  check("noModesNoCommit", unlisted.status === 502 && /couldn't list the repository's files/.test(unlisted.json?.detail) && github.refs.get("main") === first, unlisted.text);
+
   // A commit: on main, after the base; files changed, added and deleted; run.sh stays executable.
   const committed = await call(`${repo}/commit`, { method: "POST", body: { since: first, message: "Edit in the room", changes } });
   const second = committed.json?.commit;

@@ -253,7 +253,7 @@ No key of ours is in any commit, and no injection worked.
 
 1. Generate new secrets, and use none from development.
 2. Serve it over HTTPS on a domain of its own.
-3. Keep Postgres, Valkey, the runner and the Docker socket off the internet. The production Compose file does.
+3. Keep Postgres, Valkey, the runner and the Docker socket off the internet. The production Compose file does. It and the chart also run our own services with a read-only system, no capabilities and no way to gain more.
 4. Turn on backups away from the server, and practise a [restore](deploy.md#monthly-restore-drill).
 5. Give yourself instance admin, with two-factor sign-in.
 6. Turn on the [monitoring](metrics.md#on-a-server), so that a missed backup, a full disk or somebody guessing passwords reaches you.

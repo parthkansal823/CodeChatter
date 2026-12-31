@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 31 Dec | Our own servers run locked down in the production Compose file, as in the Helm chart: a system they can't write to and no special rights |
 | 31 Dec | Deleted files: Undo, a list to put them back from for 30 days, and then they go for good, so a room doesn't get slower with everything ever deleted in it. And edits are saved once in the database, not twice |
 | 31 Dec | A mock server in API Studio: each saved request can have an example response, and one switch gives them all an address, so a frontend can be started before its backend |
 | 31 Dec | The check of the whole code, seventh part: output nobody reads no longer fills the servers' memory, one large download doesn't hold up the rest of a room, and a slow one arrives whole ([the list](security.md#the-check-of-the-whole-code)) |
