@@ -5,6 +5,7 @@
 #   cc-tool need Julia julia julia  a label, a program and its package: get it only when the program is missing (Run)
 #   cc-tool list                   what this room has
 #   cc-tool has julia go=1.22      whether it has them all already (the Dev server tab asks)
+#   cc-tool with python=3.12 -- pytest   one command with these, whatever versions the room has (a pipeline's "tools")
 #
 # Each is kept in an environment of its own in the room's home volume, so it's downloaded once, and none
 # upsets another or the image's own programs. No root, and only from the registry the room's proxy allows.
@@ -16,7 +17,7 @@ PATH="$BIN:$PATH"
 
 say() { printf '\033[2m%s\033[0m\n' "$*" >&2; }
 
-usage() { sed -n '4,7p' "$0" | sed 's/^# *//' >&2; exit 2; }
+usage() { sed -n '4,8p' "$0" | sed 's/^# *//' >&2; exit 2; }
 
 # The file that says a package is all here: its name, as a file's.
 mark_of() { printf '%s/%s' "$READY" "$(printf %s "$1" | tr '<>*' '___')"; }
@@ -24,10 +25,46 @@ mark_of() { printf '%s/%s' "$READY" "$(printf %s "$1" | tr '<>*' '___')"; }
 # The room has a gradle of its own (image/gradle), which knows the room's proxy, its size and the version a project asks for.
 own() { [ "$1" = gradle ] && [ -x /usr/local/bin/gradle ]; }
 
+# A name and, if you like, versions, as conda-forge writes them.
+is_package() {
+  case "$1" in -* | *[!A-Za-z0-9._=\<\>!*+-]* | "") printf 'cc-tool: "%s" is not a package name\n' "$1" >&2; return 1 ;; esac
+}
+
+have_pixi() {
+  command -v pixi >/dev/null 2>&1 && return 0
+  echo "This room's sandbox image is too old to get other languages. Whoever runs this server can rebuild it (pnpm sandbox:build)." >&2
+  return 1
+}
+
+# bring PACKAGE COMMAND...: a download, tried again when it breaks off, and why it didn't work when it doesn't.
+bring() {
+  wanted=$1
+  shift
+  log=$(mktemp)
+  tries=3
+  # A download that breaks halfway is common on a slow line; what did arrive is kept for the next try.
+  until "$@" >"$log" 2>&1; do
+    tries=$((tries - 1))
+    if [ $tries -gt 0 ] && grep -qiE 'stream|timed out|reset|decoding|incomplete' "$log"; then
+      say "The download broke off. Trying again."
+      continue
+    fi
+    if grep -qiE 'tunnel|proxy|connect|dns|403|timed out|error sending request' "$log"; then
+      echo "It couldn't reach conda-forge. The room's owner can allow package installs (Ports tab), and then it works." >&2
+    else
+      grep -v '^ *$' "$log" | tail -8 >&2
+      echo "It couldn't be installed. If conda-forge has no package called \"$wanted\", look its name up at https://conda-forge.org/packages" >&2
+    fi
+    rm -f "$log"
+    return 1
+  done
+  rm -f "$log"
+}
+
 # get SPEC [PROGRAM]: install a package, with PROGRAM on the PATH even when it comes from what the package needs.
 get() {
   spec=$1
-  case "$spec" in -* | *[!A-Za-z0-9._=\<\>!*+-]* | "") printf 'cc-tool: "%s" is not a package name\n' "$spec" >&2; return 2 ;; esac
+  is_package "$spec" || return 2
   package=${spec%%[=<>!]*}
   program=${2:-}
   own "$spec" && return 0
@@ -35,33 +72,17 @@ get() {
   # ASP.NET Core is a package of its own there, and web projects are most of what .NET is used for here.
   case "$package" in dotnet-sdk) with="--with dotnet-aspnetcore" ;; *) with= ;; esac
   if [ -e "$mark" ] && { [ -z "$program" ] || command -v "$program" >/dev/null 2>&1; }; then return 0; fi
-  command -v pixi >/dev/null 2>&1 || { echo "This room's sandbox image is too old to get other languages. Whoever runs this server can rebuild it (pnpm sandbox:build)." >&2; return 127; }
+  have_pixi || return 127
   mkdir -p "$READY"
   # One at a time: a Run and the dev server may ask for the same one together.
   exec 9>"$PIXI_HOME/lock"
   flock 9
   if [ ! -e "$mark" ]; then
     say "Getting $spec from conda-forge. This is once per room, and can take a minute or two."
-    log=$(mktemp)
-    tries=3
-    # A download that breaks halfway is common on a slow line; what did arrive is kept for the next try.
-    until pixi global install --channel conda-forge $with "$spec" >"$log" 2>&1; do
-      tries=$((tries - 1))
-      if [ $tries -gt 0 ] && grep -qiE 'stream|timed out|reset|decoding|incomplete' "$log"; then
-        say "The download broke off. Trying again."
-        continue
-      fi
-      if grep -qiE 'tunnel|proxy|connect|dns|403|timed out|error sending request' "$log"; then
-        echo "It couldn't reach conda-forge. The room's owner can allow package installs (Ports tab), and then it works." >&2
-      else
-        grep -v '^ *$' "$log" | tail -8 >&2
-        echo "It couldn't be installed. If conda-forge has no package called \"$package\", look its name up at https://conda-forge.org/packages" >&2
-      fi
-      rm -f "$log"
+    if ! bring "$package" pixi global install --channel conda-forge $with "$spec"; then
       flock -u 9
       return 127
-    done
-    rm -f "$log"
+    fi
     # Its downloads are only needed to install it, and the room's disk is better spent on the room.
     rm -rf "$PIXI_HOME/cache" "${XDG_CACHE_HOME:-$HOME/.cache}/rattler" 2>/dev/null
     touch "$mark"
@@ -90,6 +111,40 @@ WRAPPER
   return 0
 }
 
+# run_with SPEC... -- COMMAND...: the command in an environment that has these, made the first time these are asked for together.
+run_with() {
+  specs=
+  names=
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    is_package "$1" || return 2
+    own "$1" && { echo "cc-tool: the room's gradle runs the version that gradle/wrapper/gradle-wrapper.properties names, so change it there" >&2; return 2; }
+    case "${1%%[=<>!]*}" in dotnet-sdk) specs="$specs -s dotnet-aspnetcore" ;; esac
+    specs="$specs -s $1"
+    names="$names $1"
+    shift
+  done
+  { [ $# -gt 1 ] && [ -n "$names" ]; } || usage
+  shift
+  have_pixi || return 127
+  # A folder of its own: `get` empties the usual one. And no * in a version is a file's name.
+  export PIXI_CACHE_DIR="$PIXI_HOME/with"
+  set -f
+  mark="$PIXI_CACHE_DIR/ready/$(printf %s "$names" | sha256sum | cut -c1-32)"
+  if [ ! -e "$mark" ]; then
+    mkdir -p "$PIXI_CACHE_DIR/ready"
+    exec 9>"$PIXI_HOME/with.lock"
+    flock 9
+    if [ ! -e "$mark" ]; then
+      say "Getting$names from conda-forge. This is once per room, and can take a minute or two."
+      bring "${names# }" pixi exec --channel conda-forge $specs -- true || return 127
+      rm -rf "$PIXI_CACHE_DIR/pkgs"
+      touch "$mark"
+    fi
+    exec 9>&-
+  fi
+  exec pixi exec --channel conda-forge $specs -- env -u PIXI_CACHE_DIR "$@"
+}
+
 case "${1:-}" in
   add)
     shift
@@ -106,6 +161,10 @@ case "${1:-}" in
   has)
     shift
     for one in "$@"; do own "$one" || [ -e "$(mark_of "$one")" ] || exit 1; done
+    ;;
+  with)
+    shift
+    run_with "$@"
     ;;
   list) pixi global list ;;
   *) usage ;;

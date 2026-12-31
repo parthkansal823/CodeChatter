@@ -56,6 +56,10 @@ def one(**stage):
     return json.dumps({"stages": [{"name": "Build", "run": "make", **stage}]})
 
 
+def stages_of(source):
+    return pipeline.pipeline_of(source, "check")["stages"]
+
+
 def steps_of(count):
     return json.dumps({"stages": [{"name": "Build", "steps": [{"run": "make"}] * count}]})
 
@@ -70,11 +74,11 @@ class APipelinesFile(unittest.TestCase):
         self.assertEqual(found["env"], {"MODE": "test", "VERSION": "1.10"})
         self.assertEqual(found["timeout"], 45)
         test, ask, release, tell = found["stages"]
-        self.assertEqual(test, {"name": "Test", "when": [], "ask": None, "last": False, "steps": [
-            {"name": "npm ci", "run": "npm ci\nnpm test\n", "in": "apps/web", "env": {"CI": "true", "MODE": "unit"}, "timeout": 0.5, "retry": 2, "optional": True, "keep": ["reports/**", "coverage"]},
-            {"name": "Lint", "run": "npm run lint", "in": "", "env": {"CI": "true", "MODE": "all"}, "timeout": None, "retry": 0, "optional": False, "keep": []},
+        self.assertEqual(test, {"name": "Test", "when": [], "ask": None, "last": False, "inTurn": False, "steps": [
+            {"name": "npm ci", "run": "npm ci\nnpm test\n", "in": "apps/web", "tools": [], "env": {"CI": "true", "MODE": "unit"}, "timeout": 0.5, "retry": 2, "optional": True, "keep": ["reports/**", "coverage"]},
+            {"name": "Lint", "run": "npm run lint", "in": "", "tools": [], "env": {"CI": "true", "MODE": "all"}, "timeout": None, "retry": 0, "optional": False, "keep": []},
         ]})
-        self.assertEqual(ask, {"name": "Release?", "when": ["push", "chat"], "ask": "Is it good to go?", "last": False, "steps": []})
+        self.assertEqual(ask, {"name": "Release?", "when": ["push", "chat"], "ask": "Is it good to go?", "last": False, "inTurn": False, "steps": []})
         self.assertEqual((release["steps"][0]["name"], release["steps"][0]["run"], release["last"]), ("Release", "./release.sh", False))
         self.assertEqual((tell["when"], tell["last"]), (["failed", "manual"], True))
 
@@ -146,9 +150,9 @@ class APipelinesFile(unittest.TestCase):
             ("on: {files: {a: b}}\nstages: [{name: a, run: b}]", "on: files has to be some text."),
             ("timeout: 0.5\nstages: [{name: a, run: b}]", "timeout is from 1 to 240."),
             ("env: [A]\nstages: [{name: a, run: b}]", "The pipeline: env is a list of names, each with a value after a colon."),
-            ("stages: [a]", "Stage 1 needs its settings under it: name, when, ask, run, steps, in, env, timeout, retry, optional, keep."),
+            ("stages: [a]", "Stage 1 needs its settings under it: name, when, ask, run, steps, matrix, in, tools, env, timeout, retry, optional, keep."),
             ("stages: [{run: a}]", "Stage 1: name has to be some text."),
-            ("stages: [{name: a, run: b}, {name: a, uses: b}]", "Stage 2 can't have “uses”. It can have name, when, ask, run, steps, in, env, timeout, retry, optional, keep."),
+            ("stages: [{name: a, run: b}, {name: a, uses: b}]", "Stage 2 can't have “uses”. It can have name, when, ask, run, steps, matrix, in, tools, env, timeout, retry, optional, keep."),
             ("stages: [{name: a, run: b}]\nfinally: [{run: b}]", "Step 1 under finally: name has to be some text."),
             ("stages: [{name: a, run: b}]\nfinally: [{name: a, ask: b}]", "“a”: what's under finally always runs, so it can't ask."),
             ("stages: [{name: a}]", "“a” needs something to do: run, steps or ask."),
@@ -156,7 +160,7 @@ class APipelinesFile(unittest.TestCase):
             ("stages: [{name: a, steps: []}]", "“a”: steps is a list, each starting with a dash."),
             ("stages: [{name: a, steps: [{run: b}], retry: 1}]", "“a” has steps, so retry goes with one of them."),
             ("stages: [{name: a, steps: [{run: b}, {name: c}]}]", "“a”, step 2 needs a command: run."),
-            ("stages: [{name: a, steps: [{run: b, when: push}]}]", "“a”, step 1 can't have “when”. It can have name, run, in, env, timeout, retry, optional, keep."),
+            ("stages: [{name: a, steps: [{run: b, when: push}]}]", "“a”, step 1 can't have “when”. It can have name, run, in, tools, env, timeout, retry, optional, keep."),
             (steps_of(11), "“Build”: a stage can have 10 steps."),
             (one(name="n" * 81), "Stage 1: name can be up to 80 characters."),
             (one(ask="a" * 301), "“Build”: ask can be up to 300 characters."),
@@ -186,6 +190,57 @@ class APipelinesFile(unittest.TestCase):
             with self.subTest(source[:80]), self.assertRaises(pipeline.Problem) as problem:
                 pipeline.pipeline_of(source, "x")
             self.assertEqual(str(problem.exception), says)
+
+    def test_a_matrix_is_its_command_for_each_combination(self):
+        stage = stages_of("""
+stages:
+  - name: Test
+    matrix:
+      PYTHON: [3.10, 3.13, 3.10]
+      service: [api, web]
+    tools: [python=$PYTHON, "ruff"]
+    in: services/${service}
+    keep: [report-$PYTHON.xml, $other]
+    env: {PYTHON: "2", MODE: all}
+    run: pytest $PYTHON
+    retry: 1
+""")[0]
+        self.assertTrue(stage["inTurn"])
+        self.assertEqual([step["name"] for step in stage["steps"]], ["PYTHON 3.10, service api", "PYTHON 3.10, service web", "PYTHON 3.13, service api", "PYTHON 3.13, service web"])
+        last = stage["steps"][-1]
+        self.assertEqual((last["tools"], last["in"], last["keep"]), (["python=3.13", "ruff"], "services/web", ["report-3.13.xml", "$other"]))
+        # The command has them as variables, and the shell fills them in.
+        self.assertEqual((last["run"], last["env"], last["retry"]), ("pytest $PYTHON", {"MODE": "all", "PYTHON": "3.13", "service": "web"}, 1))
+
+    def test_a_matrix_of_one(self):
+        stage = stages_of("stages: [{name: Test, matrix: {NODE: 22}, run: npm test}]")[0]
+        self.assertEqual([(step["name"], step["env"], step["tools"]) for step in stage["steps"]], [("NODE 22", {"NODE": "22"}, [])])
+
+    def test_steps_have_tools_of_their_own(self):
+        stage = stages_of("stages: [{name: Test, steps: [{run: a, tools: python=3.12}, {run: b}]}]")[0]
+        self.assertEqual([step["tools"] for step in stage["steps"]], [["python=3.12"], []])
+        self.assertFalse(stage["inTurn"])
+
+    def test_what_is_wrong_with_a_matrix(self):
+        for source, says in [
+            ("matrix: {A: [1, 2]}", "a command to run for each"),
+            ("matrix: {A: [1, 2]}, steps: [{run: a}]", "one command"),
+            ("tools: python, steps: [{run: a}]", "tools goes with one of them"),
+            ("run: a, matrix: [1, 2]", "names under it"),
+            ("run: a, matrix: {}", "names under it"),
+            ("run: a, matrix: {A: []}", "has no values"),
+            ("run: a, matrix: {A: [[1]]}", "has to be some text"),
+            ("run: a, matrix: {1A: [1]}", "can't be a variable's name"),
+            ("run: a, matrix: {A: [1, 2, 3, 4], B: [1, 2, 3]}", "makes 12 combinations"),
+            ("run: a, matrix: {A: ['../..']}, in: $A", "in has to be a folder of the room"),
+            ("run: a, matrix: {A: ['x; id']}, tools: python=$A", "tools can't have"),
+            ("run: a, tools: -rf", "tools can't have"),
+            ("run: a, tools: python=$PYTHON", "tools can't have"),
+            ("run: a, tools: []", "tools is a package"),
+        ]:
+            with self.subTest(source), self.assertRaises(pipeline.Problem) as raised:
+                stages_of(f"stages: [{{name: Test, {source}}}]")
+            self.assertIn(says, str(raised.exception))
 
     def test_when_a_stage_runs(self):
         for when, trigger, went, runs in [

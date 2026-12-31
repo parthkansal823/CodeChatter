@@ -1,6 +1,6 @@
 // Any language and any framework (contracts' how-to-run.ts, sandbox/image/cc-tool): a file with the room's own command, one with a #! line, one nothing
 // knows (it says what to do), a language the image doesn't have (refused plainly with installs off, then fetched from conda-forge once and
-// run), room.json's tools, the judge on a room's own command, and a dev server whose port nobody said.
+// run), room.json's tools, the judge on a room's own command, a dev server whose port nobody said, and a pipeline over two versions of a language.
 // Real downloads (about 10 MB). It needs the current sandbox image, as cc-tool and pixi are in it.
 //   node --env-file=../../.env test/any-language.e2e.mjs      (from apps/runner, with `pnpm dev` running)
 import { signServiceToken } from "@codechatter/auth/service-token";
@@ -101,7 +101,7 @@ try {
   record("testsAFileWithItsOwnCommand", done?.passed === 1, JSON.stringify(done));
 
   // Janet isn't in any image, and it's small. A room that has it already (an earlier run) gives it back first.
-  createFileAtPath(doc, `${dir}/clean.sh`, 'rm -rf "$HOME/.cc-tools/envs/janet" "$HOME/.cc-tools/bin/janet" "$HOME/.cc-tools/ready/janet"; rm -f "$HOME/.cc-tools/manifests/pixi-global.toml"; echo clean\n', null);
+  createFileAtPath(doc, `${dir}/clean.sh`, 'rm -rf "$HOME/.cc-tools/envs/janet" "$HOME/.cc-tools/bin/janet" "$HOME/.cc-tools/ready/janet" "$HOME/.cc-tools/with"; rm -f "$HOME/.cc-tools/manifests/pixi-global.toml"; echo clean\n', null);
   await run(`${dir}/clean.sh`);
   createFileAtPath(doc, `${dir}/a.janet`, '(print "janet " (* 6 7))\n', null);
   await call("DELETE", "sandbox/installs");
@@ -116,6 +116,37 @@ try {
   t0 = Date.now();
   const again = await run(`${dir}/a.janet`);
   record("keepsItForNextTime", again.output.includes("janet 42") && !/Getting/.test(again.output), `${Date.now() - t0}ms ${again.output.slice(-200)}`);
+
+  // Two versions side by side, each only for its own command. The room's own Lua, which the full image has, stays as it is.
+  const versions = `pipelines/${dir}.yaml`;
+  createFileAtPath(doc, versions, 'stages:\n  - name: Lua\n    matrix: { LUA: [5.3, 5.4] }\n    tools: lua=$LUA\n    run: lua -e "print(_VERSION, 6 * 7)"\n', null);
+  createFileAtPath(doc, `${dir}/which.sh`, "command -v lua && lua -v || echo no lua of its own\n", null);
+  const roomsLua = (await run(`${dir}/which.sh`)).output;
+  const pipeline = async (body) => (await call("POST", "pipelines", { ...body, stateVector: stateVector(), user: { id: "e2e-user", name: "E2E" } })).body;
+  const overVersions = async () => {
+    let id = null;
+    for (let i = 0; i < 20 && !id; i++) {
+      id = (await pipeline({ op: "start", path: versions }))?.id;
+      if (!id) await sleep(500);
+    }
+    let one = null;
+    for (let i = 0; i < 240 && !one?.finishedAt; i++) {
+      await sleep(500);
+      one = await pipeline({ op: "run", id });
+    }
+    const said = await Promise.all((one?.stages[0].steps ?? []).map(async (_, at) => (await pipeline({ op: "log", id, step: `0-${at}` })).text));
+    return { state: one?.state, said, took: one?.finishedAt - one?.startedAt };
+  };
+  const shut = await overVersions();
+  record("aPipelinesToolsSayWhyTheyCantCome", shut.state === "failed" && shut.said.every((text) => /owner can allow package installs/.test(text)), JSON.stringify(shut));
+  await call("PUT", "sandbox/installs", { minutes: 5 });
+  const both = await overVersions();
+  record("aPipelineRunsOverTwoVersions", both.state === "succeeded" && /Lua 5\.3\s+42/.test(both.said[0]) && /Lua 5\.4\s+42/.test(both.said[1]), JSON.stringify(both));
+  await call("DELETE", "sandbox/installs");
+  const next = await overVersions();
+  record("whichAreThereTheNextTime", next.state === "succeeded" && next.took < 10_000 && !next.said.some((text) => /Getting/.test(text)), JSON.stringify(next));
+  const outside = await run(`${dir}/which.sh`);
+  record("andOnlyForThatCommand", outside.output === roomsLua && !roomsLua.includes(".cc-tools"), `${roomsLua} | ${outside.output}`);
 
   // A framework nobody has heard of, with a tool, and no port said.
   const PORT = 4711;
@@ -144,8 +175,10 @@ try {
   const config = findByPath(doc, CONFIG);
   if (config && kept !== null) setText(textOf(doc, config.id), kept);
   else if (config) trash(doc, hadFolder ? config.id : findByPath(doc, ".codechatter").id);
-  const folder = findByPath(doc, dir);
-  if (folder) trash(doc, folder.id);
+  for (const path of [dir, `pipelines/${dir}.yaml`]) {
+    const node = findByPath(doc, path);
+    if (node) trash(doc, node.id);
+  }
   await sleep(800);
   provider.destroy();
   socket.destroy();

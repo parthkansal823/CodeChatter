@@ -88,24 +88,28 @@ export function RunStages({ run, now, selected, onSelect }: { run: PipelineRun; 
 export function PlannedStages({ stages }: { stages: PipelineFile["stages"] }) {
   return (
     <ol aria-label="Stages" className={LIST}>
-      {stages.map((stage, at) => (
-        <li key={at} className={cn(CARD, "border-dashed")}>
-          <div className="flex items-center gap-1.5">
-            <StateIcon state={null} />
-            <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium" title={stage.name}>
-              {stage.name}
-            </h4>
-          </div>
-          <Notes stage={stage} />
-          <ul className="grid gap-0.5">
-            {stage.steps.map((step, number) => (
-              <li key={number} className="truncate px-1 font-mono text-[11px] text-muted-foreground" title={step.run}>
-                {step.run.trim().split("\n")[0]}
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
+      {stages.map((stage, at) => {
+        // One command, again and again: what's different each time says more.
+        const matrix = stage.steps.length > 1 && stage.steps.every((step) => step.run === stage.steps[0]!.run);
+        return (
+          <li key={at} className={cn(CARD, "border-dashed")}>
+            <div className="flex items-center gap-1.5">
+              <StateIcon state={null} />
+              <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium" title={stage.name}>
+                {stage.name}
+              </h4>
+            </div>
+            <Notes stage={stage} />
+            <ul className="grid gap-0.5">
+              {stage.steps.map((step, number) => (
+                <li key={number} className="truncate px-1 font-mono text-[11px] text-muted-foreground" title={step.run}>
+                  {matrix ? step.name : step.run.trim().split("\n")[0]}
+                </li>
+              ))}
+            </ul>
+          </li>
+        );
+      })}
     </ol>
   );
 }

@@ -147,6 +147,31 @@
           "minLength": 1,
           "description": "The folder it runs in, from the room's top. The room's top if it isn't said."
         },
+        "tools": {
+          "description": "What the command gets for itself from conda-forge, with a version if you like, whatever the room has. It needs package installs on, the first time.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          ],
+          "examples": [
+            "python=3.12",
+            "nodejs=22",
+            "python=$PYTHON"
+          ]
+        },
         "env": {
           "type": "object",
           "description": "Variables for its commands, over the pipeline's own.",
@@ -270,10 +295,73 @@
           },
           "description": "Commands that run side by side. The stage passes once they all have."
         },
+        "matrix": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Runs the command once for each combination of these, one after another, with them as variables. $PYTHON in its tools, in or keep is filled in too. Up to ten combinations.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              }
+            ]
+          },
+          "examples": [
+            {
+              "PYTHON": [
+                "3.12",
+                "3.13"
+              ]
+            }
+          ]
+        },
         "in": {
           "type": "string",
           "minLength": 1,
           "description": "The folder it runs in, from the room's top. The room's top if it isn't said."
+        },
+        "tools": {
+          "description": "What the command gets for itself from conda-forge, with a version if you like, whatever the room has. It needs package installs on, the first time.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          ],
+          "examples": [
+            "python=3.12",
+            "nodejs=22",
+            "python=$PYTHON"
+          ]
         },
         "env": {
           "type": "object",
@@ -471,10 +559,73 @@
           },
           "description": "Commands that run side by side. The stage passes once they all have."
         },
+        "matrix": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Runs the command once for each combination of these, one after another, with them as variables. $PYTHON in its tools, in or keep is filled in too. Up to ten combinations.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              }
+            ]
+          },
+          "examples": [
+            {
+              "PYTHON": [
+                "3.12",
+                "3.13"
+              ]
+            }
+          ]
+        },
         "in": {
           "type": "string",
           "minLength": 1,
           "description": "The folder it runs in, from the room's top. The room's top if it isn't said."
+        },
+        "tools": {
+          "description": "What the command gets for itself from conda-forge, with a version if you like, whatever the room has. It needs package installs on, the first time.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          ],
+          "examples": [
+            "python=3.12",
+            "nodejs=22",
+            "python=$PYTHON"
+          ]
         },
         "env": {
           "type": "object",

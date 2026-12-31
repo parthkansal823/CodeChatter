@@ -1,7 +1,7 @@
 // The Pipelines tool's side in the sandbox, the whole way through the API, in E2ETST: a pipeline read from the room's files and run stage by stage, steps side by
 // side, what a step is given (the room's .env, the event), its output read as it comes, a step tried again, one that may fail, what's under finally, a stage that
 // asks, runs waiting their turn, stopping once and twice, files that can't be run, a run whose supervisor is killed, files kept with a run and downloaded, and
-// stages that run only when. It removes what it made.
+// stages that run only when, and a command run once for each of a matrix. It removes what it made.
 //   node --env-file=../../.env test/pipelines.e2e.mjs        (from apps/runner, with the dev stack running; the room's sandbox must have pipeline.py)
 import { inflateRawSync } from "node:zlib";
 
@@ -89,6 +89,7 @@ async function kept(run, step, headers = { cookie: [...cookies].map(([name, valu
 }
 
 const stamp = Date.now().toString(36);
+let matrixRun;
 const FOLDER = `pipelines-test-${stamp}`;
 const made = new Set();
 /** A file of the room, written or changed. */
@@ -182,6 +183,23 @@ finally:
   - { name: Cheer at night, when: "passed, schedule", run: echo cheer }
 `,
   );
+  const matrix = pipeline("matrix");
+  write(`${FOLDER}/api/name.txt`, "the api\n");
+  write(`${FOLDER}/web/name.txt`, "the web\n");
+  write(
+    matrix,
+    `stages:
+  - name: Each
+    matrix: { PART: [api, web], LEVEL: [3.10] }
+    in: ${FOLDER}/$PART
+    run: |
+      cat name.txt; echo "$PART at $LEVEL"; sleep 1
+      echo made > made-$PART.txt
+      test "$PART" != api
+    keep: made-$PART.txt
+  - { name: Never, run: echo never }
+`,
+  );
   const wrongs = { [pipeline("out")]: ["keep: ../../etc", /keep has to stay in the folder/], [pipeline("ended")]: ["when: failed", /under finally/], [pipeline("word")]: ["when: tuesday", /tuesday.*manual, schedule/] };
   for (const [path, [line]] of Object.entries(wrongs)) write(path, `stages:\n  - name: A\n    run: echo a\n    ${line}\n`);
 
@@ -261,6 +279,18 @@ finally:
   const broke = await start(when);
   check("Under finally, one is for a run that failed", states(await until(() => runOf(broke), isOver)) === "failed,succeeded,skipped");
   for (const [path, [line, says]] of Object.entries(wrongs)) check(`“${line}” says what's wrong with it`, says.test((await listed(path, () => true))?.problem ?? ""), await listed(path, () => true));
+
+  // --- The same command for each of a few things ---
+  const plan = await listed(matrix);
+  const names = ["PART api, LEVEL 3.10", "PART web, LEVEL 3.10"];
+  check("A matrix is a step for each combination, before it's run too", JSON.stringify(plan?.stages[0].steps.map(({ name }) => name)) === JSON.stringify(names), plan);
+  const each = await until(async () => runOf(matrixRun ??= await start(matrix)), isOver, 40_000);
+  const [api, web] = each.stages[0].steps;
+  const said = [(await logOf(each.id, "0-0")).text, (await logOf(each.id, "0-1")).text];
+  check("Each has its values, and the folder named after them", said[0].startsWith("the api\napi at 3.10\n") && said[1].startsWith("the web\nweb at 3.10\n"), said);
+  check("They run one after another, and one that fails doesn't stop the others", api.state === "failed" && web.state === "succeeded" && web.startedAt >= api.finishedAt && web.finishedAt - web.startedAt >= 1000, each);
+  check("The run says which one it was, and what's next doesn't start", each.state === "failed" && each.message.startsWith("“PART api, LEVEL 3.10” failed") && each.stages[1].state === "skipped", each);
+  check("Each keeps its own files", api.kept?.files === 1 && web.kept?.files === 1 && Object.keys((await kept(each.id, "0-1")).files).join() === "made-web.txt", { api: api.kept, web: web.kept });
 
   // --- Reading along, and stopping ---
   const long = await start(slow);

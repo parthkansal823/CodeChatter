@@ -29,6 +29,9 @@ stages:
       - { name: Types, run: npm run typecheck }
 
   - name: Test
+    matrix:                # once with each of these
+      NODE: [22, 24]
+    tools: nodejs=$NODE
     run: npm test
     retry: 1
     keep: coverage         # files to download afterwards
@@ -57,6 +60,7 @@ finally:                   # runs at the end, whatever happened
 | `name` | What it's called |
 | `run` | Its command, in bash. Several lines go under a `\|`, and it stops at the first that fails |
 | `steps` | Up to ten commands that run side by side, each with its own `run` and, if you like, `name` |
+| `matrix` | With `run`: runs it once for each of a few values ([below](#several-versions-of-a-language)) |
 | `when` | When it runs at all ([below](#stages-that-dont-always-run)). Always, if you leave it out |
 | `ask` | A question someone answers before it goes on. A no stops the run, and so does an hour without an answer |
 
@@ -65,11 +69,37 @@ And, for a stage with `run` or for each of its `steps`:
 | | |
 |---|---|
 | `in` | The folder it runs in, from the room's top |
+| `tools` | What it needs that the room doesn't have, or has in another version ([below](#several-versions-of-a-language)) |
 | `env` | More variables, over the pipeline's |
 | `timeout` | Minutes it may take |
 | `retry` | How many more times to try it if it fails, up to 3 |
 | `optional` | `true`: if it fails the run goes on, and ends as "Passed with warnings" |
 | `keep` | Files to keep with the run ([below](#keeping-what-a-run-makes)) |
+
+## Several versions of a language
+
+`tools` gives a command programs of its own, from [conda-forge](https://conda-forge.org/packages/). They're named as in [room.json](room-config.md), up to ten of them: `python=3.12`, `nodejs=22`, `openjdk=17`, `go=1.22`. Nothing else in the room sees them, so its own Python stays as it was.
+
+`matrix` runs the stage's command once for each value, with the value as a variable. `$PYTHON` works in `run`, and also in `tools`, `in` and `keep`:
+
+```yaml
+- name: Test
+  matrix:
+    PYTHON: [3.10, 3.12, 3.13]
+  tools: python=$PYTHON
+  run: |
+    pip install -r requirements.txt
+    pytest
+```
+
+- It becomes a step for each, called `PYTHON 3.10` and so on, with its own output and its own kept files. They run one after another, as they share the room's folder. If one fails the others still run, and then the stage has failed.
+- Two names make every combination: `PYTHON` with three values and `DB` with two are six steps. Ten is the most.
+- It isn't only for versions. `matrix: { APP: [api, web] }` with `in: apps/$APP` runs the same command in two folders.
+- Write `3.10` as it is: every value is read as text, so it doesn't turn into 3.1.
+- The first run downloads each version, which needs package installs to be on, and takes from ten seconds to a minute or two each. After that they're there, with installs off too. A Python takes about 150 MB of the room's disk; `rm -rf ~/.cc-tools/with` in a terminal gives it all back.
+- What a command installs into its version (`pip install`, `npm install -g`) stays there for the next run.
+
+In a terminal, `cc-tool with python=3.12 -- python app.py` does the same for one command.
 
 ## Stages that don't always run
 
@@ -154,5 +184,4 @@ cc pipeline check --save reports   # runs one, shows what it prints, and brings 
 
 ## Not there yet
 
-- Running a pipeline over several versions of a language at once.
 - A push to GitHub from outside CodeChatter starting one. The room still has its old files then, so the run would check the wrong code. Pull them into the room first, then press **Run**.

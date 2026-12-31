@@ -25,7 +25,7 @@ You rarely write it by hand. The **Dev server** tab offers to make it: it recogn
 | `dev` | The command that starts the dev server. It runs in a terminal the whole room shares. | 1,000 characters |
 | `port` | The port the dev server listens on, for the preview. Without it, the first port that opens is used. | 1 to 65535 |
 | `databases` | Databases to start before the dev server: `postgres`, `mysql`, `mariadb`, `mongo`, `redis`. | each once |
-| `tools` | Languages and programs the sandbox doesn't have, by their name on [conda-forge](https://conda-forge.org/packages/). A version can follow: `go=1.22`, `python>=3.12`. | 20 |
+| `tools` | Languages and programs the sandbox doesn't have, by their name on [conda-forge](https://conda-forge.org/packages/). A version can follow: `go=1.22`, `python>=3.12`. For one command only, or several versions side by side, a pipeline has [`tools` of its own](pipelines.md#several-versions-of-a-language). | 20 |
 | `run` | How **Run** runs a file. See below. | 1,000 characters a command |
 
 ### A project with a `devcontainer.json`

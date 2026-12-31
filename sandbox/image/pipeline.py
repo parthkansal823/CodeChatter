@@ -12,6 +12,7 @@ import fcntl
 import glob
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -44,6 +45,7 @@ MOST_RUNS = 100
 MOST_LOG_BYTES = 2 * 1024 * 1024
 LAST_LINES = 500
 MOST_PATTERNS = 10
+MOST_TOOLS = 10
 # What a step keeps, before it's zipped, and what a room's runs keep altogether, after. The oldest go first.
 MOST_KEPT_BYTES = 200 * 1024 * 1024
 MOST_KEPT_FILES = 5000
@@ -60,6 +62,9 @@ LOST_AFTER_SECONDS = 20
 
 # \Z, not $: that also lets a new line at the end through.
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}\Z")
+# What cc-tool takes: a package on conda-forge, and which versions.
+PACKAGE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._=<>!*+-]*\Z")
+REFERENCE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 RUN_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}\Z")
 STEP_ID = re.compile(r"[0-9]{1,2}-[0-9]{1,2}\Z")
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-_])")
@@ -208,6 +213,45 @@ def patterns(value, what):
     return found
 
 
+def tools_of(value, what):
+    """`tools`: what a command gets for itself from conda-forge, such as python=3.12, whatever the room has."""
+    values = value if isinstance(value, list) else [value]
+    if not values or len(values) > MOST_TOOLS:
+        raise Problem(f"{what}: tools is a package such as python=3.12, or a list of up to {MOST_TOOLS}.")
+    found = [text(each, f"{what}: tools", 100) for each in values]
+    for each in found:
+        if not PACKAGE.match(each):
+            raise Problem(f"{what}: tools can't have “{each[:60]}”. It's a package's name on conda-forge, with a version if you like: python=3.12.")
+    return found
+
+
+def matrix_of(value, what):
+    """`matrix`: names, each with its values. Gives every combination of them, in the order they're written."""
+    if not isinstance(value, dict) or not value:
+        raise Problem(f"{what}: matrix has names under it, each with its values, such as PYTHON: [3.12, 3.13].")
+    lists = {}
+    for name, values in value.items():
+        if not NAME.match(str(name)):
+            raise Problem(f"{what}: “{str(name)[:60]}” can't be a variable's name. Use letters, digits and _.")
+        values = values if isinstance(values, list) else [values]
+        if not values:
+            raise Problem(f"{what}: {name} in its matrix has no values.")
+        lists[name] = list(dict.fromkeys(text(each, f"{what}: a value of {name}", 100) for each in values))
+    count = math.prod(len(values) for values in lists.values())
+    if count > MOST_STEPS:
+        raise Problem(f"{what}: its matrix makes {count:,} combinations. A stage can have {MOST_STEPS}.")
+    return [dict(zip(lists, each)) for each in itertools.product(*lists.values())]
+
+
+def filled(value, combination):
+    """A setting with $PYTHON or ${PYTHON} in it, for one combination. What isn't in the matrix stays as it is."""
+    if isinstance(value, list):
+        return [filled(each, combination) for each in value]
+    if not isinstance(value, str):
+        return value
+    return REFERENCE.sub(lambda found: combination.get(found[1] or found[2], found[0]), value)
+
+
 def when_of(value, what, last):
     """`when`: what has to be so for the stage to run. How the run was started, how it went, or both."""
     values = value if isinstance(value, list) else value.split(",") if isinstance(value, str) else []
@@ -229,8 +273,8 @@ def applies(when, trigger, went):
     return (not started or trigger in started) and (not ended or {"succeeded": "passed", "warned": "passed"}.get(went, went) in ended)
 
 
-STEP_KEYS = ("name", "run", "in", "env", "timeout", "retry", "optional", "keep")
-STAGE_KEYS = ("name", "when", "ask", "run", "steps", "in", "env", "timeout", "retry", "optional", "keep")
+STEP_KEYS = ("name", "run", "in", "tools", "env", "timeout", "retry", "optional", "keep")
+STAGE_KEYS = ("name", "when", "ask", "run", "steps", "matrix", "in", "tools", "env", "timeout", "retry", "optional", "keep")
 
 
 def step_of(value, what, name=None):
@@ -243,6 +287,7 @@ def step_of(value, what, name=None):
         "name": name or (text(value["name"], f"{what}: name", 80) if "name" in value else run.strip().splitlines()[0][:80]),
         "run": run,
         "in": folder(value["in"], what) if "in" in value else "",
+        "tools": tools_of(value["tools"], what) if "tools" in value else [],
         "env": variables(value.get("env"), what),
         "timeout": number(value["timeout"], f"{what}: timeout", 0.05, MOST_MINUTES) if "timeout" in value else None,
         "retry": whole(value["retry"], f"{what}: retry", 0, MOST_RETRIES) if "retry" in value else 0,
@@ -251,13 +296,25 @@ def step_of(value, what, name=None):
     }
 
 
+def steps_of_matrix(value, what):
+    """The stage's command once for each combination, which it has as variables. Its folder and tools, and what it keeps, can name them too."""
+    found = []
+    for combination in matrix_of(value["matrix"], what):
+        name = ", ".join(f"{key} {one}" for key, one in combination.items())[:80]
+        step = step_of({**value, **{key: filled(value[key], combination) for key in ("in", "tools", "keep") if key in value}}, f"{what}, {name}", name)
+        found.append({**step, "env": {**step["env"], **combination}})
+    return found
+
+
 def stage_of(value, index, last):
     what = f"{'Step' if last else 'Stage'} {index + 1}{' under finally' if last else ''}"
     mapping(value, what, STAGE_KEYS)
     name = text(value.get("name"), f"{what}: name", 80)
     what = f"“{name}”"
     if "steps" in value:
-        for key in ("run", "in", "timeout", "retry", "optional", "keep"):
+        if "matrix" in value:
+            raise Problem(f"{what} has steps, and a matrix is for a stage with one command. Give it run, with several lines if it needs them.")
+        for key in ("run", "in", "tools", "timeout", "retry", "optional", "keep"):
             if key in value:
                 raise Problem(f"{what} has steps, so {key} goes with one of them.")
         steps = value["steps"]
@@ -272,7 +329,9 @@ def stage_of(value, index, last):
             step = step_of(each, f"{what}, step {at + 1}")
             found.append({**step, "env": {**shared, **step["env"]}})
     elif "run" in value:
-        found = [step_of(value, what, name)]
+        found = steps_of_matrix(value, what) if "matrix" in value else [step_of(value, what, name)]
+    elif "matrix" in value:
+        raise Problem(f"{what} needs a command to run for each of its matrix: run.")
     elif "keep" in value:
         raise Problem(f"{what} needs a command that makes what it's to keep: run.")
     elif "ask" in value:
@@ -286,6 +345,8 @@ def stage_of(value, index, last):
         "when": when_of(value["when"], what, last) if "when" in value else [],
         "ask": text(value["ask"], f"{what}: ask", 300) if "ask" in value else None,
         "last": last,
+        # The same command again and again in the same folder: side by side, they'd be in each other's way.
+        "inTurn": "matrix" in value,
         "steps": found,
     }
 
@@ -839,6 +900,8 @@ class Running:
         workers = [threading.Thread(target=self.step, args=(at, number, step, each), daemon=True) for number, (step, each) in enumerate(zip(stage["steps"], plan["steps"]))]
         for worker in workers:
             worker.start()
+            if plan.get("inTurn"):
+                worker.join()
         for worker in workers:
             worker.join()
         states = [step["state"] for step in stage["steps"]]
@@ -963,7 +1026,10 @@ class Running:
         }
         started = time.time()
         ends = started + plan["timeout"] * 60 if plan["timeout"] else None
-        child = subprocess.Popen(["bash", "-eo", "pipefail", "-c", plan["run"]], cwd=place, env={**os.environ, **given}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        run = ["bash", "-eo", "pipefail", "-c", plan["run"]]
+        if plan.get("tools"):
+            run = ["cc-tool", "with", *plan["tools"], "--", *run]
+        child = subprocess.Popen(run, cwd=place, env={**os.environ, **given}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
 
         def read():
             while True:
