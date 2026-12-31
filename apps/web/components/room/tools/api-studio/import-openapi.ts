@@ -2,9 +2,14 @@
 import { baseName, emptyAuth, type FormField, type HttpMethod, type KeyValue, type OAuthGrant, type RequestAuth, type RequestBody } from "@codechatter/contracts";
 import { parseDocument } from "yaml";
 
+import { STATUS_NAMES } from "./example";
+
 export type ImportFolder = { id: string; name: string; parentId: string | null };
 export type ImportVariable = { key: string; value: string; secret: boolean; enabled: boolean };
+/** What a request answers, for the mock server. */
+export type ImportExample = { status: number; statusText: string; headers: Array<[string, string]>; body: string; bodyEncoding: "text" };
 export type ImportRequest = {
+  example?: ImportExample;
   folderId: string | null;
   name: string;
   method: HttpMethod;
@@ -96,6 +101,9 @@ export class ImportBuilder {
   private readonly warned = new Set<string>();
   /** The credentials taken out, by variable. Only a person's own cURL command keeps them, on their device: a plan never carries them. */
   readonly taken = new Map<string, string>();
+  /** While an example response is made: it's data to look at, so it adds no variables, and nothing about it is counted or said. */
+  answering = false;
+  private readonly answers = { expanded: 0, steps: 0, output: 0, full: false };
   private output = 0;
   private expanded = 0;
   private requestsSeen = 0;
@@ -117,7 +125,7 @@ export class ImportBuilder {
     if (raw.length > limit && this.plan) this.plan.counts.truncated++;
     return clipped;
   }
-  warn(message: string) { this.warned.add(message); }
+  warn(message: string) { if (!this.answering) this.warned.add(message); }
   unsupported(message = "Unsupported fields or request methods were skipped.") { this.plan.counts.unsupported++; this.warn(message); }
   publicText(value: unknown, limit = 8192): string {
     let raw = this.clip(value, limit);
@@ -143,6 +151,7 @@ export class ImportBuilder {
   variable(key: unknown, value: unknown = "", secret = false): string {
     const name = this.clip(key, 128).replace(/\s/g, "_");
     if (!name || BAD.has(name) || /[{}]/.test(name)) { this.unsupported("Unsafe or unsupported variable names were skipped."); return ""; }
+    if (this.answering) return "example";
     const sensitive = secret || secretName(name);
     const raw = sensitive ? this.clip(value) : this.publicText(value);
     if (sensitive && raw) {
@@ -184,8 +193,35 @@ export class ImportBuilder {
     if (!METHODS.has(name)) { this.unsupported(); return undefined; }
     return name as HttpMethod;
   }
+  /** Examples come along as far as there's room, with a budget of their own: a large document is still imported without them. */
+  example(make: () => Omit<ImportExample, "bodyEncoding" | "statusText"> | undefined): Pick<ImportRequest, "example"> {
+    if (this.answers.full) return {};
+    const { expanded, steps } = this;
+    const counts = { ...this.plan.counts };
+    this.expanded = this.answers.expanded;
+    this.steps = this.answers.steps;
+    this.answering = true;
+    try {
+      const made = make();
+      this.answers.output += made?.body.length ?? 0;
+      if (!made || made.body.length > 256 * 1024 || this.answers.output > 4 * 1024 * 1024) return {};
+      return { example: { ...made, statusText: STATUS_NAMES[made.status] ?? "", bodyEncoding: "text" } };
+    } catch {
+      this.answers.full = true;
+      return {};
+    } finally {
+      this.answers.expanded = this.expanded;
+      this.answers.steps = this.steps;
+      this.expanded = expanded;
+      this.steps = steps;
+      this.answering = false;
+      Object.assign(this.plan.counts, counts);
+      if (this.answers.full) this.warn("Some example responses were left out: there are too many to bring along.");
+    }
+  }
   add(request: ImportRequest) {
-    this.output += JSON.stringify(request).length;
+    // An example has its own limit.
+    this.output += JSON.stringify({ ...request, example: undefined }).length;
     if (this.output > 12 * 1024 * 1024) throw new Error("The expanded import is too large. Split it into smaller collections.");
     this.plan.requests.push(request);
   }
@@ -193,7 +229,7 @@ export class ImportBuilder {
     this.plan.variables = [...this.variables.values()];
     // Every unresolved placeholder gets a visible row in the new environment.
     for (const request of this.plan.requests) {
-      for (const match of JSON.stringify(request).matchAll(/\{\{\s*([^{}\s]+)\s*\}\}/g)) {
+      for (const match of JSON.stringify({ ...request, example: undefined }).matchAll(/\{\{\s*([^{}\s]+)\s*\}\}/g)) {
         const name = match[1]!;
         if (["$timestamp", "$isoTimestamp", "$randomUUID", "$guid", "$randomInt"].includes(name)) {
           this.warn("Supported dynamic variables get fresh values when you send a request.");
@@ -257,6 +293,10 @@ function oauthFlow(scheme: Obj): { grant: OAuthGrant; flow: Obj } | null {
 
 /** Whether a field of a multipart schema is a file, as OpenAPI 3.0 and 3.1 say it. */
 const isFileSchema = (schema: Obj | undefined): boolean => schema?.format === "binary" || schema?.format === "base64" || (typeof schema?.contentMediaType === "string" && schema.type !== "object" && !/json|^text\//.test(schema.contentMediaType));
+
+/** Text of the kind a response would have, for a schema with no example. */
+const SAMPLES: Readonly<Record<string, string>> = { "date-time": "2026-01-31T09:30:00Z", date: "2026-01-31", time: "09:30:00Z", email: "name@example.com", uuid: "3f2b8c1e-5d4a-4b6f-9c7e-1a2b3c4d5e6f", uri: "https://example.com", url: "https://example.com", hostname: "example.com", ipv4: "192.0.2.1" };
+const sampleText = (format: unknown): string => (typeof format === "string" && Object.hasOwn(SAMPLES, format) ? SAMPLES[format]! : "text");
 
 /** JSON examples remain data; credential-shaped fields become empty secret-variable references. */
 export function safeExample(builder: ImportBuilder, value: unknown, depth = 0, seen = new Set<unknown>()): unknown {
@@ -342,16 +382,17 @@ export function parseOpenApi(text: string): ImportPlan {
       const value: Obj = Object.create(null) as Obj;
       for (const [key, property] of Object.entries(record(schema.properties) ?? {})) {
         if (BAD.has(key)) { builder.unsupported("Prototype-shaped fields were skipped."); continue; }
-        if (resolve(property)?.readOnly === true) continue;
+        // What only the server sets isn't sent to it, and what's only sent to it doesn't come back.
+        if (resolve(property)?.[builder.answering ? "writeOnly" : "readOnly"] === true) continue;
         value[builder.clip(key, 256)] = secretName(key) ? builder.variable(key, "", true) : example(property, depth + 1, next);
       }
       return value;
     }
     if (type === "array") return schema.items ? [example(schema.items, depth + 1, next)] : [];
-    if (type === "integer" || type === "number") return 0;
+    if (type === "integer" || type === "number") return builder.answering ? 1 : 0;
     if (type === "boolean") return false;
     if (type === "null") return null;
-    return "";
+    return builder.answering ? sampleText(schema.format) : "";
   };
   const explicitExample = (obj: Obj): unknown => {
     if (has(obj, "example")) return safeExample(builder, obj.example);
@@ -361,6 +402,22 @@ export function parseOpenApi(text: string): ImportPlan {
       if (chosen?.externalValue) { builder.plan.counts.remoteRefs++; builder.warn("Remote examples were skipped and never fetched."); }
     }
     return example(obj.schema);
+  };
+  /** The operation's first good response: its own example, or one made from its schema. */
+  const answerOf = (operation: Obj) => {
+    const responses = record(operation.responses) ?? {};
+    const code = Object.keys(responses).filter((key) => /^2\d\d$/.test(key)).sort()[0] ?? ["2XX", "default"].find((key) => has(responses, key));
+    const response = code ? resolve(responses[code]) : undefined;
+    if (!response) return undefined;
+    const status = /^\d/.test(code!) && !/X/.test(code!) ? Number(code) : 200;
+    const content = swagger ? (record(response.examples) ?? {}) : (record(response.content) ?? {});
+    const type = Object.keys(content).find((key) => /^application\/(?:[\w.-]+\+)?json\b/i.test(key));
+    if (type || (swagger && response.schema)) {
+      const value = swagger ? (type ? safeExample(builder, content[type]) : example(response.schema)) : explicitExample(resolve(content[type!]) ?? {});
+      return { status, headers: [["Content-Type", type ? builder.clip(type, 128) : "application/json"]] as Array<[string, string]>, body: JSON.stringify(value, null, 2) };
+    }
+    // Something else, such as a file: nobody can make one up.
+    return Object.keys(content).length ? undefined : { status, headers: [], body: "" };
   };
   let baseUrl = "";
   if (swagger) {
@@ -492,7 +549,7 @@ export function parseOpenApi(text: string): ImportPlan {
       const auth = applySecurity(has(operation, "security") ? operation.security : document.security, headers, params);
       const requestUrl = importUrl(builder, `{{baseUrl}}${templatePath}`);
       params.push(...requestUrl.params);
-      builder.add({ folderId, name: builder.clip(operation.summary || operation.operationId || `${method} ${path}`, 120), method, url: requestUrl.url, headers, params, body, auth });
+      builder.add({ folderId, name: builder.clip(operation.summary || operation.operationId || `${method} ${path}`, 120), method, url: requestUrl.url, headers, params, body, auth, ...builder.example(() => answerOf(operation)) });
     }
   }
   if (!builder.plan.requests.length) throw new Error("No supported HTTP operations were found in that document.");

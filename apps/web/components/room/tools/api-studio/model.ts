@@ -40,7 +40,7 @@ export type FormRow = FormField & { id: string };
 export type Variable = { id: string; key: string; value: string; secret: boolean; enabled: boolean };
 export type Environment = { id: string; name: string; order: number; variables: Variable[] };
 
-/** A saved response, shown in Compare and served by the mock server. */
+/** What a request answers, saved from a real response or written by hand: the mock server sends it (workspace-model: api-mock.ts). */
 export type SavedExample = {
   status: number;
   statusText: string;
@@ -193,7 +193,7 @@ export function readRequest(doc: Y.Doc, id: string): RequestData | null {
     useCookieJar: node.get("useCookieJar") !== false,
     subprotocols: str(node, "subprotocols"),
     messages: readRows(node, "messages"),
-    example: example && typeof example === "object" ? (example as SavedExample) : null,
+    example: example instanceof Y.Map ? (example.toJSON() as SavedExample) : example && typeof example === "object" ? (example as SavedExample) : null,
   };
 }
 
@@ -301,7 +301,7 @@ function requestNode(doc: Y.Doc, input: NewRequest): { id: string; node: YNode }
   node.set("useCookieJar", input.useCookieJar !== false);
   if (input.subprotocols) node.set("subprotocols", input.subprotocols);
   node.set("messages", rowArray(input.messages ?? []));
-  node.set("example", input.example ?? null);
+  node.set("example", input.example ? exampleNode(input.example) : null);
   return { id, node };
 }
 
@@ -399,9 +399,35 @@ export function setAuth(doc: Y.Doc, id: string, patch: Partial<RequestAuth> & { 
   });
 }
 
-export function setExample(doc: Y.Doc, id: string, example: SavedExample | null): void {
+/** Two people can write in its body at once, as in a request's. A response that isn't text stays as it came. */
+function exampleNode({ body, ...example }: SavedExample): YNode {
+  const node = new Y.Map<unknown>();
   // Set-Cookie is a session credential, never a shared example header.
-  nodeMap(doc, id)?.set("example", example ? { ...example, headers: example.headers.filter(([name]) => !/^(?:set-cookie|cookie)$/i.test(name)) } : null);
+  for (const [key, value] of Object.entries({ ...example, headers: example.headers.filter(([name]) => !/^(?:set-cookie|cookie)$/i.test(name)) })) node.set(key, value);
+  node.set("body", example.bodyEncoding === "base64" ? body : textOf(body));
+  return node;
+}
+
+export function setExample(doc: Y.Doc, id: string, example: SavedExample | null): void {
+  nodeMap(doc, id)?.set("example", example ? exampleNode(example) : null);
+}
+
+/** The example to write in. One that was saved before examples could be written in is made into one that can. */
+export function patchExample(doc: Y.Doc, id: string, patch: Partial<Pick<SavedExample, "status" | "statusText" | "headers">>): void {
+  const node = nodeMap(doc, id);
+  const example = node?.get("example");
+  if (!node || !example) return;
+  doc.transact(() => {
+    if (!(example instanceof Y.Map)) return node.set("example", exampleNode({ ...(example as SavedExample), ...patch }));
+    for (const [key, value] of Object.entries(patch)) example.set(key, value);
+  });
+}
+
+/** Its body, to type in. Undefined for a file, and for one saved before examples could be written in. */
+export function exampleText(doc: Y.Doc, id: string): Y.Text | undefined {
+  const example = nodeMap(doc, id)?.get("example");
+  const body = example instanceof Y.Map ? example.get("body") : undefined;
+  return body instanceof Y.Text ? body : undefined;
 }
 
 /** Sends as this method, or connects as a WebSocket. The URL's scheme goes along, so it says what it is. */

@@ -79,7 +79,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ **API studio:**
   - scripts, later: `require` of Postman's libraries (lodash, moment, CryptoJS), and a folder's or the collection's own scripts (imported ones are copied into each request);
   - OAuth 2.0, later: a device's code (for a program with no browser), and one sign-in shared by a folder's requests;
-  - a mock server;
+  - mock server, later: several examples for one request (an error beside the good answer), and a delay to try loading states;
   - WebSockets, later: binary messages (only text is sent now).
 - ⬜ **Design canvas:**
   - styles, later: copied by name into another design (they're detached now), and folders for long lists;

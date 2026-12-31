@@ -12,13 +12,16 @@ import { Logger } from "nestjs-pino";
 import { AppModule } from "./app.module.js";
 import { addressLimit } from "./common/api-limits.js";
 import { largeBodies, ourService, signedIn } from "./common/large-bodies.js";
+import { CollabClient } from "./collab/collab.client.js";
 import type { Env } from "./config/env.js";
 import { SourceControlService } from "./github/source-control.service.js";
 import { attachRequestSocket, REQUEST_SOCKET_PATH } from "./http-studio/socket.proxy.js";
 import { HttpStudioService } from "./http-studio/http-studio.service.js";
 import { AUTH, DB, ENV, ORIGINS, PREVIEW_HOSTS, VALKEY } from "./infra/tokens.js";
 import { httpMetrics, metricsHandler } from "./metrics/metrics.js";
+import { MOCK_ROUTE, mockServer } from "./mock-server/mock-server.js";
 import { previewProxy, type PreviewHosts } from "./preview/preview-proxy.js";
+import { PublishedService } from "./published/published.service.js";
 import { attachDebugProxy } from "./realtime/debug.proxy.js";
 import { LiveSockets } from "./realtime/live-sockets.js";
 import { attachLspProxy } from "./realtime/lsp.proxy.js";
@@ -64,6 +67,8 @@ express.use("/api", (_request, response, next) => {
   next();
 });
 express.use(addressLimit(app.get(VALKEY), env.API_ADDRESS_RATE_LIMIT));
+// Any method, and whatever body comes isn't read: so before the parsers, and outside Nest's routes.
+express.all(MOCK_ROUTE, mockServer({ redis: app.get(VALKEY), collab: app.get(CollabClient), published: app.get(PublishedService) }));
 express.all("/api/auth/{*splat}", toNodeHandler(app.get<Auth>(AUTH)));
 
 // GitHub's webhook deliveries are checked against their exact bytes, and only then taken for JSON (github/webhook.controller.ts). A large one is

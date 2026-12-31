@@ -6,6 +6,7 @@
   "files": ["dist"],
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./api-mock": { "types": "./dist/api-mock.d.ts", "default": "./dist/api-mock.js" },
     "./canvas/*": { "types": "./dist/canvas/*.d.ts", "default": "./dist/canvas/*.js" },
     "./docs/*": { "types": "./dist/docs/*.d.ts", "default": "./dist/docs/*.js" },
     "./postman": { "types": "./dist/postman.d.ts", "default": "./dist/postman.js" },

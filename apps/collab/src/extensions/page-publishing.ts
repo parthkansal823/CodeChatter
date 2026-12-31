@@ -34,6 +34,24 @@ export function watchPublishing(doc: Y.Doc, onChange: (page: { id: string; title
   return () => doc.off("afterTransaction", after);
 }
 
+/** The queue is everybody's and has an end, so nobody who turns something on and off all day pushes other rooms' events out of it. */
+const MOST_A_MINUTE = 30;
+let minute = 0;
+const queued = new Map<string, number>();
+export function mayQueue(room: string, now = Date.now()): boolean {
+  if (Math.floor(now / 60_000) !== minute) queued.clear();
+  minute = Math.floor(now / 60_000);
+  const count = (queued.get(room) ?? 0) + 1;
+  queued.set(room, count);
+  return count <= MOST_A_MINUTE;
+}
+
+/** For the organisation's log, which the API writes. */
+export function queueRoomAudit(redis: Pick<Redis, "rpush" | "ltrim">, event: RoomAudit): void {
+  if (!mayQueue(event.room)) return;
+  void redis.rpush(ROOM_AUDIT_QUEUE, JSON.stringify(event)).then(() => redis.ltrim(ROOM_AUDIT_QUEUE, -MOST_QUEUED, -1)).catch((error: unknown) => console.warn(`[collab] ${event.action} wasn't queued: ${String(error)}`));
+}
+
 export function pagePublishingExtension(redis: Pick<Redis, "rpush" | "ltrim">): Extension {
   return {
     extensionName: "page-publishing",
@@ -41,8 +59,7 @@ export function pagePublishingExtension(redis: Pick<Redis, "rpush" | "ltrim">): 
       const parsed = parseDocName(documentName);
       if (parsed?.kind !== "pages") return;
       const stop = watchPublishing(document, ({ id, title, on }, by) => {
-        const event: RoomAudit = { room: parsed.roomId, action: on ? "page.publish" : "page.unpublish", by, data: { page: id, title: title.slice(0, 200) } };
-        void redis.rpush(ROOM_AUDIT_QUEUE, JSON.stringify(event)).then(() => redis.ltrim(ROOM_AUDIT_QUEUE, -MOST_QUEUED, -1)).catch((error: unknown) => console.warn(`[collab] publishing wasn't queued: ${String(error)}`));
+        queueRoomAudit(redis, { room: parsed.roomId, action: on ? "page.publish" : "page.unpublish", by, data: { page: id, title: title.slice(0, 200) } });
       });
       document.on("destroy", stop);
     },

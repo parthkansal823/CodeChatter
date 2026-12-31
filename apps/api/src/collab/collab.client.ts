@@ -1,6 +1,6 @@
 /** The API's way to collab, which keeps the rooms' live documents: a room's pages, drawings, tasks and the rest as files. */
 import { signServiceToken } from "@codechatter/auth/service-token";
-import { addressedSubject, publishedSubject, takeOutSubject, type PageLink, type PublishedPage, type TakenOutLine } from "@codechatter/contracts";
+import { addressedSubject, mockSubject, publishedSubject, takeOutSubject, type MockAnswer, type MockCall, type MockLink, type PageLink, type PublishedPage, type TakenOutLine } from "@codechatter/contracts";
 import { Inject, Injectable } from "@nestjs/common";
 
 import type { Env } from "../config/env.js";
@@ -41,14 +41,25 @@ export class CollabClient {
 
   /** A page published to the web. Null if its link opens nothing. `token` is null for one that's found by its own address. Throws if collab can't be reached. */
   async published({ roomId, pageId, token }: Omit<PageLink, "token"> & { token: string | null }): Promise<PublishedPage | null> {
+    const service = signServiceToken(this.env.SERVICE_SECRET, { aud: "collab", sub: (token ? publishedSubject : addressedSubject)(roomId, pageId) });
+    return this.read<PublishedPage>(`${roomId}/published/${pageId}/${token ?? "by-address"}`, service);
+  }
+
+  /** Something small of one room's, while someone waits for it. */
+  private async read<T>(path: string, service: string): Promise<T | null> {
     const address = collabAddress(this.env);
     if (!address) throw new Error("COLLAB_INTERNAL_URL isn't set for the API.");
-    const service = signServiceToken(this.env.SERVICE_SECRET, { aud: "collab", sub: (token ? publishedSubject : addressedSubject)(roomId, pageId) });
-    const response = await fetch(`${address}/internal/rooms/${roomId}/published/${pageId}/${token ?? "by-address"}`, { headers: { authorization: `Bearer ${service}` }, signal: AbortSignal.timeout(PAGE_MS) });
-    if (response.ok) return (await response.json()) as PublishedPage;
+    const response = await fetch(`${address}/internal/rooms/${path}`, { headers: { authorization: `Bearer ${service}` }, signal: AbortSignal.timeout(PAGE_MS) });
+    if (response.ok) return (await response.json()) as T;
     await response.body?.cancel();
     if (response.status === 404) return null;
     throw new Error(`Collab answered ${response.status}.`);
+  }
+
+  /** What a room's mock server says to a call. Null if the link opens nothing. Throws if collab can't be reached. */
+  async mock({ roomId, token }: MockLink, call: MockCall): Promise<MockAnswer | null> {
+    const service = signServiceToken(this.env.SERVICE_SECRET, { aud: "collab", sub: mockSubject(roomId) });
+    return this.read<MockAnswer>(`${roomId}/mock/${token}?${new URLSearchParams(call)}`, service);
   }
 
   /** Throws if it can't be reached, or stops before its end. Whether this person may have the room's things is for whoever asks to check. */

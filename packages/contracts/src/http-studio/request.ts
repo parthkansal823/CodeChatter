@@ -46,7 +46,7 @@ const VARIABLE = /\{\{\s*([^{}\s]+)\s*\}\}/g;
 export type VariableLookup = (name: string) => string | undefined;
 
 /** Postman-style dynamic values, fresh on every send. */
-function dynamicVariable(name: string): string | undefined {
+export function dynamicVariable(name: string): string | undefined {
   switch (name) {
     case "$timestamp":
       return String(Math.floor(Date.now() / 1000));

@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { AuthEditor } from "./auth-editor";
 import { BodyEditor } from "./body-editor";
 import { CompactSelect } from "./compact-select";
+import { ExampleEditor } from "./example-editor";
 import { methodTone } from "./format";
 import { MessageEditor } from "./message-editor";
 import { KeyValueTable } from "./key-value-table";
@@ -26,18 +27,18 @@ import { useStudio } from "./studio-context";
 import { TestsEditor } from "./tests-editor";
 import { UrlInput } from "./url-input";
 
-type Tab = "message" | "params" | "headers" | "body" | "auth" | "tests" | "scripts";
+type Tab = "message" | "params" | "headers" | "body" | "auth" | "tests" | "scripts" | "example";
 
 const METHODS: Array<{ id: HttpMethod | "WS"; label: string }> = [...HTTP_METHODS.map((id) => ({ id, label: id })), { id: "WS", label: "WebSocket" }];
 const BODY_LABELS: Record<BodyMode, string> = { none: "", json: "JSON", text: "Text", form: "Form", multipart: "Multipart", graphql: "GraphQL" };
 const NO_RUN = "You can look at this room but not send requests. Ask the owner for run access.";
 
 export function RequestPane({ request }: { request: RequestData }) {
-  const { doc, canEdit, canSend, send, cancel, runs, peers, lookup, select, openDialog, socketFor } = useStudio();
+  const { doc, canEdit, canSend, send, cancel, runs, peers, lookup, select, startAt, openDialog, socketFor } = useStudio();
   const isSocket = request.protocol === "ws";
-  const [picked, setTab] = useState<Tab | null>(null);
-  // A WebSocket has no body, tests or scripts, and only it has messages.
-  const hidden = (id: Tab) => (isSocket ? id === "body" || id === "tests" || id === "scripts" : id === "message");
+  const [picked, setTab] = useState<Tab | null>(startAt.tab);
+  // A WebSocket has no body, tests, scripts or example, and only it has messages.
+  const hidden = (id: Tab) => (isSocket ? id === "body" || id === "tests" || id === "scripts" || id === "example" : id === "message");
   const tab = picked && !hidden(picked) ? picked : isSocket ? "message" : "params";
   const phase = runs[request.id]?.phase;
   const sending = phase === "sending" || phase === "streaming";
@@ -168,6 +169,7 @@ export function RequestPane({ request }: { request: RequestData }) {
           { id: "auth", label: <>Auth {request.auth.type !== "none" && <span className="size-1.5 rounded-full bg-brand" aria-label="Auth is set" />}</> },
           { id: "tests", label: <>Tests <TabCount n={request.assertions.length + request.extracts.length} /></>, hidden: hidden("tests") },
           { id: "scripts", label: <>Scripts {(request.preScript.trim() || request.testScript.trim()) && <span className="size-1.5 rounded-full bg-brand" aria-label="Has a script" />}</>, hidden: hidden("scripts") },
+          { id: "example", label: <>Example {request.example && <span className="text-2xs font-normal text-muted-foreground">{request.example.status}</span>}</>, hidden: hidden("example") },
         ]}
       >
         <span className="hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
@@ -184,6 +186,7 @@ export function RequestPane({ request }: { request: RequestData }) {
         {tab === "auth" && <AuthEditor request={request} />}
         {tab === "tests" && <TestsEditor request={request} />}
         {tab === "scripts" && <ScriptsEditor request={request} />}
+        {tab === "example" && <ExampleEditor request={request} />}
       </div>
     </section>
   );

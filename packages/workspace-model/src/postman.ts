@@ -7,7 +7,7 @@ type Row = Record<string, unknown>;
 
 const SCHEMA = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
 /** Folders deeper than this aren't followed. */
-const DEEPEST = 200;
+export const DEEPEST = 200;
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 const record = (value: unknown): Row => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {});
@@ -24,21 +24,23 @@ export type PostmanExport = {
   withCredentials: string[];
 };
 
-/** The address in the pieces Postman puts it together from. Dots, slashes and colons inside a {{variable}} belong to its name. */
+/** An address cut at each `by`. Dots, slashes and colons inside a {{variable}} belong to its name. */
+export function pieces(text: string, by: string): string[] {
+  const out = [""];
+  for (const part of text.match(/\{\{[^{}]*\}\}|[\s\S]/g) ?? []) {
+    if (part === by) out.push("");
+    else out[out.length - 1] += part;
+  }
+  return out;
+}
+
+/** The address in the pieces Postman puts it together from. */
 function urlOf(address: string, params: Row[]): Record<string, unknown> {
   const raw = address.trim();
   const [, beforeHash = "", hash] = /^([^#]*)(?:#(.*))?$/s.exec(raw) ?? [];
   const at = beforeHash.indexOf("?");
   const base = at < 0 ? beforeHash : beforeHash.slice(0, at);
   const [, protocol, rest = ""] = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(.*)$/is.exec(base) ?? [];
-  const pieces = (text: string, by: string) => {
-    const out = [""];
-    for (const part of text.match(/\{\{[^{}]*\}\}|[\s\S]/g) ?? []) {
-      if (part === by) out.push("");
-      else out[out.length - 1] += part;
-    }
-    return out;
-  };
   const [host = "", ...path] = pieces(rest, "/");
   const port = /:(\d+|\{\{[^{}]*\}\})$/.exec(host)?.[1];
   const name = port ? host.slice(0, -port.length - 1) : host;
@@ -203,15 +205,23 @@ const hasCredential = (auth: Row, headers: Row[]) =>
 /** A name in the same order for everybody: two made at once can have the same place. */
 const inOrder = ([a, one]: [string, SavedNode], [b, other]: [string, SavedNode]) => Number(one.order ?? 0) - Number(other.order ?? 0) || (a < b ? -1 : 1);
 
+/** What's in each folder, and at the top (null), in order. One whose folder is gone is at the top, as API Studio shows it. */
+export function byFolder(nodes: Readonly<Record<string, SavedNode>>): Map<string | null, Array<[string, SavedNode]>> {
+  const children = new Map<string | null, Array<[string, SavedNode]>>();
+  for (const [id, node] of Object.entries(nodes)) {
+    const parent = typeof node.parentId === "string" && nodes[node.parentId]?.kind === "folder" ? node.parentId : null;
+    const beside = children.get(parent);
+    if (beside) beside.push([id, node]);
+    else children.set(parent, [[id, node]]);
+  }
+  for (const list of children.values()) list.sort(inOrder);
+  return children;
+}
+
 /** `nodes` is the document's map of requests and folders (apps/web: tools/api-studio/model.ts), all of it or what's in one folder. */
 export function postmanCollection(nodes: Readonly<Record<string, SavedNode>>, { name, folder = null }: { name: string; folder?: string | null }): PostmanExport {
   const out: PostmanExport = { collection: {}, requests: 0, folders: 0, sockets: [], withCredentials: [] };
-  const children = new Map<string | null, Array<[string, SavedNode]>>();
-  for (const [id, node] of Object.entries(nodes)) {
-    // One whose folder is gone is at the top, as API Studio shows it.
-    const parent = typeof node.parentId === "string" && nodes[node.parentId]?.kind === "folder" ? node.parentId : null;
-    children.set(parent, [...(children.get(parent) ?? []), [id, node]]);
-  }
+  const children = byFolder(nodes);
 
   const requestOf = (node: SavedNode): Record<string, unknown> | null => {
     const title = str(node.name) || "Request";
@@ -246,7 +256,7 @@ export function postmanCollection(nodes: Readonly<Record<string, SavedNode>>, { 
   const under = (parent: string | null, depth: number): Record<string, unknown>[] =>
     depth > DEEPEST
       ? []
-      : (children.get(parent) ?? []).sort(inOrder).flatMap(([id, node]) => {
+      : (children.get(parent) ?? []).flatMap(([id, node]) => {
           if (node.kind === "folder") {
             out.folders += 1;
             return [{ name: str(node.name) || "Folder", item: under(id, depth + 1) }];

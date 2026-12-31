@@ -5,9 +5,17 @@ import { describe, it } from "node:test";
 import { createPage, setPublished, updatePage } from "@codechatter/workspace-model/docs/pages-model";
 import * as Y from "yjs";
 
-import { watchPublishing } from "./page-publishing.js";
+import { mayQueue, watchPublishing } from "./page-publishing.js";
 
 const ana = { source: "connection", connection: { context: { userId: "ana", name: "Ana" } } };
+
+it("takes so many events of one room in a minute, and other rooms' all the same", () => {
+  const now = 1_800_000_000_000;
+  const taken = Array.from({ length: 40 }, () => mayQueue("BUSY22", now)).filter(Boolean).length;
+  assert.equal(taken, 30);
+  assert.equal(mayQueue("CALM22", now), true);
+  assert.equal(mayQueue("BUSY22", now + 60_000), true);
+});
 
 describe("noticing published pages", () => {
   it("says who, and which way, once", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Import, List, X } from "lucide-react";
+import { Download, Import, List, Server, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { PresenceAvatar } from "@/components/presence/presence";
@@ -13,12 +13,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePhone } from "@/lib/use-phone";
 import { cn } from "@/lib/utils";
 
-import { useApiConnection, useRequest } from "./connection";
+import { useApiConnection, useMockToken, useRequest } from "./connection";
 import { DeleteDialog } from "./delete-dialog";
 import { EmptyState } from "./empty-state";
 import { EnvironmentsDialog } from "./environments-dialog";
 import { ExportDialog } from "./export-dialog";
 import { ImportDialog } from "./import-dialog";
+import { MockDialog } from "./mock-dialog";
 import type { RequestData } from "./model";
 import { RequestPane } from "./request-pane";
 import { ResponsePane } from "./response-pane";
@@ -106,6 +107,7 @@ function Studio() {
       <EnvironmentsDialog />
       <ImportDialog />
       <ExportDialog />
+      <MockDialog />
       <SnippetsDialog />
       <RunDialog />
       <DeleteDialog />
@@ -115,10 +117,11 @@ function Studio() {
 
 /** The open request on top, its response underneath. */
 function Workbench({ request }: { request: RequestData }) {
+  const { startAt } = useStudio();
   return (
     <ResizablePanelGroup orientation="vertical">
       <ResizablePanel id="api-request" defaultSize="55%" minSize={200}>
-        <RequestPane key={request.id} request={request} />
+        <RequestPane key={`${request.id}-${startAt.times}`} request={request} />
       </ResizablePanel>
       <ResizableHandle />
       <ResizablePanel id="api-response" minSize={120}>
@@ -153,7 +156,8 @@ function ListButton() {
 }
 
 function HeaderActions() {
-  const { peers, openDialog, canEdit, tree, environments } = useStudio();
+  const { doc, peers, openDialog, canEdit, tree, environments } = useStudio();
+  const mockOn = Boolean(useMockToken(doc));
   return (
     <>
       {peers.length > 0 && (
@@ -165,6 +169,12 @@ function HeaderActions() {
         </div>
       )}
       <div className="ml-auto flex items-center gap-1">
+        {(tree.length > 0 || mockOn) && (
+          <Button size="xs" variant="ghost" onClick={() => openDialog({ kind: "mock" })}>
+            <Server /> <span className="max-sm:sr-only">Mock server</span>
+            {mockOn && <span className="size-1.5 rounded-full bg-success" aria-label="On" />}
+          </Button>
+        )}
         {canEdit && (
           <Button size="xs" variant="ghost" onClick={() => openDialog({ kind: "import" })}>
             <Import /> Import

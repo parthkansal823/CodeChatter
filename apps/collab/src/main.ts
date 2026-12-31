@@ -12,6 +12,7 @@ import { checkpointsExtension } from "./extensions/checkpoints.js";
 import { LARGEST_MESSAGE, limitsExtension } from "./extensions/limits.js";
 import { lineStoryExtension } from "./extensions/line-story.js";
 import { metricsExtension } from "./extensions/metrics.js";
+import { mockServerExtension } from "./extensions/mock-server.js";
 import { persistenceExtension } from "./extensions/persistence.js";
 import { revocationExtension } from "./extensions/revocation.js";
 import { pagePublishingExtension } from "./extensions/page-publishing.js";
@@ -71,6 +72,7 @@ const server = new Server({
     pagePublishingExtension(redis),
     takeOutExtension(handle, env.SERVICE_SECRET),
     publishedExtension(handle, env.SERVICE_SECRET),
+    mockServerExtension(handle, env.SERVICE_SECRET, redis),
   ],
 });
 

@@ -280,3 +280,33 @@ test("a GraphQL body's variables can be text or an object, and are skipped when 
   assert.equal(odd.variables, "");
   assert.ok(odd.warnings.includes("GraphQL variables that aren't valid JSON were skipped."));
 });
+
+test("a response saved with a request becomes its example, without cookies or keys", () => {
+  const response = (code: number, body: string, header: unknown[] = []) => ({ name: `A ${code}`, code, status: "x", header, body });
+  const one = (saved: unknown[]) => parse(collection({ item: [{ name: "Pet", request: { method: "GET", url: "{{baseUrl}}/pet" }, response: saved }] }));
+  const plan = one([
+    response(404, '{"error":"none"}'),
+    { ...response(200, '{"name":"Milo","token":"must-not-stay"}', [{ key: "Set-Cookie", value: "sid=must-not-stay" }, { key: "X-Api-Key", value: "must-not-stay" }, { key: "Content-Encoding", value: "gzip" }, { key: "X-Total", value: "1" }]), _postman_previewlanguage: "json" },
+  ]);
+  const { example } = plan.requests[0]!;
+  assert.deepEqual([example?.status, example?.headers, JSON.parse(example!.body)], [200, [["Content-Type", "application/json"], ["X-Total", "1"]], { name: "Milo", token: "example" }]);
+  assert.ok(!JSON.stringify(plan).includes("must-not-stay"));
+  assert.deepEqual(plan.variables.map(({ key }) => key), ["baseUrl"]);
+  assert.equal(one([response(500, "plain words")]).requests[0]?.example?.body, "plain words");
+  for (const none of [[], [response(0, "")], [response(101, "")], ["text"], [response(200, "x".repeat(300 * 1024))].map((big) => ({ ...big, code: 99 }))]) assert.equal(one(none).requests[0]?.example, undefined);
+});
+
+test("a response that can't be gone through isn't kept as it came", () => {
+  const rows = Array.from({ length: 256 }, () => Array.from({ length: 200 }, () => 0));
+  for (const body of [JSON.stringify({ rows, token: "must-not-stay" }), JSON.stringify({ token: "must-not-stay", long: "x".repeat(300 * 1024) }), "https://me:must-not-stay@example.test/file"]) {
+    const plan = parse(collection({ item: Array.from({ length: 8 }, (_, i) => ({ name: `Pet ${i}`, request: { method: "GET", url: "{{baseUrl}}/pet" }, response: [{ name: "A 200", code: 200, header: [], body }] })) }));
+    assert.equal(plan.requests.length, 8);
+    assert.ok(!JSON.stringify(plan).includes("must-not-stay"), body.slice(0, 40));
+  }
+});
+
+test("an example goes out to Postman and comes back", () => {
+  const example = { status: 201, statusText: "Created", headers: [["Content-Type", "application/json"]], body: '{\n  "id": 7\n}', bodyEncoding: "text" };
+  const { collection: made } = postmanCollection({ a: { kind: "request", name: "New", method: "POST", url: "{{baseUrl}}/pets", example } }, { name: "Pets" });
+  assert.deepEqual(parsePostman(JSON.stringify(made)).requests[0]?.example, example);
+});

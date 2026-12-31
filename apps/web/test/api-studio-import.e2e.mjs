@@ -274,7 +274,8 @@ try {
   await a.getByRole("tab", { name: new RegExp(escapeRegex(serverFile)) }).waitFor();
   stage = "type sandbox server source";
   await a.locator(".monaco-editor .view-lines").first().click();
-  await a.keyboard.type(`require("http").createServer((q,s)=>{let b="";q.on("data",c=>b+=c);q.on("end",()=>{s.setHeader("content-type","application/json");s.end(JSON.stringify({ok:true,method:q.method,url:q.url,body:b,message:JSON.parse(b||"{}").message}))})}).listen(${port},()=>console.log("import listening ${port}"))`);
+  // At once: typed key by key, characters can be lost while Monaco catches up.
+  await a.keyboard.insertText(`require("http").createServer((q,s)=>{let b="";q.on("data",c=>b+=c);q.on("end",()=>{s.setHeader("content-type","application/json");s.end(JSON.stringify({ok:true,method:q.method,url:q.url,body:b,message:JSON.parse(b||"{}").message}))})}).listen(${port},()=>console.log("import listening ${port}"))`);
   stage = "import preview keyboard guard with runnable file";
   await openStudio(a);
   dialog = await preview(openApi);

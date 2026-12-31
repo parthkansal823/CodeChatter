@@ -298,7 +298,8 @@ export function setPublished(doc: Y.Doc, id: string, on: boolean): string | null
   return token;
 }
 
-function randomToken(): string {
+/** For a link that opens by itself: nobody can guess it. */
+export function randomToken(): string {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

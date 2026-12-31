@@ -41,7 +41,7 @@ Events start on the day you install this version: older ones are only in the aud
 | A policy was loosened: public rooms, people from outside, the AI, the internet, or two-factor sign-in no longer required | `org.policy` |
 | Single sign-on, the company directory, the AI account or a webhook was changed | `org.sso`, `org.scim`, `org.ai`, `org.webhook` |
 | Someone connected an agent that may run commands | `agent.connect` |
-| A room was made public, or a page was published to the web | `room.update`, `page.publish` |
+| A room was made public, a page was published to the web, or an API mock server was turned on | `room.update`, `page.publish`, `mock.on` |
 | The AI read text that tells an AI what to do ([what that is](ai-security.md)) | `ai.steered` |
 | Which services a room's automations reach was changed | `automation.internet.save` |
 | Whoever runs the server banned one of your members | `account.ban` |

@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 31 Dec | A mock server in API Studio: each saved request can have an example response, and one switch gives them all an address, so a frontend can be started before its backend |
 | 31 Dec | The check of the whole code, sixth part: a page in the preview can't take the room's screen down any more, and the room's browser reads pages with odd forms and cookies ([the list](security.md#the-check-of-the-whole-code)) |
 | 31 Dec | API Studio signs in with OAuth 2.0: a program's own token, or each person's, got in a window of their browser and kept in their tab. And a server in the room gets the `Authorization` header it's sent, from API Studio and from a page in the preview, so apps that sign in with a token work there |
 | 31 Dec | The check of the whole code, fifth part: no large request, message, text or page can keep the servers from everybody else any more, and one person has a share of them ([the list](security.md#the-check-of-the-whole-code)) |
@@ -200,7 +201,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 - 🟡 **Docs** (like Notion): block editor with toggles, blocks moved by dragging or the keyboard, diagrams, formulas, pictures and code that runs, page tree, templates, comments, history. A page can be published to the web, for anyone with its link to read
 - 🟡 **Knowledge base** (like Obsidian): links, graph view, organising, code links
-- 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`, with `pm.sendRequest`), OAuth 2.0, a cookie jar on each person's device, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
+- 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`, with `pm.sendRequest`), OAuth 2.0, a cookie jar on each person's device, a mock server, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
 - 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff, code from a frame
 - 🟡 **Diagrams** (draw.io): edited together live, in the app's look, with export. Production hosting ⬜
 - 🟡 **Messaging** (like Slack): room chat unread tracking and search ✅, each person's status with Do not disturb, also on a schedule ✅; channels, threads, huddles and bots remain

@@ -50,7 +50,10 @@ type Studio = {
   setMine: (name: string, value: string | null) => void;
   lookup: VariableLookup;
   selectedId: string | null;
-  select: (id: string | null) => void;
+  /** Opens a request, at one of its tabs if that's what it's opened for. */
+  select: (id: string | null, tab?: "example") => void;
+  /** Which tab it was opened at, and how many times: the same one can be asked for again. */
+  startAt: { tab: "example" | null; times: number };
   /** On a phone the collection and the open request take turns: this shows the collection, until a request is chosen. */
   listOpen: boolean;
   setListOpen: (open: boolean) => void;
@@ -91,9 +94,11 @@ export function StudioProvider({ conn, openFile, close, children }: { conn: ApiC
   // Opening the tool shows the first request; a request someone else deletes falls back to it too.
   const [picked, setPicked] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
-  const select = useCallback((id: string | null) => {
+  const [startAt, setStartAt] = useState<Studio["startAt"]>({ tab: null, times: 0 });
+  const select = useCallback((id: string | null, tab?: "example") => {
     setPicked(id);
     setListOpen(false);
+    setStartAt(({ times }) => ({ tab: tab ?? null, times: tab ? times + 1 : times }));
   }, []);
   const selectedId = (picked && findItem(tree, picked)?.kind === "request" ? picked : null) ?? requestsIn(tree)[0]?.id ?? null;
   useEffect(() => {
@@ -182,6 +187,7 @@ export function StudioProvider({ conn, openFile, close, children }: { conn: ApiC
         socketFor,
         dialog,
         openDialog,
+        startAt,
         openFile,
         close,
       }}

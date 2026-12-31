@@ -251,3 +251,50 @@ test("OAuth 2.0 comes with its addresses and the scopes an operation asks for", 
     paths: { "/pets": { get: { security: [{ Id: [] }] } } } });
   assert.deepEqual([swagger.requests[0]!.auth.grant, swagger.requests[0]!.auth.tokenUrl], ["clientCredentials", "https://id.test/token"]);
 });
+
+test("an operation's first good response becomes its example, and adds nothing to the environment", () => {
+  const Pet = { type: "object", properties: { id: { type: "integer", readOnly: true }, name: { type: "string" }, born: { type: "string", format: "date" }, pin: { type: "string", writeOnly: true }, token: { type: "string", example: "must-not-stay" }, tags: { type: "array", items: { type: "string", enum: ["good", "loud"] } } } };
+  const json = (schema: unknown, more = {}) => ({ content: { "application/json": { schema, ...more } } });
+  const plan = parse(openApi({
+    components: { schemas: { Pet, Node: { type: "object", properties: { next: { $ref: "#/components/schemas/Node" } } } } },
+    paths: {
+      "/pets": {
+        get: { responses: { 404: json(Pet), 200: json({ type: "array", items: { $ref: "#/components/schemas/Pet" } }) } },
+        post: { requestBody: json({ $ref: "#/components/schemas/Pet" }), responses: { 201: json({}, { example: { id: 7, name: "Milo" } }) } },
+        delete: { responses: { 204: { description: "Gone" } } },
+      },
+      "/photo": { get: { responses: { 200: { content: { "image/png": {} } } } } },
+      "/loop": { get: { responses: { default: json({ $ref: "#/components/schemas/Node" }) } } },
+      "/none": { get: {} },
+    },
+  }));
+  const [list, create, remove, photo, loop, none] = plan.requests.map(({ example }) => example);
+  assert.deepEqual({ ...list, body: JSON.parse(list!.body) as unknown }, {
+    status: 200, statusText: "OK", headers: [["Content-Type", "application/json"]], bodyEncoding: "text",
+    body: [{ id: 1, name: "text", born: "2026-01-31", token: "example", tags: ["good"] }],
+  });
+  assert.deepEqual([create?.status, JSON.parse(create!.body)], [201, { id: 7, name: "Milo" }]);
+  assert.deepEqual([remove?.status, remove?.body, remove?.headers], [204, "", []]);
+  assert.equal(photo, undefined);
+  assert.deepEqual(JSON.parse(loop!.body), { next: null });
+  assert.equal(none, undefined);
+  // The request it's sent with still has what a request has.
+  assert.deepEqual(JSON.parse(plan.requests[1]!.body.text), { name: "", born: "", pin: "", token: "{{token}}", tags: ["good"] });
+  assert.deepEqual(plan.variables.map(({ key }) => key).sort(), ["baseUrl", "token"]);
+  assert.equal(plan.counts.cycles, 0);
+  assert.ok(!JSON.stringify(plan).includes("must-not-stay"));
+});
+
+test("Swagger 2's examples come too", () => {
+  const plan = parse({ swagger: "2.0", info: { title: "Old" }, host: "api.example.test", paths: { "/a": { get: { responses: { 200: { examples: { "application/json": { ok: true } } } } } }, "/b": { get: { responses: { 200: { schema: { type: "object", properties: { ok: { type: "boolean" } } } } } } } } });
+  assert.deepEqual(plan.requests.map(({ example }) => JSON.parse(example!.body) as unknown), [{ ok: true }, { ok: false }]);
+});
+
+test("a document with too much for its examples is still imported", () => {
+  // Each level is ten times the one below: far more than there's a budget for.
+  const schemas = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`L${i}`, { type: "object", properties: Object.fromEntries(Array.from({ length: 10 }, (_, k) => [`p${k}`, i ? { $ref: `#/components/schemas/L${i - 1}` } : { type: "string" }])) }]));
+  const response = { responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/L8" } } } } } };
+  const plan = parse(openApi({ components: { schemas }, paths: { "/first": { get: { responses: { 200: { content: { "application/json": { example: { ok: 1 } } } } } } }, "/big": { get: response }, "/after": { get: response } } }));
+  assert.deepEqual(plan.requests.map(({ example }) => Boolean(example)), [true, false, false]);
+  assert.ok(plan.warnings.includes("Some example responses were left out: there are too many to bring along."));
+});

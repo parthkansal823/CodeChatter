@@ -68,6 +68,8 @@ const LABELS: Record<string, string> = {
   "page.address.remove": "Took a page's own address away",
   "page.publish": "Published a page to the web",
   "page.unpublish": "Took a page back from the web",
+  "mock.on": "Turned on an API mock server",
+  "mock.off": "Turned off an API mock server",
   "security.handled": "Looked at security events",
   "security.reopened": "Put security events back on the list",
   "repo.commit": "Committed to GitHub",

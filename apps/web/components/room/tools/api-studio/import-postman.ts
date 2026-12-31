@@ -5,11 +5,13 @@
  */
 import type { FormField, KeyValue, RequestAuth, RequestBody } from "@codechatter/contracts";
 
-import { ImportBuilder, array, emptyImportAuth, emptyImportBody, encodeStructuredQuery, importUrl, parseImportInput, record, safeExample, string, type ImportPlan } from "./import-openapi";
+import { ImportBuilder, array, emptyImportAuth, emptyImportBody, encodeStructuredQuery, importUrl, parseImportInput, record, safeExample, secretName, string, type ImportPlan } from "./import-openapi";
 
 type Obj = Record<string, unknown>;
 
 const SCRIPT_LIMIT = 64 * 1024;
+/** An example's headers that were about that one connection, or about someone. */
+const NOT_KEPT = /^(?:set-cookie|connection|content-(?:encoding|length)|date|keep-alive|server|transfer-encoding|vary|via|cf-.*|x-powered-by)$/i;
 type Scripts = { pre: string[]; test: string[] };
 
 /** Collection/folder auth is inherited only when a child does not explicitly override it. */
@@ -126,6 +128,26 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
     const parsed = importUrl(builder, raw);
     return { url: parsed.url, params: Array.isArray(url.query) ? rowList(url.query, "query") : parsed.params };
   };
+  /** The first good response saved with a request, or the first of any. */
+  const answerOf = (saved: unknown) => {
+    const responses = array(saved).slice(0, 100).map(record).filter((item): item is Obj => Boolean(item));
+    const code = (response: Obj) => Number(response.code);
+    const chosen = responses.find((response) => code(response) >= 200 && code(response) < 300) ?? responses[0];
+    if (!chosen || !Number.isInteger(code(chosen)) || code(chosen) < 200 || code(chosen) > 599) return undefined;
+    const headers = array(chosen.header).slice(0, 50).flatMap((raw): Array<[string, string]> => {
+      const header = record(raw);
+      const key = builder.clip(header?.key, 64).trim();
+      return /^[\w-]+$/.test(key) && !secretName(key) && !NOT_KEPT.test(key) ? [[key, builder.clip(header?.value, 2048).replace(/[\r\n]/g, "")]] : [];
+    });
+    const text = string(chosen.body);
+    if (text.length > 256 * 1024) { builder.warn("A saved response longer than 256 KB was left out."); return undefined; }
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); } catch { /* It isn't JSON. */ }
+    // Outside the try: JSON whose keys can't be taken out isn't brought along as it came.
+    const body = parsed !== null && typeof parsed === "object" ? JSON.stringify(safeExample(builder, parsed), null, 2) : builder.publicText(text, 256 * 1024);
+    if (chosen._postman_previewlanguage === "json" && !headers.some(([key]) => /^content-type$/i.test(key))) headers.unshift(["Content-Type", "application/json"]);
+    return { status: code(chosen), headers, body };
+  };
   const makeBody = (input: unknown, headers: KeyValue[]): RequestBody => {
     const body = record(input);
     const out = emptyImportBody();
@@ -201,6 +223,7 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
         headers,
         body,
         auth: finalAuth,
+        ...builder.example(() => answerOf(item.response)),
         ...(code.pre.length && { preScript: joined(code.pre) }),
         ...(code.test.length && { testScript: joined(code.test) }),
       });

@@ -100,6 +100,7 @@ const RULES: Record<string, Rule> = {
   },
   "room.member.role": { level: (data) => (data.role === "owner" ? "low" : null), title: "Someone was made an owner of a room", next: "Nothing, unless you didn't expect it." },
   "page.publish": { level: "medium", title: "A page was published to the web", next: "Anyone with its link can read it. The page's own Publish menu takes it back." },
+  "mock.on": { level: "medium", title: "An API mock server was turned on", next: "Anyone with its address gets the room's saved example responses. API Studio's Mock server turns it off." },
   "secret.shared": {
     level: "high",
     title: "A key or password was written in a room's chat",
@@ -169,12 +170,11 @@ export function securityChecks(facts: { policy: OrgPolicy; withoutTwoFactor: num
 
 /** What collab noticed in a room's live documents, on its way to the audit log: a Valkey list the API takes from. */
 export const ROOM_AUDIT_QUEUE = "audit:rooms";
-export const RoomAudit = z.object({
-  room: z.string().min(1).max(32),
-  action: z.enum(["page.publish", "page.unpublish"]),
-  by: z.string().min(1).max(64),
-  data: z.object({ page: z.string().max(64), title: z.string().max(200) }),
-});
+const inRoom = z.object({ room: z.string().min(1).max(32), by: z.string().min(1).max(64) });
+export const RoomAudit = z.discriminatedUnion("action", [
+  inRoom.extend({ action: z.enum(["page.publish", "page.unpublish"]), data: z.object({ page: z.string().max(64), title: z.string().max(200) }) }),
+  inRoom.extend({ action: z.enum(["mock.on", "mock.off"]), data: z.object({ examples: z.number().int().min(0) }) }),
+]);
 export type RoomAudit = z.infer<typeof RoomAudit>;
 
 export const SecurityEventItem = AuditEventItem.extend({

@@ -447,6 +447,9 @@ export function swapSecrets(text: string, places: readonly SecretPlace[], mark: 
   return out + text.slice(at);
 }
 
+/** A piece of an address that's likely a key by itself: a webhook's, a bot's, a link's. Long, not a UUID, and not words as people name things. */
+export const isKeyInPath = (piece: string): boolean => piece.length >= 20 && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(piece) && !/^[a-z-]+$/.test(piece);
+
 export const REMOVED_SECRET = "[removed: looks like a secret]";
 /** The same text with anything that looks like a secret taken out, where nothing has to be put back. */
 export const redactSecrets = (text: string): string => swapSecrets(text, secretPlaces(text), () => REMOVED_SECRET);
