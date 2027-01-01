@@ -54,9 +54,9 @@ Start with **2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04**. It builds the images 
    ```bash
    pnpm --filter @codechatter/runner exec tsx --env-file=../../infra/.env.production scripts/warm.ts
    ```
-   **The Android template** is skipped unless you say yes to a licence. Keeping its libraries ready takes one build here, with Google's Android SDK. Read [its licence](https://developer.android.com/studio/terms), and if you accept it, put `ANDROID_LICENCE=accepted` in front of the same command. A room's first Android build then takes two or three minutes instead of a quarter of an hour. The copy takes about 400 MB and has none of the SDK in it: each room's owner still accepts the licence for that room.
+   **Apps for Android phones,** from the Android, React Native and Flutter templates, are skipped unless you say yes to a licence. Keeping their libraries ready takes one build of each here, with Google's Android SDK. Read [its licence](https://developer.android.com/studio/terms), and if you accept it, put `ANDROID_LICENCE=accepted` in front of the same command. A Kotlin app's first build then takes two or three minutes instead of a quarter of an hour, and a React Native one's about half as long as before. A Flutter one's downloads less, and takes about as long. After an update, run it again for all three. Together they take about 2.3 GB, with none of the SDK in it: each room's owner still accepts the licence for that room.
 
-   **The Flutter template** needs no licence. What's kept for it is the whole Flutter SDK, 2.6 GB, which each room then copies instead of downloading. Warm it again after an update of CodeChatter that brings a newer Flutter: the older one makes way.
+   **Flutter itself** needs no licence. What's kept for it is the whole Flutter SDK, 2.6 GB, which each room then copies instead of downloading. Warm it again after an update of CodeChatter that brings a newer Flutter: the older one makes way.
 7. **Sign-in providers (optional).** Add these redirect URLs, then set the client id and secret in `.env.production` and run `dc up -d`:
    - Google Cloud Console → Credentials → your OAuth client: `https://<DOMAIN>/api/auth/callback/google`
    - GitHub → Settings → Developer settings → OAuth Apps: `https://<DOMAIN>/api/auth/callback/github`

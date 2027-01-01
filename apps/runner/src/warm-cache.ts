@@ -38,17 +38,17 @@ export function warmArchive(config: RoomConfig, manifests: ReadonlyMap<string, s
   return `${WARM_MOUNT}/${warmKey(config.install, manifests)}.tar`;
 }
 
-/** The files that decide what a Gradle build fetches and makes of it. */
-const GRADLE_FILES = /(?:^|\/)(?:[^/]+\.gradle(?:\.kts)?|gradle\.properties|libs\.versions\.toml|gradle-wrapper\.properties)$/;
+/** The files that decide what a Gradle build fetches and makes of it. Expo and Flutter write the Gradle ones themselves, from the last three. */
+const GRADLE_FILES = /(?:^|\/)(?:[^/]+\.gradle(?:\.kts)?|gradle\.properties|libs\.versions\.toml|gradle-wrapper\.properties|package\.json|app\.json|pubspec\.yaml)$/;
 
 /**
  * The note a kept Gradle build leaves in the volume, beside its gradle folder (scripts/warm-gradle.py), so the same one isn't made again.
  * It isn't an archive a room unpacks: the room's gradle command looks in the folder itself (sandbox/image/gradle).
  */
-export function warmGradle(build: string, files: readonly { path: string; content: string }[]): string {
+export function warmGradle(kind: string, build: string, files: readonly { path: string; content: string }[]): string {
   const hash = createHash("sha256").update(build).update("\0");
   for (const { path, content } of files.filter((file) => GRADLE_FILES.test(file.path)).sort((a, b) => (a.path < b.path ? -1 : 1))) hash.update(path).update("\0").update(content).update("\0");
-  return `gradle-${hash.digest("hex").slice(0, 32)}.warm`;
+  return `gradle-${kind}-${hash.digest("hex").slice(0, 32)}.warm`;
 }
 
 /**

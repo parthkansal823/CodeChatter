@@ -265,7 +265,7 @@ def prepare_android(project, command, arguments, settings):
         raise Trouble("This project has no android folder. `flutter create --platforms android .` makes one.")
     if subprocess.run([GRADLE, "--version"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False).returncode != 0:
         sys.exit(1)  # It has said why.
-    settings = {**settings, "ANDROID_HOME": os.environ.get("ANDROID_HOME") or os.path.join(os.path.expanduser("~"), ".android-sdk")}
+    settings = {**settings, **room.libraries_kept_ready(room.wanted(room.wrapper_of(folder))[2]), "ANDROID_HOME": os.environ.get("ANDROID_HOME") or os.path.join(os.path.expanduser("~"), ".android-sdk")}
     if not {"aar", "--config-only"} & set(arguments) and room.room_size()[0] < ROOMY:
         get_ready(folder, command, arguments, settings)
     return settings

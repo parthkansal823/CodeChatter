@@ -10,7 +10,6 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 ## In progress (2027-01-01)
 
-- **First builds of phone apps, quicker:** the libraries React Native's and Flutter's first Android builds download, kept ready on the server as the Android template's are. Built; being measured.
 - **Small pieces from this page:** those marked 🟡, one after another.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
@@ -18,8 +17,8 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Up next, in order
 
 1. **Phone apps in a room** (the owner's request, 2026-12-28). A room builds Kotlin, React Native and Flutter apps for Android, from a template or a repository, once its owner has accepted the Android SDK's licence. What's left:
-   - ⬜ **Flutter, later:** the libraries its first Android build downloads kept ready on the server, and the same on the Kubernetes driver, where it hasn't been tried;
-   - ⬜ **React Native, later:** its libraries kept ready on the server as the Android template's are (a first build is most of twenty minutes), and the app reloading on a phone while someone types, which needs a way from the phone into the room;
+   - ⬜ **Flutter, later:** a quicker first Android build (keeping its libraries ready didn't shorten it), and the Kubernetes driver, where it hasn't been tried;
+   - ⬜ **React Native, later:** its C++ kept ready as well (most of what's left of a first build is 61 files of Expo's; `ccache` would need care, as they use a precompiled header that holds the files' times), and the app reloading on a phone while someone types, which needs a way from the phone into the room;
    - ⬜ **An emulator beside the code:** only on a server with hardware virtualisation (KVM), which Docker Desktop and most small cloud servers don't have.
 2. The owner's ideas under steps 9 and 13, with a verdict on each, and the improvements below.
 3. At the very end, a video explaining every feature (step 12).

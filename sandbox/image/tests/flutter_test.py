@@ -272,6 +272,16 @@ class Commands(Room):
         os.rmdir(os.path.join(self.home, "android", "ndk"))
         self.assertEqual(self.prepare("apk", "--debug")[1], ("gradle", "--quiet", "--dry-run", "assembleDebug"))
 
+    def test_the_libraries_the_server_keeps_ready_are_used(self):
+        self.write("android/gradle/wrapper/gradle-wrapper.properties", "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.5.0-all.zip")
+        warm = os.path.join(self.home, "warm")
+        with mock.patch.object(flutter.room, "WARM", warm), mock.patch.object(flutter.subprocess, "run", return_value=mock.Mock(returncode=0)):
+            without = flutter.prepare_android(self.project, "/sdk/flutter", ["build", "aar"], {})
+            os.makedirs(os.path.join(warm, "modules", "modules-2"))
+            given = flutter.prepare_android(self.project, "/sdk/flutter", ["build", "aar"], {})
+        self.assertNotIn("GRADLE_RO_DEP_CACHE", without)
+        self.assertEqual(given["GRADLE_RO_DEP_CACHE"], os.path.join(warm, "modules"))
+
     def test_not_where_there_is_memory_for_both_or_nothing_is_built(self):
         self.write("android/settings.gradle.kts")
         self.assertEqual(self.prepare("apk", memory=3072), [])

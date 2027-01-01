@@ -50,7 +50,7 @@ class Keeping(unittest.TestCase):
         return {os.path.relpath(os.path.join(at, name), top) for at, _, files in os.walk(top) for name in files}
 
     def keep(self):
-        warm.main(self.home, self.sdk, self.to)
+        warm.main(self.home, self.sdk, self.to, "flutter")
 
     def test_gradle_the_libraries_and_what_a_build_made(self):
         self.keep()
@@ -59,7 +59,7 @@ class Keeping(unittest.TestCase):
             "dists/gradle-9.6.0-bin/gradle-9.6.0/bin/gradle",
             "modules/modules-2/files-2.1/com.example/a/1.0/hash/a.jar",
             "modules/modules-2/metadata-2.107/module-metadata.bin",
-            "builds/" + "a" * 32,
+            "builds/flutter/" + "a" * 32,
         })
         with open(os.path.join(self.to, "dists/gradle-9.6.0-bin/sha256")) as opened:
             self.assertEqual(opened.read(), SHA)
@@ -78,7 +78,7 @@ class Keeping(unittest.TestCase):
         self.entry("e" * 32, "tree-outputDirectory/kotlinx-coroutines-android-1.9.0.jar")
         self.write(self.home, "caches/build-cache-1/build-cache-1.lock", "")
         self.keep()
-        self.assertEqual(self.kept("builds"), {"a" * 32, "e" * 32})
+        self.assertEqual(self.kept("builds/flutter"), {"a" * 32, "e" * 32})
 
     def test_the_names_that_give_the_sdk_away(self):
         for name in ("tree-x/android.jar", "tree-x/android_jar-snapshot.bin", "tree-x/core-for-system-modules.jar", "tree-x/out/jdkImage/release"):
@@ -96,11 +96,14 @@ class Keeping(unittest.TestCase):
             self.assertEqual((older.read(), same.read(), known.read()), ("older", "in use", "new"))
 
     def test_what_an_older_build_made_goes(self):
+        # Another kind's stays, and what was kept before there were kinds doesn't.
+        self.write(self.to, "builds/android/" + "9" * 32, "")
+        self.write(self.to, "builds/" + "8" * 32, "")
         self.keep()
         os.unlink(os.path.join(self.home, "caches", "build-cache-1", "a" * 32))
         self.entry("f" * 32, "tree-outputDirectory/ui-runtime/classes.dex")
         self.keep()
-        self.assertEqual(self.kept("builds"), {"f" * 32})
+        self.assertEqual(self.kept("builds"), {"flutter/" + "f" * 32, "android/" + "9" * 32})
 
     def test_a_release_nobody_checked_is_left(self):
         self.write(self.home, "wrapper/dists/gradle-9.6.1-bin/1/gradle-9.6.1-bin.zip.ok", "")

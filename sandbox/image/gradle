@@ -221,12 +221,12 @@ def kept_ready(file, checksum):
     return inside if os.path.isfile(os.path.join(inside, "bin", "gradle")) else None
 
 
-def builds_kept_ready():
+def builds_kept_ready(kind):
     """
-    What a template's build made of its libraries, put in the room's own build cache: Gradle insists on one it can write to. Each is named after
+    What the build of a template of this kind (android, react-native or flutter) made of its libraries, put in the room's own build cache: Gradle insists on one it can write to. Each is named after
     all that went into it, so a build takes only the ones that are exactly what it would make. Those already there stay.
     """
-    there = os.path.join(WARM, "builds")
+    there = os.path.join(WARM, "builds", kind)
     here = os.path.join(USER_HOME, "caches", "build-cache-1")
     try:
         names = os.listdir(there)
@@ -245,6 +245,12 @@ def builds_kept_ready():
     except OSError:
         # Without them a build takes longer, and is the same.
         pass
+
+
+def libraries_kept_ready(version):
+    """How a Gradle of this version is told of the libraries that the server keeps ready, if there are any."""
+    since = tuple(int(part) for part in re.match(r"(\d+)\.(\d+)", version).groups())
+    return {"GRADLE_RO_DEP_CACHE": os.path.join(WARM, "modules")} if since >= WARM_SINCE and os.path.isdir(os.path.join(WARM, "modules", "modules-2")) else {}
 
 
 def get(link, file, checksum):
@@ -498,12 +504,9 @@ def main(arguments):
     caching = bool(android) and not names_caching(top)
     write_settings(settings(memory, cpus, folders, java_version(java), caching, company))
     write_init(FLUTTER_INIT if flutter else "")
-    ready = {}
-    if tuple(int(part) for part in re.match(r"(\d+)\.(\d+)", version).groups()) >= WARM_SINCE:
-        if os.path.isdir(os.path.join(WARM, "modules", "modules-2")):
-            ready = {"GRADLE_RO_DEP_CACHE": os.path.join(WARM, "modules")}
-        if caching:
-            builds_kept_ready()
+    ready = libraries_kept_ready(version)
+    if ready and caching:
+        builds_kept_ready("react-native" if asked else "flutter" if flutter else "android")
     proxy = "-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=3128"
     options = " ".join([proxy, *java_options(memory, java_version(java), company), os.environ.get("GRADLE_OPTS", "")]).strip()
     os.execve(os.path.join(inside, "bin", "gradle"), ["gradle", *arguments], {"MALLOC_ARENA_MAX": "2", **ready, **os.environ, **android, "JAVA_HOME": java, "GRADLE_OPTS": options})

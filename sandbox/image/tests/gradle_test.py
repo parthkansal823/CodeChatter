@@ -377,16 +377,17 @@ class KeptReady(unittest.TestCase):
             self.assertEqual(opened.read(), hashlib.sha256(body).hexdigest())
 
     def test_builds_go_into_the_rooms_own_cache_beside_its_own(self):
-        self.write(self.warm, "builds", "aa", text="kept")
-        self.write(self.warm, "builds", "bb", text="kept")
+        self.write(self.warm, "builds", "flutter", "aa", text="kept")
+        self.write(self.warm, "builds", "flutter", "bb", text="kept")
+        self.write(self.warm, "builds", "android", "cc", text="another kind's")
         self.write(self.home, "caches", "build-cache-1", "bb", text="the room's")
-        gradle.builds_kept_ready()
+        gradle.builds_kept_ready("flutter")
         cache = os.path.join(self.home, "caches", "build-cache-1")
         self.assertEqual({name: open(os.path.join(cache, name)).read() for name in os.listdir(cache)}, {"aa": "kept", "bb": "the room's"})
         self.assertEqual(os.listdir(self.home), ["caches"])
 
     def test_nothing_kept_is_no_trouble(self):
-        gradle.builds_kept_ready()
+        gradle.builds_kept_ready("android")
         self.assertFalse(os.path.exists(self.home))
 
     def ran(self, version="9.6.0", android=True, own=None):
@@ -396,7 +397,7 @@ class KeptReady(unittest.TestCase):
         self.write(self.top, "gradle", "wrapper", "gradle-wrapper.properties", text=f"distributionUrl={LINK.replace('9.6.0', version)}")
         if own is not None:
             self.write(self.top, "gradle.properties", text=own)
-        self.write(self.warm, "builds", "aa")
+        self.write(self.warm, "builds", "android", "aa")
         os.makedirs(os.path.join(self.warm, "modules", "modules-2"), exist_ok=True)
         with (
             mock.patch.object(gradle, "room_size", lambda: (1536, 1)),

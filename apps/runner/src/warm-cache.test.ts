@@ -29,14 +29,16 @@ describe("warm cache", () => {
 
   it("names a Gradle build by its command and the files that decide what it fetches", () => {
     const files = [{ path: "app/build.gradle.kts", content: "plugins {}" }, { path: "gradle/libs.versions.toml", content: "[versions]" }, { path: "README.md", content: "hi" }];
-    const name = warmGradle("gradle assembleDebug", files);
-    expect(name).toMatch(/^gradle-[0-9a-f]{32}\.warm$/);
-    expect(warmGradle("gradle assembleDebug", [...files].reverse())).toBe(name);
-    expect(warmGradle("gradle build", files)).not.toBe(name);
+    const name = warmGradle("android", "gradle assembleDebug", files);
+    expect(name).toMatch(/^gradle-android-[0-9a-f]{32}\.warm$/);
+    expect(warmGradle("android", "gradle assembleDebug", [...files].reverse())).toBe(name);
+    expect(warmGradle("android", "gradle build", files)).not.toBe(name);
     const changed = (path: string) => files.map((file) => (file.path === path ? { ...file, content: "other" } : file));
-    expect(warmGradle("gradle assembleDebug", changed("app/build.gradle.kts"))).not.toBe(name);
-    expect(warmGradle("gradle assembleDebug", changed("gradle/libs.versions.toml"))).not.toBe(name);
-    expect(warmGradle("gradle assembleDebug", changed("README.md"))).toBe(name);
+    expect(warmGradle("android", "gradle assembleDebug", changed("app/build.gradle.kts"))).not.toBe(name);
+    expect(warmGradle("android", "gradle assembleDebug", changed("gradle/libs.versions.toml"))).not.toBe(name);
+    expect(warmGradle("android", "gradle assembleDebug", changed("README.md"))).toBe(name);
+    // Expo's and Flutter's packages, from which they write the Gradle files.
+    for (const path of ["package.json", "pubspec.yaml"]) expect(warmGradle("flutter", "x", [{ path, content: "1" }])).not.toBe(warmGradle("flutter", "x", [{ path, content: "2" }]));
   });
 
   it("unpacks a warmed install before installing, and installs only if that didn't do it", () => {

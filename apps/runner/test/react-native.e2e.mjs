@@ -87,7 +87,9 @@ try {
     const built = await sh("npm run apk 2>&1");
     record("aPhonesAppIsBuilt", built.code === 0 && built.output.includes("BUILD SUCCESSFUL"), built.output);
     record("withTheJavaItAsksFor", /React Native builds with Java 17/.test(built.output) || /17/.test((await sh("grep JAVA_VERSION= ~/.cc-tools/envs/openjdk/lib/jvm/release")).output), built.output.slice(0, 900));
-    console.log(`      (${Math.round((Date.now() - started) / 1000)} seconds, downloads and all)`);
+    // How much Gradle had to do, and what it did again: the time alone says as much about the computer.
+    const work = (output) => /\d+ actionable tasks?: [^\n]*/.exec(output)?.[0] ?? "";
+    console.log(`      (${Math.round((Date.now() - started) / 1000)} seconds, downloads and all; ${work(built.output)})`);
     const [app] = await ours();
     const bytes = await appAt(app?.path ?? "none.apk");
     record("itCanBeTakenOut", app?.id === "com.example.packing" && app.version === "1.0.0" && !/unsigned/.test(app.path) && bytes.length === app.bytes && bytes.subarray(0, 2).toString() === "PK", JSON.stringify(app));
@@ -100,7 +102,8 @@ try {
     const again = Date.now();
     const offline = await sh(`sed -i 's/Something to pack/Anything to pack/' App.tsx; npm run apk 2>&1; unzip -p android/app/build/outputs/apk/release/app-release.apk assets/index.android.bundle | grep -aoE '(Some|Any)thing to pack'`);
     record("andAgainAfterAChangeWithInstallsOff", offline.output.includes("BUILD SUCCESSFUL") && offline.output.includes("Anything to pack") && !offline.output.includes("Something to pack"), offline.output);
-    console.log(`      (${Math.round((Date.now() - again) / 1000)} seconds after a change)`);
+    const done = [...offline.output.matchAll(/^> Task (\S+)$/gm)].map(([, task]) => task);
+    console.log(`      (${Math.round((Date.now() - again) / 1000)} seconds after a change; ${work(offline.output)}${done.length ? `: ${done.slice(0, 30).join(" ")}` : ""})`);
   } else console.log("      (no app is built here: that takes a room of 2 GB, and ANDROID_LICENCE=accepted, for whoever has read the licence)");
 } finally {
   await call("DELETE", "sandbox/installs").catch(() => {});

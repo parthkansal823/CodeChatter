@@ -2,7 +2,10 @@
 What a template's Gradle build leaves behind, kept for every room (warm.ts runs this in the container that built it): Gradle itself, the libraries,
 and what the build made of them. The room's gradle command (sandbox/image/gradle) starts from it, and rooms can only read it.
 
-  python3 -I - GRADLE_HOME ANDROID_SDK TO
+  python3 -I - GRADLE_HOME ANDROID_SDK TO KIND
+
+KIND is what was built (android, react-native or flutter). What builds made is kept apart for each, as a room copies all of its own kind's; Gradle and the
+libraries are shared.
 
 Rooms may be reading while this writes, so nothing they use is taken away: libraries are added to those already there, and files are put in place whole.
 Google's SDK stays out, and so does whatever a build made from it: each room's owner accepts its licence for that room.
@@ -99,14 +102,18 @@ def builds(home, sdk, to):
     return kept, left
 
 
-def main(home, sdk, to):
+def main(home, sdk, to, kind):
     names = releases(home, os.path.join(to, "dists"))
     added = libraries(home, os.path.join(to, "modules", "modules-2"))
-    kept, left = builds(home, sdk, os.path.join(to, "builds"))
+    kept, left = builds(home, sdk, os.path.join(to, "builds", kind))
     if not names or not kept:
         raise SystemExit("The build left nothing to keep.")
+    # From before there were kinds.
+    for old in os.scandir(os.path.join(to, "builds")):
+        if old.is_file():
+            os.unlink(old.path)
     print(f"Kept {', '.join(names)}, {added} files of libraries, and {len(kept)} things a build made of them. {len(left)} made from Google's SDK stayed out.")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])
