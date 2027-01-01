@@ -57,9 +57,9 @@ test("a field called __proto__ changes nothing", () => {
 
 test("huge files stay bounded", () => {
   const many = "@misc{a, title={x}}\n".repeat(20_000);
-  const started = Date.now();
+  const started = process.threadCpuUsage().user;
   assert.equal(parseBibtex(many).length, 5000);
-  assert.ok(Date.now() - started < 5000, "took too long");
+  assert.ok((process.threadCpuUsage().user - started) / 1000 < 5000, "took too long");
   assert.equal(parseBibtex(many)[4999]!.line, 5000);
   assert.ok(parseBibtex(`@book{a, title={${"x".repeat(3 * 1024 * 1024)}`)[0]!.fields.title!.length <= 2 * 1024 * 1024);
 });

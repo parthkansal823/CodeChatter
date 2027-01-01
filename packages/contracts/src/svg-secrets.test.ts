@@ -61,10 +61,10 @@ describe("a drawing's secrets", () => {
   });
 
   it("isn't slow, or stopped, by a drawing that's broken or made to be", () => {
-    const start = performance.now();
+    const start = process.threadCpuUsage().user;
     expect(redactSvg(`<svg><text t="${key}`)).toBe(`<svg><text t="${REMOVED_SECRET}`);
     expect(redactSvg(`<svg><!-- ${key}`)).toBe(`<svg><!-- ${REMOVED_SECRET}`);
     for (const piece of ["<", "<a \"", "<!--", "&", "&#38;", "<a b='\"'>", `<![CDATA[`]) expect(redactSvg(`${piece.repeat(200_000)}${key}`)).not.toContain(key);
-    expect(performance.now() - start).toBeLessThan(4000);
+    expect((process.threadCpuUsage().user - start) / 1000).toBeLessThan(4000);
   });
 });

@@ -63,13 +63,13 @@ describe("LspFrames", () => {
 
   it("keeps no more than it needs of something that never says how long it is", () => {
     const { out, frames } = collect();
-    const started = Date.now();
+    const started = process.threadCpuUsage().user;
     const chunk = Buffer.alloc(64 * 1024, "x");
     for (let i = 0; i < 1600; i++) frames.push(chunk);
     expect((frames as unknown as { size: number }).size).toBeLessThan(64 * 1024);
     frames.push(frame("[]"));
     expect(out).toEqual(["[]"]);
-    expect(Date.now() - started).toBeLessThan(2000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(2000);
   });
 
   it("carries on after a message that can't be used", () => {

@@ -77,7 +77,7 @@ describe("a cell that says a lot", () => {
   it("is cut, not kept in memory until it ends", async () => {
     const { cell, say, write, running, text } = room();
     await running();
-    const started = Date.now();
+    const started = process.threadCpuUsage().user;
     const part = Buffer.alloc(64 * 1024, "x");
     write(`{"type":"output","id":"${cell}","output":{"output_type":"stream","name":"stdout","text":"`);
     for (let i = 0; i < 1600; i++) write(part);
@@ -85,7 +85,7 @@ describe("a cell that says a lot", () => {
     say({ type: "output", id: cell, output: { output_type: "stream", name: "stdout", text: "after" } });
     await vi.waitFor(() => expect(text()).toContain("after"), { timeout: 5000 });
     expect(text()).toMatch(/too long to show/);
-    expect(Date.now() - started).toBeLessThan(4000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(4000);
   });
 
   it("goes into the document a few times a second, however often it prints", async () => {

@@ -198,9 +198,9 @@ describe("a request with several examples", () => {
 
 describe("what one call can cost", () => {
   const quick = (act: () => void) => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     act();
-    expect(performance.now() - started).toBeLessThan(500);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(500);
   };
 
   it("ends, however often a name is in the example", () => {
@@ -234,8 +234,8 @@ it("lists only what it could answer", () => {
 it("answers at once, whatever is written in an address", () => {
   const many = `/${"{{a}}x".repeat(600)}y`;
   const routes = saved(request("Slow", "GET", many, json("{}")), request("Quotes", "GET", "/q/{{a}}", json(`{"a":${'"'.repeat(20_001)}`)));
-  const started = performance.now();
+  const started = process.threadCpuUsage().user;
   expect(said(routes, `GET /${"x".repeat(8000)}`)).toBe("unknown");
   expect(said(routes, "GET /q/1")).toBe("Quotes");
-  expect(performance.now() - started).toBeLessThan(500);
+  expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(500);
 });

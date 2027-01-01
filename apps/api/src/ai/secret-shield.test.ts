@@ -39,9 +39,9 @@ describe("a room's shield", () => {
 
   it("refuses what would take too long to look through: the API answers nobody else meanwhile", () => {
     const long = new SecretShield(Buffer.from("room one"), knownSecrets([{ path: ".env", text: `KEY=${"a".repeat(400_000)}` }]));
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     expect(() => long.look({ messages: [{ role: "user", content: `${"a".repeat(400_000)}b` }] })).toThrow(/nothing was sent to the AI.*a shorter text/);
-    expect(performance.now() - started).toBeLessThan(4_000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(4_000);
   });
 
   it("reads what an earlier tool call was given, however it was written", () => {

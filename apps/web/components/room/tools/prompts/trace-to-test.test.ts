@@ -64,9 +64,9 @@ describe("the values a call had", () => {
 
   it("are found in one pass, however long the text", () => {
     const long = "ab ".repeat(5_000);
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     assert.equal(values(Array.from({ length: 30 }, (_, index) => `{{v${index}}} `).join("") + "!", long), null);
-    assert.ok(performance.now() - started < 200);
+    assert.ok((process.threadCpuUsage().user - started) / 1000 < 200);
   });
 });
 

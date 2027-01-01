@@ -117,7 +117,7 @@ describe("an answer made to be slow to read", () => {
   const answer = (statement: string, body: string) => `${dashes}\n${statement}\n${dashes}\n${body}\n`;
 
   it("is read at once: every room waits for the runner", () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     expect(parseMysqlXml(answer("select 1", `<resultset>\n${many("<row>\n")}`))).toMatchObject([{ type: "rows", rows: [] }]);
     parseMysqlXml(answer("select 1", `<resultset>\n<row>\n${many('<field name="a">\n')}</row>`));
     parseMysqlXml(answer("select 1", `<resultset>\n<row>\n${many('<field name="a')}</row>`));
@@ -125,7 +125,7 @@ describe("an answer made to be slow to read", () => {
     parseMysqlXml(answer(`select ${"/* ".repeat(33_000)}1`, "ok"));
     parseMongo(many("{\n"), "", 1);
     mongoEval(`${";".repeat(100_000)}x`);
-    expect(performance.now() - started).toBeLessThan(4_000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(4_000);
   });
 });
 

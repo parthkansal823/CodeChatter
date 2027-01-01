@@ -14,9 +14,9 @@ function files(nodes: Array<Partial<Omit<NodeRecord, "blob">> & { id: string }>)
   return doc;
 }
 const took = (work: () => unknown) => {
-  const from = performance.now();
+  const from = process.threadCpuUsage().user;
   work();
-  return performance.now() - from;
+  return (process.threadCpuUsage().user - from) / 1000;
 };
 const MANY = 10_000;
 

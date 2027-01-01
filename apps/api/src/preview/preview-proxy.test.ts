@@ -28,9 +28,9 @@ describe("the bridge in a previewed page", () => {
 describe("a page as big as one may be, made of tags that never end", () => {
   it("is answered at once: everyone else waits meanwhile", () => {
     const page = "<head\n".repeat((10 * 1024 * 1024) / 6);
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     expect(withBridge(page).endsWith(page)).toBe(true);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(2_000);
   });
 });
 

@@ -87,7 +87,7 @@ describe("calling it", () => {
       if (req.url!.endsWith("silent")) return void res.writeHead(200).write("begun");
       req.socket.write("HTTP/1.1 205 Reset\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n");
     });
-    const call = internetFetch([new URL(url).host], undefined, 100);
+    const call = internetFetch([new URL(url).host], undefined, 1000);
     expect((await call(url)).status).toBe(205);
     await expect.poll(() => closed).toBe(1);
     await expect((await call(`${url}/silent`)).text()).rejects.toThrow();

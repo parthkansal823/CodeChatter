@@ -107,7 +107,7 @@ test("asks when it writes orders for another AI", () => {
 });
 
 test("doesn't take long over a big file", () => {
-  const started = performance.now();
+  const started = process.threadCpuUsage().user;
   for (const text of ["a.".repeat(100_000), "curl ".repeat(40_000), "eval(".repeat(40_000), '"'.repeat(200_000), "1.1.".repeat(50_000), "host=".repeat(40_000), "$(echo ".repeat(30_000)]) riskIn(write("a.js", text), undefined, none);
-  assert.ok(performance.now() - started < 3000, `${performance.now() - started} ms`);
+  assert.ok((process.threadCpuUsage().user - started) / 1000 < 3000, `${(process.threadCpuUsage().user - started) / 1000} ms`);
 });

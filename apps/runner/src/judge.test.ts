@@ -51,10 +51,10 @@ describe("judge", () => {
   });
 
   it("compares output of any shape at once: the runner is everyone's", () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     expect(normalizeOutput(`${" ".repeat(64 * 1024)}x`)).toHaveLength(64 * 1024 + 1);
     expect(normalizeOutput(`${"\n".repeat(64 * 1024)}x`)).toHaveLength(64 * 1024 + 1);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(1_000);
   });
 
   it("builds compiled languages once and runs the binary per test", () => {

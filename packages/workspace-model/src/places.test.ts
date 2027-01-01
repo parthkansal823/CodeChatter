@@ -64,11 +64,11 @@ describe("Places", () => {
   it("puts thousands of files in without reading the room for each", () => {
     const doc = room();
     const places = new Places(doc);
-    const from = performance.now();
+    const from = process.threadCpuUsage().user;
     doc.transact(() => {
       for (let i = 0; i < 5000; i++) if (!places.find(`src/part${i % 40}/deep/file${i}.ts`)) places.create(`src/part${i % 40}/deep/file${i}.ts`, "x");
     });
-    expect(performance.now() - from).toBeLessThan(2000);
+    expect((process.threadCpuUsage().user - from) / 1000).toBeLessThan(2000);
     expect(flatten(listTree(doc)).filter((node) => node.kind === "file")).toHaveLength(5001);
   });
 });

@@ -51,9 +51,9 @@ describe("review signals", () => {
   });
 
   it("reads a name of any length without holding up the server", () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     reviewSignals(facts({ files: [{ path: "a.py", text: `def ${"a".repeat(500_000)}_(): pass\n` }] }));
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(1_000);
   });
 
   it("finds a burst, and only a real one", () => {

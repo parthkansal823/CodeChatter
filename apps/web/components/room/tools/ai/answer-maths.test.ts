@@ -41,7 +41,7 @@ test("one that's still being written waits, and takes nothing after it", () => {
 });
 
 test("a very long answer doesn't take long", () => {
-  const start = performance.now();
+  const start = process.threadCpuUsage().user;
   answerMaths(`${"\\( ".repeat(4000)}\n${"\\[\n".repeat(4000)}${"`".repeat(4000)}`);
-  assert.ok(performance.now() - start < 1000, `${performance.now() - start} ms`);
+  assert.ok((process.threadCpuUsage().user - start) / 1000 < 1000, `${(process.threadCpuUsage().user - start) / 1000} ms`);
 });

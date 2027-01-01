@@ -14,8 +14,7 @@ describe("what someone types into a program", () => {
         if (i === 2) throw new Error("the runner is away");
         got += part;
       });
-    await sleep(80);
-    expect(got).toBe("Annya");
+    await expect.poll(() => got).toBe("Annya");
   });
 
   it("stops being kept when nothing takes it, for that person only", async () => {

@@ -32,9 +32,9 @@ describe("file patterns", () => {
   });
 
   it("never hold the server, however many stars and however long the name", async () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     for (const glob of ["*a".repeat(90) + "*b", "**/".repeat(60) + "b", "{a*,*a}".repeat(28) + "b"]) expect(matchesGlob(glob, "a".repeat(255))).toBe(false);
-    expect(performance.now() - started).toBeLessThan(1500);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(1500);
   });
 });
 
@@ -111,9 +111,9 @@ describe("a path an agent gives", () => {
   });
 
   it("is answered at once, however long", () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     for (const each of ["a/".repeat(250), "./".repeat(250), `${"a".repeat(498)}\\`, `${"a/".repeat(248)}..`]) RoomPath.safeParse(each);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(100);
   });
 });
 

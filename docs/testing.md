@@ -44,6 +44,13 @@ Two suites in `apps/api/test` go through every route the API has, and fail when 
 
 When one finds a mistake, add that input as an ordinary test beside the code. For Python, add it with `@example`: random values can take many runs to hit the same mistake twice.
 
+## On a busy computer
+
+Unit tests shouldn't fail because something else is running.
+- **How long something takes:** count the processor's time with `process.threadCpuUsage()`, not the clock's. The clock also counts waiting for a turn.
+- **Something that happens a moment later:** wait for it (`expect.poll`, `vi.waitFor`), don't sleep and then look.
+- Each test may take half a minute (`vitest.config.ts`), as some do a lot.
+
 ## Whether the tests notice
 
 Mutation testing changes the code in one small way (`<` to `<=`, a limit by one, a condition always true) and runs the tests. If they still pass, nothing checks that line.

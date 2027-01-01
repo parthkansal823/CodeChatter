@@ -234,27 +234,27 @@ describe("what an AI is sent", () => {
 
   it("is looked through quickly, whatever it is", () => {
     for (const text of ["a".repeat(400_000), "a.".repeat(200_000), "-eyJaaaaaaaaaa".repeat(20_000), "A ".repeat(200_000), "password ".repeat(40_000), "a://".repeat(80_000), "-----BEGIN ".repeat(30_000), "KEY=".repeat(80_000), "KEY".repeat(130_000), "PASSWD".repeat(70_000), `password="${"<".repeat(400_000)}"`]) {
-      const started = performance.now();
+      const started = process.threadCpuUsage().user;
       secretPlaces(text, { path: "a.yaml", known });
       placeSecrets([{ path: ".env", content: text }]);
-      expect(performance.now() - started, text.slice(0, 20)).toBeLessThan(1500);
+      expect((process.threadCpuUsage().user - started) / 1000, text.slice(0, 20)).toBeLessThan(1500);
     }
   });
 
   it("is looked through quickly, whatever the room's own .env has in it", () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     const settings = knownSecrets([{ path: ".env", text: `KEY=${"a".repeat(200_000)}\nNOTE=b${" #".repeat(200_000)}\rx\n${Array.from({ length: 1_300 }, (_, i) => `TOKEN_${i}=s3cr3t-${i}-abcdefXYZ`).join("\n")}` }]);
     expect(settings.values.size).toBeGreaterThan(2_000);
     for (let i = 0; i < 2_000; i += 1) secretPlaces("a short text of someone's", { known: settings });
     // Two seconds here, and over a minute before each was gone through once.
-    expect(performance.now() - started).toBeLessThan(10_000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(10_000);
   }, 60_000);
 
   it("stops at the time it was given, rather than say that a text is clean", () => {
     const long = knownSecrets([{ path: ".env", text: `KEY=${"a".repeat(200_000)}` }]);
-    const started = performance.now();
-    expect(() => secretPlaces(`${"a".repeat(400_000)}b`, { known: long, until: started + 100 })).toThrow(TooMuchToLookThrough);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    const started = process.threadCpuUsage().user;
+    expect(() => secretPlaces(`${"a".repeat(400_000)}b`, { known: long, until: performance.now() + 100 })).toThrow(TooMuchToLookThrough);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(1_000);
     expect(secretPlaces("password", { known: long, until: performance.now() + 100 })).toEqual([]);
   });
 });

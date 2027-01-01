@@ -134,12 +134,14 @@ describe("files that programs make in the sandbox", () => {
     // What a `git clone` reports, a few at a time.
     const many = 3000;
     let longest = 0;
-    let last = performance.now();
+    // The thread's own work, in milliseconds: by the clock, a busy computer would look like a slow program.
+    const worked = () => process.threadCpuUsage().user / 1000;
+    let last = worked();
     const others = setInterval(() => {
-      longest = Math.max(longest, performance.now() - last);
-      last = performance.now();
+      longest = Math.max(longest, worked() - last);
+      last = worked();
     }, 5);
-    const from = performance.now();
+    const from = worked();
     for (let i = 0; i < many; i += 100) {
       say(...Array.from({ length: 100 }, (_, n) => file(`src/part${(i + n) % 40}/deep/file${i + n}.ts`, "x")));
       await new Promise((resolve) => setImmediate(resolve));
@@ -147,7 +149,7 @@ describe("files that programs make in the sandbox", () => {
     await sync.settled();
     clearInterval(others);
     expect(Object.keys(shown())).toHaveLength(many + 1 + 81);
-    expect(performance.now() - from).toBeLessThan(6000);
+    expect(worked() - from).toBeLessThan(6000);
     expect(longest).toBeLessThan(1000);
   }, 180_000);
 

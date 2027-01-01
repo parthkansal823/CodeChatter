@@ -71,8 +71,8 @@ describe("text written to steer an AI", () => {
   });
 
   it("doesn't take long over anything", () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     for (const text of ["a".repeat(500_000), " ".repeat(500_000), "ignore ".repeat(70_000), "you are now ".repeat(40_000), "ignore all the about of ".repeat(20_000), "-".repeat(500_000), "\u200b ".repeat(200_000), "\u{E0041}".repeat(100_000)]) steeringIn(text);
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(3_000);
   });
 });

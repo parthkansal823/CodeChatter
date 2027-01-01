@@ -24,9 +24,9 @@ describe("bold text in Markdown", () => {
   });
 
   it("is written quickly, however many spaces are in it: an export runs where everyone's documents do", () => {
-    const started = performance.now();
+    const started = process.threadCpuUsage().user;
     page(paragraph(bold(`a${" ".repeat(200_000)}b`)));
-    expect(performance.now() - started).toBeLessThan(500);
+    expect((process.threadCpuUsage().user - started) / 1000).toBeLessThan(500);
   });
 });
 
