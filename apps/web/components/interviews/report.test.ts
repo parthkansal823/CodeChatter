@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { summarizeScorecards, type InterviewerInterview, type InterviewScorecard } from "@codechatter/contracts";
 
 import { candidateLink, csvRow, formatCountdown, isoFromLocalInput } from "./format";
-import { interviewReport } from "./report";
+import { interviewReport, reportName } from "./report";
 
 const rubric = [{ id: "c1", label: "Problem | solving" }];
 const review = (over: Partial<InterviewScorecard> = {}): InterviewScorecard => ({
@@ -91,6 +91,30 @@ test("lists runs oldest first, and the last run's hidden cases", () => {
 
 test("keeps a table's rows whole", () => {
   assert.match(interviewReport(interview()), /\| Problem \\\| solving \| 4 \/ 5 \| good start \|/);
+});
+
+test("what someone wrote isn't Markdown: it's shown as they wrote it", () => {
+  const answer = (text: string) => interviewReport(interview({
+    mode: "assessment",
+    paper: [question({ kind: "short", title: "Which *two*?" })],
+    answers: [{ questionId: "q1", choiceIds: [], text, at: "", awarded: null }],
+  }));
+  assert.match(answer("2*3*4 and a_name, _so_"), /\| Which \\\*two\\\*\? \|.*\| 2\\\*3\\\*4 and a_name, \\_so\\_ \|/);
+  // A picture's address would tell its server that the report was opened, and a tag would vanish.
+  assert.match(answer("![x](https://elsewhere.example/seen.png) <b>bold</b>"), /!\\\[x\\\]\(https:\/\/elsewhere\.example\/seen\.png\) \\<b>bold\\<\/b>/);
+  assert.match(answer("a \\| b"), /a \\\\\\\| b/);
+  assert.match(interviewReport(interview({ candidateName: "**Ana**\n# Hired" })), /^# Interview report: \\\*\\\*Ana\\\*\\\* # Hired\n/);
+  // What the AI says can have been steered by the code it read.
+  const review = interviewReport(interview({ aiReview: { at: "", model: "stand-in", summary: "![](https://elsewhere.example/a)", findings: [], questions: [] } as never }));
+  assert.match(review, /!\\\[\\\]\(https/);
+});
+
+test("a report's file is called after the candidate, in any script", () => {
+  const named = (candidateName: string) => reportName(interview({ candidateName }));
+  assert.equal(named("Ana de la Cruz"), "interview-ana-de-la-cruz");
+  assert.equal(named("नियति शर्मा"), "interview-नियति-शर्मा");
+  assert.equal(named("../../etc: <x>"), "interview-etc-x");
+  assert.equal(named("?!"), "interview-report");
 });
 
 test("reads sensibly with nothing filled in", () => {

@@ -55,7 +55,7 @@ export function Maths({ tex, block = false, explain = block, focusable = true }:
     );
   const Box = block ? "div" : "span";
   return (
-    <Box className={block ? "text-center" : undefined}>
+    <Box data-pending={drawer ? undefined : true} className={block ? "text-center" : undefined}>
       <Box title={problem} className={cn("font-mono text-[0.9em]", block ? "overflow-x-auto whitespace-pre" : "rounded-[3px] bg-muted px-[0.25em] py-[0.05em]")}>
         {tex}
       </Box>

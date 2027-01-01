@@ -1,11 +1,12 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { Download, History, MessageSquare, MoreHorizontal } from "lucide-react";
+import { Download, History, MessageSquare, MoreHorizontal, Printer } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { titleOf, updatePage, type PageRecord } from "@codechatter/workspace-model/docs/pages-model";
 import { resolverFor, toMarkdown } from "@codechatter/workspace-model/docs/markdown";
 
+import { usePrint } from "@/components/print/paper";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +23,7 @@ import { unlinkedMentions } from "./mentions";
 import { Breadcrumbs, PagePeers, PageTitle, TrashBanner } from "./page-chrome";
 import { PageEditor } from "./page-editor";
 import { DROPDOWN_KIT, PageActions } from "./page-menus";
+import { PagePaper } from "./page-paper";
 import { SelectionMenu } from "./selection-menu";
 import { SharePopover } from "./share-popover";
 import { safeName } from "./zip";
@@ -41,6 +43,7 @@ export function DocumentPage({ page }: { page: PageRecord }) {
   const threads = useThreads(connection?.doc ?? null);
   const openThreads = threads.filter((thread) => !thread.resolved && thread.messages.length > 0).length;
   const author = { id: me.id, name: me.name };
+  const { print, paper } = usePrint();
 
   const showThread = useCallback((id: string) => {
     setActiveThread(id);
@@ -74,6 +77,14 @@ export function DocumentPage({ page }: { page: PageRecord }) {
     link.download = `${safeName(titleOf(page))}.md`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // The version that's open, while one from the history is.
+  const printPage = () => {
+    const content = viewing?.content ?? editor?.getJSON();
+    if (!content) return;
+    const title = viewing ? viewing.title.trim() || "Untitled" : titleOf(page);
+    print(safeName(title), <PagePaper title={title} icon={page.icon} at={viewing?.at ?? page.updatedAt} content={content} />);
   };
 
   const closeSide = () => {
@@ -122,6 +133,9 @@ export function DocumentPage({ page }: { page: PageRecord }) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={!editor} onSelect={download}>
                   <Download /> Download as Markdown
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!editor} onSelect={printPage}>
+                  <Printer /> Print or save as PDF
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -176,6 +190,7 @@ export function DocumentPage({ page }: { page: PageRecord }) {
         )}
       </div>
       {editor && editable && !viewing && <SelectionMenu editor={editor} onComment={comment} />}
+      {paper}
     </div>
   );
 }

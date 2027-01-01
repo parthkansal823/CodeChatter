@@ -1,0 +1,84 @@
+/* A sheet made for paper (paper.tsx). On the screen it's laid out beside the window, where nobody sees it, so its fonts and pictures load; in print it's all there is. */
+.cc-paper {
+  position: fixed;
+  top: 0;
+  right: 100%;
+  width: 182mm;
+  pointer-events: none;
+  color-scheme: light;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  overflow-wrap: break-word;
+}
+
+.cc-paper.cc-paper .cc-doc-content {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+/* Paper can't be scrolled: what's wide is broken into lines, or made smaller. */
+.cc-paper.cc-paper pre {
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cc-paper.cc-paper :is([role="region"], .tableWrapper) {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+.cc-paper img {
+  max-width: 100% !important;
+  height: auto;
+  max-height: 235mm;
+  object-fit: contain;
+}
+
+/* What's above the first line, such as the vowel signs of Hindi, would be cut off at the edge of the sheet. */
+.cc-paper h1 {
+  padding-top: 0.3em;
+  line-height: 1.35;
+}
+
+/* Where a page may end. */
+.cc-paper :is(h1, h2, h3, h4, summary) {
+  break-after: avoid;
+}
+.cc-paper :is(img, figure, tr, .cc-callout, .katex-display) {
+  break-inside: avoid;
+}
+.cc-paper thead {
+  display: table-header-group;
+}
+.cc-paper p,
+.cc-paper li {
+  orphans: 2;
+  widows: 2;
+}
+
+@page cc-paper {
+  margin: 16mm 14mm;
+}
+
+@media print {
+  html:has(> body > .cc-paper) {
+    color-scheme: light;
+  }
+  html:has(> body > .cc-paper),
+  body:has(> .cc-paper) {
+    height: auto;
+    overflow: visible;
+    background: none;
+  }
+  body:has(> .cc-paper) > :not(.cc-paper) {
+    display: none !important;
+  }
+  .cc-paper {
+    page: cc-paper;
+    position: static;
+    width: auto;
+    background: none;
+    print-color-adjust: exact;
+  }
+}

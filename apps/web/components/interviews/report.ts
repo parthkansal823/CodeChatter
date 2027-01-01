@@ -3,8 +3,13 @@ import { INTEGRITY_LABEL, type IntegrityKind, type InterviewerInterview, type In
 
 import { KIND_LABEL, MODE_LABEL, RECOMMENDATION_LABEL, STATUS_LABEL } from "./format";
 
-/** One table cell: pipes and line breaks would break the row. */
-const cell = (text: string) => text.replaceAll("\\", "\\\\").replaceAll("|", "\\|").replace(/\s*\r?\n\s*/g, " ").trim();
+/** Someone's words as they wrote them: a star, a tag or a picture's address among them isn't Markdown. An underscore inside a name is left alone, as it's only a letter there. */
+const plain = (text: string) => text.replace(/[\\`*[\]<~|]|(?<![\p{L}\p{N}_])_|_(?![\p{L}\p{N}_])|&(?=#?[a-z\d]+;)/giu, "\\$&");
+/** One table cell, or anything else that has to stay on its line. */
+const cell = (text: string) => plain(text.replace(/\s*\r?\n\s*/g, " ").trim());
+
+/** What a downloaded report is called, without its ending. */
+export const reportName = (interview: InterviewerInterview) => `interview-${interview.candidateName.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").toLowerCase() || "report"}`;
 const when = (iso: string | null) => (iso ? new Date(iso).toUTCString() : "Not recorded");
 const score = (value: number | null) => (value === null ? "Not scored" : `${value} / 5`);
 
@@ -46,7 +51,7 @@ function scorecardReport(interview: InterviewerInterview): string[] {
 
 function runLine(run: InterviewerRun): string {
   const result = run.compileError !== null ? "didn't compile" : `${run.passed} of ${run.total} passed`;
-  return `- ${when(run.at)}: ${result}${run.by ? ` (${run.by})` : ""}`;
+  return `- ${when(run.at)}: ${result}${run.by ? ` (${cell(run.by)})` : ""}`;
 }
 
 function lastRunCases(run: InterviewerRun): string[] {
@@ -114,20 +119,20 @@ function aiLines(interview: InterviewerInterview): string[] {
     "",
     "## What the AI suggested",
     "",
-    `From ${review.model}. It points, and it can be wrong: this isn't a finding, and it didn't change any marks.`,
-    ...(review.summary ? ["", review.summary] : []),
-    ...(review.findings.length ? ["", ...review.findings.map((finding) => `- ${finding.title}${finding.detail ? `: ${finding.detail}` : ""}`)] : []),
-    ...(review.questions.length ? ["", "Questions to ask them:", "", ...review.questions.map((question) => `- ${question.question}`)] : []),
+    `From ${cell(review.model)}. It points, and it can be wrong: this isn't a finding, and it didn't change any marks.`,
+    ...(review.summary ? ["", plain(review.summary)] : []),
+    ...(review.findings.length ? ["", ...review.findings.map((finding) => `- ${cell(finding.title)}${finding.detail ? `: ${cell(finding.detail)}` : ""}`)] : []),
+    ...(review.questions.length ? ["", "Questions to ask them:", "", ...review.questions.map((question) => `- ${cell(question.question)}`)] : []),
   ];
 }
 
 export function interviewReport(interview: InterviewerInterview): string {
   const latest = interview.runs[0];
   const lines = [
-    `# ${MODE_LABEL[interview.mode ?? "interview"]} report: ${interview.candidateName}`,
+    `# ${MODE_LABEL[interview.mode ?? "interview"]} report: ${cell(interview.candidateName)}`,
     "",
-    `- **${interview.paper?.length ? "Paper" : "Question"}:** ${interview.title}`,
-    `- **Interviewer:** ${interview.interviewerName ?? "Not recorded"}`,
+    `- **${interview.paper?.length ? "Paper" : "Question"}:** ${cell(interview.title)}`,
+    `- **Interviewer:** ${cell(interview.interviewerName ?? "Not recorded")}`,
     `- **Status:** ${STATUS_LABEL[interview.status]}`,
     `- **Started:** ${when(interview.startedAt)}`,
     `- **Finished:** ${when(interview.finishedAt)}`,

@@ -30,6 +30,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | A page of Docs and an interview's report can be printed or saved as a PDF, on white paper whichever theme you use ([Docs](user-guide.md), [reports](interviews.md#the-report)) |
+| 1 Jan | Fixed: opening a page of Docs added an empty line to it, each time, since 19 November. Lines it has added are still there: delete them as any other |
 | 1 Jan | `cc` and the REST API take pictures, PDFs, fonts and other files that aren't text, both ways ([guide](api.md#pictures-and-other-files-that-arent-text)) |
 | 1 Jan | "When did it break?" in one click, beside a Run or a test that has failed: it finds the edit by itself ([guide](user-guide.md)) |
 | 1 Jan | Fixed: Run tests refused inputs over 128 KB, and could call a long answer, or one in Hindi, wrong when it was right |
@@ -214,7 +216,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 *Goal: Notion, Obsidian, Postman, Figma and Slack features inside the room.* Details: §13.
 
-- 🟡 **Docs** (like Notion): block editor with toggles, blocks moved by dragging or the keyboard, diagrams, formulas, pictures and code that runs, page tree, templates, comments, history. A page can be published to the web, for anyone with its link to read
+- 🟡 **Docs** (like Notion): block editor with toggles, blocks moved by dragging or the keyboard, diagrams, formulas, pictures and code that runs, page tree, templates, comments, history. A page can be printed or saved as a PDF, and published to the web for anyone with its link to read
 - 🟡 **Knowledge base** (like Obsidian): links, graph view, organising, code links
 - 🟡 **API studio** (like Postman): collections, request builder, environments, tests, scripts before sending and after the response (Postman's `pm`, with `pm.sendRequest`), OAuth 2.0, a cookie jar on each person's device, a mock server, forms with files, WebSockets and server-sent events, cURL, OpenAPI and Postman import, snippets with axios
 - 🟡 **Design canvas** (like Figma): multiplayer vectors, layers, groups, components, shared colour and text styles, auto layout, export, CSS handoff, code from a frame

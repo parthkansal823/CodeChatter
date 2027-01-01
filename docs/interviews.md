@@ -153,6 +153,15 @@ A write in the moment before this reaches nobody afterwards: read-only connectio
 
 The replay reads the room's edit log (`doc_updates`), which is only deleted with the room. `GET /api/interviews/:id/replay/updates` sends every update with its time, and the browser rebuilds the files for any moment (`apps/web/components/interviews/replay.ts`). `GET /api/interviews/:id/replay` gives the slider's moments, thinned to 300, with runs and chat on the same line.
 
+## The report
+
+The **Report** tab has the whole sitting in one text: the scorecards, the questions with their marks and answers, the record, what the AI suggested, and the test runs. It has hidden tests' results in it, so it's for your team, not the candidate.
+
+- **Copy as Markdown** and **Download** give the text.
+- **Print or save as PDF** lays it out on paper. In the browser's window, choose your printer, or **Save as PDF**. The file is called after the candidate.
+
+The candidate's words are in it as they wrote them. A picture's address or a tag in an answer is only text, so opening a report never tells anyone that it was opened.
+
 ## Who sees what
 
 An interview or a candidate's sitting: the people with the `interviewer` role in its room, and the organisation's owners and admins. An interviewer can bring a colleague in as a second interviewer. A batch's results: whoever made it, while they're still in the organisation, and the organisation's owners and admins. Deleting one (not while it's running) deletes its rooms, files, answers, runs, scorecards and replays.
@@ -176,6 +185,7 @@ One person can send 1,000 invitations by email in a day. After that everything i
 - `apps/api/src/interviews/interview-vault.test.ts`: nothing readable is kept, and one moved to another interview doesn't open.
 - `packages/contracts/src/interviews.test.ts`: a question's and a batch's rules, reading pasted candidates and questions, reading the record.
 - `apps/web/components/interviews/similarity.test.ts`: renaming doesn't hide a copy; starter code doesn't count.
+- `apps/web/components/interviews/report.test.ts` and `apps/web/test/print.e2e.mjs`: what's in a report, a candidate's awkward answer shown as it was written, and the PDF.
 - `apps/runner/test/judge-isolated.e2e.mjs`: a program trying to keep or send hidden inputs can't.
 - `apps/collab/test/interviews.e2e.mjs`: the rules of one interview through the API, with real editor connections, including the timer taking rights from an open editor.
 - `apps/collab/test/interview-papers.e2e.mjs`: papers, assessments, windows, questions asked live, the AI switch, marks, the record and the results.

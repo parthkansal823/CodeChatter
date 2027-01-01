@@ -49,6 +49,7 @@ export * from "./org-sso.js";
 export * from "./join-by-domain.js";
 export * from "./page-address.js";
 export * from "./published.js";
+export * from "./page-blocks.js";
 export * from "./mock-server.js";
 export * from "./org-policy.js";
 export * from "./org-usage.js";

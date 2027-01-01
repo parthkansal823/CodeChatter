@@ -26,6 +26,8 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* What's printed is on white paper, whichever theme is on (components/print/paper.css). */
+.cc-paper,
 :root {
   --radius: 0.625rem;
 

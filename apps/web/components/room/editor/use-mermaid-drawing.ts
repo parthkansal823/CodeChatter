@@ -4,6 +4,8 @@
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 
+import { useOnPaper } from "@/components/print/on-paper";
+
 import { imageSizedSvg, renderDiagram, type Drawing } from "./mermaid-renderer";
 import { problemOf, type Problem } from "./mermaid-problem";
 
@@ -27,6 +29,7 @@ function rememberDrawing(key: string, drawing: Drawing) {
 
 export function useMermaidDrawing(text: string, enabled = true, cacheKey?: string) {
   const { resolvedTheme } = useTheme();
+  const paper = useOnPaper();
   const [drawing, setDrawing] = useState<Drawing | null>(() => cacheKey ? lastDrawings.get(cacheKey) ?? null : null);
   const [failure, setFailure] = useState<{ text: string; theme: string | undefined; problem: Problem } | null>(null);
   const problem = failure?.text === text && failure.theme === resolvedTheme ? failure.problem : null;
@@ -39,7 +42,7 @@ export function useMermaidDrawing(text: string, enabled = true, cacheKey?: strin
     let current = true;
     const timer = window.setTimeout(() => {
       if (!text.trim()) return;
-      void renderDiagram(text, resolvedTheme === "dark", () => current).then(async (result) => {
+      void renderDiagram(text, resolvedTheme === "dark" && !paper, () => current, paper ?? undefined).then(async (result) => {
         if (!current || !result) return;
         const next = { svg: imageSizedSvg(result.svg), type: result.diagramType };
         const image = new Image();
@@ -58,7 +61,7 @@ export function useMermaidDrawing(text: string, enabled = true, cacheKey?: strin
       current = false;
       window.clearTimeout(timer);
     };
-  }, [text, resolvedTheme, cacheKey, enabled]);
+  }, [text, resolvedTheme, cacheKey, enabled, paper]);
 
   return { drawing, problem, empty };
 }

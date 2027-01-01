@@ -69,8 +69,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - organisation-wide pages, covers;
   - the database view UI;
   - embeds;
-  - suggestions;
-  - PDF export.
+  - suggestions.
 - ⬜ **Knowledge base:**
   - Markdown notes as real `.md` files;
   - line anchors (`#L10`) and hover previews in code links;
@@ -173,7 +172,6 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 - ⬜ Showing Diagrams and Boards in the replay (files only now)
 - ⬜ Assessment reminders, later: delivery monitoring
 - ⬜ Hidden tests on the Kubernetes driver (a one-off pod, as the Docker driver's throwaway container); **Run tests** refuses there until then
-- ⬜ The report as a PDF (Markdown now)
 
 ## Step 12 · Recruiter kit
 

@@ -3,13 +3,14 @@
 
 import type { InterviewerInterview, SaveScorecardInput } from "@codechatter/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ClipboardCopy, Download, ExternalLink, Link2, Play, Plus, Square, Trash2, X } from "lucide-react";
+import { ArrowLeft, ClipboardCopy, Download, ExternalLink, Link2, Play, Plus, Printer, Square, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app/app-shell";
+import { usePrint } from "@/components/print/paper";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,8 @@ import { IntegrityBadge, IntegrityRecord } from "./integrity-record";
 import { CandidateLinkDialog } from "./interviews-page";
 import { PaperReview } from "./paper-review";
 import { RecordingsView } from "./recordings-view";
-import { interviewReport } from "./report";
+import { interviewReport, reportName } from "./report";
+import { ReportPaper } from "./report-paper";
 import { ReplayView } from "./replay-view";
 import { RunList } from "./run-list";
 import { ScorecardsPanel } from "./scorecards-panel";
@@ -71,6 +73,7 @@ export function InterviewDetail({ id }: { id: string }) {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { print, paper } = usePrint();
 
   if (query.isPending) return <div className="grid gap-3 p-8"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-48" /></div>;
   if (query.isError || !query.data) {
@@ -115,7 +118,7 @@ export function InterviewDetail({ id }: { id: string }) {
     const url = URL.createObjectURL(new Blob([interviewReport(interview)], { type: "text/markdown" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `interview-${interview.candidateName.replace(/[^\w-]+/g, "-").toLowerCase()}.md`;
+    link.download = `${reportName(interview)}.md`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -228,7 +231,7 @@ export function InterviewDetail({ id }: { id: string }) {
         </TabsContent>
         <TabsContent value="report" className="grid max-w-3xl gap-2 pt-2">
           <p className="text-muted-foreground">It includes hidden test results and the scorecard, so it&apos;s for your team, not the candidate.</p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -237,11 +240,13 @@ export function InterviewDetail({ id }: { id: string }) {
               <ClipboardCopy /> Copy as Markdown
             </Button>
             <Button size="sm" variant="outline" onClick={download}><Download /> Download</Button>
+            <Button size="sm" variant="outline" onClick={() => print(reportName(interview), <ReportPaper text={interviewReport(interview)} />)}><Printer /> Print or save as PDF</Button>
           </div>
           <pre tabIndex={0} aria-label="The report" className="max-h-[32rem] overflow-auto rounded-md border bg-panel p-3 font-mono text-xs whitespace-pre-wrap">{interviewReport(interview)}</pre>
         </TabsContent>
       </Tabs>
 
+      {paper}
       {token && <CandidateLinkDialog token={token} onClose={() => setToken(null)} />}
       <AlertDialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
         <AlertDialogContent>

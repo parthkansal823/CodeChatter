@@ -8,20 +8,21 @@ export type Drawing = { svg: string; type: string };
 let renderId = 0;
 let renderQueue: Promise<void> = Promise.resolve();
 
-export async function renderDiagram(text: string, dark: boolean, current: () => boolean) {
+/** `within` is what it's drawn for, when that has colours of its own: paper is white in the dark theme too. */
+export async function renderDiagram(text: string, dark: boolean, current: () => boolean, within?: Element) {
   if (text.length > 50_000) throw new Error("Maximum diagram size exceeded.");
   assertNoMermaidHtml(text);
   const { default: mermaid } = await import("mermaid");
   // Mermaid's configuration is shared. Keep initialization and rendering together across open panes.
   const result = renderQueue.then(async () => {
     if (!current()) return null;
-    const background = cssVar("--background");
-    const foreground = cssVar("--foreground");
-    const card = cssVar("--card");
-    const muted = cssVar("--muted");
-    const border = cssVar("--border");
-    const brand = cssVar("--brand");
-    const brandForeground = cssVar("--brand-foreground");
+    const background = cssVar("--background", within);
+    const foreground = cssVar("--foreground", within);
+    const card = cssVar("--card", within);
+    const muted = cssVar("--muted", within);
+    const border = cssVar("--border", within);
+    const brand = cssVar("--brand", within);
+    const brandForeground = cssVar("--brand-foreground", within);
     // Several diagram types have their own palettes, including inverse colours that would turn orange cyan.
     const palette = [card, muted, brand];
     const chartColors: Record<string, string> = {};

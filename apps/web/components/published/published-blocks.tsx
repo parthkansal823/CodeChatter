@@ -1,10 +1,11 @@
-/** Draws a published page's blocks (contracts/published.ts), looking as they do in Docs. There's no HTML in them to trust: each is made here. */
+/** Draws a published or printed page's blocks (contracts/published.ts), looking as they do in Docs. There's no HTML in them to trust: each is made here. */
 "use client";
 
 import type { PublishedBlock, PublishedText } from "@codechatter/contracts";
 import { Fragment, type ReactNode } from "react";
 
 import { Maths } from "@/components/maths/maths";
+import { useOnPaper } from "@/components/print/on-paper";
 import { Diagram } from "@/components/room/tools/docs/diagram";
 
 import "@/components/room/tools/docs/docs.css";
@@ -34,6 +35,7 @@ function Blocks({ blocks, pictures }: { blocks: PublishedBlock[]; pictures: stri
 }
 
 function Block({ block, pictures }: { block: PublishedBlock; pictures: string }) {
+  const printing = useOnPaper() !== null;
   const inside = (blocks: PublishedBlock[]) => <Blocks blocks={blocks} pictures={pictures} />;
   switch (block.kind) {
     case "paragraph":
@@ -49,7 +51,8 @@ function Block({ block, pictures }: { block: PublishedBlock; pictures: string })
       return <div role="note" className="cc-callout" data-kind={block.warning ? "warning" : "note"}>{inside(block.blocks)}</div>;
     case "toggle":
       return (
-        <details>
+        // Nobody can open one on paper.
+        <details open={printing || undefined}>
           <summary className="cursor-pointer font-medium"><Words content={block.summary} /></summary>
           <div className="mt-1 pl-4">{inside(block.blocks)}</div>
         </details>
@@ -78,7 +81,7 @@ function Block({ block, pictures }: { block: PublishedBlock; pictures: string })
       return (
         <figure className="cc-picture">
           {/* eslint-disable-next-line @next/next/no-img-element -- a file of the room, given out by the API */}
-          <img src={src} alt={block.alt} loading="lazy" style={block.width ? { width: `${block.width}%` } : undefined} />
+          <img src={src} alt={block.alt} loading={printing ? "eager" : "lazy"} style={block.width ? { width: `${block.width}%` } : undefined} />
         </figure>
       );
     }

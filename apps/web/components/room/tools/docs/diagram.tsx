@@ -30,7 +30,7 @@ export function Diagram({ text, id }: { text: string; id: string | undefined }) 
         </div>
       ) : (
         !problem && (
-          <p role="status" className="px-3 py-3 text-muted-foreground">
+          <p role="status" data-pending={!empty || undefined} className="px-3 py-3 text-muted-foreground">
             {empty ? "Write a Mermaid diagram above, and it's drawn here." : near ? "Drawing the diagram…" : "The diagram will draw when it's near the screen."}
           </p>
         )

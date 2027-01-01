@@ -205,6 +205,7 @@ const SUITES = [
     "docs",
     "docs-blocks",
     "docs-live-blocks",
+    "print",
     "maths",
     "published",
     "code-tours",
