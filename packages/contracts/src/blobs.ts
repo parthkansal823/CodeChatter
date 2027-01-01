@@ -13,6 +13,45 @@ export const BlobRef = z.object({
 });
 export type BlobRef = z.infer<typeof BlobRef>;
 
+/** Starts a binary file's marker. Written as an escape, as this file has to stay text. */
+const BLOB_MARK = "\u0000codechatter-blob:";
+
+/**
+ * A binary file in maps and lists of path → text (History, a fork, a room's copy of its GitHub repository): something no text file can be, as a room's
+ * text never holds a NUL. Changed bytes make a different marker, so the same comparisons and restores work for both kinds.
+ */
+export function blobMarker(blob: BlobRef): string {
+  return `${BLOB_MARK}${JSON.stringify({ sha256: blob.sha256, size: blob.size, type: blob.type })}`;
+}
+
+/** The blob a marker stands for, or null for real text. */
+export function markedBlob(text: string | null | undefined): BlobRef | null {
+  if (!text?.startsWith(BLOB_MARK)) return null;
+  try {
+    const parsed = BlobRef.safeParse(JSON.parse(text.slice(BLOB_MARK.length)));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The largest text file a room takes, from an upload or from GitHub; a larger one is kept as a binary file is. */
+export const TEXT_MAX_BYTES = 1_000_000;
+
+/**
+ * A file's bytes as the text a room would edit, or null for one it keeps as a binary file: not UTF-8, over TEXT_MAX_BYTES, or of a kind that's never
+ * text (a PNG, a PDF, a font, a zip), even when its bytes happen to read as text. SVG is text. A byte order mark goes, as the editor wouldn't count it.
+ */
+export function asRoomText(name: string, data: Uint8Array): string | null {
+  const type = typeForName(name);
+  if ((type !== "application/octet-stream" && type !== "image/svg+xml") || data.length > TEXT_MAX_BYTES || data.includes(0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(data);
+  } catch {
+    return null;
+  }
+}
+
 /** Where all of a room's blobs are (deleted with the room). */
 export function roomBlobPrefix(roomId: string): string {
   return `rooms/${roomId}/`;

@@ -1,9 +1,9 @@
+import { blobMarker, markedBlob } from "@codechatter/contracts";
 import {
   createBinaryFileAtPath,
   createFileAtPath,
   findByPath,
   flatten,
-  isBlobRef,
   isNotebookName,
   listTree,
   maps,
@@ -24,29 +24,7 @@ export type SyncMark = { branch: string; commit: string; at: number };
 
 const ORIGIN = "source-control";
 
-/**
- * A binary file, in maps of path → text (History, fork): a marker no text file can be,
- * since a room's text never holds a NUL. Changed bytes make a different marker, so the
- * same comparisons and restores work for both kinds.
- */
-const BLOB_MARK = "\u0000codechatter-blob:";
-
-export function blobMarker(blob: BlobRef): string {
-  return `${BLOB_MARK}${JSON.stringify({ sha256: blob.sha256, size: blob.size, type: blob.type })}`;
-}
-
-/** The blob a marker stands for, or null for real text. */
-export function markedBlob(text: string | undefined): BlobRef | null {
-  if (!text?.startsWith(BLOB_MARK)) return null;
-  try {
-    const value: unknown = JSON.parse(text.slice(BLOB_MARK.length));
-    return isBlobRef(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The room's text files now, by path (binary files left out: this is what goes to GitHub). */
+/** The room's text files now, by path (binary files left out). */
 export function roomTexts(doc: Y.Doc): Map<string, string> {
   return new Map(
     flatten(listTree(doc))
@@ -55,7 +33,7 @@ export function roomTexts(doc: Y.Doc): Map<string, string> {
   );
 }
 
-/** Every file now, by path: text files' text, and a marker for each binary file. */
+/** Every file now, by path: text files' text, and a marker (blobMarker) for each binary file. What History, a fork and GitHub get. */
 export function roomContents(doc: Y.Doc): Map<string, string> {
   return new Map(
     flatten(listTree(doc))

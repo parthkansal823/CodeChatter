@@ -1,7 +1,8 @@
 import { gunzipSync } from "node:zlib";
 
+import { markedBlob } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
-import { initDoc, isInitialised, parseDocName, templateFiles } from "@codechatter/workspace-model";
+import { initDoc, isInitialised, parseDocName, templateFiles, type BlobRef } from "@codechatter/workspace-model";
 import type { Extension, onChangePayload, onLoadDocumentPayload, onStoreDocumentPayload } from "@hocuspocus/server";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import * as Y from "yjs";
@@ -20,6 +21,15 @@ export async function loadInto({ db, vault }: DbHandle, doc: Y.Doc, docName: str
     .orderBy(asc(schema.docUpdates.seq));
   for (const row of rows) Y.applyUpdate(doc, vault.openBytes("doc", docName, row.update));
   return Boolean(snap) || rows.length > 0;
+}
+
+/** The room's copy of its GitHub repository, whose binary files are there as markers (their bytes are in the object store already). */
+function repositoryFiles(gzipped: Uint8Array): Array<{ path: string; content: string; blob?: BlobRef }> {
+  const files = JSON.parse(gunzipSync(gzipped).toString("utf8")) as Array<{ path: string; content: string }>;
+  return files.map(({ path, content }) => {
+    const blob = markedBlob(content);
+    return blob ? { path, content: "", blob } : { path, content };
+  });
 }
 
 /** How long a database that didn't take something is left alone. */
@@ -117,7 +127,7 @@ export function persistenceExtension(handle: DbHandle, instance: string): Extens
       const repo = await tx.query.roomRepos.findFirst({ where: eq(schema.roomRepos.roomId, parsed.roomId), columns: { files: true } });
       // An interview's room starts with its question's files.
       const interview = repo ? null : await tx.query.interviews.findFirst({ where: eq(schema.interviews.roomId, parsed.roomId), columns: { question: true } });
-      const files = interview ? vault.openJson("interview", parsed.roomId, interview.question).starterFiles : repo ? (JSON.parse(gunzipSync(vault.openBytes("repository", parsed.roomId, repo.files)).toString("utf8")) as Array<{ path: string; content: string }>) : templateFiles(room?.templateId);
+      const files = interview ? vault.openJson("interview", parsed.roomId, interview.question).starterFiles : repo ? repositoryFiles(vault.openBytes("repository", parsed.roomId, repo.files)) : templateFiles(room?.templateId);
       const seeded = new Y.Doc();
       initDoc(seeded, room?.templateId ?? "blank", files);
       const update = Y.encodeStateAsUpdate(seeded);

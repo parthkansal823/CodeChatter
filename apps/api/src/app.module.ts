@@ -25,6 +25,7 @@ import { DemoController } from "./demo/demo.controller.js";
 import { DemoService } from "./demo/demo.service.js";
 import { GithubController } from "./github/github.controller.js";
 import { GithubService } from "./github/github.service.js";
+import { RepoFiles } from "./github/repo-files.js";
 import { SourceControlController } from "./github/source-control.controller.js";
 import { SourceControlService } from "./github/source-control.service.js";
 import { WebhookController } from "./github/webhook.controller.js";
@@ -180,6 +181,7 @@ const dev = process.env.NODE_ENV !== "production";
     StatusService,
     DemoService,
     GithubService,
+    RepoFiles,
     SourceControlService,
     HttpStudioService,
     LiveSlots,

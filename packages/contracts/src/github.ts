@@ -38,10 +38,12 @@ export type RepoImportSummary = {
   repo: string;
   branch: string;
   commit: string;
-  /** Text files brought in. */
+  /** Files brought in, pictures and other binary files among them. */
   files: number;
-  /** Binary, too large or unnamable files left out. */
+  /** Files left out: links, ones over 20 MB, ones past the room's limits. */
   skipped: number;
+  /** Binary files left out because this server keeps none (it has no object store). */
+  withoutStore: number;
   /** True when the room's limits stopped the import before the end of the repository. */
   truncated: boolean;
 };
@@ -59,6 +61,12 @@ export type GithubTokenInput = z.infer<typeof GithubTokenInput>;
 
 /** Whether you've given CodeChatter a GitHub token, and whose it is. */
 export type GithubConnection = { login: string | null };
+
+/** What a room takes from a repository: `files` counts every one, `textBytes` is of its text files together, `binaryBytes` of the others. */
+export const REPO_LIMITS = { files: 3000, textBytes: 25_000_000, binaryBytes: 100_000_000 } as const;
+
+/** Binary files that one commit (or publishing) sends: GitHub takes them one at a time, and few of them in a minute. */
+export const COMMIT_LIMITS = { binaries: 300, binaryBytes: 100_000_000 } as const;
 
 /** A full commit id. */
 export const CommitSha = z.string().regex(/^[0-9a-f]{40}$/, "That isn't a commit id.");
@@ -97,7 +105,7 @@ export const CommitInput = z.object({
   message: z.string().trim().min(1, "Write a commit message.").max(5000),
   /** A new branch to push to instead of the room's branch; the room then follows it. */
   newBranch: z.string().regex(REF, "That isn't a branch name.").optional(),
-  /** Each changed file's new text, or null when it was deleted. */
+  /** Each changed file's new text (for a binary file its marker, see blobMarker), or null when it was deleted. */
   changes: z.array(z.object({ path: RepoPath, content: z.string().max(1_000_000).nullable() })).min(1, "There's nothing to commit.").max(3000),
   /** Send it even though the secret scan found keys or passwords in it (it's refused with the findings otherwise). */
   allowSecrets: z.boolean().default(false),
@@ -114,6 +122,7 @@ export type PullInput = z.infer<typeof PullInput>;
 export type CommitResult = { branch: string; commit: string };
 export type PullResult =
   | { upToDate: true; branch: string; commit: string }
+  /** Binary files are there as markers (blobMarker), their bytes in the room already. */
   | { upToDate: false; branch: string; commit: string; files: Array<{ path: string; content: string }>; skipped: number; truncated: boolean };
 
 /** An open pull request, as listed. */

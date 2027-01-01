@@ -400,7 +400,7 @@ const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
 
 /** Create folders and files for `a/b/c.ts`-style paths (used by templates and imports). */
-export function seedFiles(doc: Y.Doc, files: Array<{ path: string; content: string }>, createdBy: string | null = null): void {
+export function seedFiles(doc: Y.Doc, files: Array<{ path: string; content: string; blob?: BlobRef }>, createdBy: string | null = null): void {
   doc.transact(() => {
     const folders = new Map<string, string>();
     const ensureFolder = (path: string): string | null => {
@@ -416,7 +416,9 @@ export function seedFiles(doc: Y.Doc, files: Array<{ path: string; content: stri
     for (const file of files) {
       const slash = file.path.lastIndexOf("/");
       const parentId = ensureFolder(slash === -1 ? "" : file.path.slice(0, slash));
-      createFile(doc, { name: slash === -1 ? file.path : file.path.slice(slash + 1), parentId, content: file.content, createdBy });
+      const name = slash === -1 ? file.path : file.path.slice(slash + 1);
+      if (file.blob) createBinaryFile(doc, { name, parentId, blob: file.blob, createdBy });
+      else createFile(doc, { name, parentId, content: file.content, createdBy });
     }
   }, "workspace-model");
 }
@@ -424,7 +426,7 @@ export function seedFiles(doc: Y.Doc, files: Array<{ path: string; content: stri
 export function initDoc(
   doc: Y.Doc,
   templateId: string,
-  files: Array<{ path: string; content: string; tests?: Array<{ input: string; expected: string }> }>,
+  files: Array<{ path: string; content: string; blob?: BlobRef; tests?: Array<{ input: string; expected: string }> }>,
 ): void {
   doc.transact(() => {
     const { meta } = maps(doc);

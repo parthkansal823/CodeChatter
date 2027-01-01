@@ -1,4 +1,6 @@
-/** Files by path, as text. */
+import { markedBlob } from "@codechatter/contracts";
+
+/** Files by path, as text; a binary file is there as its marker (blobMarker). */
 export type FileMap = ReadonlyMap<string, string>;
 
 export type ChangeKind = "added" | "modified" | "deleted";
@@ -131,17 +133,19 @@ export function merge3(
   return { text: out.join(""), conflict };
 }
 
-/** What a pull does to the room: files to write, files to delete, and the files that conflicted. */
-export type MergePlan = { write: Map<string, string>; remove: string[]; conflicts: string[] };
+/** What a pull does to the room: files to write, files to delete, the files that conflicted, and the binary ones both changed, where the room's is kept. */
+export type MergePlan = { write: Map<string, string>; remove: string[]; conflicts: string[]; kept: string[] };
 
 /**
  * Merge GitHub's files into the room's, both changed since the base: a file only GitHub
  * changed (or added, or deleted) takes GitHub's version; one only the room changed keeps
  * the room's; one both changed is merged line by line. A file deleted on one side and
- * changed on the other is a conflict, and the changed version is kept.
+ * changed on the other is a conflict, and the changed version is kept. A binary file both
+ * changed can't be merged: the room's stays, listed as a change, so it can be committed
+ * or discarded for GitHub's.
  */
 export function mergeFiles(base: FileMap, room: FileMap, remote: FileMap, labels: Labels): MergePlan {
-  const plan: MergePlan = { write: new Map(), remove: [], conflicts: [] };
+  const plan: MergePlan = { write: new Map(), remove: [], conflicts: [], kept: [] };
   const paths = new Set([...base.keys(), ...room.keys(), ...remote.keys()]);
   for (const path of [...paths].sort()) {
     const was = base.get(path);
@@ -151,6 +155,10 @@ export function mergeFiles(base: FileMap, room: FileMap, remote: FileMap, labels
     if (ours === was) {
       if (theirs === undefined) plan.remove.push(path);
       else plan.write.set(path, theirs);
+      continue;
+    }
+    if (ours !== undefined && theirs !== undefined && [was, ours, theirs].some((side) => markedBlob(side))) {
+      plan.kept.push(path);
       continue;
     }
     if (ours !== undefined && theirs !== undefined) {

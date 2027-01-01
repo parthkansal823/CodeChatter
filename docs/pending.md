@@ -8,9 +8,9 @@ Every unfinished piece of CodeChatter v2, grouped by the steps of the pathway ([
 
 🟡 means started, ⬜ not started.
 
-## In progress (2026-12-31)
+## In progress (2027-01-01)
 
-- **A check of the whole code, by hand and with every tool we have,** for mistakes and ways round the rules. Each one found is fixed with a test that failed before.
+- **First builds of phone apps, quicker:** the libraries React Native's and Flutter's first Android builds download, kept ready on the server as the Android template's are. Built; being measured.
 - **Small pieces from this page:** those marked 🟡, one after another.
 
 What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-details.md](roadmap-details.md).
@@ -106,9 +106,10 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 6 · Collaboration tools
 
 - ⬜ **TURN over TLS on a real server:** it's been rehearsed locally, but not with a public certificate from a network that only allows HTTPS. Try that when deploying, with the check in `docs/deploy.md`.
-- ⬜ Binary files:
-  - binary files in GitHub import and commits;
-  - a streaming download.
+- ⬜ Binary files, later:
+  - a streaming download;
+  - files a repository keeps in Git LFS (their pointers come now, not the files);
+  - binary files in **Git in the sandbox**'s comparison (they're named, not shown).
 
 ## Step 7 · Pro editing
 

@@ -12,8 +12,8 @@ const sha1 = (value) => createHash("sha1").update(value).digest("hex");
 export function mockGithub({ owner = "cc-test", name = "demo", files = {}, modes = {} } = {}) {
   // Git objects, shared by every repository.
   const blobs = new Map();
-  /** How many times the next listings of a tree fail. */
-  const away = { trees: 0 };
+  /** How many times the next listings of a tree fail, and the next binary files are answered with a pause of `after` seconds. */
+  const away = { trees: 0, blobs: { times: 0, after: 1 } };
   const trees = new Map(); // sha → [{ path, mode, type: "blob", sha }]
   const commits = new Map(); // sha → { tree, parents, message }
   const repos = new Map(); // "owner/name" (lower case) → { owner, name, refs, pulls, hooks, private }
@@ -22,8 +22,9 @@ export function mockGithub({ owner = "cc-test", name = "demo", files = {}, modes
   let hookIds = 9000;
   let commentIds = 100;
 
+  /** Text, or a binary file's bytes. */
   const putBlob = (content) => {
-    const sha = sha1(`blob ${content}`);
+    const sha = sha1(Buffer.concat([Buffer.from("blob "), Buffer.from(content)]));
     blobs.set(sha, content);
     return sha;
   };
@@ -43,7 +44,7 @@ export function mockGithub({ owner = "cc-test", name = "demo", files = {}, modes
     const entries = new Map((trees.get(base) ?? []).map((e) => [e.path, e]));
     for (const change of changes) {
       if (change.content === null) entries.delete(change.path);
-      else entries.set(change.path, { path: change.path, mode: change.mode ?? entries.get(change.path)?.mode ?? "100644", type: "blob", sha: putBlob(change.content) });
+      else entries.set(change.path, { path: change.path, mode: change.mode ?? entries.get(change.path)?.mode ?? "100644", type: "blob", sha: change.sha ?? putBlob(change.content) });
     }
     return putTree([...entries.values()]);
   };
@@ -192,12 +193,18 @@ export function mockGithub({ owner = "cc-test", name = "demo", files = {}, modes
       if (away.trees > 0) return away.trees--, send(502, { message: "Server Error" });
       return tree ? send(200, { sha: match[1], tree, truncated: false }) : send(404, { message: "Not Found" });
     }
+    if (path === "/git/blobs" && req.method === "POST") {
+      if (away.blobs.times > 0) return away.blobs.times--, send(403, { message: "You have exceeded a secondary rate limit." }, { "retry-after": String(away.blobs.after) });
+      return send(201, { sha: putBlob(body.encoding === "base64" ? Buffer.from(body.content, "base64") : body.content) });
+    }
     if (path === "/git/trees" && req.method === "POST") {
+      const unknown = body.tree.find((e) => e.sha && !blobs.has(e.sha));
+      if (unknown) return send(422, { message: `tree.sha ${unknown.sha} isn't an object here` });
       if (body.base_tree !== undefined && !trees.has(body.base_tree)) return send(422, { message: "base_tree not found" });
       const base = trees.get(body.base_tree) ?? [];
       const missing = body.tree.find((e) => e.sha === null && !base.some((t) => t.path === e.path));
       if (missing) return send(422, { message: `${missing.path} isn't in the base tree` });
-      return send(201, { sha: changeTree(body.base_tree, body.tree.map((e) => ({ path: e.path, mode: e.mode, content: e.sha === null ? null : e.content }))) });
+      return send(201, { sha: changeTree(body.base_tree, body.tree.map((e) => ({ path: e.path, mode: e.mode, sha: e.sha || undefined, content: e.sha === null ? null : e.content }))) });
     }
     if (path === "/git/commits" && req.method === "POST") {
       if (!trees.has(body.tree) || !body.parents.every((p) => commits.has(p))) return send(422, { message: "Bad tree or parent" });

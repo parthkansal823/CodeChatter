@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { importSummary, MAX_FILE_BYTES, planImport } from "./files-transfer";
+import { TEXT_MAX_BYTES } from "@codechatter/contracts";
+
+import { importSummary, planImport } from "./files-transfer";
 
 const entry = (path: string, text: string | Uint8Array) => ({ path, data: typeof text === "string" ? new TextEncoder().encode(text) : text });
 
@@ -27,7 +29,7 @@ describe("planImport", () => {
       [
         entry("logo.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13])),
         entry("bad.txt", new Uint8Array([0xff, 0xfe, 0xfd])),
-        entry("huge.txt", "x".repeat(MAX_FILE_BYTES + 1)),
+        entry("huge.txt", "x".repeat(TEXT_MAX_BYTES + 1)),
         entry("node_modules/left-pad/index.js", "module.exports = 1"),
         entry(".git/config", "[core]"),
         entry("keep.md", "kept"),
@@ -55,7 +57,7 @@ describe("planImport", () => {
 
   it("skips binaries when the server keeps none, and anything over 20 MB", () => {
     const plan = planImport(
-      [entry("logo.png", new Uint8Array([0x89, 0, 1])), entry("huge.txt", "x".repeat(MAX_FILE_BYTES + 1)), entry("movie.mp4", new Uint8Array(20 * 1024 * 1024 + 1))],
+      [entry("logo.png", new Uint8Array([0x89, 0, 1])), entry("huge.txt", "x".repeat(TEXT_MAX_BYTES + 1)), entry("movie.mp4", new Uint8Array(20 * 1024 * 1024 + 1))],
       { into: "", existing: new Set(), fromZip: false, binaries: false },
     );
     assert.equal(plan.binaries.size, 0);

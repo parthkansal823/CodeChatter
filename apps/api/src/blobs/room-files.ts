@@ -91,6 +91,12 @@ export class RoomFiles {
     return prefixes.flatMap((prefix) => /^rooms\/([^/]+)\/$/.exec(prefix)?.[1] ?? []);
   }
 
+  /** Whether any of a room's files were written since a time. */
+  async hasNewFiles(roomId: string, since: Date): Promise<boolean> {
+    for await (const { objects } of this.store.pages(roomBlobPrefix(roomId))) if (objects.some((object) => object.modified >= since)) return true;
+    return false;
+  }
+
   /** What was written since a time, or everything, a page at a time: for sealing it again (vault/reseal-files.ts). */
   async *writtenSince(since: Date | null): AsyncGenerator<string[]> {
     for await (const { objects } of this.store.pages(ROOMS)) yield objects.filter((object) => !since || object.modified >= since).map((object) => object.key);

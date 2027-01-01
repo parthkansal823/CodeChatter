@@ -2,17 +2,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { blobMarker, markedBlob } from "@codechatter/contracts";
 import { createBinaryFileAtPath, createFileAtPath, findByPath, flatten, listTree, textOf, trash } from "@codechatter/workspace-model";
 import * as Y from "yjs";
 
-import { blobMarker, markedBlob, putBack, replaceFiles, roomBlobs, roomContents, roomTexts, writeBlobs, writeFiles } from "./room-files";
+import { applyPlan, discardChange, putBack, replaceFiles, roomBlobs, roomContents, roomTexts, writeBlobs, writeFiles } from "./room-files";
 
 const PNG = { sha256: "a".repeat(64), size: 10, type: "image/png" };
 const PNG2 = { sha256: "b".repeat(64), size: 20, type: "image/png" };
 const files = (doc: Y.Doc) => flatten(listTree(doc)).filter((n) => n.kind === "file");
 
 describe("binary files in the file maps", () => {
-  it("leave GitHub's text map, and appear as markers in History's", () => {
+  it("aren't among the texts, and are markers among everything", () => {
     const doc = new Y.Doc();
     createFileAtPath(doc, "a.py", "x = 1");
     createBinaryFileAtPath(doc, "img/logo.png", PNG);
@@ -47,6 +48,16 @@ describe("binary files in the file maps", () => {
     trash(doc, findByPath(doc, "logo.png")!.id);
     assert.equal(findByPath(doc, "logo.png"), null);
     putBack(doc, [{ path: "logo.png", kind: "deleted" }], base, "u1", "restore");
+    assert.equal(findByPath(doc, "logo.png")?.blob?.sha256, PNG.sha256);
+  });
+
+  it("follow GitHub's in a pull, and go back to them when a change is discarded", () => {
+    const doc = new Y.Doc();
+    createBinaryFileAtPath(doc, "logo.png", PNG);
+    createBinaryFileAtPath(doc, "old.png", PNG);
+    applyPlan(doc, { write: new Map([["logo.png", blobMarker(PNG2)], ["img/new.png", blobMarker(PNG)]]), remove: ["old.png"], conflicts: [], kept: [] }, "u1", { branch: "main", commit: "c".repeat(40) });
+    assert.deepEqual([...roomBlobs(doc)].map(([path, blob]) => [path, blob.sha256[0]]).sort(), [["img/new.png", "a"], ["logo.png", "b"]]);
+    discardChange(doc, { path: "logo.png", kind: "modified" }, new Map([["logo.png", blobMarker(PNG)]]), "u1");
     assert.equal(findByPath(doc, "logo.png")?.blob?.sha256, PNG.sha256);
   });
 

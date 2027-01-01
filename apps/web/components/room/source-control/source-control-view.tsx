@@ -26,7 +26,7 @@ import { PublishSection } from "./publish-section";
 import { PullRequestsSection } from "./pull-requests-section";
 import { SandboxGitSection } from "./sandbox-git-section";
 import { WebhookSection } from "./webhook-section";
-import { applyPlan, discardChange, hasConflictMarkers, markSynced, roomTexts } from "./room-files";
+import { applyPlan, discardChange, hasConflictMarkers, markSynced, roomContents } from "./room-files";
 import { SecretsFound } from "./secrets-found";
 import { baseKey, repoKey, useBaseFiles, useRoomRepo, useRoomTexts } from "./use-repo";
 
@@ -74,8 +74,8 @@ function Linked({ repo, onOpen }: { repo: RoomRepo; onOpen: (node: TreeNode) => 
   const { room, doc, me, can } = useRoom();
   const client = useQueryClient();
   const base = useBaseFiles(repo.commit);
-  const texts = useRoomTexts();
-  const { goes: changes, leftOut } = useMemo(() => (base ? leaveOut(changesOf(base, texts), texts) : { goes: null, leftOut: [] }), [base, texts]);
+  const now = useRoomTexts({ withBinaries: true });
+  const { goes: changes, leftOut } = useMemo(() => (base ? leaveOut(changesOf(base, now), now) : { goes: null, leftOut: [] }), [base, now]);
   const [message, setMessage] = useState("");
   const [toNewBranch, setToNewBranch] = useState(false);
   const [newBranch, setNewBranch] = useState("");
@@ -111,7 +111,7 @@ function Linked({ repo, onOpen }: { repo: RoomRepo; onOpen: (node: TreeNode) => 
   /** Commit and push; with `allowSecrets`, after the secret scan's findings were shown. */
   async function commit(allowSecrets = false) {
     if (!base || !changes?.length) return;
-    const now = roomTexts(doc);
+    const now = roomContents(doc);
     const payload = changes.map((change) => ({
       path: change.path,
       content: change.kind === "deleted" ? null : (now.get(change.path) ?? ""),
@@ -169,7 +169,7 @@ function Linked({ repo, onOpen }: { repo: RoomRepo; onOpen: (node: TreeNode) => 
       });
       if (result.upToDate) return void toast(`Up to date with ${result.branch} on GitHub`);
       const remote = new Map(result.files.map((file) => [file.path, file.content]));
-      const plan = mergeFiles(base, roomTexts(doc), remote, {
+      const plan = mergeFiles(base, roomContents(doc), remote, {
         ours: "room",
         theirs: `github ${result.branch}`,
       });
@@ -179,10 +179,15 @@ function Linked({ repo, onOpen }: { repo: RoomRepo; onOpen: (node: TreeNode) => 
       const what = branch
         ? `Switched to ${result.branch}`
         : `Pulled ${result.commit.slice(0, 7)} from ${result.branch}`;
+      // Pictures and the like can't be merged: the room's stays, and discarding it takes GitHub's.
+      const kept = plan.kept.length
+        ? ` ${plan.kept.join(", ")} changed on both sides, so the room's ${plan.kept.length === 1 ? "is" : "are"} kept. Discard the change to take GitHub's.`
+        : "";
       if (plan.conflicts.length)
         toast.warning(
-          `${what}. ${plural(plan.conflicts.length, "file")} conflicted: look for <<<<<<< in ${plan.conflicts.join(", ")}.`,
+          `${what}. ${plural(plan.conflicts.length, "file")} conflicted: look for <<<<<<< in ${plan.conflicts.join(", ")}.${kept}`,
         );
+      else if (kept) toast.warning(`${what}.${kept}`);
       else toast.success(`${what}: ${touched ? `${plural(touched, "file")} updated` : "no files changed"}.`);
     } catch (e) {
       setError(failure(e, "Couldn't pull. Try again."));

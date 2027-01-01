@@ -29,7 +29,8 @@ import { gzipSync } from "node:zlib";
 
 import type { Env } from "../config/env.js";
 import { isGuest } from "../demo/guest-domain.js";
-import { GithubService } from "../github/github.service.js";
+import { GithubService, type DownloadedRepo } from "../github/github.service.js";
+import { RepoFiles } from "../github/repo-files.js";
 import { DB, ENV, VALKEY } from "../infra/tokens.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { OrgPoliciesService } from "../orgs/org-policies.service.js";
@@ -65,6 +66,7 @@ export class RoomsService {
   constructor(
     private readonly rooms: RoomsRepository,
     private readonly github: GithubService,
+    private readonly repoFiles: RepoFiles,
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(VALKEY) private readonly valkey: Redis,
     private readonly runner: RunnerClient,
@@ -181,19 +183,27 @@ export class RoomsService {
     if (input.visibility === "public" && !policy.publicRooms) throw new ForbiddenException(PUBLIC_OFF_BY_POLICY);
 
     // Download first: a repository that can't be imported leaves no empty room behind.
-    const repo = input.repo ? await this.github.download(userId, input.repo) : null;
-    const repoRow = repo && {
-      owner: repo.owner,
-      name: repo.name,
-      branch: repo.branch,
-      defaultBranch: repo.defaultBranch,
-      commitSha: repo.commitSha,
-      files: gzipSync(JSON.stringify(repo.files)),
-      importedBy: userId,
-    };
+    return input.repo
+      ? this.github.download(userId, input.repo, (repo) => this.make(session, input, orgId, policy, repo))
+      : this.make(session, input, orgId, policy, null);
+  }
 
+  private async make(session: AuthSession, input: CreateRoomInput, orgId: string, policy: OrgPolicy, repo: DownloadedRepo | null): Promise<CreatedRoom> {
+    const userId = session.user.id;
     for (let attempt = 0; ; attempt++) {
       const id = newRoomCode();
+      // The repository's binary files go in before there's a room, so nobody finds one without its pictures. Never into somebody else's.
+      if (repo && (await this.rooms.findById(id))) continue;
+      const kept = repo && (await this.repoFiles.keep(id, repo));
+      const repoRow = repo && {
+        owner: repo.owner,
+        name: repo.name,
+        branch: repo.branch,
+        defaultBranch: repo.defaultBranch,
+        commitSha: repo.commitSha,
+        files: this.handle.vault.sealBytes("repository", id, gzipSync(JSON.stringify(kept!.files))),
+        importedBy: userId,
+      };
       const inviteToken = this.inviteTokenOf({ id });
       try {
         const room = await this.rooms.createWithOwner(
@@ -210,15 +220,16 @@ export class RoomsService {
             createdBy: userId,
           },
           userId,
-          repoRow ? { ...repoRow, files: this.handle.vault.sealBytes("repository", id, repoRow.files) } : undefined,
+          repoRow ?? undefined,
         );
         const me = { roomId: room.id, id: userId, name: session.user.name, image: session.user.image ?? null };
         const imported = repo && {
           repo: `${repo.owner}/${repo.name}`,
           branch: repo.branch,
           commit: repo.commitSha,
-          files: repo.files.length,
+          files: kept!.files.length,
           skipped: repo.skipped,
+          withoutStore: kept!.withoutStore,
           truncated: repo.truncated,
         };
         return { ...this.summarize(room, "owner", [me], imported?.repo ?? null, isGuest(session.user.email), policy), inviteToken, ...(imported && { imported }) };

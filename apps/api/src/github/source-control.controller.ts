@@ -9,7 +9,8 @@ import { CurrentSession } from "../auth/current-session.decorator.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { RoomsService } from "../rooms/rooms.service.js";
 import { GithubService } from "./github.service.js";
-import { refuseSecrets } from "./secret-scan.js";
+import { RepoFiles } from "./repo-files.js";
+import { refuseFound, refuseSecrets } from "./secret-scan.js";
 import { SourceControlService } from "./source-control.service.js";
 
 const PullNumber = z.coerce.number().int().positive().max(10_000_000);
@@ -29,6 +30,7 @@ export class SourceControlController {
     private readonly rooms: RoomsService,
     private readonly sourceControl: SourceControlService,
     private readonly github: GithubService,
+    private readonly repoFiles: RepoFiles,
     private readonly audit: AuditService,
   ) {}
 
@@ -41,7 +43,7 @@ export class SourceControlController {
     @Req() request: Request,
   ) {
     const { room } = await this.rooms.require(roomId, session.user.id, "room.manage");
-    const secrets = refuseSecrets(input.files, input.allowSecrets, "repository");
+    const secrets = refuseFound(await this.repoFiles.lookOver(roomId, input.files), input.allowSecrets, "repository");
     const result = await this.sourceControl.publish(roomId, session.user.id, input);
     await this.audit.record(
       {
@@ -112,7 +114,7 @@ export class SourceControlController {
     @Req() request: Request,
   ) {
     const { room } = await this.rooms.require(roomId, session.user.id, "files.edit");
-    const secrets = refuseSecrets(input.changes, input.allowSecrets, "commit");
+    const secrets = refuseFound(await this.repoFiles.lookOver(roomId, input.changes), input.allowSecrets, "commit");
     const result = await this.sourceControl.commit(roomId, session.user.id, input);
     await this.audit.record(
       { orgId: room.orgId, actorId: session.user.id, action: "repo.commit", targetType: "room", targetId: roomId, data: { ...result, files: input.changes.length, ...secretsNote(secrets) } },

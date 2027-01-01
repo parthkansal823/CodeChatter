@@ -55,7 +55,7 @@ export function useBaseFiles(commit: string | undefined): Map<string, string> | 
 
 /**
  * The room's files by path, read again a moment after each edit (not on every keystroke).
- * Text files only, unless `withBinaries`: then binary files are there as markers (History).
+ * Text files only, unless `withBinaries`: then binary files are there as markers (History, Source control).
  */
 export function useRoomTexts({ withBinaries = false }: { withBinaries?: boolean } = {}): Map<string, string> {
   const { doc } = useRoom();

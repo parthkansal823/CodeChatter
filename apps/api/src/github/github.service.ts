@@ -1,7 +1,7 @@
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 
-import type { GithubConnection, PullComment, PullCommentInput, PullDetail, PullSummary, RepoImport } from "@codechatter/contracts";
+import { markedBlob, type BlobRef, type GithubConnection, PullComment, PullCommentInput, PullDetail, PullSummary, RepoImport } from "@codechatter/contracts";
 import { schema, type DbHandle } from "@codechatter/db";
 import {
   BadGatewayException,
@@ -18,7 +18,7 @@ import { eq } from "drizzle-orm";
 
 import type { Env } from "../config/env.js";
 import { DB, ENV } from "../infra/tokens.js";
-import { pickTextFiles, type ImportedFile } from "./import-files.js";
+import { pickFiles, type PickedFiles } from "./import-files.js";
 import { readTar } from "./tar.js";
 import { SecretBox } from "../vault/secret-box.js";
 
@@ -26,16 +26,24 @@ import { SecretBox } from "../vault/secret-box.js";
 const MAX_TARBALL_BYTES = 60 * 1024 * 1024;
 const MAX_UNPACKED_BYTES = 400 * 1024 * 1024;
 
-export type DownloadedRepo = {
+/** A binary file waits this long at most when GitHub asks for a pause, and is tried this often. */
+const MAX_PAUSE_S = 60;
+const BLOB_TRIES = 3;
+/** Binary files sent to GitHub at once: it asks for few requests at a time, and each can be 20 MB. */
+const BLOBS_AT_ONCE = 3;
+
+export type DownloadedRepo = PickedFiles & {
   owner: string;
   name: string;
   branch: string;
   defaultBranch: string;
   commitSha: string;
-  files: ImportedFile[];
-  skipped: number;
-  truncated: boolean;
 };
+
+/** A file on its way to GitHub: its text, its marker (blobMarker), or null for one that goes. */
+type Outgoing = { path: string; content: string | null };
+/** The bytes of a room's binary file. */
+type ReadBlob = (blob: BlobRef, path: string) => Promise<Buffer>;
 
 /**
  * GitHub for rooms: a person's token (sealed in github_tokens), and a repository's files
@@ -77,40 +85,47 @@ export class GithubService {
     return row ? this.secrets.open("github-token", userId, row.sealed) : null;
   }
 
-  /** A repository's text files at a branch, tag or commit (its default branch when none is given). */
-  async download(userId: string, repo: RepoImport): Promise<DownloadedRepo> {
+  /**
+   * A repository's files at a branch, tag or commit (its default branch when none is given), and what's to be done with them. The binary ones are views into
+   * the whole download, so nobody has a second one until `use` is done with the first.
+   */
+  async download<T>(userId: string, repo: RepoImport, use: (repo: DownloadedRepo) => Promise<T>): Promise<T> {
     if (this.importing.has(userId)) throw new HttpException("You're already importing a repository. Wait for it to finish.", 429);
     this.importing.add(userId);
     try {
-      const token = await this.tokenFor(userId);
-      const meta = await this.call(`/repos/${repo.owner}/${repo.name}`, token);
-      if (meta.status === 404) {
-        throw new NotFoundException(
-          token
-            ? `No repository ${repo.owner}/${repo.name} that your GitHub token can see.`
-            : `No public repository ${repo.owner}/${repo.name}. For a private one, add a GitHub token in Settings first.`,
-        );
-      }
-      if (meta.status === 401) throw new BadRequestException("GitHub refused your saved token. Add a new one in Settings.");
-      if (!meta.ok) throw this.failure(meta, "find the repository");
-      const info = (await meta.json()) as { full_name: string; default_branch: string };
-      const [owner, name] = info.full_name.split("/") as [string, string];
-      const branch = repo.ref ?? info.default_branch;
-
-      const tarball = await this.call(`/repos/${owner}/${name}/tarball/${refPath(branch)}`, token, 120_000);
-      if (tarball.status === 404) throw new NotFoundException(`${owner}/${name} has no branch, tag or commit called ${branch}, or it's empty.`);
-      if (!tarball.ok) throw this.failure(tarball, "download the repository");
-      const unpacked = await promisify(gunzip)(await readCapped(tarball), { maxOutputLength: MAX_UNPACKED_BYTES }).catch((error: unknown) => {
-        if (error instanceof RangeError || (error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") throw tooLarge();
-        throw new BadGatewayException("GitHub sent a download that couldn't be read. Try again.");
-      });
-      const { entries, comment } = readTar(unpacked);
-      // GitHub puts the commit in the tarball's comment; ask for it when it's missing.
-      const commitSha = comment && /^[0-9a-f]{40}$/.test(comment) ? comment : await this.headOf(token, owner, name, branch);
-      return { owner, name, branch, defaultBranch: info.default_branch, commitSha, ...pickTextFiles(entries) };
+      return await use(await this.fetchRepo(userId, repo));
     } finally {
       this.importing.delete(userId);
     }
+  }
+
+  private async fetchRepo(userId: string, repo: RepoImport): Promise<DownloadedRepo> {
+    const token = await this.tokenFor(userId);
+    const meta = await this.call(`/repos/${repo.owner}/${repo.name}`, token);
+    if (meta.status === 404) {
+      throw new NotFoundException(
+        token
+          ? `No repository ${repo.owner}/${repo.name} that your GitHub token can see.`
+          : `No public repository ${repo.owner}/${repo.name}. For a private one, add a GitHub token in Settings first.`,
+      );
+    }
+    if (meta.status === 401) throw new BadRequestException("GitHub refused your saved token. Add a new one in Settings.");
+    if (!meta.ok) throw this.failure(meta, "find the repository");
+    const info = (await meta.json()) as { full_name: string; default_branch: string };
+    const [owner, name] = info.full_name.split("/") as [string, string];
+    const branch = repo.ref ?? info.default_branch;
+
+    const tarball = await this.call(`/repos/${owner}/${name}/tarball/${refPath(branch)}`, token, 120_000);
+    if (tarball.status === 404) throw new NotFoundException(`${owner}/${name} has no branch, tag or commit called ${branch}, or it's empty.`);
+    if (!tarball.ok) throw this.failure(tarball, "download the repository");
+    const unpacked = await promisify(gunzip)(await readCapped(tarball), { maxOutputLength: MAX_UNPACKED_BYTES }).catch((error: unknown) => {
+      if (error instanceof RangeError || (error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") throw tooLarge();
+      throw new BadGatewayException("GitHub sent a download that couldn't be read. Try again.");
+    });
+    const { entries, comment } = readTar(unpacked);
+    // GitHub puts the commit in the tarball's comment; ask for it when it's missing.
+    const commitSha = comment && /^[0-9a-f]{40}$/.test(comment) ? comment : await this.headOf(token, owner, name, branch);
+    return { owner, name, branch, defaultBranch: info.default_branch, commitSha, ...pickFiles(entries) };
   }
 
   /** The commit a branch (or tag) points at now. */
@@ -136,12 +151,13 @@ export class GithubService {
    * Commit files onto `parent` with your token, through the Git Data API (a tree with the
    * changes on the parent's tree, then a commit), and move `branch` to it. The branch moves
    * only forward: if it has commits the room hasn't seen, the push is refused. A new branch
-   * is made at the commit. Returns the commit.
+   * is made at the commit. Binary files go first, one by one: a tree only takes text. Returns the commit.
    */
   async pushCommit(
     userId: string,
     repo: { owner: string; name: string },
-    commit: { parent: string; branch: string; newBranch: boolean; message: string; changes: Array<{ path: string; content: string | null }> },
+    commit: { parent: string; branch: string; newBranch: boolean; message: string; changes: Outgoing[] },
+    read: ReadBlob,
   ): Promise<string> {
     const token = await this.tokenFor(userId);
     if (!token) throw new BadRequestException("Add a GitHub token in Settings to commit. It needs write access to the repository.");
@@ -150,7 +166,7 @@ export class GithubService {
       const response = await this.call(`${base}${path}`, token, 60_000, { method, body });
       if (response.status === 401) throw new BadRequestException("GitHub refused your saved token. Add a new one in Settings.");
       if (response.status === 403 || (response.status === 404 && method !== "GET")) {
-        if (response.headers.get("x-ratelimit-remaining") === "0") throw this.failure(response, "commit");
+        if (response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after")) throw this.failure(response, "commit");
         throw new ForbiddenException(`Your GitHub token can't write to ${repo.owner}/${repo.name}. It needs the repo scope, or write access to contents.`);
       }
       return { status: response.status, data: (await response.json().catch(() => null)) as T };
@@ -164,11 +180,10 @@ export class GithubService {
     // Without it, every script in the commit would stop being executable, and nothing would say so.
     if (listing.status !== 200 || !Array.isArray(listing.data?.tree)) throw new BadGatewayException(`GitHub couldn't list the repository's files (status ${listing.status}). Nothing was committed. Try again.`);
     const modes = new Map(listing.data.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.mode]));
+    const blobs = await this.sendBlobs(token, repo, commit.changes, read);
     const tree = await send<{ sha: string }>("/trees", "POST", {
       base_tree: parent.data.tree.sha,
-      tree: commit.changes.map(({ path, content }) =>
-        content === null ? { path, mode: modes.get(path) ?? "100644", type: "blob", sha: null } : { path, mode: modes.get(path) ?? "100644", type: "blob", content },
-      ),
+      tree: commit.changes.map((change) => ({ path: change.path, mode: modes.get(change.path) ?? "100644", type: "blob", ...inTree(change, blobs) })),
     });
     if (tree.status !== 201) throw new BadGatewayException(`GitHub couldn't take the changed files (status ${tree.status}). Try again.`);
     const made = await send<{ sha: string }>("/commits", "POST", { message: commit.message, tree: tree.data.sha, parents: [commit.parent] });
@@ -186,6 +201,43 @@ export class GithubService {
     }
     if (moved.status !== 200 && moved.status !== 201) throw new BadGatewayException(`GitHub couldn't move ${commit.branch} (status ${moved.status}). Try again.`);
     return made.data.sha;
+  }
+
+  /** Sends each binary file's bytes to GitHub, the same bytes once. Gives GitHub's name for them by their SHA-256. */
+  private async sendBlobs(token: string, repo: { owner: string; name: string }, files: readonly Outgoing[], read: ReadBlob): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    const queue = [...new Map(files.flatMap(({ path, content }) => {
+      const blob = markedBlob(content);
+      return blob ? [[blob.sha256, { path, blob }] as const] : [];
+    })).values()];
+    const work = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const body = { content: (await read(next.blob, next.path)).toString("base64"), encoding: "base64" };
+        for (let tries = 1; ; tries++) {
+          const response = await this.call(`/repos/${repo.owner}/${repo.name}/git/blobs`, token, 180_000, { method: "POST", body });
+          if (response.status === 201) {
+            names.set(next.blob.sha256, ((await response.json()) as { sha: string }).sha);
+            break;
+          }
+          if (response.status === 401) throw new BadRequestException("GitHub refused your saved token. Add a new one in Settings.");
+          const pause = Number(response.headers.get("retry-after"));
+          if ((response.status === 403 || response.status === 429) && pause > 0 && pause <= MAX_PAUSE_S && tries < BLOB_TRIES) {
+            await new Promise((done) => setTimeout(done, pause * 1000));
+            continue;
+          }
+          if (response.status === 404 || (response.status === 403 && !isLimit(response))) {
+            throw new ForbiddenException(`Your GitHub token can't write to ${repo.owner}/${repo.name}. It needs the repo scope, or write access to contents.`);
+          }
+          throw this.failure(response, `take ${next.path}`);
+        }
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: BLOBS_AT_ONCE }, work));
+    } finally {
+      queue.length = 0;
+    }
+    return names;
   }
 
   /** The repository's default branch. */
@@ -278,6 +330,7 @@ export class GithubService {
   async publish(
     userId: string,
     input: { name: string; private: boolean; description: string; files: Array<{ path: string; content: string }> },
+    read: ReadBlob,
   ): Promise<{ owner: string; name: string; branch: string; commit: string; url: string }> {
     const token = await this.requireToken(userId, "publish to GitHub. It needs the repo scope");
     const made = await this.call("/user/repos", token, 30_000, {
@@ -305,7 +358,8 @@ export class GithubService {
       if (!response.ok) throw new BadGatewayException(`GitHub couldn't take the room's files into ${repo.full_name} (status ${response.status}). Try again.`);
       return (await response.json()) as { sha: string };
     };
-    const tree = await post("/trees", { tree: input.files.map((file) => ({ path: file.path, mode: "100644", type: "blob", content: file.content })) });
+    const blobs = await this.sendBlobs(token, { owner, name }, input.files, read);
+    const tree = await post("/trees", { tree: input.files.map((file) => ({ path: file.path, mode: "100644", type: "blob", ...inTree(file, blobs) })) });
     const commit = await post("/commits", { message: "Published from CodeChatter", tree: tree.sha, parents: [parent] });
     await post(`/refs/heads/${refPath(branch)}`, { sha: commit.sha, force: false }, "PATCH");
     return { owner, name, branch, commit: commit.sha, url: repo.html_url };
@@ -365,6 +419,10 @@ export class GithubService {
     if ((response.status === 403 || response.status === 429) && response.headers.get("x-ratelimit-remaining") === "0") {
       return new HttpException("GitHub's limit on downloads without a token is reached for now. Try again within the hour, or add a GitHub token in Settings.", 429);
     }
+    if (isLimit(response)) {
+      const minutes = Math.ceil(Number(response.headers.get("retry-after")) / 60);
+      return new HttpException(`GitHub asked for a pause, as a lot was sent at once. Try again in ${minutes > 1 ? `${minutes} minutes` : "a minute"}.`, 429);
+    }
     return new BadGatewayException(`GitHub couldn't ${doing} (status ${response.status}). Try again.`);
   }
 }
@@ -419,6 +477,16 @@ const toComment = (comment: GhComment): PullComment => ({
 const githubSays = (data: unknown): string | null => {
   const body = data as { message?: string; errors?: Array<{ message?: string }> } | null;
   return body?.errors?.find((e) => e.message)?.message ?? body?.message ?? null;
+};
+
+/** Whether GitHub refused for doing too much at once, rather than for who's asking. */
+const isLimit = (response: Response) => response.status === 429 || (response.status === 403 && (response.headers.has("retry-after") || response.headers.get("x-ratelimit-remaining") === "0"));
+
+/** What a file is in a tree: text as it is, a binary file by GitHub's name for its bytes, null for one that goes. */
+const inTree = ({ content }: Outgoing, blobs: ReadonlyMap<string, string>): { content: string } | { sha: string | null } => {
+  const blob = markedBlob(content);
+  if (blob) return { sha: blobs.get(blob.sha256)! };
+  return content === null ? { sha: null } : { content };
 };
 
 /** A branch in a URL path: each part escaped, the slashes kept. */

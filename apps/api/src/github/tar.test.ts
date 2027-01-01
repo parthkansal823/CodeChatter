@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pickTextFiles } from "./import-files.js";
+import { pickFiles } from "./import-files.js";
 import { readTar } from "./tar.js";
 
 /** A ustar header block for `name` (with an optional prefix) and `size` bytes of `flag`. */
@@ -87,16 +87,17 @@ describe("readTar", () => {
   });
 });
 
-describe("pickTextFiles", () => {
+describe("pickFiles", () => {
   const entries = (specs: Spec[]) => readTar(tar(specs)).entries;
 
-  it("keeps text files relative to the repository and skips binaries, links and odd names", () => {
-    const picked = pickTextFiles(
+  it("gives files relative to the repository, the text ones apart from the binary ones, and skips links and odd names", () => {
+    const logo = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]);
+    const picked = pickFiles(
       entries([
         { name: "r/", flag: "5" },
         { name: "r/index.html", data: "<p>hi</p>" },
         { name: "r/src/app.ts", data: "export {}\n" },
-        { name: "r/logo.png", data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]) },
+        { name: "r/logo.png", data: logo },
         { name: "r/latin1.txt", data: Buffer.from([0x63, 0x61, 0x66, 0xe9]) },
         { name: "r/ trailing", data: "x" },
         { name: "r/link", flag: "2" },
@@ -106,12 +107,26 @@ describe("pickTextFiles", () => {
       { path: "index.html", content: "<p>hi</p>" },
       { path: "src/app.ts", content: "export {}\n" },
     ]);
-    expect(picked).toMatchObject({ skipped: 4, truncated: false });
+    expect(picked.binaries).toEqual([
+      { path: "logo.png", data: logo },
+      { path: "latin1.txt", data: Buffer.from([0x63, 0x61, 0x66, 0xe9]) },
+    ]);
+    expect(picked).toMatchObject({ skipped: 2, truncated: false });
   });
 
   it("skips files over the size limit, and stops at the file and total limits", () => {
     const specs = [{ name: "r/big.txt", data: "x".repeat(50) }, ...Array.from({ length: 5 }, (_, i) => ({ name: `r/f${i}.txt`, data: "1234567890" }))];
-    expect(pickTextFiles(entries(specs), { files: 3, fileBytes: 40, totalBytes: 1000 })).toMatchObject({ skipped: 3, truncated: true });
-    expect(pickTextFiles(entries(specs), { files: 100, fileBytes: 40, totalBytes: 25 }).files.map((f) => f.path)).toEqual(["f0.txt", "f1.txt"]);
+    const limits = { files: 3, fileBytes: 40, textBytes: 1000, binaryBytes: 1000 };
+    expect(pickFiles(entries(specs), limits as never)).toMatchObject({ skipped: 3, truncated: true });
+    expect(pickFiles(entries(specs), { ...limits, files: 100, textBytes: 25 } as never).files.map((f) => f.path)).toEqual(["f0.txt", "f1.txt"]);
+  });
+
+  it("leaves pictures out before code when there isn't room for both", () => {
+    const specs = [...Array.from({ length: 4 }, (_, i) => ({ name: `r/a${i}.png`, data: "1234567890" })), { name: "r/z.ts", data: "code" }];
+    const limits = { files: 100, fileBytes: 40, textBytes: 1000, binaryBytes: 1000 };
+    const few = pickFiles(entries(specs), { ...limits, files: 3 } as never);
+    expect([few.files.map((f) => f.path), few.binaries.map((f) => f.path)]).toEqual([["z.ts"], ["a0.png", "a1.png"]]);
+    expect(few).toMatchObject({ skipped: 2, truncated: true });
+    expect(pickFiles(entries(specs), { ...limits, binaryBytes: 35 } as never)).toMatchObject({ skipped: 1, truncated: true });
   });
 });

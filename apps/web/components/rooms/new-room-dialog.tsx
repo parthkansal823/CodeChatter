@@ -204,7 +204,7 @@ function FormStep({
                 )
               )}
               <p className="text-xs text-muted-foreground">
-                Text files come in; binary files and files over 1 MB stay out. Private repository?{" "}
+                Its files come in, pictures and fonts too. Files over 20 MB stay out. Private repository?{" "}
                 <Link href="/settings" className="underline underline-offset-2 hover:text-foreground">
                   Add a GitHub token
                 </Link>{" "}
@@ -374,9 +374,12 @@ function ImportedNote({ imported }: { imported: RepoImportSummary }) {
         <span className="text-muted-foreground">
           {" "}
           {imported.truncated
-            ? `The room's limit (3,000 files, 25 MB) was reached, so ${files(imported.skipped)} stayed out, binaries and large files among them.`
-            : `${files(imported.skipped)} stayed out: binary, over 1 MB, or a link.`}
+            ? `The room's limit (3,000 files, 25 MB of text and 100 MB of others) was reached, so ${files(imported.skipped)} stayed out.`
+            : `${files(imported.skipped)} stayed out: over 20 MB, or a link.`}
         </span>
+      )}
+      {imported.withoutStore > 0 && (
+        <span className="text-muted-foreground"> {files(imported.withoutStore)} stayed out because this server keeps no pictures or other binary files.</span>
       )}
     </p>
   );

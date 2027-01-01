@@ -8,8 +8,11 @@ import { UnprocessableEntityException } from "@nestjs/common";
  */
 
 /** Refuse files with secrets in them, unless the sender has seen the findings and goes ahead; the findings either way. */
-export function refuseSecrets(files: ReadonlyArray<{ path: string; content: string | null }>, allow: boolean, what: string): SecretFinding[] {
-  const findings = scanSecrets(files);
+export const refuseSecrets = (files: ReadonlyArray<{ path: string; content: string | null }>, allow: boolean, what: string): SecretFinding[] =>
+  refuseFound(scanSecrets(files), allow, what);
+
+/** The same, for what a look through the files has found already. */
+export function refuseFound(findings: SecretFinding[], allow: boolean, what: string): SecretFinding[] {
   if (findings.length && !allow) {
     const count = findings.length >= MAX_FINDINGS ? `${MAX_FINDINGS} or more` : String(findings.length);
     throw new UnprocessableEntityException({

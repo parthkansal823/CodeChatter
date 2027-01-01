@@ -14,7 +14,7 @@ import { api, ApiError } from "@/lib/api";
 
 import { leaveOut, leftOutNote } from "./left-out";
 import { changesOf } from "./merge";
-import { markSynced, roomTexts } from "./room-files";
+import { markSynced, roomContents } from "./room-files";
 import { SecretsFound } from "./secrets-found";
 import { repoKey } from "./use-repo";
 
@@ -44,9 +44,9 @@ export function PublishSection() {
 
   /** Publish; with `allowSecrets`, after the secret scan's findings were shown. */
   async function publish(allowSecrets = false) {
-    const texts = roomTexts(doc);
-    const { goes, leftOut } = leaveOut(changesOf(new Map(), texts), texts);
-    const files = goes.map(({ path }) => ({ path, content: texts.get(path)! }));
+    const now = roomContents(doc);
+    const { goes, leftOut } = leaveOut(changesOf(new Map(), now), now);
+    const files = goes.map(({ path }) => ({ path, content: now.get(path)! }));
     if (!files.length) return setError("The room has no files to publish.");
     setBusy(true);
     setError(null);

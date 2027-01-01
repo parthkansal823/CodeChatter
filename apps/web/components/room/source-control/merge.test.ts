@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { blobMarker } from "@codechatter/contracts";
+
 import { changesOf, merge3, mergeFiles } from "./merge";
 
 const labels = { ours: "room", theirs: "github main" };
@@ -118,6 +120,16 @@ describe("mergeFiles", () => {
     assert.equal(plan.write.get("gone.txt"), "changed\n");
     assert.equal(plan.write.has("fight.txt"), false);
     assert.deepEqual(plan.remove, []);
+  });
+
+  it("takes a picture from the side that changed it, and keeps the room's when both did", () => {
+    const picture = (letter: string) => blobMarker({ sha256: letter.repeat(64), size: 1, type: "image/png" });
+    const base = new Map([["theirs.png", picture("a")], ["ours.png", picture("a")], ["both.png", picture("a")], ["kind", "text"]]);
+    const room = new Map([["theirs.png", picture("a")], ["ours.png", picture("b")], ["both.png", picture("b")], ["kind", "text now"]]);
+    const remote = new Map([["theirs.png", picture("c")], ["ours.png", picture("a")], ["both.png", picture("c")], ["kind", picture("c")], ["new.png", picture("d")]]);
+    const plan = mergeFiles(base, room, remote, { ours: "room", theirs: "github main" });
+    assert.deepEqual([...plan.write], [["new.png", picture("d")], ["theirs.png", picture("c")]]);
+    assert.deepEqual([plan.kept, plan.conflicts, plan.remove], [["both.png", "kind"], [], []]);
   });
 
   it("does nothing when GitHub has nothing new", () => {

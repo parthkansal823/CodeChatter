@@ -1,6 +1,6 @@
 "use client";
 
-import { BLOB_MAX_BYTES, typeForName, type BlobRef } from "@codechatter/contracts";
+import { asRoomText, BLOB_MAX_BYTES, TEXT_MAX_BYTES, typeForName, type BlobRef } from "@codechatter/contracts";
 import { validateName } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
@@ -20,10 +20,7 @@ import { roomBlobs, roomTexts } from "./source-control/room-files";
  * binary files.
  */
 
-/** The largest text file a room takes, as a commit does. */
-export const MAX_FILE_BYTES = 1_000_000;
 const UNWANTED = /(^|\/)(\.git|node_modules|__pycache__|\.venv|\.next|dist|build|target)(\/|$)/;
-const decoder = new TextDecoder("utf-8", { fatal: true });
 const NO_STORE = "this server doesn't keep binary files (no object store is set up)";
 
 export type ImportPlan = {
@@ -62,17 +59,14 @@ export function planImport(
     }
     const target = options.into ? `${options.into}/${path}` : path;
     if (plan.files.has(target) || plan.binaries.has(target)) continue;
-    // A known binary type (a PNG, a PDF, a font, a zip…) stays binary even when its bytes happen to read as text; SVG is text.
-    const type = typeForName(path);
-    const binaryByName = type !== "application/octet-stream" && type !== "image/svg+xml";
-    const text = !binaryByName && entry.data.length <= MAX_FILE_BYTES ? asText(entry.data) : null;
+    const text = asRoomText(path, entry.data);
     if (text !== null) {
       plan.files.set(target, text);
     } else if (entry.data.length > BLOB_MAX_BYTES) {
       plan.skipped.push({ path, reason: "it's over 20 MB" });
       continue;
     } else if (!binaries) {
-      plan.skipped.push({ path, reason: entry.data.length > MAX_FILE_BYTES ? `it's over 1 MB, and ${NO_STORE}` : `it isn't text, and ${NO_STORE}` });
+      plan.skipped.push({ path, reason: entry.data.length > TEXT_MAX_BYTES ? `it's over 1 MB, and ${NO_STORE}` : `it isn't text, and ${NO_STORE}` });
       continue;
     } else {
       plan.binaries.set(target, entry.data);
@@ -80,15 +74,6 @@ export function planImport(
     (options.existing.has(target) ? plan.replaced : plan.added).push(target);
   }
   return plan;
-}
-
-function asText(data: Uint8Array): string | null {
-  if (data.includes(0)) return null;
-  try {
-    return decoder.decode(data);
-  } catch {
-    return null;
-  }
 }
 
 /**

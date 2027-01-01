@@ -21,7 +21,8 @@ import type { Env } from "../config/env.js";
 import { DB, ENV } from "../infra/tokens.js";
 import { GithubService } from "./github.service.js";
 import { SecretBox } from "../vault/secret-box.js";
-import type { ImportedFile } from "./import-files.js";
+import type { RepoFile } from "./import-files.js";
+import { RepoFiles } from "./repo-files.js";
 
 const stale = () => new ConflictException("Someone in the room synced with GitHub a moment ago. Look over the changes again, then retry.");
 
@@ -42,6 +43,7 @@ export class SourceControlService {
     @Inject(ENV) private readonly env: Env,
     private readonly secrets: SecretBox,
     private readonly github: GithubService,
+    private readonly repoFiles: RepoFiles,
   ) {}
 
   private async row(roomId: string) {
@@ -134,7 +136,7 @@ export class SourceControlService {
     return this.exclusive(roomId, async () => {
       const [linked] = await this.handle.db.select({ owner: schema.roomRepos.owner, name: schema.roomRepos.name }).from(schema.roomRepos).where(eq(schema.roomRepos.roomId, roomId));
       if (linked) throw new ConflictException(`This room is already linked to ${linked.owner}/${linked.name}. Commit and push from Source control instead.`);
-      const made = await this.github.publish(userId, input);
+      const made = await this.github.publish(userId, input, (blob, path) => this.repoFiles.bytes(roomId, blob, path));
       await this.handle.db.insert(schema.roomRepos).values({
         roomId,
         owner: made.owner,
@@ -170,13 +172,12 @@ export class SourceControlService {
       const row = await this.row(roomId);
       if (row.commitSha !== input.since) throw stale();
       const branch = input.newBranch ?? row.branch;
-      const commit = await this.github.pushCommit(userId, row, {
-        parent: row.commitSha,
-        branch,
-        newBranch: Boolean(input.newBranch),
-        message: input.message,
-        changes: input.changes,
-      });
+      const commit = await this.github.pushCommit(
+        userId,
+        row,
+        { parent: row.commitSha, branch, newBranch: Boolean(input.newBranch), message: input.message, changes: input.changes },
+        (blob, path) => this.repoFiles.bytes(roomId, blob, path),
+      );
       const files = new Map(readFiles(this.handle.vault.openBytes("repository", roomId, row.files)).map((file) => [file.path, file.content]));
       for (const change of input.changes) {
         if (change.content === null) files.delete(change.path);
@@ -194,14 +195,16 @@ export class SourceControlService {
       const branch = input.branch ?? row.branch;
       const head = await this.github.head(userId, row.owner, row.name, branch);
       if (head === row.commitSha && branch === row.branch) return { upToDate: true, branch, commit: head };
-      const repo = await this.github.download(userId, { owner: row.owner, name: row.name, ref: branch });
-      await this.save(roomId, input.since, branch, repo.commitSha, repo.files);
-      return { upToDate: false, branch, commit: repo.commitSha, files: repo.files, skipped: repo.skipped, truncated: repo.truncated };
+      return this.github.download(userId, { owner: row.owner, name: row.name, ref: branch }, async (repo) => {
+        const { files, withoutStore } = await this.repoFiles.keep(roomId, repo);
+        await this.save(roomId, input.since, branch, repo.commitSha, files);
+        return { upToDate: false, branch, commit: repo.commitSha, files, skipped: repo.skipped + withoutStore, truncated: repo.truncated };
+      });
     });
   }
 
   /** The new base, only over the one it was made against. */
-  private async save(roomId: string, since: string, branch: string, commitSha: string, files: ImportedFile[]): Promise<void> {
+  private async save(roomId: string, since: string, branch: string, commitSha: string, files: RepoFile[]): Promise<void> {
     const saved = await this.handle.db
       .update(schema.roomRepos)
       .set({ branch, commitSha, files: this.sealed(roomId, files), importedAt: new Date() })
@@ -225,4 +228,4 @@ export class SourceControlService {
   }
 }
 
-const readFiles = (gzipped: Uint8Array): ImportedFile[] => JSON.parse(gunzipSync(gzipped).toString("utf8")) as ImportedFile[];
+const readFiles = (gzipped: Uint8Array): RepoFile[] => JSON.parse(gunzipSync(gzipped).toString("utf8")) as RepoFile[];

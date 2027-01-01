@@ -38,7 +38,13 @@ A room's files are one Yjs document (ADR 0005), which is right for text that peo
 - **Kind changes:** text written over a binary turns the file back into text, and the other way round.
 - **Bigger binaries** stay in the sandbox, as text over 256 KB already did.
 
-**History and fork keep their string maps.** A binary file appears there as a marker: a NUL byte, a prefix, then the blob's JSON. No room text holds a NUL, so the marker can't be a real file. Comparisons, restores and fork's `replaceFiles` then work for both kinds unchanged. GitHub's `roomTexts` leaves binary files out, so a marker is never committed.
+**History and fork keep their string maps.** A binary file appears there as a marker: a NUL byte, a prefix, then the blob's JSON. No room text holds a NUL, so the marker can't be a real file. Comparisons, restores and fork's `replaceFiles` then work for both kinds unchanged. The marker is in `packages/contracts/src/blobs.ts`.
+
+**GitHub sync uses the same marker** (since 31 December 2026). A room's copy of its repository (`room_repos`) names each binary file by its marker, so a pull's merge, a commit's list of changes and Discard work for both kinds. Only `apps/api/src/github/repo-files.ts` turns markers into bytes:
+
+- **In** (an import, a pull): each binary file goes to the object store before the room names it. A new room's go in before there's a room, so `room-janitor.ts` leaves files alone that are newer than an hour.
+- **Out** (a commit, publishing): GitHub's tree only takes text, so each binary file is sent on its own first. Its bytes must be in this room: a marker with another room's hash is refused. Nothing moves on GitHub until every file is there.
+- **Both sides changed one:** it can't be merged, so the room's stays and is listed as a change. Discarding it takes GitHub's.
 
 ## Consequences
 
@@ -48,4 +54,3 @@ A room's files are one Yjs document (ADR 0005), which is right for text that peo
   - **The same bytes uploaded again** at that moment: whoever stores a file takes its mark away first and waits for a deletion under way, so either the file stays or it's stored anew (`unused-marks.ts`).
   - **A file deleted in the Files view stays,** because the file tree only hides it. Interviews' rooms are left alone.
 - **The API buffers** a download (up to 20 MB) in memory to serve ranges. A streaming `get` would remove that if it matters.
-- **GitHub sync ignores binary files** in both directions for now.

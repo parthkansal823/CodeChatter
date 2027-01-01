@@ -341,7 +341,7 @@ The **⋯** menu of **Files** uploads files or a folder, imports a zip, and down
 
 ## GitHub
 
-Start a room from a repository, then commit, push to a branch and open pull requests from **Source control** (`Ctrl+Shift+G`). Add your GitHub token in Settings first. Before anything is sent, the changes are checked for passwords and keys. A new `.env`, and anything your `.gitignore` names, stays in the room: the panel says what was left out.
+Start a room from a repository, then commit, push to a branch and open pull requests from **Source control** (`Ctrl+Shift+G`). Pictures, fonts and other files that aren't text come and go too, up to 20 MB each, and a changed picture is shown beside GitHub's. If you and someone on GitHub both changed one, a pull keeps yours, and **Discard changes** takes theirs. Add your GitHub token in Settings first. Before anything is sent, the changes are checked for passwords and keys. A new `.env`, and anything your `.gitignore` names, stays in the room: the panel says what was left out.
 
 ### Git without GitHub
 

@@ -8,6 +8,8 @@ import { RunnerClient } from "../runner/runner.client.js";
 
 const FIRST_RUN_MS = 30_000;
 const EVERY_MS = 6 * 60 * 60_000;
+/** Files newer than this may be of a room that's still being made. */
+const NEW_MS = 60 * 60_000;
 
 /**
  * Keeps the runner's Docker host and the object store tidy: soon after start
@@ -60,7 +62,9 @@ export class RoomJanitor implements OnApplicationBootstrap, OnApplicationShutdow
       const live = new Set(
         (await this.handle.db.select({ id: schema.rooms.id }).from(schema.rooms).where(inArray(schema.rooms.id, seen))).map((room) => room.id),
       );
-      const gone = seen.filter((id) => !live.has(id));
+      const gone: string[] = [];
+      // A room made from a repository has its files a little before it's there itself, so what's this new waits for the next time.
+      for (const id of seen) if (!live.has(id) && !(await this.files.hasNewFiles(id, new Date(Date.now() - NEW_MS)))) gone.push(id);
       let objects = 0;
       for (const id of gone) objects += await this.files.deleteRoom(id);
       if (gone.length) this.logger.log(`deleted ${objects} stored files of ${gone.length} deleted rooms: ${gone.join(", ")}`);
