@@ -90,7 +90,7 @@ Off until `AI_PROVIDER` is set. [Deploying](deploy.md#the-ai) has an example for
 | Setting | Default | What it does |
 |---|---|---|
 | `SANDBOX_MEMORY_MB` | 768 | Memory for each room. |
-| `SANDBOX_CPUS` | 1 | Processors for each room. |
+| `SANDBOX_CPUS` | 1 | Processors for each room. Programs that would count all of the server's (`nproc`, Python, Bundler, CMake, Go) are told this number. |
 | `SANDBOX_PIDS` | 256 | Processes for each room. |
 | `SANDBOX_LARGE_MEMORY_MB` | empty | Memory for a larger size, which a room's owner can pick in the Ports tab. Building Android apps takes 1536 or more, and React Native and Flutter ones 2048. Flutter takes 1536 to run at all. Empty: every room is the usual size. |
 | `SANDBOX_LARGE_CPUS` | as `SANDBOX_CPUS` | Processors for the larger size. |

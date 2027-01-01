@@ -160,7 +160,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known
 - ⬜ `meaning-search` failed on its first try on GitHub (2026-12-28) and passed on the second. Why isn't known yet
 - ⬜ Lighthouse once (2027-01-01) said it didn't finish: Chromium took too long to start, in the first run of a new sandbox image on a busy computer. The next run passed. Trying once more by itself would hide that from people
-- ⬜ Programs in a room count all the server's processors, not the room's share. On a server with 22, Ruby started 22 compilers at once in a room with one, for Rails' gems. To measure on a quiet computer, then tell `make`, Cargo and the rest how many jobs fit
 
 ## Step 11 · Interview mode: after launch
 

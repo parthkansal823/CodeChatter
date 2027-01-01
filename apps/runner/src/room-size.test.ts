@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { largeSize, sizeInfo, sizeOf, sizeShape, usualSize } from "./room-size.js";
+import { largeSize, shareEnv, sizeInfo, sizeOf, sizeShape, usualSize } from "./room-size.js";
 
 const server = { SANDBOX_MEMORY_MB: 768, SANDBOX_CPUS: 1, SANDBOX_PIDS: 256, SANDBOX_LARGE_MEMORY_MB: undefined, SANDBOX_LARGE_CPUS: undefined, SANDBOX_LARGE_PIDS: 512 };
 const offering = { ...server, SANDBOX_LARGE_MEMORY_MB: 3072, SANDBOX_LARGE_CPUS: 2 };
@@ -26,6 +26,13 @@ describe("a room's size", () => {
   it("isn't offered where it wouldn't be larger", () => {
     expect(largeSize({ ...offering, SANDBOX_MEMORY_MB: 3072 })).toBeNull();
     expect(largeSize({ ...offering, SANDBOX_MEMORY_MB: 4096 })).toBeNull();
+  });
+
+  it("is told to programs that would count the server's processors, as whole ones and never none", () => {
+    const told = (cpus: number) => Object.fromEntries(shareEnv(cpus).map((line) => line.split("=")));
+    expect(told(1)).toMatchObject({ OMP_NUM_THREADS: "1", PYTHON_CPU_COUNT: "1", GOMAXPROCS: "2", BUNDLE_JOBS: "2" });
+    expect(told(0.5).OMP_NUM_THREADS).toBe("1");
+    expect(told(2.5)).toMatchObject({ OMP_NUM_THREADS: "3", CMAKE_BUILD_PARALLEL_LEVEL: "3", GOMAXPROCS: "3", BUNDLE_JOBS: "4" });
   });
 
   it("changes a container's shape, in letters a Kubernetes label may have", () => {

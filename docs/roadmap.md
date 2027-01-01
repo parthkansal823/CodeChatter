@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | Fixed: programs in a room counted all the server's processors. Installing Ruby's gems in a room with one started a compiler for each of the server's, and took far longer for it |
 | 1 Jan | A page of Docs and an interview's report can be printed or saved as a PDF, on white paper whichever theme you use ([Docs](user-guide.md), [reports](interviews.md#the-report)) |
 | 1 Jan | Fixed: opening a page of Docs added an empty line to it, each time, since 19 November. Lines it has added are still there: delete them as any other |
 | 1 Jan | `cc` and the REST API take pictures, PDFs, fonts and other files that aren't text, both ways ([guide](api.md#pictures-and-other-files-that-arent-text)) |

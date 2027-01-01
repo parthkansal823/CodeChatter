@@ -10,7 +10,7 @@ import { readOnly } from "./disk-limit.js";
 import type { Env } from "./env.js";
 import { log } from "./log.js";
 import { countStart } from "./metrics.js";
-import { sizeShape, usualSize, type RoomSize } from "./room-size.js";
+import { shareEnv, sizeShape, usualSize, type RoomSize } from "./room-size.js";
 import { hasOwnKernel, isUnknownRuntime, missingRuntime, processesOf, runtimeLimits, runtimeShape, serviceHosts } from "./runtime.js";
 import { freeSubnets } from "./subnets.js";
 import { WARM_MOUNT, warmVolume } from "./warm-cache.js";
@@ -217,7 +217,7 @@ export class Sandbox implements RoomSandbox {
       Cmd: this.full ? readOnly(cmd) : cmd,
       User: USER,
       WorkingDir: "/workspace",
-      Env: [...USER_ENV, ...this.roomEnv, ...(options.program ? [] : [OURS]), ...(options.env ?? [])],
+      Env: [...USER_ENV, ...shareEnv(this.size().cpus), ...this.roomEnv, ...(options.program ? [] : [OURS]), ...(options.env ?? [])],
       AttachStdin: stdin,
       AttachStdout: true,
       AttachStderr: true,

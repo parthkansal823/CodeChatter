@@ -9,6 +9,7 @@ import { PassThrough } from "node:stream";
 
 import { signServiceToken } from "@codechatter/auth/service-token";
 import Docker from "dockerode";
+import WebSocket from "ws";
 
 const ROOM = process.env.E2E_ROOM ?? "E2ETST"; // seeded for tests; never a room people use
 const PORT = 4209;
@@ -39,7 +40,8 @@ async function start(settings) {
   });
   runner.stdout.on("data", (chunk) => (log += chunk));
   runner.stderr.on("data", (chunk) => (log += chunk));
-  for (let i = 0; i < 80; i++) {
+  // A minute: a few seconds as a rule, and half a minute on a computer busy with other suites.
+  for (let i = 0; i < 240; i++) {
     if (await fetch(`${RUNNER}/healthz`).then((r) => r.ok, () => false)) return;
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -70,6 +72,22 @@ async function inside() {
   const [quota, period] = (cpu ?? "").split(" ").map(Number);
   return { memoryMb: Number(memory) / 1048576, cpus: quota / period, pids: Number(pids) };
 }
+/** How many processors programs in the room think they have, asked in a terminal, as its environment is the room's. */
+async function counted() {
+  const ws = new WebSocket(`${RUNNER.replace("http", "ws")}/rooms/${ROOM}/terminal?session=count-${Date.now()}&cols=100&rows=30`, { headers: { authorization: token() } });
+  let screen = "";
+  ws.on("message", (data) => (screen += data.toString()));
+  await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
+  const ask = `echo "count=$(nproc),$(python3 -c 'import os, multiprocessing; print(os.cpu_count(), multiprocessing.cpu_count(), sep=",")')"\r`;
+  for (let i = 0; i < 120 && !/count=\d+,\d+,\d+/.test(screen); i++) {
+    // Until the shell is there, what's typed goes nowhere.
+    if (i % 20 === 0) ws.send(JSON.stringify({ t: "in", d: ask }));
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  ws.send(JSON.stringify({ t: "in", d: "exit\r" }));
+  ws.close();
+  return /count=(\d+,\d+,\d+)/.exec(screen)?.[1] ?? screen.slice(-200);
+}
 const same = (limits, memoryMb, cpus, pids) => limits.memoryMb === memoryMb && limits.cpus === cpus && limits.pids === pids;
 
 try {
@@ -87,11 +105,15 @@ try {
   } else {
     const first = await inside();
     check("usualToBeginWith", same(first, 384, 0.5, 200), JSON.stringify(first));
+    const few = await counted();
+    check("programsCountTheRoomsProcessorsNotTheServers", few === "1,1,1", few);
     await sh("echo installed > ~/size-note; mkdir -p /workspace/node_modules/size && echo kept > /workspace/node_modules/size/note");
 
     await call("POST", "sandbox/restart", "large");
     const larger = await inside();
     check("largeOncePicked", same(larger, 640, 1.5, 400), JSON.stringify(larger));
+    const more = await counted();
+    check("andMoreInALargerRoom", more === "2,2,2", more);
     const left = await sh("cat ~/size-note /workspace/node_modules/size/note");
     check("whatItHadIsKept", left === "installed\nkept", left);
     const now = await status();

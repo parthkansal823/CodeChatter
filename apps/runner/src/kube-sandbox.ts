@@ -7,7 +7,7 @@ import { databaseEnv, databasePassword, LABEL_KIND } from "./databases.js";
 import type { Env } from "./env.js";
 import { log, messageOf } from "./log.js";
 import { countStart } from "./metrics.js";
-import { sizeShape, usualSize, type RoomSize } from "./room-size.js";
+import { shareEnv, sizeShape, usualSize, type RoomSize } from "./room-size.js";
 import { hasOwnKernel, OWN_KERNEL_FILES, ownKernelStats, runtimeShape } from "./runtime.js";
 import {
   LABEL_CONFIG,
@@ -134,10 +134,10 @@ export class KubeSandbox implements RoomSandbox {
     // over, so the password is never part of an exec request. Open files come down to Docker's
     // limit: containers here get about a billion, and some runtimes size tables by it (Erlang's
     // runs out of memory). Only ever lowered, so a smaller limit just stays.
-    const { pids } = this.size();
+    const { pids, cpus } = this.size();
     const nproc = `--nproc=${pids}:${pids}`;
     const script = `ulimit -n ${OPEN_FILES} 2>/dev/null; exec env -i ${COPIED_ENV} "$@"`;
-    const command = ["sh", "-c", script, "sh", ...USER_ENV, ...(options.program ? [] : [OURS]), ...(options.env ?? []), "prlimit", nproc, "--", ...cmd];
+    const command = ["sh", "-c", script, "sh", ...USER_ENV, ...shareEnv(cpus), ...(options.program ? [] : [OURS]), ...(options.env ?? []), "prlimit", nproc, "--", ...cmd];
     return openExec(this.kube, this.namespace, POD, POD, command, { tty: options.tty, stdin: options.stdin ?? true, cols: options.cols, rows: options.rows }).catch(
       async (error: unknown) => {
         // Usually the pod ended a moment ago (out of memory kills the whole container) and the

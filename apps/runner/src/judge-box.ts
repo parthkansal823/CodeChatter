@@ -5,6 +5,7 @@ import type Docker from "dockerode";
 
 import type { Env } from "./env.js";
 import { log } from "./log.js";
+import { shareEnv } from "./room-size.js";
 import { runtimeLimits } from "./runtime.js";
 import { createWithRuntime, LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, USER_ENV, type ExecHandle, type ExecOptions } from "./sandbox.js";
 
@@ -91,6 +92,7 @@ export class JudgeBox {
   private constructor(
     private readonly docker: Docker,
     private readonly container: Docker.Container,
+    private readonly cpus: number,
   ) {}
 
   static async open(docker: Docker, env: Env, roomId: string, image: string, files: BoxFile[], options: BoxOptions = {}): Promise<JudgeBox> {
@@ -127,7 +129,7 @@ export class JudgeBox {
         IpcMode: "private",
       },
     });
-    const box = new JudgeBox(docker, container);
+    const box = new JudgeBox(docker, container, env.SANDBOX_CPUS);
     try {
       await container.start();
       await box.put(files);
@@ -148,7 +150,7 @@ export class JudgeBox {
       Cmd: cmd,
       User: USER,
       WorkingDir: "/workspace",
-      Env: [...USER_ENV, ...(options.env ?? [])],
+      Env: [...USER_ENV, ...shareEnv(this.cpus), ...(options.env ?? [])],
       AttachStdin: stdin,
       AttachStdout: true,
       AttachStderr: true,
