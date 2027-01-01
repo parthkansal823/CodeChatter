@@ -106,6 +106,7 @@ const SUITES = [
     ["api-audit", "audit"],
     ["agents-rules", "agents"],
     ["public-api", "public-api"],
+    ["public-api-files", "public-api-files"],
     ["retention", "retention"],
     ["room-use", "room-use"],
     ["demo", "demo"],

@@ -33,6 +33,51 @@ describe("reading", () => {
   });
 });
 
+describe("the mark at a file's start", () => {
+  it("doesn't count: the sandbox drops it, and a file would seem changed", () => {
+    const write = [{ path: "a.cs", content: "\ufeffclass A;\n" }];
+    expect(changeRoomFiles(doc, { op: "change", write, remove: [], stored: [] }).data?.change?.versions).toEqual({ "a.cs": versionOf("class A;\n") });
+    expect(text("a.cs")).toBe("class A;\n");
+    createFileAtPath(doc, "old.cs", "\ufeffclass B;\n");
+    expect(readRoomFiles(doc, ["old.cs"]).data?.read?.files).toEqual([{ path: "old.cs", content: "class B;\n", version: versionOf("class B;\n") }]);
+    expect(listDetails(doc).data?.list?.files.find((file) => file.path === "old.cs")?.version).toBe(versionOf("class B;\n"));
+  });
+});
+
+describe("files that aren't text, for a program", () => {
+  const blob = (letter: string) => ({ sha256: letter.repeat(64), size: 3, type: "image/png" });
+  const change = (stored: { path: string; blob: ReturnType<typeof blob>; was?: string | null }[], more = {}) => changeRoomFiles(doc, { op: "change", write: [], remove: [], stored, ...more });
+
+  it("come and go by where their bytes are", () => {
+    expect(change([{ path: "img/logo.png", blob: blob("a"), was: null }]).data?.change?.versions).toEqual({ "img/logo.png": "a".repeat(64) });
+    expect(listDetails(doc).data?.list?.files.find((file) => file.path === "img/logo.png")).toEqual({ path: "img/logo.png", size: 3, version: "a".repeat(64), binary: true });
+    expect(readRoomFiles(doc, ["img/logo.png"]).data?.read?.left).toEqual([{ path: "img/logo.png", why: "binary", version: "a".repeat(64) }]);
+  });
+
+  it("are replaced as the same file, if nobody has since", () => {
+    change([{ path: "logo.png", blob: blob("a") }]);
+    const { id } = findByPath(doc, "logo.png")!;
+    expect(change([{ path: "logo.png", blob: blob("c"), was: "b".repeat(64) }])).toMatchObject({ ok: false, reason: "conflict", data: { conflicts: ["logo.png"] } });
+    expect(change([{ path: "logo.png", blob: blob("c"), was: "a".repeat(64) }]).ok).toBe(true);
+    expect(findByPath(doc, "logo.png")).toMatchObject({ id, blob: blob("c") });
+  });
+
+  it("take a text file's place, which goes to the bin, and give it back", () => {
+    const { id } = findByPath(doc, "README.md")!;
+    expect(change([{ path: "README.md", blob: blob("a") }]).ok).toBe(true);
+    expect(findByPath(doc, "README.md")!.id).not.toBe(id);
+    expect(textOf(doc, id)!.toString()).toBe("Hello Two\n");
+    expect(changeRoomFiles(doc, { op: "change", write: [{ path: "README.md", content: "Text again\n" }], remove: [], stored: [] }).ok).toBe(true);
+    expect(findByPath(doc, "README.md")!.blob).toBeNull();
+    expect(text("README.md")).toBe("Text again\n");
+  });
+
+  it("aren't put where a folder is, or in a file", () => {
+    expect(change([{ path: "src", blob: blob("a") }]).text).toBe("src is a folder.");
+    expect(change([{ path: "README.md/logo.png", blob: blob("a") }]).text).toMatch(/README\.md is a file/);
+  });
+});
+
 describe("changing", () => {
   it("makes a file with its folders, or replaces it as the same file", () => {
     const id = findByPath(doc, "README.md")!.id;
@@ -71,7 +116,7 @@ it("keeps both ends of long output", () => {
 });
 
 describe("several files at once, for a program", () => {
-  const change = (write: { path: string; content: string; was?: string | null }[], remove: { path: string; was?: string | null }[] = []) => changeRoomFiles(doc, { op: "change", write, remove });
+  const change = (write: { path: string; content: string; was?: string | null }[], remove: { path: string; was?: string | null }[] = []) => changeRoomFiles(doc, { op: "change", stored: [], write, remove });
   const paths = () => listDetails(doc).data!.list!.files.map((file) => file.path);
 
   it("lists them with the version a program works out from the text", () => {

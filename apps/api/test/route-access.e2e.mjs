@@ -56,6 +56,7 @@ const PUBLIC = {
   "GET /api/v1/rooms/:room/files": "an agent's token",
   "POST /api/v1/rooms/:room/files/read": "an agent's token",
   "GET /api/v1/rooms/:room/file": "an agent's token",
+  "PUT /api/v1/rooms/:room/file": "an agent's token",
   "POST /api/v1/rooms/:room/files/change": "an agent's token",
   "POST /api/v1/rooms/:room/commands": "an agent's token",
   "GET /api/v1/rooms/:room/pipelines": "an agent's token",

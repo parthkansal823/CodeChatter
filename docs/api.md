@@ -29,7 +29,8 @@ node cc.mjs clone ABC123 my-room
 
 - **Nobody's work is overwritten.** If a file changed both here and in the room, `cc` leaves both alone and says so. `cc pull --theirs` takes the room's.
 - **Deleting takes a word.** A file you deleted here stays in the room until `cc push --delete`, which moves it to the room's bin. `cc watch` deletes both ways.
-- **What's left out:** what git ignores, in a git repository. Anywhere else, `node_modules`, build folders and `.env` files. Binary files and text over 400,000 characters aren't synced.
+- **What's left out:** what git ignores, in a git repository. Anywhere else, `node_modules`, build folders, `.env` files and key stores (`.jks`, `.keystore`, `.p12`, `.pfx`). In both, text over 400,000 characters and other files over 20 MB. `cc` names what it leaves out for its size.
+- **Pictures, PDFs, fonts and other files that aren't text** are synced like the rest. A server without an object store keeps only text: `cc` sends that, and says what it couldn't.
 - Before the first change in a while, the room's files are saved in its **History**.
 
 The token is kept in `.codechatter.json` in your home folder.
@@ -61,7 +62,8 @@ curl -H "Authorization: Bearer $CODECHATTER_TOKEN" "https://code.example.com/api
 |---|---|---|
 | `GET /rooms` | Look only | The rooms this token may use, and what it may do in each |
 | `GET /rooms/{room}/files` | Look only | Every file, with its size and version |
-| `GET /rooms/{room}/file?path=…` | Look only | One text file, as plain text |
+| `GET /rooms/{room}/file?path=…` | Look only | One file as it is, text or not. Its version is in the `X-File-Version` header |
+| `PUT /rooms/{room}/file?path=…` | Edit | Puts one file in the room [from its bytes](#pictures-and-other-files-that-arent-text), up to 20 MB |
 | `POST /rooms/{room}/files/read` | Look only | Up to 200 text files: `{"paths": ["src/app.ts"]}` |
 | `POST /rooms/{room}/files/change` | Edit | Writes and removes files, all of them or none |
 | `POST /rooms/{room}/commands` | Edit and run | Runs a command: `{"command": "npm test"}`. [As it prints](#a-commands-output-as-it-prints), with `"live": true` |
@@ -78,7 +80,7 @@ curl -H "Authorization: Bearer $CODECHATTER_TOKEN" "https://code.example.com/api
 
 ### Changing files safely
 
-A file's **version** is the SHA-256 of its text. Say which version you changed, as `was`, and the change is refused if somebody has edited the file since:
+A file's **version** is the SHA-256 of its text, or of its bytes for a file that isn't text. Some Windows programs put a mark at a text file's start (a BOM): a room has none, so leave it out of the sum. Say which version you changed, as `was`, and the change is refused if somebody has edited the file since:
 
 ```json
 {
@@ -91,6 +93,21 @@ A file's **version** is the SHA-256 of its text. Say which version you changed, 
 ```
 
 `"was": null` means the file mustn't be there yet. Without `was`, the file is written whatever it says now.
+
+### Pictures and other files that aren't text
+
+```sh
+curl -T logo.png -H "Authorization: Bearer $CODECHATTER_TOKEN" "https://code.example.com/api/v1/rooms/ABC123/file?path=img/logo.png"
+```
+
+```json
+{ "path": "img/logo.png", "version": "9f86d081884c7d65…", "binary": true }
+```
+
+- Add `&was=` and the version you last saw, or `&was=none` for a file that mustn't be there yet, and nobody's change is lost.
+- Text sent this way becomes a file people can edit, up to 400,000 characters.
+- `files/read` names binary files under `left`, with `"why": "binary"`: get each with `GET …/file`.
+- A server without an object store answers 501.
 
 ### A command's output as it prints
 

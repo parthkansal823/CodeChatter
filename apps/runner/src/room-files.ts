@@ -9,7 +9,7 @@ import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 
 import { AGENT_LIMITS, isPrivateFile, type LiveCommandLine, type RoomExportPage, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
-import { createFileAtPath, findByPath, flatten, listTree, setFileText, textOf, trash } from "@codechatter/workspace-model";
+import { createBinaryFileAtPath, createFileAtPath, findByPath, flatten, listTree, setBlob, setFileText, textOf, trash } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
 import { Collector, ended } from "./databases.js";
@@ -92,8 +92,10 @@ export function searchRoomFiles(doc: Y.Doc, input: Extract<RoomFilesInput, { op:
   return yes([...found, ...(total > found.length ? [`… and ${many(total - found.length, "more match", "more matches")}. Search for something longer.`] : [])].join("\n"));
 }
 
+/** Text without the mark some Windows programs put at a file's start (BOM). The sandbox drops it, so if it counted, a file would seem changed for nothing. */
+const bare = (text: string): string => (text.startsWith("\ufeff") ? text.slice(1) : text);
 /** A text file's version. The sync tool works out the same from the file on its disk (apps/web/public/cc.mjs). */
-export const versionOf = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+export const versionOf = (text: string): string => createHash("sha256").update(bare(text), "utf8").digest("hex");
 
 /** Every file with its size and version, for a program. */
 export function listDetails(doc: Y.Doc): RoomFilesOutput {
@@ -112,9 +114,9 @@ export function readRoomFiles(doc: Y.Doc, paths: readonly string[]): RoomFilesOu
   for (const path of paths) {
     const node = findByPath(doc, path);
     if (node?.kind !== "file") read.left.push({ path, why: "missing" });
-    else if (node.blob) read.left.push({ path, why: "binary" });
+    else if (node.blob) read.left.push({ path, why: "binary", version: node.blob.sha256 });
     else {
-      const content = textOf(doc, node.id)?.toString() ?? "";
+      const content = bare(textOf(doc, node.id)?.toString() ?? "");
       // At least one, however long, or it could never be read.
       if (read.files.length > 0 && size + content.length > AGENT_LIMITS.answerChars) read.left.push({ path, why: "next" });
       else {
@@ -159,9 +161,10 @@ export function exportRoomFiles(doc: Y.Doc, after?: string, only?: "private"): R
 /** All of it, or none: a file that isn't as the change says it was is somebody's work. */
 export function changeRoomFiles(doc: Y.Doc, input: Extract<RoomFilesInput, { op: "change" }>): RoomFilesOutput {
   const conflicts: string[] = [];
-  const writing = new Set(input.write.map(({ path }) => path));
+  const coming = [...input.write, ...input.stored];
+  const writing = new Set(coming.map(({ path }) => path));
   const removing = new Set(input.remove.map(({ path }) => path));
-  for (const { path, was } of [...input.write, ...input.remove]) {
+  for (const { path, was } of [...coming, ...input.remove]) {
     const node = findByPath(doc, path);
     if (was === undefined) continue;
     // Removing what's gone already isn't a disagreement.
@@ -183,7 +186,8 @@ export function changeRoomFiles(doc: Y.Doc, input: Extract<RoomFilesInput, { op:
       const node = findByPath(doc, path);
       if (node) trash(doc, node.id);
     }
-    for (const { path, content } of input.write) {
+    for (const { path, content: given } of input.write) {
+      const content = bare(given);
       const node = findByPath(doc, path);
       if (!node) createFileAtPath(doc, path, content, null);
       else if (node.blob) {
@@ -191,8 +195,17 @@ export function changeRoomFiles(doc: Y.Doc, input: Extract<RoomFilesInput, { op:
         createFileAtPath(doc, path, content, null);
       } else setFileText(doc, node.id, content);
     }
+    for (const { path, blob } of input.stored) {
+      const node = findByPath(doc, path);
+      if (node?.blob) setBlob(doc, node.id, blob);
+      else {
+        // The text it was stays in the bin, as people may have written in it.
+        if (node) trash(doc, node.id);
+        createBinaryFileAtPath(doc, path, blob, null);
+      }
+    }
   }, FROM_AGENT);
-  return { ok: true, text: `Changed ${many(writing.size + removing.size, "file")}.`, data: { change: { versions: Object.fromEntries(input.write.map(({ path, content }) => [path, versionOf(content)])) } } };
+  return { ok: true, text: `Changed ${many(writing.size + removing.size, "file")}.`, data: { change: { versions: Object.fromEntries([...input.write.map(({ path, content }) => [path, versionOf(content)]), ...input.stored.map(({ path, blob }) => [path, blob.sha256])]) } } };
 }
 
 export function writeRoomFile(doc: Y.Doc, input: Extract<RoomFilesInput, { op: "write" }>): RoomFilesOutput {

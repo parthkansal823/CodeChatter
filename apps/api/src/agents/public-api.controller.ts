@@ -9,24 +9,33 @@ import { pipeline } from "node:stream/promises";
 import {
   AGENT_LIMITS,
   agentMay,
+  asRoomText,
+  BLOB_MAX_BYTES,
+  blobKey,
   ChangeFiles,
   type PipelineList,
   PipelineRunId,
   type PipelineRunnerInput,
   PipelineStepId,
+  PutFile,
   ReadFiles,
   RoomCode,
   type RoomFilesOutput,
   RoomPath,
   SOME_TEXT,
+  typeForName,
 } from "@codechatter/contracts";
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, Logger, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, Inject, Logger, Param, Post, Put, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { Public } from "../auth/public.decorator.js";
+import { blobResponseHeaders } from "../blobs/blob-headers.js";
+import { readBody } from "../blobs/blobs.controller.js";
+import type { RoomFiles } from "../blobs/room-files.js";
 import { whenGone } from "../common/when-gone.js";
 import { ZodPipe } from "../common/zod.pipe.js";
+import { ROOM_FILES } from "../infra/tokens.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { RunnerClient, RunnerUnavailableError } from "../runner/runner.client.js";
@@ -44,6 +53,8 @@ export const StartPipeline = z.object({ pipeline: z.string().trim().min(1).max(2
 const LogPart = z.object({ step: PipelineStepId, from: z.coerce.number().int().min(0).optional() });
 const Count = z.coerce.number().int().min(1).max(AGENT_LIMITS.messages).default(20);
 
+const NO_STORE = "This server keeps only text files: its object store isn't set up.";
+
 const STATUS = { missing: 404, conflict: 409, busy: 429 };
 
 @Controller("v1")
@@ -57,6 +68,7 @@ export class PublicApiController {
     private readonly messages: MessagesService,
     private readonly watch: RoomWatchService,
     private readonly notifications: NotificationsService,
+    @Inject(ROOM_FILES) private readonly store: RoomFiles | null,
   ) {}
 
   @Get("openapi.json")
@@ -92,8 +104,41 @@ export class PublicApiController {
     if (!paths.success) throw new BadRequestException(paths.error.issues[0]?.message);
     const answer = (await this.files(room, "read_file", { op: "readMany", ...paths.data }, request, response)).data?.read;
     const [file] = answer?.files ?? [];
-    if (!file) throw answer?.left[0]?.why === "binary" ? new HttpException("That's a binary file, which this can't give.", 415) : new HttpException("There's no such file in this room.", 404);
+    const [left] = answer?.left ?? [];
+    if (left?.version) return this.bytes(room, path, left.version, response);
+    if (!file) throw new HttpException("There's no such file in this room.", 404);
     response.set({ "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", "X-File-Version": file.version }).send(file.content);
+  }
+
+  /** A binary file's bytes. What's at an address here can change, so unlike in the app nobody may keep the answer. */
+  private async bytes(room: string, path: string, sha256: string, response: Response): Promise<void> {
+    if (!this.store) throw new HttpException(NO_STORE, 501);
+    const object = await this.store.get(blobKey(room, sha256));
+    if (!object) throw new HttpException("That file's bytes aren't in this room any more.", 404);
+    const headers = blobResponseHeaders({ type: object.contentType, sha256, download: path.split("/").at(-1) });
+    response.set({ ...headers, "Cache-Control": "no-store", "Accept-Ranges": "none", "X-File-Version": sha256 }).end(object.body);
+  }
+
+  /** One file from its bytes, whatever it is: text becomes a file people can edit, as it does when they upload it. */
+  @Put("rooms/:room/file")
+  async put(@Param("room", new ZodPipe(RoomCode)) code: string, @Query(new ZodPipe(PutFile)) { path, was: seen }: z.output<typeof PutFile>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { agent, ...room } = await this.enter(code, "write_file", request, response);
+    const { bytes, sha256 } = await readBody(request, BLOB_MAX_BYTES);
+    const name = path.split("/").at(-1)!;
+    const was = seen === "none" ? null : seen;
+    const content = asRoomText(name, bytes);
+    if (content !== null && content.length > AGENT_LIMITS.writeChars) throw new HttpException(`A text file can have ${AGENT_LIMITS.writeChars.toLocaleString("en")} characters at most.`, 413);
+    const change: FilesRequest = { op: "change", write: [], remove: [] };
+    if (content !== null) change.write = [{ path, content, was }];
+    else {
+      if (!this.store) throw new HttpException(NO_STORE, 501);
+      const type = typeForName(name);
+      await this.store.putOnce(blobKey(room.id, sha256), bytes, type);
+      change.stored = [{ path, blob: { sha256, size: bytes.byteLength, type }, was }];
+    }
+    const { data } = this.refusals(await this.reached(() => this.runner.files(room.id, change, agent.user)), response);
+    await this.door.record(agent, room, { tool: "write_file", path }, request);
+    return { path, version: data?.change?.versions[path], ...(content === null && { binary: true }) };
   }
 
   @Post("rooms/:room/files/change")

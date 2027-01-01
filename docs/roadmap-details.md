@@ -1978,7 +1978,13 @@ Deleting a file only ever hid it, and nothing showed where it had gone. The auto
 - **Stopping:** when whoever asked has gone, the command is told to end, and what it started with it. What ignores that is ended after five seconds. Commands without `live` run on, as before.
 - **Found on the way:** now and then an answer came back empty. Node cancels the body of an answer that nothing refers to any more if nobody has begun to read it, and the API was writing its audit log first. `apps/api/src/common/held-body.ts` takes hold of it at once. The test cases' results and "When did it break?" use it as well.
 
-**Tests:** `apps/api/test/public-api.e2e.mjs` 49/49 (the API, and the real `cc` against a real room), `apps/web/test/cc.test.ts`, `held-body.test.ts` and `room-files.test.ts`. `agents.e2e.mjs` is still 51/51.
+**Files that aren't text** (2027-01-01): pictures, PDFs, fonts and the rest go both ways, over the API and with `cc`.
+- **How:** `GET …/file` gives a binary file's bytes, and `PUT …/file` puts any file in the room from its bytes. The API keeps them in the object store, sealed as an upload is, and tells the runner which ones go where (`stored` in `RoomFilesInput`, which nobody outside can send). Whether a file is text is decided as for an upload (`asRoomText`), and `cc` has the same list of kinds that never are, which a test compares.
+- **Safe to open:** they come back as a download with the same headers as in the app, so a page put in a room can't run on CodeChatter's address. What's at an address can change, so nothing may keep it.
+- **`cc`** reads a file again only when its size or time has changed, as `watch` looks every three seconds. Outside a git repository it now leaves key stores out too (`.jks`, `.keystore`, `.p12`, `.pfx`).
+- **Found on the way:** the sandbox drops the mark (BOM) some Windows programs put at a text file's start, so such a file seemed changed in the room for nothing. It's no longer part of a version, and `cc` keeps it in the person's own file.
+
+**Tests:** `apps/api/test/public-api.e2e.mjs` 49/49 (the API, and the real `cc` against a real room), `public-api-files.e2e.mjs` 25/25 (files that aren't text, and a server that keeps none), `apps/web/test/cc.test.ts`, `held-body.test.ts` and `room-files.test.ts`. `agents.e2e.mjs` is still 51/51.
 
 ### Ask the codebase (RAG) ✅
 

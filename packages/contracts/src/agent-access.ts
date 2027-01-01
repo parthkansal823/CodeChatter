@@ -4,6 +4,8 @@
  */
 import { z } from "zod";
 
+import { BlobRef } from "./blobs.js";
+
 /** Each includes the ones before it. */
 export const AGENT_ACCESS = ["read", "edit", "run"] as const;
 export type AgentAccess = (typeof AGENT_ACCESS)[number];
@@ -65,10 +67,15 @@ export const ChangeFiles = z
   .meta({ description: "At least one file, and none of them twice.", anyOf: [{ required: ["write"], properties: { write: { minItems: 1 } } }, { required: ["remove"], properties: { remove: { minItems: 1 } } }] });
 export type ChangeFiles = z.input<typeof ChangeFiles>;
 
+/** One file as its bytes (PUT /api/v1/rooms/…/file). `was` as above, with "none" for "it wasn't there", as an address can't say null. */
+export const PutFile = z.object({ path: RoomPath, was: z.string().regex(/^(?:[0-9a-f]{64}|none)$/, "isn't a file's version, or none").optional() });
+export type PutFile = z.input<typeof PutFile>;
+
 export const RoomFilesInput = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list"), details: z.boolean().default(false) }),
   z.object({ op: z.literal("readMany"), ...ReadFiles.shape }),
-  z.object({ op: z.literal("change"), ...ChangeFiles.shape }),
+  // `stored`: binary files whose bytes the API has put in the object store already. Nobody outside can say so: ChangeFiles hasn't it.
+  z.object({ op: z.literal("change"), ...ChangeFiles.shape, stored: z.array(z.object({ path: RoomPath, blob: BlobRef, was: Was })).max(AGENT_LIMITS.filesAtOnce).default([]) }),
   z.object({ op: z.literal("read"), path: RoomPath, line: z.number().int().min(1).default(1), lines: z.number().int().min(1).max(5000).default(1000) }),
   z.object({ op: z.literal("search"), query: z.string().min(1, "Say what to look for.").max(500), matchCase: z.boolean().default(false) }),
   z.object({ op: z.literal("write"), path: RoomPath, content: z.string().max(AGENT_LIMITS.writeChars, "That's too long for one file.") }),
@@ -96,7 +103,7 @@ export type RoomExportPage = { files: { path: string; size: number; text?: strin
 export type RoomFileInfo = { path: string; size: number; version: string; binary?: true };
 export type RoomFilesData = {
   list?: { files: RoomFileInfo[]; /** Files past the limit, which aren't in the list. */ more: number };
-  read?: { files: { path: string; content: string; version: string }[]; /** Asked for, and not here: gone, binary, or for the next request, as an answer has a size. */ left: { path: string; why: "missing" | "binary" | "next" }[] };
+  read?: { files: { path: string; content: string; version: string }[]; /** Asked for, and not here: gone, binary, or for the next request, as an answer has a size. */ left: { path: string; why: "missing" | "binary" | "next"; /** Of a binary one, as in the list. */ version?: string }[] };
   change?: { versions: Record<string, string> };
   export?: RoomExportPage;
   conflicts?: string[];

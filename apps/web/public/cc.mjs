@@ -37,10 +37,13 @@ const STATE = ".cc.json";
 const CONFIG = join(homedir(), ".codechatter.json");
 /** Left alone in a folder that isn't a git repository. In one, git's own rules say. */
 const SKIP = new Set([".git", "node_modules", ".venv", "vendor", "dist", "build", "target", ".next", "__pycache__", STATE]);
-const SECRET = /^\.env(?!\.(?:example|sample|template)$)(?:\..+)?$/;
+const SECRET = /^\.env(?!\.(?:example|sample|template)$)(?:\..+)?$|\.(?:jks|keystore|p12|pfx)$|^\.DS_Store$/;
+/** Never text, whatever their bytes: a PDF can be all ordinary letters. The server says the same of them (contracts' blobs.ts). */
+export const BINARY = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|tiff?|pdf|woff2?|ttf|otf|mp3|wav|ogg|mp4|webm|zip|gz|tar|jar|wasm|sqlite|db|parquet|xlsx|docx|pptx)$/i;
 const MOST_AT_ONCE = 200;
 const MOST_BYTES = 700_000;
 const LONGEST_FILE = 400_000;
+const BIGGEST_BINARY = 20 * 1024 * 1024;
 const WATCH_MS = 3_000;
 const LOOK_MS = 1_500;
 const OVER = { succeeded: "passed", warned: "passed with warnings", failed: "failed", stopped: "was stopped", lost: "was lost", skipped: "skipped" };
@@ -98,12 +101,13 @@ async function eachLine(response, each) {
   }
 }
 
-/** `bytes`: a file, rather than JSON. `each`: told of each line, when the answer comes as lines; nothing is returned then. */
-async function call({ url, token }, method, path, body, { bytes = false, each } = {}) {
+/** `bytes`: the answer is a file, rather than JSON. `file`: what's sent is. `each`: told of each line, when the answer comes as lines; nothing is returned then. */
+async function call({ url, token }, method, path, body, { bytes = false, file, each } = {}) {
+  const type = file ? "application/octet-stream" : body && "application/json";
   for (let tries = 0; ; tries += 1) {
     let response;
     try {
-      response = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${token}`, ...(body && { "content-type": "application/json" }) }, body: body && JSON.stringify(body), redirect: "error" });
+      response = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${token}`, ...(type && { "content-type": type }) }, body: file ?? (body && JSON.stringify(body)), redirect: "error" });
     } catch (error) {
       throw new Problem(`Can't reach ${url}: ${error.cause?.message ?? error.message}`);
     }
@@ -113,7 +117,13 @@ async function call({ url, token }, method, path, body, { bytes = false, each } 
       await new Promise((done) => setTimeout(done, seconds * 1000));
       continue;
     }
-    if (bytes && response.ok) return Buffer.from(await response.arrayBuffer());
+    if (bytes && response.ok) {
+      try {
+        return Buffer.from(await response.arrayBuffer());
+      } catch {
+        throw new Problem("The connection was lost before the whole file came.");
+      }
+    }
     if (each && response.ok && response.headers.get("content-type")?.includes("ndjson")) return eachLine(response, each);
     const text = await response.text();
     const answer = text ? JSON.parse(text) : null;
@@ -166,15 +176,36 @@ async function plainFile(root, path) {
   }
 }
 
-/** The text of a file, or null for one that isn't text. */
-async function textIn(root, path) {
+/** A mark some Windows programs put at a text file's start. The room has none, so it's neither sent nor taken away here. */
+const MARK = Buffer.from([0xef, 0xbb, 0xbf]);
+
+/** A file's bytes, and its text if it is text. */
+async function contentOf(root, path) {
   const bytes = await readFile(join(root, path));
-  if (bytes.includes(0)) return null;
+  if (BINARY.test(path) || bytes.includes(0)) return { bytes, text: null };
   try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return { bytes, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
   } catch {
-    return null;
+    return { bytes, text: null };
   }
+}
+
+/** What each file was when it was last read, as watching looks every few seconds: reading all of them each time is a lot with pictures among them. */
+const seen = new Map();
+
+/** A file's version, or why it can't be synced. */
+async function look(root, path, { size, mtimeMs, ctimeMs }) {
+  // Not even read: outside a git repository there can be anything, such as a film.
+  if (size > BIGGEST_BINARY) return { why: "over 20 MB" };
+  const at = join(root, path);
+  const stamp = `${size} ${mtimeMs} ${ctimeMs}`;
+  const known = seen.get(at);
+  if (known?.stamp === stamp) return known;
+  const { bytes, text } = await contentOf(root, path);
+  const found = { stamp, version: versionOf(text ?? bytes), binary: text === null, why: text?.length > LONGEST_FILE && "too long" };
+  // One written a moment ago can be written again without its time changing.
+  if (Date.now() - Math.max(mtimeMs, ctimeMs) > 2_000) seen.set(at, found);
+  return found;
 }
 
 /** Both sides, and what to do about them. */
@@ -185,8 +216,7 @@ async function compare(server, folder) {
   const skipped = [];
   const there = {};
   for (const file of files) {
-    if (file.binary) skipped.push([file.path, "binary"]);
-    else if (!safePath(file.path)) skipped.push([file.path, "its name can't be used here"]);
+    if (!safePath(file.path)) skipped.push([file.path, "its name can't be used here"]);
     else there[file.path] = file.version;
   }
   const apart = new Set(skipped.map(([path]) => path));
@@ -200,11 +230,13 @@ async function compare(server, folder) {
       delete there[path];
     }
     if (!found) continue;
-    const text = await textIn(root, path);
-    if (text === null || text.length > LONGEST_FILE) {
-      skipped.push([path, text === null ? "binary" : "too long"]);
+    const { version, binary, why } = await look(root, path, found);
+    // What the server said once (send): it has nowhere to put them.
+    const left = why || (binary && server.textOnly && "this server keeps only text");
+    if (left) {
+      skipped.push([path, left]);
       delete there[path];
-    } else here[path] = versionOf(text);
+    } else here[path] = version;
   }
   for (const [path] of skipped) delete state.files[path];
   const todo = plan(state.files, here, there);
@@ -220,11 +252,21 @@ async function bring(server, folder, paths) {
   for (let left = paths; left.length > 0; ) {
     const asked = left.slice(0, MOST_AT_ONCE);
     const answer = await call(server, "POST", `/rooms/${state.room}/files/read`, { paths: asked });
-    for (const { path, content } of answer.files) {
-      if (!asked.includes(path) || !safePath(path) || (await plainFile(root, path)) === null) continue;
+    const put = async (path, content) => {
+      const old = asked.includes(path) && safePath(path) ? await plainFile(root, path) : null;
+      if (old === null) return;
       await mkdir(dirname(join(root, path)), { recursive: true });
-      await writeFile(join(root, path), content);
+      const marked = typeof content === "string" && old && (await readFile(join(root, path))).subarray(0, 3).equals(MARK);
+      await writeFile(join(root, path), marked ? Buffer.concat([MARK, Buffer.from(content)]) : content);
       state.files[path] = versionOf(content);
+    };
+    for (const { path, content } of answer.files) await put(path, content);
+    for (const { path } of answer.left.filter(({ why }) => why === "binary")) {
+      const content = await call(server, "GET", `/rooms/${state.room}/file?${new URLSearchParams({ path })}`, undefined, { bytes: true }).catch((error) => {
+        // Removed in the room this moment: the next look sees that.
+        if (error.status !== 404) throw error;
+      });
+      if (content) await put(path, content);
     }
     left = [...answer.left.filter(({ why }) => why === "next").map(({ path }) => path), ...left.slice(MOST_AT_ONCE)];
   }
@@ -237,10 +279,12 @@ async function dropHere({ root, state }, paths) {
   }
 }
 
-/** Sends changes, saying what each file was: the server refuses if somebody has changed it since. */
+/** Sends changes, saying what each file was: the server refuses if somebody has changed it since. Answers with what it did send. */
 async function send(server, { root, state }, write, remove, there) {
   let batch = { write: [], remove: [] };
   let bytes = 0;
+  const sent = [];
+  const binaries = [];
   const flush = async () => {
     if (batch.write.length + batch.remove.length === 0) return;
     const { versions } = await call(server, "POST", `/rooms/${state.room}/files/change`, batch);
@@ -255,14 +299,33 @@ async function send(server, { root, state }, write, remove, there) {
     batch.remove.push({ path, was: there[path] });
   }
   for (const path of write) {
-    const content = await textIn(root, path);
-    if (content === null) continue;
+    const { text: content } = await contentOf(root, path);
+    if (content === null) {
+      binaries.push(path);
+      continue;
+    }
+    sent.push(path);
     const size = Buffer.byteLength(JSON.stringify(content));
     if (batch.write.length >= MOST_AT_ONCE || (bytes > 0 && bytes + size > MOST_BYTES)) await flush();
     batch.write.push({ path, content, was: there[path] ?? null });
     bytes += size;
   }
   await flush();
+  // One at a time, as each can be 20 MB.
+  for (const path of binaries) {
+    const { bytes: file } = await contentOf(root, path);
+    try {
+      const { version } = await call(server, "PUT", `/rooms/${state.room}/file?${new URLSearchParams({ path, was: there[path] ?? "none" })}`, undefined, { file });
+      state.files[path] = version;
+      sent.push(path);
+    } catch (error) {
+      if (error.status !== 501) throw error;
+      server.textOnly = true;
+      console.error(`Not sent: ${binaries.filter((each) => !sent.includes(each)).join(", ")}. ${error.message}`);
+      break;
+    }
+  }
+  return sent;
 }
 
 const show = (mark, paths) => paths.forEach((path) => say(`  ${mark} ${path}`));
@@ -342,9 +405,9 @@ const commands = {
     const { folder, server } = await here();
     const { todo, there } = await compare(server, folder);
     const remove = options.has("--delete") ? todo.removeThere : [];
-    await send(server, folder, todo.push, remove, there);
+    const sent = await send(server, folder, todo.push, remove, there);
     await saveState(folder);
-    show("+", todo.push);
+    show("+", sent);
     show("-", remove);
     if (todo.push.length + remove.length === 0) say("Nothing new here.");
     if (todo.removeThere.length > remove.length) say(`${many(todo.removeThere.length, "file")} deleted here and still in the room. cc push --delete removes them there too.`);
@@ -361,11 +424,11 @@ const commands = {
     for (;;) {
       try {
         const { todo, there } = await compare(server, folder);
-        await send(server, folder, todo.push, todo.removeThere, there);
+        const sent = await send(server, folder, todo.push, todo.removeThere, there);
         await bring(server, folder, todo.pull);
         await dropHere(folder, todo.removeHere);
         await saveState(folder);
-        for (const [mark, paths] of [["sent", todo.push], ["removed there", todo.removeThere], ["got", todo.pull], ["removed here", todo.removeHere]]) show(mark, paths);
+        for (const [mark, paths] of [["sent", sent], ["removed there", todo.removeThere], ["got", todo.pull], ["removed here", todo.removeHere]]) show(mark, paths);
         const conflicts = todo.conflict.join(", ");
         if (conflicts && conflicts !== told) say(`Changed in both, so left alone: ${conflicts}`);
         told = conflicts;

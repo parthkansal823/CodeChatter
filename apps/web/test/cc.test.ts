@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { asRoomText, typeForName } from "@codechatter/contracts";
+
 // @ts-expect-error A plain script, for people to download.
-import { plan, safePath } from "../public/cc.mjs";
+import { BINARY, plan, safePath } from "../public/cc.mjs";
 
 const all = { pull: [], removeHere: [], push: [], removeThere: [], conflict: [], same: [] };
 
@@ -22,4 +24,13 @@ test("the same change on both sides is no conflict", () => {
 test("a room's file can't be written outside its folder, or where git would run it", () => {
   for (const path of ["../x", "a/../../x", "/etc/passwd", "C:/x", "a\\b", "a//b", "./a", ".git/hooks/post-checkout", "sub/.GIT/config", "GIT~1/config", ".cc.json", "aux", "NUL.txt", "a.", "a /b", "x:stream", "a\u0000b", "", null]) assert.equal(safePath(path), false, String(path));
   for (const path of ["a", "src/app.ts", ".github/workflows/ci.yml", ".gitignore", "…/हिंदी.md", "a b/c.txt", "console.ts", "..."].slice(0, 7)) assert.equal(safePath(path), true, path);
+});
+
+test("the files that are never text are the ones the server says", () => {
+  const letters = new TextEncoder().encode("only letters");
+  const kinds = BINARY.source.match(/\(\?:(.*)\)/)[1].split("|").flatMap((kind: string) => (kind.includes("?") ? [kind.replace(/.\?/, ""), kind.replace("?", "")] : [kind]));
+  assert.ok(kinds.length > 30);
+  for (const kind of kinds) assert.equal(asRoomText(`a.${kind}`, letters), null, kind);
+  for (const name of ["a.svg", "a.ts", "png", "a.png.txt", "Makefile"]) assert.ok(!BINARY.test(name) && asRoomText(name, letters) !== null, name);
+  for (const name of ["a.jpeg", "A.PNG", "b/c.woff2"]) assert.ok(BINARY.test(name) && typeForName(name) !== "application/octet-stream", name);
 });

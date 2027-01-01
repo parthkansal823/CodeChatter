@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | `cc` and the REST API take pictures, PDFs, fonts and other files that aren't text, both ways ([guide](api.md#pictures-and-other-files-that-arent-text)) |
 | 1 Jan | "When did it break?" in one click, beside a Run or a test that has failed: it finds the edit by itself ([guide](user-guide.md)) |
 | 1 Jan | Fixed: Run tests refused inputs over 128 KB, and could call a long answer, or one in Hindi, wrong when it was right |
 | 1 Jan | Two new templates: Ruby on Rails, with a database and tests, and ASP.NET Core on .NET 10. Rails and other Ruby projects of your own install now too: the sandbox lacked what building their gems takes |

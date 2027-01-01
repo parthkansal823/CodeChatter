@@ -1,5 +1,5 @@
 /** The REST API described for programs (OpenAPI 3.1), made from the same schemas that check its requests. */
-import { AGENT_LIMITS, ChangeFiles, PipelineRunId, ReadFiles, RoomPath } from "@codechatter/contracts";
+import { AGENT_LIMITS, BLOB_MAX_BYTES, ChangeFiles, PipelineRunId, PutFile, ReadFiles, RoomPath } from "@codechatter/contracts";
 import { z } from "zod";
 
 const VERSION = { type: "string", description: "The SHA-256 of the file's text (of its bytes, for a binary file)." };
@@ -12,13 +12,16 @@ const json = (schema: z.ZodType) => {
   const { $schema: _, ...described } = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>;
   return described;
 };
+const PATH = { name: "path", in: "query", required: true, schema: json(RoomPath) };
 const RUN = { name: "run", in: "path", required: true, description: "The run's id.", schema: json(PipelineRunId) };
 const STEP = { name: "step", required: true, description: "The stage and the step in it, each counted from 0, such as 1-0.", schema: { type: "string", pattern: "^\\d{1,2}-\\d{1,2}$" } };
 const STATE = { enum: ["waiting", "running", "asking", "succeeded", "warned", "failed", "stopped", "lost"], description: "Over from succeeded on. asking: someone in the room has to answer first." };
 const MISSING = { 404: { $ref: "#/components/responses/Problem" } };
 /** What's asked for isn't there any more, or something else is in the way. */
 const REFUSED = { 409: { $ref: "#/components/responses/Problem" } };
-/** More than 1 MB in one request. */
+/** This server keeps only text files. */
+const NO_STORE = { 501: { $ref: "#/components/responses/Problem" } };
+/** Too big for one request. */
 const TOO_MUCH = { 413: { $ref: "#/components/responses/Problem" } };
 const PROBLEMS = {
   400: { $ref: "#/components/responses/Problem" },
@@ -39,8 +42,14 @@ export function openApi(bodies: { RunCommand: z.ZodType; PostMessage: z.ZodType;
     paths: {
       "/rooms": { get: operation("listRooms", "The rooms this token may work in", { 200: answer("The rooms", object({ rooms: list(object({ code: { type: "string" }, name: { type: "string" }, description: { type: "string" }, may: list({ enum: ["read", "edit", "chat", "run"] }) })) })) }, {}, false) },
       "/rooms/{room}/files": { get: operation("listFiles", `Every file with its size and version, ${AGENT_LIMITS.files.toLocaleString("en")} at most`, { 200: answer("The files", object({ files: list(object({ path: { type: "string" }, size: { type: "integer" }, version: VERSION, binary: { const: true } }, ["path", "size", "version"])), more: { type: "integer", description: "Files past the limit, which aren't in the list." } })) }) },
-      "/rooms/{room}/file": { get: operation("readFile", "One text file as it is", { 200: answer("The file's text", { type: "string" }, "text/plain"), 404: { $ref: "#/components/responses/Problem" } }, { parameters: [ROOM, { name: "path", in: "query", required: true, schema: json(RoomPath) }] }) },
-      "/rooms/{room}/files/read": { post: operation("readFiles", "Several text files", { 200: answer("Those that fit in one answer, and what's left", object({ files: list(object({ path: { type: "string" }, content: { type: "string" }, version: VERSION })), left: list(object({ path: { type: "string" }, why: { enum: ["missing", "binary", "next"], description: "next: ask for it again." } })) })) }, { requestBody: body(ReadFiles) }) },
+      "/rooms/{room}/file": {
+        get: operation("readFile", "One file as it is, text or not", { ...MISSING, ...NO_STORE, 200: { description: "The file's text, or its bytes. Its version is in X-File-Version.", content: { "text/plain": { schema: { type: "string" } }, "*/*": { schema: { type: "string", format: "binary" } } } } }, { parameters: [ROOM, PATH] }),
+        put: operation("putFile", `Put one file in the room from its bytes, up to ${BLOB_MAX_BYTES / 1024 / 1024} MB. Text becomes a file people can edit`, { ...MISSING, ...REFUSED, ...TOO_MUCH, ...NO_STORE, 200: answer("What's there now", object({ path: { type: "string" }, version: VERSION, binary: { const: true } }, ["path", "version"])) }, {
+          parameters: [ROOM, PATH, { name: "was", in: "query", description: "The version you last saw, or none for a file that mustn't be there yet. Refused if the room's isn't that now.", schema: json(PutFile.shape.was.unwrap()) }],
+          requestBody: { required: true, content: { "application/octet-stream": { schema: { type: "string", format: "binary" } } } },
+        }),
+      },
+      "/rooms/{room}/files/read": { post: operation("readFiles", "Several text files", { 200: answer("Those that fit in one answer, and what's left", object({ files: list(object({ path: { type: "string" }, content: { type: "string" }, version: VERSION })), left: list(object({ path: { type: "string" }, why: { enum: ["missing", "binary", "next"], description: "next: ask for it again. binary: get it with readFile." }, version: VERSION }, ["path", "why"])) })) }, { requestBody: body(ReadFiles) }) },
       "/rooms/{room}/files/change": { post: operation("changeFiles", "Write and remove files: all of it, or none. Up to 1 MB at a time", { ...TOO_MUCH, 200: answer("The versions of what was written", object({ versions: { type: "object", additionalProperties: VERSION } })), 409: { $ref: "#/components/responses/Problem" } }, { requestBody: body(ChangeFiles) }) },
       "/rooms/{room}/commands": { post: operation("runCommand", `Run a command in the room's sandbox, for up to ${AGENT_LIMITS.commandSeconds} seconds`, { 200: { description: "How it ended. With `live`, what it prints as it prints it: a line of JSON for each piece, then one of type end. Skip empty lines, which only keep the connection open. Without that last line, it was cut off.", content: { "application/json": { schema: object({ exitCode: { type: ["integer", "null"] }, output: { type: "string" }, timedOut: { type: "boolean" } }) }, "application/x-ndjson": { schema: { oneOf: [object({ type: { const: "output" }, text: { type: "string" } }), object({ type: { const: "end" }, exitCode: { type: ["integer", "null"] }, timedOut: { type: "boolean" }, cut: { type: "boolean", description: `It printed more than ${AGENT_LIMITS.liveChars.toLocaleString("en")} characters, and the rest wasn't sent.` } })] } } } } }, { requestBody: body(bodies.RunCommand) }) },
       "/rooms/{room}/pipelines": {
