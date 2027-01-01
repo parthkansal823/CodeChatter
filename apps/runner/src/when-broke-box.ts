@@ -7,11 +7,13 @@
  */
 import { PassThrough } from "node:stream";
 
+import { WHEN_BROKE_LIMITS, type WhenBrokeRunnerInput } from "@codechatter/contracts";
 import type Docker from "dockerode";
 
 import type { Env } from "./env.js";
+import { handOver, normalizeOutput } from "./judge.js";
 import { JudgeBox, type BoxFile } from "./judge-box.js";
-import { JAIL, ROOM_TOOLS_PATH } from "./plans.js";
+import { JAIL, judgeStepsFor, planFor, ROOM_TOOLS_PATH, type RunContext } from "./plans.js";
 import { exitCodeOnceEnded } from "./sandbox.js";
 import type { Outcome } from "./when-broke.js";
 
@@ -19,6 +21,8 @@ import type { Outcome } from "./when-broke.js";
 const PACKAGE_FOLDERS = ["node_modules", ".venv", "venv", "vendor"];
 const named = PACKAGE_FOLDERS.map((name) => `-name ${name}`).join(" -o ");
 const MAX_OUTPUT = 32 * 1024;
+/** Enough to compare with the longest answer a test can have. */
+const MAX_PRINTED = 2 * WHEN_BROKE_LIMITS.testChars;
 
 /** The room goes on meanwhile, so packages can be on their way out as they're copied: what's gone by then is left out, and anything else ends it. */
 const COPY_PACKAGES = `cd /room 2>/dev/null || exit 0
@@ -55,6 +59,34 @@ export function outcomeOf(exitCode: number | null): Outcome {
   return exitCode === null || [124, 125, 126, 127, 137].includes(exitCode) ? "skip" : "fail";
 }
 
+/** A test passes with the output it should have, as for Run tests (judge.ts). Ended by its own time limit, 137, it fails. */
+export function outcomeOfTest(exitCode: number | null, printed: string, expected: string): Outcome {
+  if (exitCode === 137) return "fail";
+  const outcome = outcomeOf(exitCode);
+  return outcome === "pass" && normalizeOutput(printed) !== normalizeOutput(expected) ? "fail" : outcome;
+}
+
+/** What's tried on each version. `path` is the script's "$1". */
+export type Trial = { script: string; path: string; test?: { env: string[]; expected: string } };
+
+/** A version from before the file was made says nothing about it. */
+const THERE = `[ -f "$1" ] || { printf "%s isn't in this version.\\n" "$1"; exit 125; }; `;
+
+/** A command as it is, or a file as Run and Run tests have it, with the room's settings as they are now. Null when nothing says how to run the file. */
+export function trialOf({ command, file }: Pick<WhenBrokeRunnerInput, "command" | "file">, contextFor: (path: string) => RunContext): Trial | null {
+  if (!file) return command === undefined ? null : { script: command, path: "" };
+  const { path, test } = file;
+  if (!test) {
+    const plan = planFor(path, contextFor(path));
+    return plan && { script: THERE + plan.script, path };
+  }
+  const steps = judgeStepsFor(path, contextFor(path));
+  if (!steps) return null;
+  const input = handOver(test.input);
+  const limited = `${input.print} | timeout -s KILL ${Math.max(1, Math.ceil(test.timeLimitMs / 1000))}s ${steps.run}`;
+  return { script: THERE + (steps.env ?? "") + [steps.build, limited].filter(Boolean).join(" && "), path, test: { env: input.env, expected: test.expected } };
+}
+
 export class VersionBox {
   private constructor(private readonly box: JudgeBox) {}
 
@@ -76,30 +108,32 @@ export class VersionBox {
     }
   }
 
-  async run(files: BoxFile[], command: string, timeoutSeconds: number): Promise<Tried> {
+  async run(files: BoxFile[], trial: Trial, timeoutSeconds: number): Promise<Tried> {
     const cleared = await this.capture(["bash", "-c", CLEAR]);
-    if (cleared.exitCode !== 0) return { outcome: "skip", ...cleared };
+    if (cleared.exitCode !== 0) return { outcome: "skip", exitCode: cleared.exitCode, output: cleared.output, ms: cleared.ms };
     await this.box.put(files);
-    const script = `umask 002; ${ROOM_TOOLS_PATH}exec timeout -k 2 ${timeoutSeconds} sh -c "$1"`;
-    const ran = await this.capture([JAIL, "sh", "-c", script, "cc-when-broke", command]);
-    return { outcome: outcomeOf(ran.exitCode), ...ran };
+    const script = `umask 002; ${ROOM_TOOLS_PATH}exec timeout -k 2 ${timeoutSeconds} sh -c "$1" cc-run "$2"`;
+    const { printed, ...ran } = await this.capture([JAIL, "sh", "-c", script, "cc-when-broke", trial.script, trial.path], trial.test?.env);
+    return { outcome: trial.test ? outcomeOfTest(ran.exitCode, printed, trial.test.expected) : outcomeOf(ran.exitCode), ...ran };
   }
 
   close(): Promise<void> {
     return this.box.close();
   }
 
-  /** Run to the end; the last part of what it printed, where a test's failure is. */
-  private async capture(cmd: string[]): Promise<{ exitCode: number | null; output: string; ms: number }> {
+  /** Run to the end. `output` is the last part of all it said, where a test's failure is; `printed`, its standard output from the start. */
+  private async capture(cmd: string[], env: string[] = []): Promise<{ exitCode: number | null; output: string; printed: string; ms: number }> {
     const started = Date.now();
-    const handle = await this.box.exec(cmd, { tty: false, stdin: false, env: CACHES });
-    const out = new PassThrough();
-    handle.demux(out, out);
+    const handle = await this.box.exec(cmd, { tty: false, stdin: false, env: [...CACHES, ...env] });
+    const [out, err] = [new PassThrough(), new PassThrough()];
+    handle.demux(out, err);
     let output = "";
-    out.on("data", (chunk: Buffer) => (output = (output + chunk.toString("utf8")).slice(-MAX_OUTPUT)));
+    let printed = "";
+    for (const from of [out, err]) from.setEncoding("utf8").on("data", (text: string) => (output = (output + text).slice(-MAX_OUTPUT)));
+    out.on("data", (text: string) => void (printed.length < MAX_PRINTED && (printed += text)));
     await new Promise<void>((resolve) => {
       for (const event of ["end", "close", "error"]) handle.stream.on(event, () => resolve());
     });
-    return { exitCode: await exitCodeOnceEnded(handle), output, ms: Date.now() - started };
+    return { exitCode: await exitCodeOnceEnded(handle), output, printed, ms: Date.now() - started };
   }
 }

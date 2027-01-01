@@ -27,7 +27,7 @@ import { LABEL_MANAGED, LABEL_NAMESPACE, LABEL_ROLE, LABEL_ROOM, listWarm, Sandb
 import { StoredFiles } from "./stored-files.js";
 import { TunnelHub } from "./tunnel.js";
 import { WarmIndex } from "./warm-cache.js";
-import { VersionBox } from "./when-broke-box.js";
+import { VersionBox, type Trial } from "./when-broke-box.js";
 import { searchBreak } from "./when-broke-search.js";
 
 /**
@@ -138,10 +138,10 @@ export class RoomSession {
   }
 
   /**
-   * Find the edit after which a command stopped working (when-broke-search.ts), in a throwaway container: the room's sandbox
+   * Find the edit after which a command or a file stopped working (when-broke-search.ts), in a throwaway container: the room's sandbox
    * neither starts nor changes. One at a time for a room. Aborting removes the container, whatever is running in it.
    */
-  async whenBroke(input: WhenBrokeRunnerInput, signal: AbortSignal, say: (event: WhenBrokeEvent) => void): Promise<void> {
+  async whenBroke(input: WhenBrokeRunnerInput, trial: Trial, signal: AbortSignal, say: (event: WhenBrokeEvent) => void): Promise<void> {
     if (this.kube) return say({ type: "error", message: "Finding what broke needs the Docker driver for now: this server runs sandboxes on Kubernetes." });
     if (this.searching) return say({ type: "error", message: "Someone in this room is already looking for what broke. Try again when they're done." });
     this.searching = true;
@@ -163,7 +163,7 @@ export class RoomSession {
             const close = () => (closing ??= box.close());
             if (signal.aborted) await close();
             else signal.addEventListener("abort", () => void close(), { once: true });
-            return { run: (files, command, seconds) => box.run(files, command, seconds), close };
+            return { run: (files, seconds) => box.run(files, trial, seconds), close };
           },
         },
         say,

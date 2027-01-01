@@ -182,7 +182,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 
 ## Step 13 · Advanced features
 
-- ⬜ "When did it break?", later: on Kubernetes, with the packages a version asked for, and from a failing Run or test in one click
+- ⬜ "When did it break?", later: on Kubernetes, and with the packages a version asked for
 - ⬜ "Why is this code here?", later: what a line said before it was changed; marking completions taken with Tab as the AI's (only accepted changes are now); commits made in the sandbox's terminal; and an AI-code ledger, how much of a project an AI wrote and who accepted it, from the same record
 - ⬜ **More for researchers:** clicking in the PDF to go to that line of the paper (SyncTeX, which needs a PDF viewer of our own rather than the browser's), other LaTeX engines for Hindi and other scripts (XeLaTeX, chosen with `% !TEX program`), and citation styles to pick from. The layout, LaTeX and references themselves are done.
 - ⬜ **The AI gateway on Kubernetes:** run `apps/runner/test/gateway.e2e.mjs` on the Kubernetes driver. It hasn't been yet, as Docker Desktop's cluster doesn't have the sandbox images loaded. The agent channel it uses is the same on both drivers.

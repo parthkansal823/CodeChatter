@@ -6,6 +6,7 @@ import type { Terminal } from "@xterm/xterm";
 import { Play, Sparkles, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { WhenBrokeButton } from "@/components/room/history/when-broke-button";
 import { useRoom } from "@/components/room/room-context";
 import { useCandidateAiOff } from "@/components/room/tools/interview/use-interview";
 import { useRun } from "@/components/room/run-context";
@@ -60,26 +61,33 @@ export function RunOutput() {
   const run = useRun();
   const [empty, setEmpty] = useState(!run.run);
   const [failure, setFailure] = useState(false);
+  // The file that ended with an error code. One that ran out of time, or never started, can't be told from one that's slow or missing.
+  const [broken, setBroken] = useState<string | null>(null);
   const ai = useAiStatus();
   const live = useRef(run);
   useEffect(() => {
     live.current = run;
   });
 
-  const onReady = (term: Terminal) =>
-    run.subscribe((event) => {
+  const onReady = (term: Terminal) => {
+    let ran: RunInfo | null = null;
+    return run.subscribe((event) => {
       if (event.kind === "reset") {
+        ran = event.run;
         setEmpty(false);
         setFailure(false);
+        setBroken(null);
         term.reset();
         term.write(header(event.run, me.user.id));
       } else if (event.kind === "data") {
         term.write(event.data);
       } else {
         setFailure(failed(event.exit));
+        setBroken(event.exit.reason === "exit" && event.exit.code !== 0 && ran && !ran.block ? ran.path : null);
         term.write(footer(event.exit));
       }
     });
+  };
 
   return (
     <div className="relative h-full">
@@ -100,19 +108,22 @@ export function RunOutput() {
           </EmptyState>
         </div>
       )}
-      {failure && ai.data?.configured && can("room.chat") && !candidateAiOff && (
-        <div role="group" aria-label="Ask the AI about this error" className="absolute top-2 right-3 flex gap-1">
-          <Button size="xs" variant="outline" className="bg-background" onClick={explainRunError}>
-            <Sparkles /> Explain error
-          </Button>
-          {/* Fix changes the room's files, and a page's code isn't in one. */}
-          {!run.run?.block && (
-            <Button size="xs" variant="outline" className="bg-background" onClick={fixRunError}>
-              <Wrench /> Fix
+      <div className="absolute top-2 right-3 flex flex-wrap justify-end gap-1">
+        <WhenBrokeButton file={broken ? { path: broken } : null} className="bg-background" />
+        {failure && ai.data?.configured && can("room.chat") && !candidateAiOff && (
+          <div role="group" aria-label="Ask the AI about this error" className="flex gap-1">
+            <Button size="xs" variant="outline" className="bg-background" onClick={explainRunError}>
+              <Sparkles /> Explain error
             </Button>
-          )}
-        </div>
-      )}
+            {/* Fix changes the room's files, and a page's code isn't in one. */}
+            {!run.run?.block && (
+              <Button size="xs" variant="outline" className="bg-background" onClick={fixRunError}>
+                <Wrench /> Fix
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

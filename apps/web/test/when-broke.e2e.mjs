@@ -76,8 +76,8 @@ try {
   const diff = answer.getByLabel("What changed in calc.py");
   const lines = await diff.innerText();
   check("and shows the lines that did", /-\s+return a \+ b/.test(lines) && /\+\s+return a - b/.test(lines), lines);
-  await answer.getByText("What the command printed").click();
-  check("with what the command printed", await answer.getByLabel("What the command printed", { exact: true }).getByText("add is wrong").isVisible());
+  await answer.getByText("What it printed").click();
+  check("with what the command printed", await answer.getByLabel("What it printed", { exact: true }).getByText("add is wrong").isVisible());
   const tried = await dialog.getByRole("list", { name: "Versions tried" }).getByRole("listitem").allInnerTexts();
   check("the versions tried are listed, working and failing", tried.some((line) => line.startsWith("Works")) && tried.some((line) => line.startsWith("Fails")), tried.join(" | "));
   for (const [width, scheme] of [[1440, "light"], [1440, "dark"], [900, "light"]]) {

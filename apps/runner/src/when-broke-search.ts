@@ -9,7 +9,7 @@ import type { Tried } from "./when-broke-box.js";
 import { findBreak, fingerprint, momentsOf, Versions, type VersionFile } from "./when-broke.js";
 
 export type SearchDeps = {
-  open: () => Promise<{ run: (files: BoxFile[], command: string, timeoutSeconds: number) => Promise<Tried>; close: () => Promise<void> }>;
+  open: () => Promise<{ run: (files: BoxFile[], timeoutSeconds: number) => Promise<Tried>; close: () => Promise<void> }>;
   /** A binary file's bytes, or null when they're no longer stored. */
   blob: (sha256: string) => Promise<Buffer | null>;
   signal: AbortSignal;
@@ -75,7 +75,7 @@ export async function searchBreak(input: WhenBrokeRunnerInput, deps: SearchDeps,
           const data = "text" in file ? Buffer.from(file.text, "utf8") : await deps.blob(file.blob.sha256);
           if (data) contents.push({ path: file.path, data });
         }
-        const tried = await box.run(contents, input.command, Math.max(1, Math.min(input.timeoutSeconds, Math.ceil((until - now()) / 1000))));
+        const tried = await box.run(contents, Math.max(1, Math.min(input.timeoutSeconds, Math.ceil((until - now()) / 1000))));
         known.set(print, tried);
         outputs.set(moment, tried.output);
         if (!stopped()) say({ type: "tried", version: about(moment), outcome: tried.outcome, ms: tried.ms });

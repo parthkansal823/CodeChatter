@@ -1,8 +1,8 @@
 "use client";
 
-import type { WhenBrokeChange, WhenBrokeEvent, WhenBrokeSide, WhenBrokeVersion } from "@codechatter/contracts";
+import type { WhenBrokeChange, WhenBrokeEvent, WhenBrokeFile, WhenBrokeSide, WhenBrokeVersion } from "@codechatter/contracts";
 import { Check, CircleHelp, Loader2, RotateCcw, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { FileIcon } from "@/components/room/file-icon";
@@ -55,12 +55,13 @@ async function* search(roomId: string, body: object, signal: AbortSignal): Async
 /**
  * "When did it break?": a command that fails now, tried on the room's earlier versions in a
  * container of its own until the edit that broke it is found: whose, when, and what changed.
- * Closing the dialog stops the search.
+ * Given a file that has just failed, or one of its tests, it starts at once. Closing the dialog stops the search.
  */
-export function WhenBrokeDialog({ onClose }: { onClose: () => void }) {
+export function WhenBrokeDialog({ onClose, file: failed }: { onClose: () => void; file?: WhenBrokeFile }) {
   const { room } = useRoom();
   const checkpoints = useCheckpoints();
   const [command, setCommand] = useState("");
+  const [file, setFile] = useState(failed);
   const [since, setSince] = useState("");
   const [running, setRunning] = useState(false);
   const [versions, setVersions] = useState<number | null>(null);
@@ -70,7 +71,6 @@ export function WhenBrokeDialog({ onClose }: { onClose: () => void }) {
   const abort = useRef<AbortController | null>(null);
   const commandId = useId();
   const sinceId = useId();
-  useEffect(() => () => abort.current?.abort(), []);
 
   async function start() {
     const controller = new AbortController();
@@ -81,7 +81,7 @@ export function WhenBrokeDialog({ onClose }: { onClose: () => void }) {
     setEnding(null);
     let ended = false;
     try {
-      for await (const event of search(room.id, { command, since: since || null }, controller.signal)) {
+      for await (const event of search(room.id, { ...(file ? { file } : { command }), since: since || null }, controller.signal)) {
         if (event.type === "started") setVersions(event.versions);
         else if (event.type === "trying") setTrying(event.version);
         else if (event.type === "tried") setTried((list) => [...list, event]);
@@ -99,13 +99,23 @@ export function WhenBrokeDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const begin = useEffectEvent(() => void (failed && start()));
+  useEffect(() => {
+    // Not in the same breath: in development React mounts everything twice, and a room has one search at a time.
+    const soon = setTimeout(begin, 0);
+    return () => {
+      clearTimeout(soon);
+      abort.current?.abort();
+    };
+  }, []);
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex max-h-[85dvh] flex-col gap-3 p-5 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-base">When did it break?</DialogTitle>
           <DialogDescription>
-            Give a command that fails now but used to work. It&apos;s tried on earlier versions of the files, in a separate copy, until the edit that broke it is found.
+            {failed ? "It's tried" : "Give a command that fails now but used to work. It's tried"} on earlier versions of the files, in a separate copy, until the edit that broke it is found.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -117,10 +127,23 @@ export function WhenBrokeDialog({ onClose }: { onClose: () => void }) {
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor={commandId} className="text-xs">
-                Command
+              <Label htmlFor={file ? undefined : commandId} className="text-xs">
+                {file ? "What fails" : "Command"}
               </Label>
-              <Input id={commandId} value={command} onChange={(event) => setCommand(event.target.value)} placeholder="npm test" maxLength={500} disabled={running} className="h-8 font-mono text-xs" autoComplete="off" spellCheck={false} autoFocus />
+              {file ? (
+                <div className="flex h-8 min-w-0 items-center gap-2 text-xs">
+                  <FileIcon name={file.path} />
+                  <span className="min-w-0 truncate" title={file.path}>
+                    <span className="font-mono">{file.path.split("/").at(-1)}</span>
+                    <span className="text-muted-foreground">{file.test ? ", one of its tests" : ", run as now"}</span>
+                  </span>
+                  <Button type="button" size="xs" variant="ghost" className="ml-auto" disabled={running} onClick={() => setFile(undefined)}>
+                    Use a command
+                  </Button>
+                </div>
+              ) : (
+                <Input id={commandId} value={command} onChange={(event) => setCommand(event.target.value)} placeholder="npm test" maxLength={500} disabled={running} className="h-8 font-mono text-xs" autoComplete="off" spellCheck={false} autoFocus />
+              )}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor={sinceId} className="text-xs">
@@ -136,9 +159,9 @@ export function WhenBrokeDialog({ onClose }: { onClose: () => void }) {
               </select>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">No internet and no databases there, and the packages are the ones installed now. Up to a minute for each version. Your files don&apos;t change.</p>
+          <p className="text-xs text-muted-foreground">No internet and no databases there, and the packages are the ones installed now.{file && !file.test && " Nothing is typed into the program."} Up to a minute for each version. Your files don&apos;t change.</p>
           <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={running || !command.trim()}>
+            <Button type="submit" size="sm" disabled={running || !(file || command.trim())}>
               {running && <Loader2 className="animate-spin" />}
               {running ? "Looking…" : ending ? "Look again" : "Find it"}
             </Button>
@@ -188,10 +211,10 @@ function OutcomeIcon({ outcome }: { outcome: Tried["outcome"] }) {
 }
 
 const NOT_FOUND: Record<Extract<Ending, { type: "not-found" }>["reason"], [title: string, text: string]> = {
-  "works-now": ["It works now", "The command succeeds on the files as they are, so there's nothing to find. If it fails in your terminal, the cause isn't in the files: look at the packages, databases or settings."],
-  "always-failed": ["No version that works was found", "Every one tried fails, back to the start. Either it never worked, or it needs something that isn't there: the internet, a database, or other packages. If you know when it worked, pick that checkpoint above."],
+  "works-now": ["It works now", "It succeeds on the files as they are, so there's nothing to find. If it still fails for you, the cause isn't in the files: look at the packages, databases or settings."],
+  "always-failed": ["No version that works was found", "Every one tried fails, back to the start. Either it never worked, or it needs something that isn't there: the internet, a database, something typed into it, or other packages. If you know when it worked, pick that checkpoint above."],
   flaky: ["It doesn't always fail", "The same version worked once and failed once, so no one edit can be blamed. Something in it depends on time, order or chance."],
-  "cannot-run": ["It couldn't be tried", "The command wasn't found or took too long, so there's no telling whether it works."],
+  "cannot-run": ["It couldn't be tried", "The program wasn't found, or it took too long, so there's no telling whether it works."],
   "out-of-time": ["It ran out of time", "Fifteen minutes weren't enough. Pick a later checkpoint where it worked, or a quicker command."],
 };
 
@@ -236,8 +259,8 @@ function Printed({ output }: { output: string }) {
   if (!output.trim()) return null;
   return (
     <details className="text-xs">
-      <summary className="flex min-h-6 cursor-pointer items-center text-muted-foreground hover:text-foreground">What the command printed</summary>
-      <pre tabIndex={0} aria-label="What the command printed" className="max-h-60 overflow-auto rounded-md border bg-panel p-2 font-mono text-xs whitespace-pre-wrap">
+      <summary className="flex min-h-6 cursor-pointer items-center text-muted-foreground hover:text-foreground">What it printed</summary>
+      <pre tabIndex={0} aria-label="What it printed" className="max-h-60 overflow-auto rounded-md border bg-panel p-2 font-mono text-xs whitespace-pre-wrap">
         {output.trim()}
       </pre>
     </details>

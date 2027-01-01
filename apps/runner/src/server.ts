@@ -85,6 +85,7 @@ import { askLatex, LatexError } from "./latex.js";
 import { askLighthouse, LighthouseError } from "./lighthouse.js";
 import { callMcp } from "./mcp.js";
 import { runWerk, WerkError } from "./werk.js";
+import { trialOf } from "./when-broke-box.js";
 import { liveCommand, roomFiles } from "./room-files.js";
 import { RagError, searchCodebase } from "./rag.js";
 import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade, requestUrl } from "./preview.js";
@@ -920,7 +921,11 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     const gone = new AbortController();
     res.on("close", () => gone.abort());
     try {
-      await session.whenBroke(input.data, gone.signal, say);
+      // The room's own settings say how to run a file, and the live document has them.
+      if (input.data.file) await session.sync.synced();
+      const trial = trialOf(input.data, (path) => runContext(session, path));
+      if (trial) await session.whenBroke(input.data, trial, gone.signal, say);
+      else say({ type: "error", message: `Nothing says how to run ${input.data.file?.path} yet. Give a command instead.` });
     } catch (error) {
       if (!gone.signal.aborted) {
         if (!(error instanceof SandboxUnavailableError)) log.warn(`when-broke failed in room ${roomId}: ${String(error)}`);

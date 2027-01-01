@@ -7,6 +7,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "re
 import { toast } from "sonner";
 import * as Y from "yjs";
 
+import { WhenBrokeButton } from "@/components/room/history/when-broke-button";
 import { useRoom } from "@/components/room/room-context";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -210,7 +211,7 @@ function FileTests({ file, roomId, doc, canEdit, canRun }: { file: TreeNode; roo
             {passed}/{judged.length} passed
           </span>
         )}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           <Select value={timeLimit} onValueChange={setTimeLimit}>
             <SelectTrigger size="sm" className="h-7 w-28 text-xs" aria-label="Time limit">
               <SelectValue />
@@ -292,7 +293,7 @@ function FileTests({ file, roomId, doc, canEdit, canRun }: { file: TreeNode; roo
               const result = results[c.id];
               return (
                 <li key={c.id} className="rounded-md border">
-                  <div className="flex items-center gap-2 border-b px-2 py-1 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1 text-xs whitespace-nowrap">
                     <span className="font-medium">Test {i + 1}</span>
                     {result && (
                       <span className={cn("font-medium", VERDICT[result.verdict].className)}>
@@ -300,8 +301,11 @@ function FileTests({ file, roomId, doc, canEdit, canRun }: { file: TreeNode; roo
                         {result.timeMs !== undefined && <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">{result.timeMs} ms</span>}
                       </span>
                     )}
+                    {result && ["failed", "error", "timeout"].includes(result.verdict) && !compileError && (
+                      <WhenBrokeButton file={{ path: file.path, test: { input: c.input, expected: c.expected, timeLimitMs: Number(timeLimit) } }} about={`Test ${i + 1}`} className="ml-auto" />
+                    )}
                     {canEdit && (
-                      <button type="button" aria-label={`Delete test ${i + 1}`} onClick={() => remove(c.id)} className="ml-auto rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                      <button type="button" aria-label={`Delete test ${i + 1}`} onClick={() => remove(c.id)} className="ml-auto grid size-6 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground [button+&]:ml-0">
                         <Trash2 className="size-3.5" />
                       </button>
                     )}

@@ -221,6 +221,7 @@ const SUITES = [
     "csp",
     "history",
     "when-broke",
+    "when-broke-click",
     "line-story",
     "secret-warnings",
     "code-comments",

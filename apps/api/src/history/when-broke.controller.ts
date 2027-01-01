@@ -42,7 +42,7 @@ export class WhenBrokeController {
 
     const gone = whenGone(res);
     const started = Date.now();
-    const upstream = await this.runner.whenBroke(roomId, session.user, { command: input.command, timeoutSeconds: input.timeoutSeconds, ...history }, gone.signal);
+    const upstream = await this.runner.whenBroke(roomId, session.user, { command: input.command, file: input.file, timeoutSeconds: input.timeoutSeconds, ...history }, gone.signal);
     res.status(200).setHeader("content-type", "application/x-ndjson").setHeader("cache-control", "no-store");
     res.flushHeaders();
     try {

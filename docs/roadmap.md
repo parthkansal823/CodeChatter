@@ -30,6 +30,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | "When did it break?" in one click, beside a Run or a test that has failed: it finds the edit by itself ([guide](user-guide.md)) |
+| 1 Jan | Fixed: Run tests refused inputs over 128 KB, and could call a long answer, or one in Hindi, wrong when it was right |
 | 1 Jan | Two new templates: Ruby on Rails, with a database and tests, and ASP.NET Core on .NET 10. Rails and other Ruby projects of your own install now too: the sandbox lacked what building their gems takes |
 | 1 Jan | A React Native app's first build takes about 9 minutes instead of 20, on a server that keeps its libraries ready ([how](deploy.md)) |
 | 1 Jan | Fixed: a program that removes a folder and makes it again at once, as a build does, could lose files it had just put there |
@@ -331,7 +333,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 *Goal: what most IDEs don't have.* Details: §11.
 
-- ✅ "When did it break?": a command that fails now is tried on the room's earlier versions until the edit that broke it is found, with no commits needed
+- ✅ "When did it break?": a command that fails now, or a failed Run or test in one click, is tried on the room's earlier versions until the edit that broke it is found, with no commits needed
 - ✅ "Why is this code here?": right-click a line for its story: who wrote which part and when, what was said in chat around then, which part an AI wrote, the comments on it, and the file as it was before
 - ✅ Multiplayer debugger; Problems panel, database playground and HTTP client (done in steps 3 and 5)
 - ✅ Code analysis with real tools (scc, lizard, gitleaks, bandit, the project's checkers), and the AI's project review written from their results
