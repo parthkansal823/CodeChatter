@@ -402,7 +402,9 @@ export function Flowchart({
     [edges, statusOf],
   );
   return (
-    <div role="group" aria-label={label} className="cc-flowchart size-full">
+    // Its own stacking context, so its steps' z-indexes stay inside it. With a panel beside it that is
+    // `relative`, a step cut off by the chart's edge no longer counts as lying over the panel's buttons.
+    <div role="group" aria-label={label} className="cc-flowchart relative isolate size-full">
       <ReactFlowProvider>
         <ReactFlow nodes={allNodes} edges={chartEdges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} onNodesChange={stickyActions ? onNodesChange : undefined} onPaneClick={stickyActions ? () => setChosenSticky(null) : undefined} fitView fitViewOptions={FIT} minZoom={0.2} maxZoom={1.5} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} nodesFocusable={false} edgesFocusable={false} disableKeyboardA11y deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={null}>
           <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--border)" />

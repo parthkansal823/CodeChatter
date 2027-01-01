@@ -316,7 +316,7 @@ export default function FlowTool({ openFile }: RoomToolProps) {
                 </p>
               )}
             </div>
-            <aside aria-label="Details" className="min-h-0 w-full shrink-0 overflow-auto border-t p-3 md:w-80 md:border-t-0 md:border-l max-md:h-1/2">
+            <aside aria-label="Details" className="relative min-h-0 w-full shrink-0 overflow-auto border-t p-3 md:w-80 md:border-t-0 md:border-l max-md:h-1/2">
               {(chosen || creating) && (
                 <div className="mb-2 flex justify-end">
                   <Button

@@ -117,7 +117,18 @@ export async function launch({ args = [] } = {}) {
       await page.goto(`${BASE}/sign-in?returnTo=${encodeURIComponent(`/rooms/${ROOM}`)}`);
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-      const inRoom = page.waitForURL(new RegExp(`/rooms/${ROOM}`), { timeout: 120_000 }).then(() => true);
+      const sent = [];
+      page.on("request", (request) => request.url().includes("/api/auth/sign-in") && sent.push("sent"));
+      page.on("requestfailed", (request) => request.url().includes("/api/auth/sign-in") && sent.push(`failed: ${request.failure()?.errorText}`));
+      page.on("response", (response) => response.url().includes("/api/auth/sign-in") && sent.push(response.status()));
+      const inRoom = page.waitForURL(new RegExp(`/rooms/${ROOM}`), { timeout: 120_000 }).then(
+        () => true,
+        // "Timed out" alone doesn't say whether the form was sent, was refused, or was never ready.
+        async (error) => {
+          const shown = await page.evaluate(() => [...document.querySelectorAll("[role=alert], button[type=submit]")].map((one) => `${one.textContent}${one.disabled ? " (off)" : ""}`)).catch((why) => [why.message]);
+          throw new Error(`Signing in as ${email} got stuck at ${page.url()}. The request: ${sent.join(", ") || "never sent"}. The page says: ${shown.join(" | ")}`, { cause: error });
+        },
+      );
       const refused = page.getByText("Too many attempts. Wait a minute, then try again.");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       // The API takes ten sign-ins a minute from one address, which suites side by side can use up: wait it out, as it says.

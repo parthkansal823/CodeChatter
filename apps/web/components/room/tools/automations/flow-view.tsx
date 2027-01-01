@@ -545,7 +545,7 @@ export function FlowFileView({ node, pieces, live, ask, version, initialRun = nu
           }
         />
       </div>
-      <aside aria-label="Details" className="min-h-0 w-full shrink-0 overflow-auto border-t p-3 md:w-96 md:border-t-0 md:border-l max-md:h-1/2">
+      <aside aria-label="Details" className="relative min-h-0 w-full shrink-0 overflow-auto border-t p-3 md:w-96 md:border-t-0 md:border-l max-md:h-1/2">
         {picking ? (
           <StepPicker pieces={pieces} mode={picking.mode === "trigger" ? "trigger" : picking.mode === "replace" ? "replace" : "add"} title={picking.mode === "trigger" ? "Change the trigger" : picking.mode === "replace" ? `Replace ${titleOf(picking.name)}` : "Add a step"} onPick={pick} onCancel={() => setPicking(null)} />
         ) : choosing ? (
