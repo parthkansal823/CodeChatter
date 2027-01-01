@@ -12,6 +12,9 @@ import { syncEditorCursor } from "./editor-selection";
 const MIME = "application/x-codechatter-doc-block";
 const handleKey = new PluginKey("ccBlockHandle");
 
+/** The empty line an editor starts with before the page has come. It isn't in the page: giving it an id would write it there, one more each time the page is opened. */
+const isOnlyTheStart = (doc: ProseMirrorNode) => doc.content.findDiffStart(doc.type.createAndFill()!.content) === null;
+
 /** Identity belongs in the shared schema, including previews and headless import/export; open state never belongs here. */
 export const BlockIdentity = Extension.create({
   name: "blockIdentity",
@@ -25,7 +28,7 @@ export const BlockIdentity = Extension.create({
     const editor = this.editor;
     return [new Plugin({
       appendTransaction: (transactions, _old, state) => {
-        if (!editor.isEditable || !transactions.some((transaction) => transaction.docChanged)) return null;
+        if (!editor.isEditable || !transactions.some((transaction) => transaction.docChanged) || isOnlyTheStart(state.doc)) return null;
         const sharedIds = new Map<ProseMirrorNode, string>();
         const mapping = ySyncPluginKey.getState(state)?.binding?.mapping as Map<Y.AbstractType<unknown>, ProseMirrorNode | ProseMirrorNode[]> | undefined;
         mapping?.forEach((node, type) => { if (type instanceof Y.XmlElement && !Array.isArray(node)) sharedIds.set(node, blockIdFromYType(type)); });

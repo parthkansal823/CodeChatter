@@ -135,10 +135,16 @@ try {
   check("closing a toggle leaves the other person's toggle open", await arrowB.getAttribute("aria-expanded") === "true" && await inside(b.page, insideOne).isVisible());
   await arrowB.click();
   check("the second person can close their own toggle", await arrowB.getAttribute("aria-expanded") === "false");
+  const shared = await connect(`page:${pageId}`);
+  const lines = () => shared.doc.getXmlFragment("content").length;
+  const linesBefore = lines();
   await a.page.reload();
   await openDocs(a.page);
   await a.page.getByRole("navigation", { name: "Page list", exact: true }).getByText(title, { exact: true }).click();
   await toggle(a.page).waitFor();
+  // The line an empty editor starts with was once written to the page each time anyone opened it.
+  await sleep(1000);
+  check("opening a page adds nothing to it", lines() === linesBefore, `${linesBefore}, then ${lines()}`);
   check("local collapse survives a page reload", await toggle(a.page).getByRole("button", { name: /toggle/i }).first().getAttribute("aria-expanded") === "false");
   const keyboardArrow = toggle(a.page).getByRole("button", { name: /toggle/i }).first();
   await keyboardArrow.focus();
