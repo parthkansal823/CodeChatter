@@ -79,6 +79,18 @@ describe("detectApps", () => {
     expect(made).toMatchObject({ name: "Gradle", folder: "app", config: { install: "(cd 'app' && gradle classes)", installed: "app/build", dev: "cd 'app' && gradle run" } });
   });
 
+  it("takes Ruby's gems for installed only once the install has finished", () => {
+    const { install, installed } = one({ Gemfile: "gem 'rails'" })!.config;
+    expect(installed).toBe("vendor/installed");
+    expect(install).toMatch(/&& bundle install && touch vendor\/installed$/);
+  });
+
+  it("keeps the room's PostgreSQL address from a Rails app on another database", () => {
+    const dev = (gems: string) => one({ Gemfile: gems })!.config.dev;
+    expect(dev('gem "rails"\ngem "pg", "~> 1.5"\n')).toBe("bundle exec rails server -b 0.0.0.0 -p 3000");
+    for (const gems of ['gem "rails"\ngem "sqlite3"\n', 'gem "rails"\n# gem "pg"\ngem "sqlite3"\n']) expect(dev(gems)).toBe("env -u DATABASE_URL bundle exec rails server -b 0.0.0.0 -p 3000");
+  });
+
   it("knows other languages, and names the tools the image doesn't have", () => {
     const cases: Array<[Record<string, string>, string, string[] | undefined]> = [
       [{ Gemfile: "gem 'rails'" }, "Ruby on Rails", undefined],

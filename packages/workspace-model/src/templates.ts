@@ -7,6 +7,7 @@
 import { AI_TEMPLATES } from "./ai-templates.js";
 import { ANDROID_TEMPLATES } from "./android-template.js";
 import { EXPO_TEMPLATES } from "./expo-template.js";
+import { BACKEND_TEMPLATES } from "./backend-templates.js";
 import { FLUTTER_TEMPLATES } from "./flutter-template.js";
 import { lines, type TemplateFile } from "./template-lines.js";
 
@@ -44,7 +45,8 @@ export type TemplateId =
   | keyof typeof AI_TEMPLATES
   | keyof typeof ANDROID_TEMPLATES
   | keyof typeof EXPO_TEMPLATES
-  | keyof typeof FLUTTER_TEMPLATES;
+  | keyof typeof FLUTTER_TEMPLATES
+  | keyof typeof BACKEND_TEMPLATES;
 
 const RESEARCH_NOTEBOOK = JSON.stringify(
   {
@@ -67,6 +69,7 @@ export const TEMPLATE_FILES: Record<TemplateId, TemplateFile[]> = {
   ...ANDROID_TEMPLATES,
   ...EXPO_TEMPLATES,
   ...FLUTTER_TEMPLATES,
+  ...BACKEND_TEMPLATES,
   blank: [
     {
       path: "README.md",

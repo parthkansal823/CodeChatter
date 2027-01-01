@@ -422,6 +422,12 @@ COPY --from=lakehouse /out/ /usr/local/
 RUN echo /usr/local/lib/codechatter/lakehouse > /usr/lib/python3/dist-packages/codechatter-lakehouse.pth; \
     cp /usr/local/lib/codechatter/lakehouse/typing_extensions.py /usr/local/lib/python3.13/dist-packages/; \
     python3 -c "import mlflow, pyspark"
+# Bundler, and what building gems with C parts needs (bigdecimal, puma and most others of Rails'); a layer of its own, as the big ones above stay cached.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+ && apt-get install -y --no-install-recommends ruby-bundler ruby-dev libyaml-dev \
+ && bundle --version
 COPY image/gitconfig /etc/gitconfig
 COPY --from=pixi /out/ /usr/local/bin/
 COPY --chmod=755 image/cc-tool image/gradle image/flutter /usr/local/bin/

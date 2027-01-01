@@ -143,8 +143,11 @@ const BY_FILE: Array<(folder: Folder) => Found | null> = [
   (f) => {
     if (!f.has("Gemfile")) return null;
     const gems = f.read("Gemfile");
-    const bundle = { install: "gem install --user-install bundler; bundle config set --local path vendor/bundle && bundle install", installed: "vendor/bundle" };
-    if (/['"]rails['"]/.test(gems)) return { name: "Ruby on Rails", because: "Gemfile", config: { ...bundle, dev: "bundle exec rails server -b 0.0.0.0 -p 3000", port: 3000 } };
+    // vendor/bundle is there from the install's first gem, so what says it finished is a file of its own.
+    const bundle = { install: "(command -v bundle >/dev/null || gem install --user-install bundler) && bundle config set --local path vendor/bundle && bundle install && touch vendor/installed", installed: "vendor/installed" };
+    // Rails takes DATABASE_URL over its database.yml, and a room's is its PostgreSQL's: an app on another database must not see it.
+    const postgres = /^\s*gem\s+['"]pg['"]/m.test(gems);
+    if (/['"]rails['"]/.test(gems)) return { name: "Ruby on Rails", because: "Gemfile", config: { ...bundle, dev: `${postgres ? "" : "env -u DATABASE_URL "}bundle exec rails server -b 0.0.0.0 -p 3000`, port: 3000 } };
     if (/['"]jekyll['"]/.test(gems)) return { name: "Jekyll", because: "Gemfile", config: { ...bundle, dev: "bundle exec jekyll serve --host 0.0.0.0 --port 4000", port: 4000 } };
     if (f.has("config.ru")) return { name: /sinatra/.test(gems) ? "Sinatra" : "Rack", because: "config.ru", config: { ...bundle, dev: "bundle exec rackup -o 0.0.0.0 -p 9292", port: 9292 } };
     const main = ["app.rb", "main.rb", "server.rb"].find(f.has);

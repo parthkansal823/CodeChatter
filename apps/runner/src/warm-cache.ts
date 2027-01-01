@@ -14,9 +14,9 @@ export const WARM_MOUNT = "/usr/local/share/cc-warm";
 export const warmVolume = (namespace: string) => `cc-${namespace}-warm`;
 
 /** The files, at the room's top level, that decide what an install puts in place. */
-export const MANIFESTS = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "requirements.txt", "pyproject.toml", "composer.json", "composer.lock"];
+export const MANIFESTS = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "requirements.txt", "pyproject.toml", "composer.json", "composer.lock", "Gemfile", "Gemfile.lock"];
 
-/** The folder an install fills, from room.json's "installed" path (node_modules, .venv, Composer's vendor); null for one the cache doesn't keep. */
+/** The folder an install fills, from room.json's "installed" path (node_modules, .venv, Composer's and Bundler's vendor); null for one the cache doesn't keep. */
 export function warmFolder(config: RoomConfig): string | null {
   const top = config.installed?.split("/")[0];
   return top === "node_modules" || top === ".venv" || top === "vendor" ? top : null;

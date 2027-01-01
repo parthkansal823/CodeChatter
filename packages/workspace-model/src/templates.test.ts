@@ -23,7 +23,7 @@ test.each(ids)("%s can be made into a room", (id) => {
 });
 
 test("a README names only files its template has", () => {
-  for (const id of ["docs-chat", "ai-agent", "mcp-server", "android", "expo", "flutter"] as const) {
+  for (const id of ["docs-chat", "ai-agent", "mcp-server", "android", "expo", "flutter", "rails", "aspnet"] as const) {
     const files = templateFiles(id);
     const readme = files.find(({ path }) => path === "README.md")!.content;
     const table = readme.split("\n").filter((line) => line.startsWith("| `"));

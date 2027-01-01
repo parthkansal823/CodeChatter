@@ -8,7 +8,7 @@ import type { TEMPLATES, TemplateId } from "./templates";
 /** Frameworks with no drawing of their own go by their language or what they run on. */
 const LOGOS: Partial<Record<TemplateId, string>> = {
   python: "python", node: "nodejs", web: "html", react: "react", expo: "react", flutter: "dart", vue: "vue", svelte: "svelte", nextjs: "next", sveltekit: "svelte", astro: "astro", nuxt: "nuxt", angular: "angular",
-  fastify: "nodejs", nestjs: "nest", gin: "go", axum: "rust", "spring-boot": "java", laravel: "laravel", "express-postgres": "nodejs", fastapi: "python", flask: "python", django: "django",
+  fastify: "nodejs", nestjs: "nest", gin: "go", axum: "rust", "spring-boot": "java", laravel: "laravel", rails: "ruby", aspnet: "csharp", "express-postgres": "nodejs", fastapi: "python", flask: "python", django: "django",
   research: "tex", kubernetes: "kubernetes",
 };
 

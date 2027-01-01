@@ -15,7 +15,7 @@ A collaborative IDE in the browser. People in a room edit the same files live, a
   - Any framework: common ones are recognised from the project's files, and the AI works out the others.
   - Terminals, a debugger, notebooks, and tests against expected output.
   - A preview of the room's dev server, on an origin of its own.
-- **Start from a template.** React, Vue, Svelte, Next.js, Nuxt, Angular, Astro, FastAPI, Flask, Django, Express, NestJS, Gin, Axum, Spring Boot, Laravel and more, or from a GitHub repository.
+- **Start from a template.** React, Vue, Svelte, Next.js, Nuxt, Angular, Astro, FastAPI, Flask, Django, Express, NestJS, Gin, Axum, Spring Boot, Laravel, Ruby on Rails, ASP.NET Core and more, or from a GitHub repository.
 - **Build a phone app.** Kotlin, React Native or Flutter: the room builds it for Android, and you scan a code to put it on your phone.
 - **One-click databases.** PostgreSQL, MySQL, MariaDB, MongoDB and Redis per room. Each comes with a table browser to sort, filter and edit rows, a query editor that knows your tables, a diagram of them, queries written by the AI, backups and seeds.
 - **AI in the room.**

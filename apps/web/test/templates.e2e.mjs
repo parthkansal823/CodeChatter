@@ -12,7 +12,7 @@ import { BASE, check, finish, launch } from "./browser.mjs";
 /**
  * Each template: its name in the New room dialog, its dev server's port, and what its preview shows. (The AI ones have more to
  * check, in ai-templates.e2e.mjs.) `cold`:
- * never warm (Go's, Cargo's and Maven's downloads live in the home folder, not the workspace the cache keeps).
+ * never warm (Go's, Cargo's and Maven's downloads, and the .NET SDK, live in the home folder, not the workspace the cache keeps). `note`: a form of its own adds and deletes one.
  */
 const CASES = [
   { id: "react", name: "React (Vite)", port: 5173, heading: "Hello from React", counter: true },
@@ -32,6 +32,8 @@ const CASES = [
   { id: "spring-boot", name: "Spring Boot", port: 8080, heading: "Hello from Spring Boot", cold: true },
   { id: "expo", name: "React Native (Expo)", port: 8081, heading: "Packing list", text: "2 of 3 left to pack" },
   { id: "laravel", name: "Laravel", port: 8000, heading: "Hello from Laravel" },
+  { id: "rails", name: "Ruby on Rails", port: 3000, heading: "Hello from Rails", note: true },
+  { id: "aspnet", name: "ASP.NET Core", port: 5000, heading: "Hello from ASP.NET Core", note: true, cold: true },
   { id: "express-postgres", name: "Express and PostgreSQL", port: 3000, heading: "Hello from Express and PostgreSQL", text: "0 notes" },
   { id: "fastapi", name: "FastAPI", port: 8000, text: "Hello from FastAPI" },
   { id: "flask", name: "Flask", port: 5000, heading: "Hello from Flask" },
@@ -75,7 +77,8 @@ async function startDevServer({ port, cold }, roomId) {
   } else {
     await page.getByRole("button", { name: "Allow installs and start" }).click();
   }
-  await page.getByText(`Running on port ${port}`, { exact: true }).waitFor({ timeout: 6 * 60_000 });
+  // Rails compiles some of its gems, which takes one processor several minutes.
+  await page.getByText(`Running on port ${port}`, { exact: true }).waitFor({ timeout: 10 * 60_000 });
   if (warm) {
     const installs = await page.evaluate((room) => fetch(`/api/rooms/${room}/sandbox`).then((r) => r.json()).then((s) => s.installs ?? null), roomId);
     if (installs) throw new Error("Installs were switched on, although the template is warm.");
@@ -103,6 +106,13 @@ for (const template of CASES.filter((c) => !only || only.includes(c.id))) {
     await preview.waitForLoadState("domcontentloaded");
     if (template.heading) await preview.getByRole("heading", { name: template.heading }).waitFor({ timeout: 60_000 });
     if (template.text) await preview.getByText(template.text).first().waitFor({ timeout: 60_000 });
+    if (template.note) {
+      await preview.getByLabel("New note").fill("Buy milk");
+      await preview.getByRole("button", { name: "Add" }).click();
+      await preview.getByText("1 note,").waitFor({ timeout: 30_000 });
+      await preview.getByRole("button", { name: "Delete Buy milk" }).click();
+      await preview.getByText("0 notes,").waitFor({ timeout: 30_000 });
+    }
     if (template.counter) {
       // A server-rendered page (Next.js, SvelteKit) shows the button before it hydrates, and a
       // click before then does nothing: click until one counts (each try waits two seconds).

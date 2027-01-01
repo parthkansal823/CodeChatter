@@ -10,7 +10,7 @@ This page is the path from start to launch: the stages in the order they're buil
 
 Both this page and pending.md are updated after every finished piece.
 
-## Where we are (2026-12-31)
+## Where we are (2027-01-01)
 
 The app works end to end: people edit, run, debug, talk, draw and use the AI together in a room, companies can manage their teams, and interviews run live or unattended. The first version (v1) is retired. What's left before launch is the owner's: hosting.
 
@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | Two new templates: Ruby on Rails, with a database and tests, and ASP.NET Core on .NET 10. Rails and other Ruby projects of your own install now too: the sandbox lacked what building their gems takes |
 | 1 Jan | A React Native app's first build takes about 9 minutes instead of 20, on a server that keeps its libraries ready ([how](deploy.md)) |
 | 1 Jan | Fixed: a program that removes a folder and makes it again at once, as a build does, could lose files it had just put there |
 | 1 Jan | `cc run` shows a command's output as it prints, and Ctrl+C stops it in the room too. The REST API does the same with `"live": true` |

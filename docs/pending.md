@@ -42,7 +42,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ Extensions from Open VSX through the VS Code extension host. This is the largest piece, so it comes last.
 - ⬜ Languages conda-forge doesn't have, so only a room's own command runs them: Scala 3, Swift, Odin, V, Haxe
 - ⬜ Databases: ClickHouse, OpenSearch, Neo4j; loading a Redis snapshot back; a table made or changed with a form instead of SQL
-- ⬜ Templates: Rails, ASP.NET Core (both run already, in a room with their files); warm Go's and Cargo's caches too
+- ⬜ Templates: warm Go's, Cargo's and Maven's caches too, and the .NET SDK (they live in the home folder, which the warm cache doesn't keep)
 - ⬜ Kubernetes:
   - real workloads;
   - then logs and port-forward in the panel.
@@ -161,6 +161,8 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too. A suite stopped by a time limit prints the same line as its browser is closed, so look first at whether it had been stuck for long
 - ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known
 - ⬜ `meaning-search` failed on its first try on GitHub (2026-12-28) and passed on the second. Why isn't known yet
+- ⬜ Lighthouse once (2027-01-01) said it didn't finish: Chromium took too long to start, in the first run of a new sandbox image on a busy computer. The next run passed. Trying once more by itself would hide that from people
+- ⬜ Programs in a room count all the server's processors, not the room's share. On a server with 22, Ruby started 22 compilers at once in a room with one, for Rails' gems. To measure on a quiet computer, then tell `make`, Cargo and the rest how many jobs fit
 
 ## Step 11 · Interview mode: after launch
 
