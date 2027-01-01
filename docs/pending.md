@@ -59,7 +59,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 ## Step 4 · AI copilot and agent
 
 - ⬜ An organisation's own AI account, later: a model for embeddings (Ask the codebase searches by words with one now), and one for work nobody waits on
-- ⬜ The agent, later: carrying on with its panel closed or on a phone (it stops and offers to carry on), terminal commands as steps, and a cost limit for one task
+- ⬜ The agent, later: carrying on with its panel closed or on a phone (it stops and offers to carry on), and terminal commands as steps
 - ⬜ Agent-written code in its own typeface (Monaspace Krypton)
 
 ## Step 5 · Workspace suite

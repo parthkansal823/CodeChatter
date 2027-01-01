@@ -1,4 +1,4 @@
-import { isPrivateFile, type AgentAction, type AgentLevel, type Steered } from "@codechatter/contracts";
+import { isPrivateFile, type AgentAction, type AgentLevel, type AiTokenCount, type Steered } from "@codechatter/contracts";
 
 import { hostsIn, riskIn } from "./agent-risks";
 import { isDecided, type ActionStep } from "./agent-runner";
@@ -13,6 +13,10 @@ import type { ChatEntry, StepState } from "./history";
 export const MOST_TURNS = 12;
 /** The same failure this many times in a row means it isn't getting anywhere. */
 export const SAME_FAILURE = 3;
+
+/** What one task may use before it stops for the person to look. 0 is no limit. */
+export const TOKEN_LIMITS = [50_000, 200_000, 1_000_000, 0] as const;
+export const USUAL_TOKEN_LIMIT = 200_000;
 
 /** What a decision depends on besides the step. */
 export type Surroundings = {
@@ -150,10 +154,14 @@ export function taskAnswers(entries: ChatEntry[]): ChatEntry[] {
   return entries.slice(start + 1).filter((entry) => entry.role === "assistant" && entry.mode === "agent");
 }
 
-export type Pause = "turns" | "same";
+/** What these answers have used. An estimate in it makes it one. */
+export const tokensUsed = (answers: readonly ChatEntry[]): AiTokenCount =>
+  answers.reduce<AiTokenCount>((sum, { usage }) => ({ inputTokens: sum.inputTokens + (usage?.inputTokens ?? 0), outputTokens: sum.outputTokens + (usage?.outputTokens ?? 0), estimated: sum.estimated || Boolean(usage?.estimated) }), { inputTokens: 0, outputTokens: 0, estimated: false });
+
+export type Pause = "turns" | "same" | "tokens";
 
 /** Whether it should stop for the person to look, before it sends its results and carries on. */
-export function whyPause(entries: ChatEntry[], stepsOf: (entry: ChatEntry) => ActionStep[]): Pause | null {
+export function whyPause(entries: ChatEntry[], stepsOf: (entry: ChatEntry) => ActionStep[], tokenLimit = 0): Pause | null {
   const answers = taskAnswers(entries);
   // What came before the person last had a hand in it doesn't count.
   const since = answers.findLastIndex((entry) => entry.carriedOn || Object.values(entry.steps ?? {}).some((state) => isDecided(state) && !state.auto));
@@ -168,11 +176,15 @@ export function whyPause(entries: ChatEntry[], stepsOf: (entry: ChatEntry) => Ac
   });
   const seen = failures.filter((failure) => failure !== null).slice(-SAME_FAILURE);
   if (seen.length === SAME_FAILURE && seen[0] !== "" && seen.every((failure) => failure === seen[0])) return "same";
+  // What it costs is the same whoever decided a step, so only Carry on starts that again.
+  const spent = tokensUsed(answers.slice(answers.findLastIndex((entry) => entry.carriedOn) + 1));
+  if (tokenLimit > 0 && spent.inputTokens + spent.outputTokens >= tokenLimit) return "tokens";
   return alone.length >= MOST_TURNS ? "turns" : null;
 }
 
 export const PAUSED: Record<Pause, string> = {
   same: "The same error came back three times, so it stopped. Tell it something it doesn't know, or let it try again.",
+  tokens: "It's used as many tokens as you let it for one task. Look at what it's done before it carries on.",
   turns: `It's answered ${MOST_TURNS} times by itself. Look at what it's done before it carries on.`,
 };
 

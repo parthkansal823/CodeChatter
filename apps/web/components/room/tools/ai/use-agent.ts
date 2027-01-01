@@ -10,7 +10,7 @@ import { usePeers } from "@/components/room/hooks";
 import { useRoom } from "@/components/room/room-context";
 import { useRun } from "@/components/room/run-context";
 
-import { filesInPlay, hostsTheyKnow, nextStep, outOfDate, PAUSED, taskAnswers, warningFor, whatItDid, whyPause, type Surroundings } from "./agent-auto";
+import { filesInPlay, hostsTheyKnow, nextStep, outOfDate, PAUSED, taskAnswers, TOKEN_LIMITS, tokensUsed, USUAL_TOKEN_LIMIT, warningFor, whatItDid, whyPause, type Surroundings } from "./agent-auto";
 import { isDecided, readStep, resultsMessage, runStep, testStep, type ActionStep } from "./agent-runner";
 import { AI_ORIGIN, appliedToast, applyAiText, canUndoAi, fingerprint, matchTrailingNewline, undoAi } from "./ai-edit";
 import { useAiRequests } from "./ai-requests";
@@ -34,6 +34,17 @@ function keptLevel(roomId: string): AgentLevel {
     return AGENT_LEVELS.find((level) => level === sessionStorage.getItem(levelKey(roomId))) ?? "ask";
   } catch {
     return "ask";
+  }
+}
+
+/** What a task may cost is somebody's choice for every room. */
+const LIMIT_KEY = "cc-ai-agent-tokens";
+function keptLimit(): number {
+  try {
+    const kept = localStorage.getItem(LIMIT_KEY);
+    return TOKEN_LIMITS.find((limit) => String(limit) === kept) ?? USUAL_TOKEN_LIMIT;
+  } catch {
+    return USUAL_TOKEN_LIMIT;
   }
 }
 
@@ -66,6 +77,7 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
   const peers = usePeers();
   const { left } = useSteered(room.id);
   const [chosen, setChosen] = useState<AgentLevel>(() => keptLevel(room.id));
+  const [tokenLimit, setTokenLimit] = useState(keptLimit);
   const mayChangeFiles = room.policy.aiEdits;
   const level: AgentLevel = chosen === "edits" && !mayChangeFiles ? "safe" : chosen;
   // It works by itself from when the person asks something until they stop it. A page that loads again waits for them.
@@ -111,9 +123,9 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
   const warn = (step: Pick<ActionStep, "action" | "quoted">) => warningFor(step, surroundings);
 
   // Steps finish long after the render that started them: they read the newest state here.
-  const newest = useRef({ entries: chat.entries, busy: chat.busy, going, run, send });
+  const newest = useRef({ entries: chat.entries, busy: chat.busy, going, run, send, tokenLimit });
   useEffect(() => {
-    newest.current = { entries: chat.entries, busy: chat.busy, going, run, send };
+    newest.current = { entries: chat.entries, busy: chat.busy, going, run, send, tokenLimit };
   });
 
   /** A step has a result. When every step of its answer has one, and something happened, the AI is told and carries on. */
@@ -126,7 +138,7 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
     const all = stepsOf(entry);
     const ready = entry.status === "done" && !entry.followedUp && all.every((step) => isDecided(after.steps[step.index])) && all.some((step) => after.steps[step.index]?.state !== "skipped");
     // What a person decided always goes on. By itself, it goes on until it's stopped or going round in circles, or they've moved on to something else.
-    const onward = ready && !now.busy && (!state.auto || (now.going && now.entries.at(-1)?.id === entryId && !whyPause(entries, stepsOf)));
+    const onward = ready && !now.busy && (!state.auto || (now.going && now.entries.at(-1)?.id === entryId && !whyPause(entries, stepsOf, now.tokenLimit)));
     chat.patchEntry(entryId, (e) => ({ steps: { ...e.steps, [index]: state }, ...(onward && { followedUp: true }) }));
     if (!state.auto && level !== "ask" && isDecided(state)) setGoing(true);
     if (onward) now.send(resultsMessage(all, after.steps), entries, filesInPlay(taskAnswers(entries), stepsOf));
@@ -230,7 +242,7 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
     if (!current || level === "ask") return null;
     if (chat.busy) return going ? { kind: "working", text: answers.length > 1 ? `Working by itself, answer ${answers.length}` : "Working by itself" } : null;
     if (running && going) return { kind: "working", text: `${running.action.kind === "run" ? "Running" : "Testing"} ${running.action.path}` };
-    if (unsent) return { kind: "paused", text: PAUSED[whyPause(chat.entries, stepsOf)!] ?? "Stopped." };
+    if (unsent) return { kind: "paused", text: PAUSED[whyPause(chat.entries, stepsOf, tokenLimit)!] ?? "Stopped." };
     if (next?.kind === "wait") return going ? { kind: "waiting", text: `Waiting for you: ${stepTitle(next.step.action)}. ${next.why}`.trim() } : null;
     if (next) return going ? { kind: "working", text: waitsForRun ? "Waiting for the run that's on" : "Working by itself" } : { kind: "paused", text: "Stopped." };
     if (steps.length === 0 && current.status === "done" && did.alone && did.files.length > 0) return { kind: "finished", text: `Changed ${listed(did.files)} by itself.` };
@@ -276,6 +288,17 @@ export function useAgent({ chat, send, setReview, visible }: Input) {
         // Storage blocked: the choice lasts as long as the panel.
       }
     },
+    tokenLimit,
+    setTokenLimit: (limit: number) => {
+      setTokenLimit(limit);
+      try {
+        localStorage.setItem(LIMIT_KEY, String(limit));
+      } catch {
+        // Storage blocked: the choice lasts as long as the panel.
+      }
+    },
+    /** What the task in hand has used. */
+    used: tokensUsed(answers),
     /** The person asked for something. */
     begin: () => setGoing(level !== "ask"),
     stop: () => {

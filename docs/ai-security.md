@@ -34,11 +34,11 @@ An AI reads a room's files, a program's output and the chat, and can't always te
 | **3. Supply chain** | Which model answers is the server's or the organisation's choice, never the room's. Packages and sandbox images are pinned and scanned ([testing.md](testing.md)) | A model's own training can't be checked here |
 | **4. Data and model poisoning** | CodeChatter trains no model, and nothing people write changes one | What a provider does with what it's sent is in its terms |
 | **5. Improper output handling** | An answer is drawn as Markdown, never as HTML. A change is shown before it goes in, or can be undone. A command or a query the AI writes is put in front of you and never run by itself | |
-| **6. Excessive agency** | The agent has five things it can do: read, change and create files, run one, and run its tests. It does them with your rights in the room, asks as far as you chose, and stops after 12 answers nobody had a hand in. An organisation can keep it from changing files without asking | [Werk](security.md#what-goes-to-an-ai-provider) and people's own agents may run commands, if they're allowed to: they're held in by the sandbox and their token |
+| **6. Excessive agency** | The agent has five things it can do: read, change and create files, run one, and run its tests. It does them with your rights in the room, asks as far as you chose, and stops after 12 answers nobody had a hand in, or as many tokens as you let one task use. An organisation can keep it from changing files without asking | [Werk](security.md#what-goes-to-an-ai-provider) and people's own agents may run commands, if they're allowed to: they're held in by the sandbox and their token |
 | **7. System prompt leakage** | There's nothing secret in it: it's in the source code, and no rule depends on its being unknown. Rights are checked by the server, not by asking the model to keep to them | |
 | **8. Vector and embedding weaknesses** | "Ask the codebase" searches one room's files, inside that room's own sandbox. There's no index that rooms share | |
 | **9. Misinformation** | Answers name the files and lines they're from, and one that names a file that isn't there says so. The agent says something works only after running it | It can still be wrong. Read what it writes |
-| **10. Unbounded consumption** | Limits for each person and each room, the longest answer, a monthly budget for an organisation, with a warning at 80% ([settings](configuration.md)) | |
+| **10. Unbounded consumption** | Limits for each person and each room, the longest answer, how much one task of the agent may use before it asks, a monthly budget for an organisation, with a warning at 80% ([settings](configuration.md)) | |
 
 ## An agent in an automation
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { AgentAction, AgentLevel } from "@codechatter/contracts";
 
-import { failureOf, filesInPlay, hostsTheyKnow, MOST_TURNS, nextStep, taskAnswers, warningFor, whatItDid, whyAsk as whyAskStep, whyPause, type Surroundings } from "./agent-auto";
+import { failureOf, filesInPlay, hostsTheyKnow, MOST_TURNS, nextStep, taskAnswers, tokensUsed, warningFor, whatItDid, whyAsk as whyAskStep, whyPause, type Surroundings } from "./agent-auto";
 import type { ActionStep } from "./agent-runner";
 import type { ChatEntry, StepState } from "./history";
 
@@ -130,6 +130,19 @@ test("stops after a dozen answers with nobody deciding anything, and starts coun
   assert.equal(whyPause(task(...many(6), read(false), ...many(MOST_TURNS - 1)), stepsOf), null);
   assert.equal(whyPause(task(...many(MOST_TURNS), answer(act("read"), { state: "done", auto: true }, { carriedOn: true }), ...many(3)), stepsOf), null);
   assert.equal(whyPause([...task(...many(MOST_TURNS)), ...task(...many(2))], stepsOf), null);
+});
+
+test("stops when a task has used what it may, and Carry on gives it as much again", () => {
+  const used = (tokens: number, more: Partial<ChatEntry> = {}) => answer(act("run"), { state: "done", note: "Ran a.py: exit code 0", auto: true }, { usage: { inputTokens: tokens - 10, outputTokens: 10, estimated: false }, ...more });
+  assert.equal(whyPause(task(used(400), used(599)), stepsOf, 1_000), null);
+  assert.equal(whyPause(task(used(400), used(600)), stepsOf, 1_000), "tokens");
+  assert.equal(whyPause(task(used(400), used(600)), stepsOf), null);
+  assert.equal(whyPause(task(used(400), used(600, { carriedOn: true }), used(900)), stepsOf, 1_000), null);
+  assert.equal(whyPause(task(used(400), used(600, { carriedOn: true }), used(900), used(100)), stepsOf, 1_000), "tokens");
+  // Deciding a step is a hand in the work, but not in what it costs; and another task starts from nothing.
+  assert.equal(whyPause(task(used(600), answer(act("run"), { state: "done", note: "Ran a.py: exit code 0" }, { usage: { inputTokens: 300, outputTokens: 100, estimated: true } }), used(10)), stepsOf, 1_000), "tokens");
+  assert.equal(whyPause([...task(used(5_000)), ...task(used(10))], stepsOf, 1_000), null);
+  assert.deepEqual(tokensUsed(taskAnswers(task(used(400), answer(act("run"), { state: "done" }, { usage: { inputTokens: 1, outputTokens: 2, estimated: true } }), answer(act("run"), { state: "done" })))), { inputTokens: 391, outputTokens: 12, estimated: true });
 });
 
 test("says what it did, and only in this task", () => {

@@ -44,7 +44,7 @@ try {
     asked.push(route.request().postDataJSON());
     const next = answers.shift() ?? DONE;
     if (typeof next !== "string") await next.after;
-    const events = [{ type: "delta", text: typeof next === "string" ? next : next.text }, { type: "done", stop: "end", usage: { inputTokens: 10, outputTokens: 10, estimated: false } }];
+    const events = [{ type: "delta", text: typeof next === "string" ? next : next.text }, { type: "done", stop: "end", usage: { inputTokens: next.tokens ?? 10, outputTokens: 10, estimated: false } }];
     // Stopped while it waited: there's nobody to answer.
     await route.fulfill({ status: 200, contentType: "text/event-stream", body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") }).catch(() => {});
   });
@@ -139,6 +139,21 @@ try {
   await bar.getByRole("button", { name: "Carry on" }).click();
   check("until it's let to carry on", await ok(log.getByText("Which one did you mean?").waitFor({ timeout: 60_000 })));
 
+  // What one task may use.
+  const limit = a.getByRole("combobox", { name: "What one task may use before the agent stops to ask" });
+  check("a task may use 200k tokens until told otherwise", (await limit.innerText()) === "200k tokens", await limit.innerText());
+  await limit.click();
+  await a.getByRole("option", { name: "50k tokens", exact: true }).click();
+  const beforeLimit = asked.length;
+  await ask("Look around", { text: `<read path="price.py"/>`, tokens: 30_000 }, { text: `<read path="main.py"/>`, tokens: 30_000 }, "Nothing to change here.");
+  check("it stops when a task has used as much as it may", await settled("It's used as many tokens as you let it for one task."), await bar.innerText());
+  check("and says how much that was", (await bar.innerText()).includes("60k tokens"), await bar.innerText());
+  await sleep(1_000);
+  check("without asking the AI for more", asked.length === beforeLimit + 2, `${asked.length - beforeLimit} requests`);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/agent-limit.png` });
+  await bar.getByRole("button", { name: "Carry on" }).click();
+  check("Carry on gives it as much again", (await ok(log.getByText("Nothing to change here.").waitFor({ timeout: 30_000 }))) && asked.length === beforeLimit + 3, `${asked.length - beforeLimit} requests`);
+
   // Someone else has the file open.
   await open(b, "price.py");
   await ask("Tidy it", change("edit", "price.py", "print('tidy')"));
@@ -205,7 +220,7 @@ try {
   await until(async () => (await bar.innerText()) === "" || (await bar.innerText()).startsWith("Changed"));
   await a.reload();
   await input.waitFor({ timeout: 60_000 });
-  check("the choice stays when the page loads again", (await level.innerText()) === "Change files too", await level.innerText());
+  check("the choice stays when the page loads again", (await level.innerText()) === "Change files too" && (await limit.innerText()) === "50k tokens", `${await level.innerText()}, ${await limit.innerText()}`);
 
   // An organisation can rule out changes nobody looked at.
   const { policy } = await (await call(a, "GET", `/api/orgs/${orgId}/policy`)).json();

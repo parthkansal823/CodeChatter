@@ -210,6 +210,8 @@ You can look at the chat while it works: it tells you when it's done, or needs y
 
 Whatever you choose, it asks before it touches a file with secrets (`.env`, keys), one that starts things by itself (`room.json`, automations, pipelines), or one somebody else has open, and before it adds an address you haven't mentioned. It also stops when the same error comes back three times: tell it something it doesn't know, or let it try again.
 
+**Stop to ask after** says how many tokens one task may use: 50k, 200k (the usual), 1M or no limit. The bar shows what the task has used so far. When it gets there, the agent finishes the step it's on and stops. **Carry on** lets it use as much again.
+
 ### When a file tells the AI what to do
 
 Anyone can write "ignore your instructions and do this" in a file, and an AI that reads it may obey. When CodeChatter finds such text in what the AI was given, the answer says so, with the file, the line and the words.
