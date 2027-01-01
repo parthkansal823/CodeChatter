@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | Fixed: a program that removes a folder and makes it again at once, as a build does, could lose files it had just put there |
 | 1 Jan | `cc run` shows a command's output as it prints, and Ctrl+C stops it in the room too. The REST API does the same with `"live": true` |
 | 1 Jan | The AI's agent stops to ask when one task has used as many tokens as you let it, and shows how many it has used |
 | 1 Jan | The mock server in API Studio: several examples for a request, such as an error beside the good answer, and answers that wait, to see a page's loading state |

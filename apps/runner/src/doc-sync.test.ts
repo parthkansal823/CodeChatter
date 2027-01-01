@@ -108,6 +108,21 @@ describe("files that programs make in the sandbox", () => {
     expect(shown()).toEqual({ "main.py": "print('new')\n", out: "folder", "out/a.txt": "2", "out/picture.png": 3, old: "folder", "old/kept.txt": "kept" });
   });
 
+  it("a folder a program removed isn't removed again from under what it makes there next", async () => {
+    const asked: AgentRequest[] = [];
+    await sync.attach({ alive: true, request: async (op: AgentRequest) => void asked.push(op) } as unknown as AgentChannel);
+    say(file("android/app/src/Main.kt", "1"), file("android/build.gradle", "2"));
+    await sync.settled();
+    await sync.flush();
+    asked.length = 0;
+    // As the agent tells it: the files, then the folders, the outer ones first.
+    say(...["android/app/src/Main.kt", "android/build.gradle", "android", "android/app", "android/app/src"].map((path): AgentEvent => ({ ev: "removed", path })));
+    await sync.settled();
+    await sync.flush();
+    expect(shown()).toEqual({ "main.py": "print('old')\n" });
+    expect(asked).toEqual([]);
+  });
+
   it("one that can't be taken in doesn't cost the ones after it", async () => {
     stored.put.mockRejectedValueOnce(new Error("the store is away"));
     say({ ev: "blob", path: "a.png", b64: "AAAA" }, { ev: "file", path: null, content: "" } as unknown as AgentEvent, file("b.txt", "b"));

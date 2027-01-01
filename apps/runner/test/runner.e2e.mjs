@@ -300,6 +300,14 @@ try {
   const left = ["tree", "tree/deep", "tree/deep/one.txt", "emptied", "emptied/two.txt"].filter((path) => findByPath(doc, `${dir}/${path}`));
   record("aRemovedFolderGoesFromTheRoom", left.join() === "emptied", `left: ${left.join(", ") || "nothing"}`);
 
+  // And one that a program makes again at once, as Expo does with android/, keeps what's put in it, however the moments fall.
+  put(
+    "again.sh",
+    `cd "${dir}"; lost=0; for wait in 0.05 0.1 0.15 0.2 0.25 0.3 0.35 0.4; do mkdir -p made/a/b/c; echo 1 > made/a/b/c/one.txt; sleep 0.6; rm -r made; sleep $wait; mkdir -p made/a/b/c; for n in 1 2 3 4; do echo $n > made/a/b/c/$n.txt 2>/dev/null; sleep 0.05; done; sleep 0.4; [ "$(ls made/a/b/c 2>/dev/null | wc -l)" = 4 ] || lost=$((lost+1)); rm -rf made; sleep 0.4; done; echo "lost $lost"\n`,
+  );
+  const again = await run(`${dir}/again.sh`);
+  record("aFolderMadeAgainKeepsItsFiles", again.output.includes("lost 0"), again.error ?? again.output);
+
   // 11e. A program that prints nothing: the answer still says something now and then, or whoever reads it would take the program for gone.
   put("quiet.sh", "sleep 17\necho over\n");
   const quiet = await fetch(`${RUNNER}/rooms/${ROOM}/runs`, { method: "POST", headers: { authorization: token(), "content-type": "application/json" }, body: JSON.stringify({ path: `${dir}/quiet.sh`, stateVector: stateVector() }) });

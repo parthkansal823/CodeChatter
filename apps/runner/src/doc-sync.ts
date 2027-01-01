@@ -260,7 +260,8 @@ export class DocSync {
       const place = places.find(event.path);
       // A folder goes too, unless someone has put a file in it since.
       if (place?.kind === "file" || place?.files === 0) places.trash(event.path);
-      if (place?.kind === "folder" && place.files === 0) this.dirs.delete(event.path);
+      // With the folders that were in it: still on the list, the next push would remove them from under whatever the program makes there now.
+      if (place?.kind === "folder" && place.files === 0) for (const dir of this.dirs) if (dir === event.path || dir.startsWith(`${event.path}/`)) this.dirs.delete(dir);
     } else if (event.ev === "skipped") {
       log.info(`${event.path} stays in the sandbox only (${event.reason})`);
     }
