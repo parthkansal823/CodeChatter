@@ -19,7 +19,7 @@ const SPEC = JSON.stringify({
   info: { title: "Orders", version: "1" },
   servers: [{ url: "https://api.example.com/v1" }],
   paths: {
-    "/orders/{orderId}": { get: { summary: "One order", parameters: [{ name: "orderId", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { content: { "application/json": { schema: { type: "object", properties: { state: { type: "string", enum: ["sent", "back"] }, total: { type: "number", example: 12.5 } } } } } } } } },
+    "/orders/{orderId}": { get: { summary: "One order", parameters: [{ name: "orderId", in: "path", required: true, schema: { type: "string" } }], responses: { 404: { description: "No such order", content: { "application/json": { example: { error: "gone" } } } }, 200: { content: { "application/json": { schema: { type: "object", properties: { state: { type: "string", enum: ["sent", "back"] }, total: { type: "number", example: 12.5 } } } } } } } } },
     "/orders": { post: { summary: "New order", responses: { 201: { content: { "application/json": { example: { id: 9 } } } } } } },
   },
 });
@@ -124,6 +124,66 @@ try {
   const pet = await until("/pets/7", undefined, ({ status }) => status === 203);
   check("a frontend on another site reads it, filled in", pet.status === 203 && pet.total === "1" && JSON.parse(pet.text).id === 7 && JSON.parse(pet.text).by === "us" && JSON.parse(pet.text).age === 3, pet);
 
+  // Several examples: an error beside the good answer, one of them sent, and any of them for a call that asks.
+  const group = (who) => pane(who).getByRole("group", { name: "Examples" });
+  await pane(page).getByRole("button", { name: "Add another" }).click();
+  await pane(page).getByRole("textbox", { name: "Example name" }).fill("No such pet");
+  await pane(page).getByRole("textbox", { name: "Example name" }).press("Tab");
+  check("another example starts as what goes wrong, and the other person has it by its name", (await example(page).inputValue()).includes("Not Found") && (await ok(group(b).getByRole("button", { name: "404 No such pet" }).waitFor())) && (await ok(group(b).getByRole("button", { name: /^203 .*, sent$/ }).waitFor())), await group(b).innerText().catch(String));
+  check("and keeps the one they're looking at", (await example(b).inputValue()).includes("Rex"));
+  check("it says which one is sent, and how a call gets this one", (await says(pane(page), /The mock server sends “203/)) && (await says(pane(page), /x-mock-response-code: 404/)));
+  await shot(page, "mock-examples", "section[aria-label=Request]");
+  const missing = await until("/pets/7", { headers: { "x-mock-response-code": "404" } }, ({ status, text }) => status === 404 && /Not Found/.test(text) && !/such example/.test(text));
+  check("a frontend elsewhere can ask for it", missing.status === 404 && JSON.parse(missing.text).error === "Not Found" && (await get("/pets/7")).status === 203, missing);
+  await pane(page).getByRole("button", { name: "Send this one" }).click();
+  check("chosen, it's sent to everyone", (await until("/pets/7", undefined, ({ status }) => status === 404)).status === 404 && (await ok(pane(b).getByRole("tab", { name: "Example 404 +1" }).waitFor())) && (await says(pane(page), "The mock server sends this.")));
+  await group(b).getByRole("button", { name: /^203/ }).click();
+  await pane(b).getByRole("button", { name: "Send this one" }).click();
+  check("and the other person puts the first one back", (await until("/pets/7", undefined, ({ status }) => status === 203)).status === 203);
+
+  const timed = async () => {
+    const from = Date.now();
+    await get("/pets/7");
+    return Date.now() - from;
+  };
+  await openMock(b);
+  await mock(b).getByRole("combobox", { name: "Every answer comes" }).click();
+  await b.getByRole("option", { name: "After 1 s" }).click();
+  let slow = 0;
+  for (let i = 0; i < 20 && slow < 950; i += 1) slow = (await sleep(400), await timed());
+  check("every answer can be slow, to see a page's loading state", slow >= 950 && slow < 8_000, slow);
+  await openMock(page);
+  check("which everyone sees in the dialog", await ok(mine.getByRole("combobox", { name: "Every answer comes" }).filter({ hasText: "After 1 s" }).waitFor()));
+  await mine.getByRole("combobox", { name: "Every answer comes" }).click();
+  await page.getByRole("option", { name: "At once" }).click();
+  await shot(page, "mock-dialog-several", "[role=dialog]");
+  for (const who of [page, b]) await who.keyboard.press("Escape");
+
+  // A real server's answers, one for each status. What they say is stood in for.
+  let answers = 0;
+  await page.route("**/http/send", (route) => {
+    const status = [203, 500, 500][answers++] ?? 200;
+    return route.fulfill({ json: { ok: true, target: "internet", status, statusText: "", headers: [["Content-Type", "application/json"]], body: JSON.stringify({ from: "the server", answers }), bodyEncoding: "text", size: 30, truncated: false, timing: { firstByteMs: 5, totalMs: 9 } } });
+  });
+  await pane(page).getByRole("textbox", { name: "Request URL" }).fill("https://api.example.com/pets/7");
+  const keep = async () => {
+    const came = page.waitForResponse((response) => response.url().endsWith("/http/send"));
+    await pane(page).getByRole("button", { name: "Send", exact: true }).click();
+    await came;
+    await sleep(300);
+    await page.getByRole("region", { name: "Response", exact: true }).getByRole("button", { name: "Save example" }).click();
+  };
+  await keep();
+  await keep();
+  await keep();
+  const kept = await group(page).getByRole("button").allInnerTexts();
+  check("a real answer is kept beside the others, one for each status", kept.filter((text) => /^\d/.test(text)).length === 3 && kept.some((text) => /^500\s+Internal Server Error/.test(text)), kept);
+  check("and takes the place of the one before it", /"answers":\s*3/.test((await until("/pets/7", { headers: { "x-mock-response-code": "500" } }, ({ text }) => /answers":\s*3/.test(text))).text));
+  await page.unroute("**/http/send");
+  await group(page).getByRole("button", { name: /^500/ }).click();
+  await pane(page).getByRole("button", { name: "Remove example" }).click();
+  check("one can be removed", await ok(group(page).getByRole("button", { name: /^500/ }).waitFor({ state: "detached" })));
+
   await page.getByRole("button", { name: "Import" }).first().click();
   const importing = page.getByRole("dialog");
   await importing.getByRole("textbox").first().fill(SPEC);
@@ -131,6 +191,8 @@ try {
   await page.getByRole("treeitem", { name: /One order/ }).waitFor();
   const order = await until("/orders/3", undefined, ({ status }) => status === 200);
   const post = await get("/orders", { method: "POST", credentials: "include", headers: { "content-type": "application/json", authorization: "Bearer x" }, body: "{}" });
+  const lost = await get("/orders/3", { headers: { "x-mock-response-name": "No such order" } });
+  check("its errors come along, by the names it gives them", lost.status === 404 && JSON.parse(lost.text).error === "gone", lost);
   check("an imported API's own examples answer too", JSON.parse(order.text).state === "sent" && JSON.parse(order.text).total === 12.5, order);
   check("and a call with a body, a key and cookies gets through", post.status === 201 && JSON.parse(post.text).id === 9, post);
 

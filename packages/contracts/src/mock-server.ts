@@ -15,15 +15,22 @@ export const MockCall = z.object({
   method: z.string().regex(/^[A-Z]{1,16}$/),
   path: z.string().startsWith("/").max(MOCK_LONGEST_ADDRESS),
   query: z.string().max(MOCK_LONGEST_ADDRESS),
+  /** The status and the name of another of the request's examples, from the two headers below. */
+  code: z.string().max(200).optional(),
+  name: z.string().max(200).optional(),
 });
+
+/** A call asks for another example with these, which are Postman's own names for them. */
+export const MOCK_ASKS = { code: "x-mock-response-code", name: "x-mock-response-name" } as const;
 
 export type MockCall = z.infer<typeof MockCall>;
 
 /** What collab finds for a call: the same as workspace-model's api-mock.ts gives, which works in the browser too. */
-export type MockExample = { status: number; headers: Array<[string, string]>; body: string; base64: boolean };
+export type MockExample = { name: string; status: number; headers: Array<[string, string]>; body: string; base64: boolean; waitMs: number };
 export type MockAnswer =
   | { kind: "example"; request: string; example: MockExample }
   | { kind: "no-example"; request: string }
+  | { kind: "other-examples"; request: string; has: string[] }
   | { kind: "too-large"; request: string }
   | { kind: "wrong-method"; allow: string[] }
   | { kind: "unknown"; known: string[] };

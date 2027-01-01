@@ -38,6 +38,7 @@ export function RequestPane({ request }: { request: RequestData }) {
   const isSocket = request.protocol === "ws";
   const [picked, setTab] = useState<Tab | null>(startAt.tab);
   // A WebSocket has no body, tests, scripts or example, and only it has messages.
+  const sent = request.examples.find(({ key }) => key === request.sentExample);
   const hidden = (id: Tab) => (isSocket ? id === "body" || id === "tests" || id === "scripts" || id === "example" : id === "message");
   const tab = picked && !hidden(picked) ? picked : isSocket ? "message" : "params";
   const phase = runs[request.id]?.phase;
@@ -169,7 +170,7 @@ export function RequestPane({ request }: { request: RequestData }) {
           { id: "auth", label: <>Auth {request.auth.type !== "none" && <span className="size-1.5 rounded-full bg-brand" aria-label="Auth is set" />}</> },
           { id: "tests", label: <>Tests <TabCount n={request.assertions.length + request.extracts.length} /></>, hidden: hidden("tests") },
           { id: "scripts", label: <>Scripts {(request.preScript.trim() || request.testScript.trim()) && <span className="size-1.5 rounded-full bg-brand" aria-label="Has a script" />}</>, hidden: hidden("scripts") },
-          { id: "example", label: <>Example {request.example && <span className="text-2xs font-normal text-muted-foreground">{request.example.status}</span>}</>, hidden: hidden("example") },
+          { id: "example", label: <>Example {sent && <span className="text-2xs font-normal text-muted-foreground">{sent.status}{request.examples.length > 1 && ` +${request.examples.length - 1}`}</span>}</>, hidden: hidden("example") },
         ]}
       >
         <span className="hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
@@ -186,7 +187,7 @@ export function RequestPane({ request }: { request: RequestData }) {
         {tab === "auth" && <AuthEditor request={request} />}
         {tab === "tests" && <TestsEditor request={request} />}
         {tab === "scripts" && <ScriptsEditor request={request} />}
-        {tab === "example" && <ExampleEditor request={request} />}
+        {tab === "example" && <ExampleEditor key={request.id} request={request} />}
       </div>
     </section>
   );

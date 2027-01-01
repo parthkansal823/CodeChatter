@@ -5,7 +5,7 @@ import { mockResponse } from "./mock-response.js";
 
 const call = { method: "GET", path: "/pets" };
 const saved = (headers: Array<[string, string]>, body = "", { status = 200, base64 = false } = {}) =>
-  mockResponse({ kind: "example", request: "Pets", example: { status, headers, body, base64 } }, call);
+  mockResponse({ kind: "example", request: "Pets", example: { name: "OK", status, headers, body, base64, waitMs: 0 } }, call);
 const type = (given: string, body = "x", base64 = false) => saved(given ? [["Content-Type", given]] : [], body, { base64 }).headers["content-type"];
 
 describe("an example's type", () => {
@@ -42,7 +42,7 @@ describe("an example's headers", () => {
   it("are those that tell the frontend something", () => {
     const { headers } = saved([["X-Total-Count", "12"], ["ETag", '"a"'], ["Link", "</pets?page=2>; rel=next"], ["Retry-After", "5"]], "{}");
     expect(headers).toMatchObject({ "x-total-count": "12", etag: '"a"', link: "</pets?page=2>; rel=next", "retry-after": "5", "x-mock-request": "Pets" });
-    expect(headers["access-control-expose-headers"]).toBe("x-total-count, etag, link, retry-after, x-mock-request");
+    expect(headers["access-control-expose-headers"]).toBe("x-total-count, etag, link, retry-after, x-mock-request, x-mock-example");
   });
 
   it("never change what a browser or a proxy does with it", () => {
@@ -54,12 +54,12 @@ describe("an example's headers", () => {
       ],
       "{}",
     );
-    expect(Object.keys(headers).sort()).toEqual(["access-control-expose-headers", "content-type", "x-mock-request"]);
+    expect(Object.keys(headers).sort()).toEqual(["access-control-expose-headers", "content-type", "x-mock-example", "x-mock-request"]);
   });
 
   it("with something that can't be in one are left out", () => {
-    expect(Object.keys(saved([["X-A", "one\r\nSet-Cookie: a=b"], ["X-B", "नमस्ते"], ["X C", "1"], ["X-D\r\nX-E", "1"], ["X-F", "y".repeat(3000)]]).headers)).toEqual(["content-type", "x-mock-request", "access-control-expose-headers"]);
-    expect(mockResponse({ kind: "example", request: "पालतू\r\nX: y", example: { status: 200, headers: [], body: "", base64: false } }, call).headers["x-mock-request"]).toMatch(/^[\w%.-]+$/);
+    expect(Object.keys(saved([["X-A", "one\r\nSet-Cookie: a=b"], ["X-B", "नमस्ते"], ["X C", "1"], ["X-D\r\nX-E", "1"], ["X-F", "y".repeat(3000)]]).headers)).toEqual(["content-type", "x-mock-request", "x-mock-example", "access-control-expose-headers"]);
+    expect(mockResponse({ kind: "example", request: "पालतू\r\nX: y", example: { name: "रेक्स \ud83d", status: 200, headers: [], body: "", base64: false, waitMs: 0 } }, call).headers).toMatchObject({ "x-mock-request": expect.stringMatching(/^[\w%.-]+$/), "x-mock-example": expect.stringMatching(/^[\w%.-]+$/) });
   });
 
   it("can link to the next page, and to nothing a browser would connect to", () => {

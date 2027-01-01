@@ -2,7 +2,7 @@
 "use client";
 
 import { mockAddress } from "@codechatter/contracts";
-import { mockRoutesOf, setMockServer, type MockRoute } from "@codechatter/workspace-model/api-mock";
+import { mockRoutesOf, setMockServer, setMockWait, type MockRoute } from "@codechatter/workspace-model/api-mock";
 import { Check, Copy } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -15,10 +15,11 @@ import { Switch } from "@/components/ui/switch";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
-import { useMockToken, useYVersion } from "./connection";
+import { useMockToken, useMockWait, useYVersion } from "./connection";
 import { methodTone, statusTone } from "./format";
 import { apiMaps } from "./model";
 import { useStudio } from "./studio-context";
+import { WaitSelect } from "./wait-select";
 
 const WHY_NOT = {
   interview: "An interview's room can't have one: anyone with its address could read what's in it.",
@@ -45,6 +46,7 @@ function MockPanel() {
   const { roomId, doc, canEdit } = useStudio();
   const { publicPages } = useRoom().room.policy;
   const token = useMockToken(doc);
+  const wait = useMockWait(doc);
   const version = useYVersion(apiMaps(doc).nodes);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the version stands for what's in the document
   const routes = useMemo(() => mockRoutesOf(doc), [doc, version]);
@@ -70,6 +72,15 @@ function MockPanel() {
         <Switch aria-labelledby="mock-label" aria-describedby="mock-about" checked={Boolean(token)} disabled={!canEdit || (!allowed && !token)} onCheckedChange={turn} />
       </div>
       {token && allowed && <Address address={mockAddress(window.location.origin, { roomId, token })} example={routes.find((route) => route.example && route.method === "GET") ?? null} />}
+      {allowed && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="font-medium">Every answer comes</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Make it slow to see your frontend&apos;s loading states. An example can have a longer wait of its own.</p>
+          </div>
+          <WaitSelect label="Every answer comes" ms={wait} disabled={!canEdit} onChange={(ms) => setMockWait(doc, ms)} />
+        </div>
+      )}
       <Answers routes={routes} />
     </div>
   );
@@ -122,7 +133,13 @@ function Answers({ routes }: { routes: MockRoute[] }) {
                 {route.path}
                 {route.query.length > 0 && <span className="text-muted-foreground">?{route.query.map(([name, value]) => `${name}=${value}`).join("&")}</span>}
               </span>
-              {route.example ? <span className={cn("shrink-0 text-xs", statusTone(route.example.status))}>{route.example.status}</span> : <span className="shrink-0 text-xs text-muted-foreground">No example</span>}
+              {route.example ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {route.example.waitMs > 0 && `after ${route.example.waitMs / 1000} s `}
+                  <span className={statusTone(route.example.status)}>{route.example.status}</span>
+                  {route.examples.length > 1 && <span title={route.examples.map((one) => `${one.status} ${one.name}`).join(", ")}> +{route.examples.length - 1}</span>}
+                </span>
+              ) : <span className="shrink-0 text-xs text-muted-foreground">No example</span>}
             </button>
           </li>
         ))}

@@ -5,7 +5,9 @@
 import type * as Y from "yjs";
 
 import { randomToken } from "./docs/pages-model.js";
-import { byFolder, DEEPEST, pieces, type SavedNode } from "./postman.js";
+import { byFolder, DEEPEST, examplesOf, pieces, sentExample, type SavedNode } from "./postman.js";
+
+export { examplesOf, MOST_EXAMPLES, newExampleKey, sentExample } from "./postman.js";
 
 /** What opens the room's mock server, or null when it's off. `doc` is the room's document of saved requests. */
 export const mockTokenOf = (doc: Y.Doc): string | null => str(doc.getMap("settings").get("mockToken")) || null;
@@ -17,17 +19,33 @@ export function setMockServer(doc: Y.Doc, on: boolean): void {
   else doc.getMap("settings").delete("mockToken");
 }
 
+/** A call waits at most this long for its answer, so that a page's loading state can be looked at. */
+export const MOCK_LONGEST_WAIT_MS = 10_000;
+const waitOf = (value: unknown): number => (typeof value === "number" && value > 0 ? Math.min(Math.round(value), MOCK_LONGEST_WAIT_MS) : 0);
+
+/** How long every answer waits. An example can have a longer wait of its own. */
+export const mockWaitOf = (doc: Y.Doc): number => waitOf(doc.getMap("settings").get("mockWaitMs"));
+
+export function setMockWait(doc: Y.Doc, ms: number): void {
+  const wait = waitOf(ms);
+  if (wait) doc.getMap("settings").set("mockWaitMs", wait);
+  else doc.getMap("settings").delete("mockWaitMs");
+}
+
 /** What the document has now. */
 export const mockRoutesOf = (doc: Y.Doc): MockRoute[] => mockRoutes(doc.getMap("nodes").toJSON() as Record<string, SavedNode>);
 
-export type MockExample = { status: number; headers: Array<[string, string]>; body: string; base64: boolean };
+export type MockExample = { name: string; status: number; headers: Array<[string, string]>; body: string; base64: boolean; waitMs: number };
 /** `path` is as it's written in the request, {{variables}} and all, without what comes before it. */
-export type MockRoute = { id: string; name: string; method: string; path: string; /** `path`, cut at its slashes. */ pieces: string[]; query: Array<[string, string]>; example: MockExample | null };
-export type MockCall = { method: string; path: string; query: string };
+export type MockRoute = { id: string; name: string; method: string; path: string; /** `path`, cut at its slashes. */ pieces: string[]; query: Array<[string, string]>; /** The one that answers, unless a call asks for another. */ example: MockExample | null; examples: MockExample[] };
+/** `code` and `name` ask for another of a request's examples than the one that answers: an error, for a test of what the frontend does then. */
+export type MockCall = { method: string; path: string; query: string; code?: string; name?: string };
 export type MockAnswer =
   | { kind: "example"; request: string; example: MockExample }
   /** The request is there, but nobody has saved an example for it. */
   | { kind: "no-example"; request: string }
+  /** It has examples, but not the one that was asked for. */
+  | { kind: "other-examples"; request: string; has: string[] }
   /** It's past MOCK_LARGEST_BODY, or MOCK_LARGEST_ANSWER once it's filled in. */
   | { kind: "too-large"; request: string }
   | { kind: "wrong-method"; allow: string[] }
@@ -38,6 +56,7 @@ export const MOCK_LARGEST_BODY = 400_000;
 export const MOCK_LARGEST_ANSWER = 1_000_000;
 const MOST_ROUTES = 2_000;
 const LONGEST_PATH = 4_096;
+const LONGEST_NAME = 100;
 const MOST_HEADERS = 50;
 /** What a 404 lists of what there is. */
 const MOST_KNOWN = 50;
@@ -83,10 +102,10 @@ const queryOf = (address: string): Array<[string, string]> => {
 /** What was saved with a request, as a response can be made from it. Null when there's none, or it isn't one. */
 export function readExample(saved: unknown): MockExample | null {
   if (saved === null || typeof saved !== "object") return null;
-  const { status, headers, body, bodyEncoding } = saved as Record<string, unknown>;
+  const { name, status, statusText, headers, body, bodyEncoding, waitMs } = saved as Record<string, unknown>;
   if (!Number.isInteger(status) || (status as number) < 200 || (status as number) > 599) return null;
   const pairs = (Array.isArray(headers) ? headers : []).filter((pair): pair is [string, string] => Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string");
-  return { status: status as number, headers: pairs, body: str(body), base64: bodyEncoding === "base64" };
+  return { name: (str(name).trim() || str(statusText).trim() || String(status)).slice(0, LONGEST_NAME), status: status as number, headers: pairs, body: str(body), base64: bodyEncoding === "base64", waitMs: waitOf(waitMs) };
 }
 
 /** Every request that a mock server could answer, in the collection's order. `nodes` is the document's map of requests and folders. */
@@ -100,7 +119,11 @@ export function mockRoutes(nodes: Readonly<Record<string, SavedNode>>): MockRout
           const url = str(node.url);
           if (node.protocol === "ws" || !url.trim() || url.length > LONGEST_PATH) return [];
           const path = pathPieces(url);
-          return [{ id, name: str(node.name) || "Request", method: str(node.method).toUpperCase() || "GET", path: `/${path.join("/")}`, pieces: path, query: queryOf(url), example: readExample(node.example) }];
+          const examples = examplesOf(node).flatMap(({ key, saved }) => {
+            const example = readExample(saved);
+            return example ? [{ key, example }] : [];
+          });
+          return [{ id, name: str(node.name) || "Request", method: str(node.method).toUpperCase() || "GET", path: `/${path.join("/")}`, pieces: path, query: queryOf(url), example: sentExample(node, examples)?.example ?? null, examples: examples.map(({ example }) => example) }];
         });
   return under(null, 0).slice(0, MOST_ROUTES);
 }
@@ -193,6 +216,8 @@ function filled(text: string, json: boolean, found: ReadonlyMap<string, string>,
   return add(text.slice(at)) ? out.join("") : null;
 }
 
+const sameName = (one: string, other: string) => one.toLowerCase() === other.trim().toLowerCase();
+
 /** `made` gives a value for a name that no call has, such as {{$guid}}. `shown` is what may be seen of an example, before anything is filled in. */
 type Ways = { made?: (name: string) => string | undefined; shown?: (example: MockExample) => MockExample };
 
@@ -205,8 +230,10 @@ export function mockAnswer(routes: readonly MockRoute[], call: MockCall, { made 
   const by = (method: string) => here.filter(({ route }) => route.method === method).sort(better)[0];
   const best = by(call.method) ?? (call.method === "HEAD" ? by("GET") : undefined);
   if (!best) return { kind: "wrong-method", allow: [...new Set(here.map(({ route }) => route.method))].sort() };
-  const { example: saved, name } = best.route;
-  if (!saved) return { kind: "no-example", request: name };
+  const { example: usual, examples, name } = best.route;
+  if (!usual) return { kind: "no-example", request: name };
+  const saved = call.code === undefined && call.name === undefined ? usual : examples.find((one) => (call.code === undefined || String(one.status) === call.code.trim()) && (call.name === undefined || sameName(one.name, call.name)));
+  if (!saved) return { kind: "other-examples", request: name, has: examples.map((one) => `${one.status} ${one.name}`) };
   if (saved.body.length > MOCK_LARGEST_BODY) return { kind: "too-large", request: name };
   const example = shown(saved);
   const type = example.headers.find(([header]) => /^content-type$/i.test(header))?.[1] ?? "";

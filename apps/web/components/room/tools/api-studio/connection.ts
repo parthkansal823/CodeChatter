@@ -2,7 +2,7 @@
 
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { roomDocName } from "@codechatter/workspace-model";
-import { mockTokenOf } from "@codechatter/workspace-model/api-mock";
+import { mockTokenOf, mockWaitOf } from "@codechatter/workspace-model/api-mock";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
 
@@ -93,6 +93,13 @@ export function useMockToken(doc: Y.Doc): string | null {
   const tick = useYVersion(apiMaps(doc).settings);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => mockTokenOf(doc), [doc, tick]);
+}
+
+/** How long all of the mock server's answers wait. */
+export function useMockWait(doc: Y.Doc): number {
+  const tick = useYVersion(apiMaps(doc).settings);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => mockWaitOf(doc), [doc, tick]);
 }
 
 export type StudioPeer = { clientId: number; user: { id: string; name: string; slot: PresenceSlot; image: string | null }; requestId: string | null };

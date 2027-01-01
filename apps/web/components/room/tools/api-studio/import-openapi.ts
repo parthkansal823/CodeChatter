@@ -7,9 +7,11 @@ import { STATUS_NAMES } from "./example";
 export type ImportFolder = { id: string; name: string; parentId: string | null };
 export type ImportVariable = { key: string; value: string; secret: boolean; enabled: boolean };
 /** What a request answers, for the mock server. */
-export type ImportExample = { status: number; statusText: string; headers: Array<[string, string]>; body: string; bodyEncoding: "text" };
+export type ImportExample = { name?: string; status: number; statusText: string; headers: Array<[string, string]>; body: string; bodyEncoding: "text" };
 export type ImportRequest = {
   example?: ImportExample;
+  /** What else it answers, such as its errors. */
+  others?: ImportExample[];
   folderId: string | null;
   name: string;
   method: HttpMethod;
@@ -104,6 +106,7 @@ export class ImportBuilder {
   /** While an example response is made: it's data to look at, so it adds no variables, and nothing about it is counted or said. */
   answering = false;
   private readonly answers = { expanded: 0, steps: 0, output: 0, full: false };
+  private readonly later: Array<() => void> = [];
   private output = 0;
   private expanded = 0;
   private requestsSeen = 0;
@@ -219,17 +222,27 @@ export class ImportBuilder {
       if (this.answers.full) this.warn("Some example responses were left out: there are too many to bring along.");
     }
   }
-  add(request: ImportRequest) {
+  /** A request's other answers. They're made when every request has its good one, so that there's room for those first. */
+  others(request: ImportRequest, makes: Array<Parameters<ImportBuilder["example"]>[0]>) {
+    if (makes.length === 0) return;
+    this.later.push(() => {
+      const others = makes.flatMap((make) => this.example(make).example ?? []);
+      if (others.length) request.others = others;
+    });
+  }
+  add(request: ImportRequest): ImportRequest {
     // An example has its own limit.
     this.output += JSON.stringify({ ...request, example: undefined }).length;
     if (this.output > 12 * 1024 * 1024) throw new Error("The expanded import is too large. Split it into smaller collections.");
     this.plan.requests.push(request);
+    return request;
   }
   finish(): ImportPlan {
+    for (const make of this.later) make();
     this.plan.variables = [...this.variables.values()];
     // Every unresolved placeholder gets a visible row in the new environment.
     for (const request of this.plan.requests) {
-      for (const match of JSON.stringify({ ...request, example: undefined }).matchAll(/\{\{\s*([^{}\s]+)\s*\}\}/g)) {
+      for (const match of JSON.stringify({ ...request, example: undefined, others: undefined }).matchAll(/\{\{\s*([^{}\s]+)\s*\}\}/g)) {
         const name = match[1]!;
         if (["$timestamp", "$isoTimestamp", "$randomUUID", "$guid", "$randomInt"].includes(name)) {
           this.warn("Supported dynamic variables get fresh values when you send a request.");
@@ -404,20 +417,22 @@ export function parseOpenApi(text: string): ImportPlan {
     return example(obj.schema);
   };
   /** The operation's first good response: its own example, or one made from its schema. */
-  const answerOf = (operation: Obj) => {
-    const responses = record(operation.responses) ?? {};
-    const code = Object.keys(responses).filter((key) => /^2\d\d$/.test(key)).sort()[0] ?? ["2XX", "default"].find((key) => has(responses, key));
+  const goodOf = (responses: Obj) => Object.keys(responses).filter((key) => /^2\d\d$/.test(key)).sort()[0] ?? ["2XX", "default"].find((key) => has(responses, key));
+  /** Its other answers' codes: what a frontend has to show when something's wrong, mostly. */
+  const othersOf = (responses: Obj) => Object.keys(responses).filter((key) => /^[245]\d\d$/.test(key) && key !== goodOf(responses)).sort().slice(0, 4);
+  const answerOf = (responses: Obj, code: string | undefined, named = false) => {
     const response = code ? resolve(responses[code]) : undefined;
     if (!response) return undefined;
     const status = /^\d/.test(code!) && !/X/.test(code!) ? Number(code) : 200;
+    const name = named ? { name: builder.clip(response.description, 60).split("\n")[0]!.trim().replace(/\.$/, "") } : {};
     const content = swagger ? (record(response.examples) ?? {}) : (record(response.content) ?? {});
     const type = Object.keys(content).find((key) => /^application\/(?:[\w.-]+\+)?json\b/i.test(key));
     if (type || (swagger && response.schema)) {
       const value = swagger ? (type ? safeExample(builder, content[type]) : example(response.schema)) : explicitExample(resolve(content[type!]) ?? {});
-      return { status, headers: [["Content-Type", type ? builder.clip(type, 128) : "application/json"]] as Array<[string, string]>, body: JSON.stringify(value, null, 2) };
+      return { ...name, status, headers: [["Content-Type", type ? builder.clip(type, 128) : "application/json"]] as Array<[string, string]>, body: JSON.stringify(value, null, 2) };
     }
     // Something else, such as a file: nobody can make one up.
-    return Object.keys(content).length ? undefined : { status, headers: [], body: "" };
+    return Object.keys(content).length ? undefined : { ...name, status, headers: [], body: "" };
   };
   let baseUrl = "";
   if (swagger) {
@@ -549,7 +564,9 @@ export function parseOpenApi(text: string): ImportPlan {
       const auth = applySecurity(has(operation, "security") ? operation.security : document.security, headers, params);
       const requestUrl = importUrl(builder, `{{baseUrl}}${templatePath}`);
       params.push(...requestUrl.params);
-      builder.add({ folderId, name: builder.clip(operation.summary || operation.operationId || `${method} ${path}`, 120), method, url: requestUrl.url, headers, params, body, auth, ...builder.example(() => answerOf(operation)) });
+      const responses = record(operation.responses) ?? {};
+      const added = builder.add({ folderId, name: builder.clip(operation.summary || operation.operationId || `${method} ${path}`, 120), method, url: requestUrl.url, headers, params, body, auth, ...builder.example(() => answerOf(responses, goodOf(responses))) });
+      builder.others(added, othersOf(responses).map((code) => () => answerOf(responses, code, true)));
     }
   }
   if (!builder.plan.requests.length) throw new Error("No supported HTTP operations were found in that document.");

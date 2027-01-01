@@ -17,7 +17,8 @@ import { formatBytes, formatMs, statusTone } from "./format";
 import { LinesView } from "./lines-view";
 import type { LiveLog } from "./live-log";
 import { LiveLogView } from "./live-log-view";
-import { setExample, type RequestData } from "./model";
+import { exampleName, STATUS_NAMES } from "./example";
+import { addExample, replaceExample, type RequestData } from "./model";
 import type { RunLog } from "./scripts";
 import { StudioTabs, TabCount } from "./studio-tabs";
 import { useStudio } from "./studio-context";
@@ -188,16 +189,25 @@ function Answer({ request, run, response, live = false }: { request: RequestData
       toast.error("This response is over 256 KB, too big to keep as an example.");
       return;
     }
-    setExample(doc, request.id, {
+    // One for each status: an error is kept beside the good answer, not in its place.
+    const before = request.examples.find(({ status }) => status === response.status);
+    const example = {
+      ...(before?.name && { name: before.name }),
+      ...(before?.waitMs && { waitMs: before.waitMs }),
       status: response.status,
-      statusText: response.statusText,
+      statusText: response.statusText || (STATUS_NAMES[response.status] ?? ""),
       headers: response.headers,
       body: response.body,
       bodyEncoding: response.bodyEncoding,
       savedAt: Date.now(),
       savedBy: user.name,
-    });
-    toast.success("Saved as the example for this request.");
+    };
+    if (before) replaceExample(doc, request.id, before.key, example);
+    else if (!addExample(doc, request.id, example)) {
+      toast.error("This request has as many examples as it can. Remove one under Example first.");
+      return;
+    }
+    toast.success(request.examples.length === 0 || (before && request.examples.length === 1) ? "Saved as the example for this request." : `Saved as this request's ${`${response.status} ${exampleName(example)}`.trim()} example.`);
   };
 
   return (

@@ -170,8 +170,8 @@ function ImportPanel() {
         const folders = new Map<string, string>();
         for (const folder of ordered) folders.set(folder.id, createFolder(doc, folder.name, folder.parentId === null ? top : folders.get(folder.parentId)!));
         for (const request of plan.requests) {
-          const { folderId, params, example, ...input } = request;
-          const id = createRequest(doc, { ...input, example: example ? { ...example, savedAt: Date.now(), savedBy: user.name } : null, parentId: folderId === null ? top : folders.get(folderId)! });
+          const { folderId, params, example, others = [], ...input } = request;
+          const id = createRequest(doc, { ...input, examples: [...(example ? [example] : []), ...others].map((one) => ({ ...one, savedAt: Date.now(), savedBy: user.name })), parentId: folderId === null ? top : folders.get(folderId)! });
           for (const row of params) addRow(doc, id, "params", { ...row });
           first ??= id;
         }

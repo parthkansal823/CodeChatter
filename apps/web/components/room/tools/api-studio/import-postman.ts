@@ -129,10 +129,13 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
     return { url: parsed.url, params: Array.isArray(url.query) ? rowList(url.query, "query") : parsed.params };
   };
   /** The first good response saved with a request, or the first of any. */
-  const answerOf = (saved: unknown) => {
-    const responses = array(saved).slice(0, 100).map(record).filter((item): item is Obj => Boolean(item));
-    const code = (response: Obj) => Number(response.code);
-    const chosen = responses.find((response) => code(response) >= 200 && code(response) < 300) ?? responses[0];
+  const code = (response: Obj) => Number(response.code);
+  const savedWith = (item: Obj) => {
+    const responses = array(item.response).slice(0, 100).map(record).filter((one): one is Obj => Boolean(one));
+    const first = responses.find((response) => code(response) >= 200 && code(response) < 300) ?? responses[0];
+    return { first, others: responses.filter((response) => response !== first).slice(0, 10) };
+  };
+  const answerOf = (chosen: Obj | undefined, named = false) => {
     if (!chosen || !Number.isInteger(code(chosen)) || code(chosen) < 200 || code(chosen) > 599) return undefined;
     const headers = array(chosen.header).slice(0, 50).flatMap((raw): Array<[string, string]> => {
       const header = record(raw);
@@ -146,7 +149,9 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
     // Outside the try: JSON whose keys can't be taken out isn't brought along as it came.
     const body = parsed !== null && typeof parsed === "object" ? JSON.stringify(safeExample(builder, parsed), null, 2) : builder.publicText(text, 256 * 1024);
     if (chosen._postman_previewlanguage === "json" && !headers.some(([key]) => /^content-type$/i.test(key))) headers.unshift(["Content-Type", "application/json"]);
-    return { status: code(chosen), headers, body };
+    // "404 Not Found" is how Postman calls one that nobody has named.
+    const name = builder.clip(chosen.name, 100).replace(new RegExp(`^${code(chosen)}\\b\\s*`), "").trim();
+    return { ...(named && name && { name }), status: code(chosen), headers, body };
   };
   const makeBody = (input: unknown, headers: KeyValue[]): RequestBody => {
     const body = record(input);
@@ -214,7 +219,8 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
       const finalAuth = requestAuth(inheritedAuth(req.auth, auth));
       if (!url.url) { builder.unsupported("Requests without a URL were skipped."); continue; }
       const code = both(group.code, both(scriptsOf(item.event, "this request"), scriptsOf(req.event, "this request")));
-      builder.add({
+      const { first, others } = savedWith(item);
+      const added = builder.add({
         folderId: group.parentId,
         name: builder.clip(item.name, 120) || `${method} ${url.url}`.slice(0, 120),
         method,
@@ -223,10 +229,11 @@ export function parsePostman(text: string, options: { scripts?: boolean } = {}):
         headers,
         body,
         auth: finalAuth,
-        ...builder.example(() => answerOf(item.response)),
+        ...builder.example(() => answerOf(first, others.length > 0)),
         ...(code.pre.length && { preScript: joined(code.pre) }),
         ...(code.test.length && { testScript: joined(code.test) }),
       });
+      builder.others(added, others.map((other) => () => answerOf(other, true)));
     }
     stack.push(...children.reverse());
   }

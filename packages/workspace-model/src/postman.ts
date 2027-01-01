@@ -193,7 +193,7 @@ function example(saved: Row, request: Record<string, unknown>): Record<string, u
   if (typeof saved.status !== "number" || saved.bodyEncoding === "base64") return [];
   const headers = (Array.isArray(saved.headers) ? saved.headers : []).filter(Array.isArray).map(([key, value]) => ({ key: str(key), value: str(value) }));
   const json = headers.some(({ key, value }) => /^content-type$/i.test(key) && /[/+]json/i.test(value));
-  return [{ name: `${saved.status} ${str(saved.statusText)}`.trim(), originalRequest: request, status: str(saved.statusText), code: saved.status, _postman_previewlanguage: json ? "json" : "text", header: headers, cookie: [], body: str(saved.body) }];
+  return [{ name: str(saved.name).trim() || `${saved.status} ${str(saved.statusText)}`.trim(), originalRequest: request, status: str(saved.statusText), code: saved.status, _postman_previewlanguage: json ? "json" : "text", header: headers, cookie: [], body: str(saved.body) }];
 }
 
 const isVariable = (value: unknown) => /^\s*$|\{\{[^{}]+\}\}/.test(str(value));
@@ -201,6 +201,23 @@ const SIGN_IN_HEADER = /^\s*(?:(?:proxy-)?authorization|cookie|(?:x-)?api-?key|x
 /** A password, token or key is written in it, where a {{variable}} could be. */
 const hasCredential = (auth: Row, headers: Row[]) =>
   (auth.type === "bearer" && !isVariable(auth.token)) || (auth.type === "basic" && !isVariable(auth.password)) || (auth.type === "apiKey" && !isVariable(auth.value)) || (auth.type === "oauth2" && !(isVariable(auth.clientSecret) && (auth.grant !== "password" || isVariable(auth.password)))) || headers.some((row) => SIGN_IN_HEADER.test(str(row.key)) && !isVariable(row.value));
+
+/** Another example is under a name of its own in the request, so two people who add one at once keep both. */
+const ANOTHER = "example:";
+/** What one request can have. */
+export const MOST_EXAMPLES = 20;
+
+/** A request's examples, the first one written first. `key` is where each is kept in the request. */
+export function examplesOf(node: SavedNode): Array<{ key: string; saved: Row }> {
+  const others = Object.entries(node).filter(([key]) => key.startsWith(ANOTHER)).map(([key, saved]): [string, SavedNode] => [key, record(saved)]).sort(inOrder);
+  return [["example", record(node.example)] as [string, SavedNode], ...others].filter(([, saved]) => saved.status !== undefined).slice(0, MOST_EXAMPLES).map(([key, saved]) => ({ key, saved }));
+}
+
+/** Where a request's next example goes. */
+export const newExampleKey = (taken: readonly string[], id: string): string => (taken.length === 0 ? "example" : `${ANOTHER}${id}`);
+
+/** The example that answers, unless a call asks for another: the one somebody chose, or the first. */
+export const sentExample = <T extends { key: string }>(node: SavedNode, examples: readonly T[]): T | undefined => examples.find(({ key }) => key === node.sentExample) ?? examples[0];
 
 /** A name in the same order for everybody: two made at once can have the same place. */
 const inOrder = ([a, one]: [string, SavedNode], [b, other]: [string, SavedNode]) => Number(one.order ?? 0) - Number(other.order ?? 0) || (a < b ? -1 : 1);
@@ -250,7 +267,7 @@ export function postmanCollection(nodes: Readonly<Record<string, SavedNode>>, { 
       request,
       ...((str(node.preScript).trim() || after) && { event: [...event("prerequest", str(node.preScript)), ...event("test", after)] }),
       ...(node.useCookieJar === false && { protocolProfileBehavior: { disableCookies: true, disabledSystemHeaders: {} } }),
-      response: example(record(node.example), request),
+      response: examplesOf(node).flatMap(({ saved }) => example(saved, request)),
     };
   };
   const under = (parent: string | null, depth: number): Record<string, unknown>[] =>

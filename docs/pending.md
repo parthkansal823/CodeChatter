@@ -79,7 +79,6 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 - ⬜ **API studio:**
   - scripts, later: `require` of Postman's libraries (lodash, moment, CryptoJS), and a folder's or the collection's own scripts (imported ones are copied into each request);
   - OAuth 2.0, later: a device's code (for a program with no browser), and one sign-in shared by a folder's requests;
-  - mock server, later: several examples for one request (an error beside the good answer), and a delay to try loading states;
   - WebSockets, later: binary messages (only text is sent now).
 - ⬜ **Design canvas:**
   - styles, later: copied by name into another design (they're detached now), and folders for long lists;
@@ -160,7 +159,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
 
 ## Bugs to look at
 
-- ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too
+- ⬜ End-to-end tests: Edge itself sometimes crashes in the middle of a browser suite, here about once in a long run of `a11y`, on CI in the first suite of each part, and passes when run again. Since 28 December the log says how it ended: an access violation inside Edge 159 (`0xc0000005`), on a different page each time, with memory to spare. To find out: whether another Edge, or Chromium, does it too. A suite stopped by a time limit prints the same line as its browser is closed, so look first at whether it had been stuck for long
 - ⬜ Databases: once (2026-12-26), with several test suites running side by side, a new MongoDB answered but its container's health check stayed at "starting" for over two minutes, so the room said it was still starting. It took 5 seconds in the runs before and after, and the cause isn't known
 - ⬜ `meaning-search` failed on its first try on GitHub (2026-12-28) and passed on the second. Why isn't known yet
 

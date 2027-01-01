@@ -296,6 +296,13 @@ test("a response saved with a request becomes its example, without cookies or ke
   for (const none of [[], [response(0, "")], [response(101, "")], ["text"], [response(200, "x".repeat(300 * 1024))].map((big) => ({ ...big, code: 99 }))]) assert.equal(one(none).requests[0]?.example, undefined);
 });
 
+test("every response saved with a request comes, the good one first, and goes back as it came", () => {
+  const response = (name: string, code: number, body: string) => ({ name, code, status: "", header: [], body });
+  const saved = [response("No such pet", 404, '{"error":"none"}'), response("200 OK", 200, '{"id":1}'), response("404 Not Found", 404, ""), response("Broken", 0, "")];
+  const [pet] = parse(collection({ item: [{ name: "Pet", request: { method: "GET", url: "{{baseUrl}}/pet" }, response: saved }] })).requests;
+  assert.deepEqual([pet?.example, ...(pet?.others ?? [])].map((one) => [one?.name, one?.status]), [["OK", 200], ["No such pet", 404], ["Not Found", 404]]);
+});
+
 test("a response that can't be gone through isn't kept as it came", () => {
   const rows = Array.from({ length: 256 }, () => Array.from({ length: 200 }, () => 0));
   for (const body of [JSON.stringify({ rows, token: "must-not-stay" }), JSON.stringify({ token: "must-not-stay", long: "x".repeat(300 * 1024) }), "https://me:must-not-stay@example.test/file"]) {

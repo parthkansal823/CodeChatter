@@ -17,6 +17,7 @@ import {
   type RequestSpec,
 } from "@codechatter/contracts";
 import { randomId, setText } from "@codechatter/workspace-model";
+import { examplesOf, MOST_EXAMPLES, newExampleKey, sentExample } from "@codechatter/workspace-model/api-mock";
 import * as Y from "yjs";
 
 /**
@@ -24,7 +25,9 @@ import * as Y from "yjs";
  *
  *   nodes:        Y.Map<id, Y.Map{ id, kind, name, parentId, order, ...request fields }>
  *   environments: Y.Map<id, Y.Map{ id, name, order, variables: Y.Array<Y.Map> }>
- *   settings:     Y.Map{ mockToken }
+ *   settings:     Y.Map{ mockToken, mockWaitMs }
+ *
+ * A request's first example is its `example`, and each other one its `example:ID`; `sentExample` says which the mock server sends, if not the first.
  *
  * Long free text (URL, bodies, scripts) is Y.Text, so two people typing in
  * the same field merge instead of overwriting each other. Rows (params,
@@ -42,6 +45,8 @@ export type Environment = { id: string; name: string; order: number; variables: 
 
 /** What a request answers, saved from a real response or written by hand: the mock server sends it (workspace-model: api-mock.ts). */
 export type SavedExample = {
+  /** What it's called among the request's examples. Its status says enough without one. */
+  name?: string;
   status: number;
   statusText: string;
   headers: Array<[string, string]>;
@@ -49,7 +54,11 @@ export type SavedExample = {
   bodyEncoding: "text" | "base64";
   savedAt: number;
   savedBy: string;
+  /** How long the mock server waits before it sends this. */
+  waitMs?: number;
 };
+/** `key` is where it's kept in its request. */
+export type RequestExample = SavedExample & { key: string };
 
 export type TreeItem = {
   id: string;
@@ -80,7 +89,9 @@ export type RequestData = Omit<RequestSpec, "body"> & {
   subprotocols: string;
   /** WebSocket messages saved with the request. */
   messages: Row[];
-  example: SavedExample | null;
+  examples: RequestExample[];
+  /** Which of them the mock server sends. */
+  sentExample: string | null;
 };
 
 type YNode = Y.Map<unknown>;
@@ -168,7 +179,8 @@ export function readRequest(doc: Y.Doc, id: string): RequestData | null {
   if (!node || node.get("kind") !== "request") return null;
   const body = node.get("body") as YNode | undefined;
   const auth = (node.get("auth") as YNode | undefined)?.toJSON() ?? {};
-  const example = node.get("example");
+  const plain = node.toJSON();
+  const examples = examplesOf(plain).map(({ key, saved }) => ({ ...(saved as SavedExample), key }));
   return {
     id,
     name: str(node, "name", "Request"),
@@ -193,7 +205,8 @@ export function readRequest(doc: Y.Doc, id: string): RequestData | null {
     useCookieJar: node.get("useCookieJar") !== false,
     subprotocols: str(node, "subprotocols"),
     messages: readRows(node, "messages"),
-    example: example instanceof Y.Map ? (example.toJSON() as SavedExample) : example && typeof example === "object" ? (example as SavedExample) : null,
+    examples,
+    sentExample: sentExample(plain, examples)?.key ?? null,
   };
 }
 
@@ -264,7 +277,9 @@ export type NewRequest = {
   useCookieJar?: boolean;
   subprotocols?: string;
   messages?: KeyValue[];
-  example?: SavedExample | null;
+  /** The mock server sends the first, unless `sent` says which. */
+  examples?: SavedExample[];
+  sent?: number;
 };
 
 function requestNode(doc: Y.Doc, input: NewRequest): { id: string; node: YNode } {
@@ -301,7 +316,14 @@ function requestNode(doc: Y.Doc, input: NewRequest): { id: string; node: YNode }
   node.set("useCookieJar", input.useCookieJar !== false);
   if (input.subprotocols) node.set("subprotocols", input.subprotocols);
   node.set("messages", rowArray(input.messages ?? []));
-  node.set("example", input.example ? exampleNode(input.example) : null);
+  node.set("example", null);
+  const keys: string[] = [];
+  for (const example of input.examples ?? []) {
+    const key = newExampleKey(keys, randomId());
+    keys.push(key);
+    node.set(key, exampleNode(example, keys.length));
+  }
+  if (input.sent && keys[input.sent]) node.set("sentExample", keys[input.sent]);
   return { id, node };
 }
 
@@ -365,6 +387,8 @@ export function duplicateRequest(doc: Y.Doc, id: string): string | null {
     assertions: strip(data.assertions),
     extracts: strip(data.extracts),
     messages: strip(data.messages),
+    examples: data.examples.map(({ key: _key, ...example }) => example),
+    sent: data.examples.findIndex(({ key }) => key === data.sentExample),
   });
 }
 
@@ -400,32 +424,62 @@ export function setAuth(doc: Y.Doc, id: string, patch: Partial<RequestAuth> & { 
 }
 
 /** Two people can write in its body at once, as in a request's. A response that isn't text stays as it came. */
-function exampleNode({ body, ...example }: SavedExample): YNode {
+function exampleNode({ body, ...example }: SavedExample, order = 0): YNode {
   const node = new Y.Map<unknown>();
+  node.set("order", order);
   // Set-Cookie is a session credential, never a shared example header.
   for (const [key, value] of Object.entries({ ...example, headers: example.headers.filter(([name]) => !/^(?:set-cookie|cookie)$/i.test(name)) })) node.set(key, value);
   node.set("body", example.bodyEncoding === "base64" ? body : textOf(body));
   return node;
 }
 
-export function setExample(doc: Y.Doc, id: string, example: SavedExample | null): void {
-  nodeMap(doc, id)?.set("example", example ? exampleNode(example) : null);
+const orderOf = (example: unknown) => Number((example instanceof Y.Map ? example.get("order") : 0) ?? 0);
+
+/** Adds one to its examples, and says where it's kept. Null when there are as many as there can be. */
+export function addExample(doc: Y.Doc, id: string, example: SavedExample): string | null {
+  const node = nodeMap(doc, id);
+  const keys = readRequest(doc, id)?.examples.map(({ key }) => key);
+  if (!node || !keys || keys.length >= MOST_EXAMPLES) return null;
+  const key = newExampleKey(keys, randomId());
+  node.set(key, exampleNode(example, Math.max(0, ...keys.map((other) => orderOf(node.get(other)))) + 1));
+  return key;
+}
+
+/** Another in the place of this one. */
+export function replaceExample(doc: Y.Doc, id: string, key: string, example: SavedExample): void {
+  const node = nodeMap(doc, id);
+  if (node?.get(key)) node.set(key, exampleNode(example, orderOf(node.get(key))));
+}
+
+export function removeExample(doc: Y.Doc, id: string, key: string): void {
+  const node = nodeMap(doc, id);
+  if (!node) return;
+  doc.transact(() => {
+    if (key === "example") node.set(key, null);
+    else node.delete(key);
+    if (node.get("sentExample") === key) node.delete("sentExample");
+  });
+}
+
+/** The mock server sends this one from now on. */
+export function sendExample(doc: Y.Doc, id: string, key: string): void {
+  nodeMap(doc, id)?.set("sentExample", key);
 }
 
 /** The example to write in. One that was saved before examples could be written in is made into one that can. */
-export function patchExample(doc: Y.Doc, id: string, patch: Partial<Pick<SavedExample, "status" | "statusText" | "headers">>): void {
+export function patchExample(doc: Y.Doc, id: string, key: string, patch: Partial<Pick<SavedExample, "name" | "status" | "statusText" | "headers" | "waitMs">>): void {
   const node = nodeMap(doc, id);
-  const example = node?.get("example");
+  const example = node?.get(key);
   if (!node || !example) return;
   doc.transact(() => {
-    if (!(example instanceof Y.Map)) return node.set("example", exampleNode({ ...(example as SavedExample), ...patch }));
+    if (!(example instanceof Y.Map)) return node.set(key, exampleNode({ ...(example as SavedExample), ...patch }));
     for (const [key, value] of Object.entries(patch)) example.set(key, value);
   });
 }
 
 /** Its body, to type in. Undefined for a file, and for one saved before examples could be written in. */
-export function exampleText(doc: Y.Doc, id: string): Y.Text | undefined {
-  const example = nodeMap(doc, id)?.get("example");
+export function exampleText(doc: Y.Doc, id: string, key: string): Y.Text | undefined {
+  const example = nodeMap(doc, id)?.get(key);
   const body = example instanceof Y.Map ? example.get("body") : undefined;
   return body instanceof Y.Text ? body : undefined;
 }

@@ -24,6 +24,16 @@ export const STATUS_NAMES: Readonly<Record<number, string>> = {
   503: "Service Unavailable",
 };
 
+/** What an example is called: by whoever wrote it, or by its status. */
+export const exampleName = ({ name, status, statusText }: { name?: string; status: number; statusText: string }): string => name?.trim() || statusText || STATUS_NAMES[status] || "";
+
+/** What one more example is most likely for: what the frontend shows when it goes wrong. */
+export function nextExample(taken: readonly number[]): { status: number; statusText: string; headers: Headers; body: string } {
+  const status = [404, 500, 401, 422, 403, 429].find((code) => !taken.includes(code)) ?? 200;
+  const statusText = STATUS_NAMES[status]!;
+  return { status, statusText, headers: [["Content-Type", "application/json"]], body: status === 200 ? "{\n  \n}" : JSON.stringify({ error: statusText }, null, 2) };
+}
+
 const isType = ([name]: [string, string]) => name.trim().toLowerCase() === "content-type";
 
 /** Without its charset: the mock server says that itself. */

@@ -8,7 +8,7 @@ import { verifyServiceToken } from "@codechatter/auth/service-token";
 import { dynamicVariable, isKeyInPath, MockCall, MockLink, mockSubject, redactSecrets, type MockAnswer, type MockExample } from "@codechatter/contracts";
 import type { DbHandle } from "@codechatter/db";
 import { parseDocName, roomDocName } from "@codechatter/workspace-model";
-import { mockAnswer, mockRoutesOf, mockTokenOf, type MockRoute } from "@codechatter/workspace-model/api-mock";
+import { mockAnswer, mockRoutesOf, mockTokenOf, mockWaitOf, type MockRoute } from "@codechatter/workspace-model/api-mock";
 import type { Extension } from "@hocuspocus/server";
 import type { Redis } from "ioredis";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -25,7 +25,7 @@ const PATH = /^\/internal\/rooms\/([^/]+)\/mock\/([^/?]+)\?(.*)$/;
 export const REMEMBERED_MS = 5_000;
 const REMEMBERED = 50;
 
-type Mock = { token: string | null; routes: MockRoute[] };
+type Mock = { token: string | null; routes: MockRoute[]; /** How long every answer waits. */ waitMs: number };
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
@@ -50,7 +50,7 @@ async function saved(handle: DbHandle, roomId: string): Promise<Mock> {
   try {
     await loadInto(handle, doc, roomDocName(roomId, "api"));
     const token = mockTokenOf(doc);
-    return { token, routes: token ? mockRoutesOf(doc) : [] };
+    return { token, routes: token ? mockRoutesOf(doc) : [], waitMs: mockWaitOf(doc) };
   } finally {
     doc.destroy();
   }
@@ -60,7 +60,7 @@ const cleaned = new WeakMap<MockExample, MockExample>();
 function withoutKeys(example: MockExample): MockExample {
   const known = cleaned.get(example);
   if (known) return known;
-  const clean = { ...example, headers: example.headers.map(([name, value]): [string, string] => [name, redactSecrets(value)]), body: example.base64 ? example.body : redactSecrets(example.body) };
+  const clean = { ...example, name: redactSecrets(example.name), headers: example.headers.map(([name, value]): [string, string] => [name, redactSecrets(value)]), body: example.base64 ? example.body : redactSecrets(example.body) };
   cleaned.set(example, clean);
   return clean;
 }
@@ -69,10 +69,13 @@ function withoutKeys(example: MockExample): MockExample {
 const pathShown = (path: string) => redactSecrets(path).split("/").map((piece) => (!piece.includes("{{") && isKeyInPath(piece) ? "[hidden]" : piece)).join("/");
 
 /** What the room's mock server says to a stranger. */
-export function answerTo(routes: readonly MockRoute[], call: MockCall): MockAnswer {
+export function answerTo({ routes, waitMs }: Pick<Mock, "routes" | "waitMs">, call: MockCall): MockAnswer {
   const answer = mockAnswer(routes, call, { made: dynamicVariable, shown: withoutKeys });
   if (answer.kind === "unknown") return { ...answer, known: answer.known.map(pathShown) };
-  return answer.kind === "wrong-method" ? answer : { ...answer, request: redactSecrets(answer.request) };
+  if (answer.kind === "wrong-method") return answer;
+  const request = redactSecrets(answer.request);
+  if (answer.kind === "other-examples") return { ...answer, request, has: answer.has.map(redactSecrets) };
+  return answer.kind === "example" ? { ...answer, request, example: { ...answer.example, waitMs: Math.max(waitMs, answer.example.waitMs) } } : { ...answer, request };
 }
 
 /** Calls back when a person turns it on or off; returns how to stop. */
@@ -113,7 +116,7 @@ export function mockServerExtension(handle: DbHandle, secret: string, redis: Pic
       try {
         const mock = allowed ? await mockOf(link.data.roomId) : null;
         const open = mock?.token && timingSafeEqual(digest(mock.token), digest(token!));
-        const answer = open ? answerTo(mock.routes, call.data!) : null;
+        const answer = open ? answerTo(mock, call.data!) : null;
         response.writeHead(answer ? 200 : 404, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(answer));
       } catch (error) {
         console.error("[collab] a room's mock server couldn't be read", error);

@@ -63,18 +63,18 @@ async function edit(room, change) {
 }
 let order = 0;
 /** A saved request, as API Studio writes it, with only what the mock server reads. */
-function save(doc, name, method, url, example, more = {}) {
+function save(doc, name, method, url, example, { others = {}, ...more } = {}) {
   const node = new Y.Map();
   const text = new Y.Text();
   text.insert(0, url);
   for (const [key, value] of Object.entries({ id: name, kind: "request", name, parentId: null, order: (order += 1), protocol: "http", method, url: text, ...more })) node.set(key, value);
-  if (example) {
+  for (const [key, one] of Object.entries({ ...(example && { example }), ...others })) {
     const saved = new Y.Map();
-    const { body = "", encoding = "text", status = 200, headers = [["Content-Type", "application/json"]] } = example;
+    const { body = "", encoding = "text", status = 200, headers = [["Content-Type", "application/json"]], ...rest } = one;
     const written = new Y.Text();
     written.insert(0, body);
-    for (const [key, value] of Object.entries({ status, statusText: "", headers, body: encoding === "base64" ? body : written, bodyEncoding: encoding, savedAt: 1, savedBy: "Test" })) saved.set(key, value);
-    node.set("example", saved);
+    for (const [key, value] of Object.entries({ status, statusText: "", headers, body: encoding === "base64" ? body : written, bodyEncoding: encoding, savedAt: 1, savedBy: "Test", ...rest })) saved.set(key, value);
+    node.set(key, saved);
   }
   doc.getMap("nodes").set(name, node);
 }
@@ -131,6 +131,8 @@ try {
       save(doc, "Sign in", "POST", "{{baseUrl}}/login", { body: JSON.stringify({ token: KEY, name: "Rex" }), headers: [["Content-Type", "application/json"], ["X-Key", KEY]] });
       save(doc, "Hook", "POST", `https://hooks.example.com/services/T0/B0/${randomBytes(16).toString("hex")}`, { body: "{}" });
       save(doc, "Grows", "GET", "{{baseUrl}}/grows/{{a}}", { body: `["${"{{a}}".repeat(60_000)}"]` });
+      save(doc, "Order", "GET", "{{baseUrl}}/orders/{{id}}", { body: '{"id":{{id}}}' }, { others: { "example:b": { status: 404, name: "कोई ऑर्डर नहीं", body: '{"gone":{{id}}}', order: 2 }, "example:c": { status: 500, name: `Broken ${KEY}`, body: "{}", waitMs: 1_500, order: 3 } } });
+      save(doc, "Slow", "GET", "{{baseUrl}}/slow", { body: '{"slow":true}', waitMs: 10_000 });
       setMockServer(doc, true);
     });
     return mockTokenOf(doc);
@@ -163,6 +165,46 @@ try {
   check("another method is told which there are", wrong.status === 405 && wrong.headers.get("allow") === "GET, POST", [wrong.status, wrong.text]);
   const signed = await call(base, "/login", { method: "POST" });
   check("what looks like a key doesn't come out", signed.json?.name === "Rex" && !signed.text.includes(KEY) && ![...signed.headers].join().includes(KEY), signed.text);
+
+  // Several examples for one request, and answers that take their time.
+  const first = await call(base, "/orders/7");
+  const gone = await call(base, "/orders/7", { headers: { "x-mock-response-code": "404" } });
+  const byName = await call(base, "/orders/7", { headers: { "x-mock-response-name": encodeURIComponent("कोई ऑर्डर नहीं") } });
+  check("a call can ask for another example, by its status or its name", first.status === 200 && first.json?.id === 7 && gone.status === 404 && gone.json?.gone === 7 && byName.status === 404 && decodeURIComponent(byName.headers.get("x-mock-example")) === "कोई ऑर्डर नहीं", [first.text, gone.text, byName.text]);
+  const startedSlow = Date.now();
+  const broken = await call(base, "/orders/7", { headers: { "x-mock-response-code": "500" } });
+  check("one that waits comes when it says", broken.status === 500 && Date.now() - startedSlow >= 1_450 && Date.now() - startedSlow < 6_000, [broken.status, Date.now() - startedSlow]);
+  const noSuch = await call(base, "/orders/7", { headers: { "x-mock-response-code": "418" } });
+  check("one that isn't there is said, with what there is, and no key", noSuch.status === 404 && noSuch.json?.examples.length === 3 && noSuch.json.examples[1] === "404 कोई ऑर्डर नहीं" && !noSuch.text.includes(KEY) && ![...broken.headers].join().includes(KEY), noSuch.text);
+  await edit(room, (doc) => doc.getMap("nodes").get("Order").set("sentExample", "example:b"));
+  const chosen = await until(base, "/orders/7", ({ status }) => status === 404);
+  const still = await call(base, "/orders/7", { headers: { "x-mock-response-code": "200" } });
+  check("the one that's chosen in the room is sent to everyone", chosen.status === 404 && chosen.json?.gone === 7 && still.status === 200, [chosen.text, still.status]);
+  // They go away without waiting, so others aren't told that there are too many.
+  const impatient = Array.from({ length: 80 }, () => fetch(`${API}/mock/${base}/slow`, { headers: { "x-forwarded-for": caller() }, signal: AbortSignal.timeout(700) }).then(({ status }) => status, () => "left"));
+  const waited = await Promise.all(impatient);
+  await sleep(300);
+  const next = fetch(`${API}/mock/${base}/slow`, { headers: { "x-forwarded-for": us }, signal: AbortSignal.timeout(900) }).then(({ status }) => status, () => "waiting");
+  check("only so many wait at once, and those who leave make room", waited.filter((one) => one === 429).length === 20 && waited.filter((one) => one === "left").length === 60 && (await next) === "waiting", waited.join());
+  const meanwhile = await call(base, "/pets");
+  check("and the others are answered meanwhile", meanwhile.status === 200, meanwhile.status);
+  await edit(room, (doc) => doc.getMap("settings").set("mockWaitMs", 1_000));
+  let slow = 0;
+  for (let i = 0; i < 20 && slow < 950; i += 1) {
+    const from = Date.now();
+    await call(base, "/pets");
+    slow = Date.now() - from;
+    if (slow < 950) await sleep(500);
+  }
+  await edit(room, (doc) => doc.getMap("settings").delete("mockWaitMs"));
+  let quick = Infinity;
+  for (let i = 0; i < 20 && quick > 900; i += 1) {
+    const from = Date.now();
+    await call(base, "/pets");
+    quick = Date.now() - from;
+    if (quick > 900) await sleep(500);
+  }
+  check("every answer can be slow, and quick again", slow >= 950 && slow < 6_000 && quick < 900, [slow, quick]);
 
   const site = "https://shop.example.org";
   const read = await call(base, "/pets", { headers: { origin: site } });

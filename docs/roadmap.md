@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | The mock server in API Studio: several examples for a request, such as an error beside the good answer, and answers that wait, to see a page's loading state |
 | 1 Jan | A repository's pictures, fonts and other files that aren't text come into the room with its code, and go back to GitHub with a commit. A changed picture is shown beside GitHub's |
 | 31 Dec | A pipeline can run its tests over several versions of a language, such as Python 3.10, 3.12 and 3.13, each with its own output, without changing the room's own ([pipelines](pipelines.md#several-versions-of-a-language)). That was the last piece of Pipelines |
 | 31 Dec | Our own servers run locked down in the production Compose file, as in the Helm chart: a system they can't write to and no special rights |

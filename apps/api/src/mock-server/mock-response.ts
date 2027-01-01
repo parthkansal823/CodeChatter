@@ -2,9 +2,9 @@
  * What a room's mock server sends (mock-server.ts). It's on the app's own address and anyone in the room can write what it says, so nothing it sends can
  * run as a page or a script of ours, send someone elsewhere, or set a cookie. Collab has already taken out what looks like a key.
  */
-import type { MockAnswer, MockExample } from "@codechatter/contracts";
+import { MOCK_ASKS, type MockAnswer, type MockExample } from "@codechatter/contracts";
 
-export type MockResponse = { status: number; headers: Record<string, string>; body: string | Buffer };
+export type MockResponse = { status: number; headers: Record<string, string>; body: string | Buffer; /** Before it's sent, so that a page's loading state can be seen. */ waitMs?: number };
 
 const HEADERS = new Set(["allow", "content-language", "etag", "last-modified", "ratelimit", "ratelimit-limit", "ratelimit-policy", "ratelimit-remaining", "ratelimit-reset", "retry-after", "warning"]);
 /** These say what a proxy or a browser does with the answer, or are ours. */
@@ -28,7 +28,10 @@ function typeOf(given: string, { body, base64 }: Pick<MockExample, "body" | "bas
   return !plain && /^\s*[[{]/.test(body) ? "application/json; charset=utf-8" : "text/plain; charset=utf-8";
 }
 
-function example({ status, headers, body, base64 }: MockExample, request: string): MockResponse {
+/** A name as a header can have it. Cutting one can leave half of an emoji, which has no encoding. */
+const inHeader = (name: string) => encodeURIComponent(name.slice(0, 200).replace(/\p{Cs}/gu, ""));
+
+function example({ name: called, status, headers, body, base64, waitMs }: MockExample, request: string): MockResponse {
   const out: Record<string, string> = {};
   let type = "";
   for (const [given, value] of headers) {
@@ -45,12 +48,14 @@ function example({ status, headers, body, base64 }: MockExample, request: string
     headers: {
       ...out,
       ...(!empty && { "content-type": typeOf(type, { body, base64 }) }),
-      // Which saved request this is, for whoever wonders why.
-      "x-mock-request": encodeURIComponent(request.slice(0, 200)),
+      // Which saved request this is, and which of its examples, for whoever wonders why.
+      "x-mock-request": inHeader(request),
+      "x-mock-example": inHeader(called),
       // A page elsewhere can read only the headers that are named.
-      "access-control-expose-headers": [...names, "x-mock-request"].join(", "),
+      "access-control-expose-headers": [...names, "x-mock-request", "x-mock-example"].join(", "),
     },
     body: empty ? "" : base64 ? Buffer.from(body, "base64") : body,
+    ...(waitMs > 0 && { waitMs }),
   };
 }
 
@@ -69,6 +74,8 @@ export function mockResponse(answer: MockAnswer, call: { method: string; path: s
       return example(answer.example, answer.request);
     case "no-example":
       return mockProblem(404, `“${answer.request}” has no example response yet. In API Studio, write one under its Example, or send it and choose Save example.`);
+    case "other-examples":
+      return mockProblem(404, `“${answer.request}” has no such example. ${MOCK_ASKS.code} asks for one by its status, and ${MOCK_ASKS.name} by its name.`, { examples: answer.has });
     case "too-large":
       return mockProblem(500, `The example of “${answer.request}” is too large to send. An example can have 400,000 characters, and a million once its {{variables}} are filled in.`);
     case "wrong-method":

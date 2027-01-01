@@ -1,7 +1,8 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
 
-import { mockAnswer, mockRoutes, readExample, type MockRoute } from "./api-mock.js";
+import { mockAnswer, mockRoutes, mockWaitOf, readExample, setMockWait, type MockRoute } from "./api-mock.js";
 import type { SavedNode } from "./postman.js";
 
 const json = (body: unknown, status = 200) => ({ status, statusText: "", headers: [["Content-Type", "application/json"]], body: typeof body === "string" ? body : JSON.stringify(body), bodyEncoding: "utf8" });
@@ -64,7 +65,7 @@ describe("an example", () => {
     expect(readExample({ body: "{}" })).toBeNull();
     expect(readExample({ status: 101, body: "" })).toBeNull();
     expect(readExample({ status: 700, body: "" })).toBeNull();
-    expect(readExample({ status: 204 })).toEqual({ status: 204, headers: [], body: "", base64: false });
+    expect(readExample({ status: 204 })).toEqual({ name: "204", status: 204, headers: [], body: "", base64: false, waitMs: 0 });
   });
 
   it("keeps only headers that are a name and a value", () => {
@@ -151,6 +152,47 @@ describe("what's filled in", () => {
         expect(made).toMatchObject({ id, said: `a " ${id}`, ok: true });
       }),
     );
+  });
+});
+
+describe("a request with several examples", () => {
+  const one = (more: SavedNode = {}) => saved(request("One pet", "GET", "/pets/{{id}}", json('{"id": {{id}}}'), { "example:b": { ...json('{"gone": {{id}}}', 404), name: "No such pet", order: 2 }, "example:a": { ...json("{}", 500), statusText: "Internal Server Error", waitMs: 99_999, order: 3 }, ...more }));
+  const asked = (routes: MockRoute[], more: { code?: string; name?: string }) => mockAnswer(routes, { method: "GET", path: "/pets/7", query: "", ...more });
+
+  it("sends the first, or the one that's chosen", () => {
+    expect(body(one(), "GET /pets/7")).toBe('{"id": 7}');
+    expect(body(one({ sentExample: "example:b" }), "GET /pets/7")).toBe('{"gone": 7}');
+    expect(body(one({ sentExample: "example:removed" }), "GET /pets/7")).toBe('{"id": 7}');
+    expect(body(one({ example: null }), "GET /pets/7")).toBe('{"gone": 7}');
+  });
+
+  it("sends another to a call that asks, by its status or its name", () => {
+    expect(asked(one(), { code: "404" })).toMatchObject({ kind: "example", example: { name: "No such pet", status: 404, body: '{"gone": 7}' } });
+    expect(asked(one(), { name: " no such PET " })).toMatchObject({ kind: "example", example: { status: 404 } });
+    expect(asked(one(), { name: "internal server error" })).toMatchObject({ kind: "example", example: { status: 500 } });
+    expect(asked(one(), { code: "200", name: "No such pet" })).toEqual({ kind: "other-examples", request: "One pet", has: ["200 200", "404 No such pet", "500 Internal Server Error"] });
+    expect(asked(saved(request("None", "GET", "/pets/{{id}}")), { code: "404" })).toEqual({ kind: "no-example", request: "None" });
+  });
+
+  it("waits as long as it says, up to ten seconds", () => {
+    expect(one()[0]?.examples.map(({ waitMs }) => waitMs)).toEqual([0, 0, 10_000]);
+    for (const waitMs of [-1, "5", null, Number.NaN]) expect(readExample({ status: 200, waitMs })?.waitMs).toBe(0);
+  });
+
+  it("can all be slow, and at once again", () => {
+    const doc = new Y.Doc();
+    expect(mockWaitOf(doc)).toBe(0);
+    setMockWait(doc, 2_000);
+    expect(mockWaitOf(doc)).toBe(2_000);
+    doc.getMap("settings").set("mockWaitMs", 1e9);
+    expect(mockWaitOf(doc)).toBe(10_000);
+    setMockWait(doc, 0);
+    expect(doc.getMap("settings").has("mockWaitMs")).toBe(false);
+  });
+
+  it("has an end to how many", () => {
+    const many = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`example:${i}`, { ...json("{}"), order: i }]));
+    expect(one(many)[0]?.examples).toHaveLength(20);
   });
 });
 

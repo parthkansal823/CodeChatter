@@ -71,6 +71,8 @@ describe("a Postman collection", () => {
     expect(item.response).toMatchObject([{ name: "201 Created", code: 201, status: "Created", _postman_previewlanguage: "json", body: "{}" }]);
     expect(item).toMatchObject({ protocolProfileBehavior: { disableCookies: true } });
     expect(only({ example: { status: 200, headers: [], body: "AAAA", bodyEncoding: "base64" } }).response).toEqual([]);
+    const several = only({ example: { status: 200, statusText: "OK", headers: [], body: "{}" }, "example:b": { status: 500, statusText: "", headers: [], body: "", order: 2 }, "example:a": { name: "No such pet", status: 404, statusText: "Not Found", headers: [], body: "", order: 1 } });
+    expect(several.response).toMatchObject([{ name: "200 OK", code: 200 }, { name: "No such pet", code: 404 }, { name: "500", code: 500 }]);
     expect(only({}).event).toBeUndefined();
   });
 });

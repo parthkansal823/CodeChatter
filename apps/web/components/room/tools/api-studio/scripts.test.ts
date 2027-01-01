@@ -27,7 +27,7 @@ const request = (patch: Partial<RequestData> = {}): RequestData => ({
   preScript: "",
   testScript: "",
   messages: [],
-  example: null,
+  examples: [], sentExample: null,
   ...patch,
 });
 

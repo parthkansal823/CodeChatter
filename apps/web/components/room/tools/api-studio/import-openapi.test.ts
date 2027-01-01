@@ -285,6 +285,35 @@ test("an operation's first good response becomes its example, and adds nothing t
   assert.ok(!JSON.stringify(plan).includes("must-not-stay"));
 });
 
+test("an operation's errors come beside its good answer, each with what it's called", () => {
+  const error = (example: unknown) => ({ "application/json": { example } });
+  const responses = {
+    200: { description: "A pet", content: error({ id: 1 }) },
+    404: { description: "No such pet.\nIt may have been removed.", content: error({ error: "none" }) },
+    401: { description: "" },
+    500: { content: { "text/html": {} } },
+    429: { description: "Slow down", content: error({ token: "must-not-stay", wait: "{{seconds}}" }) },
+    default: { description: "Anything else", content: error({}) },
+  };
+  const plan = parse(openApi({ servers: [{ url: "https://api.example.test" }], paths: { "/pet": { get: { responses } }, "/plain": { get: { responses: { 200: {} } } } } }));
+  const [pet, plain] = plan.requests;
+  assert.deepEqual([pet?.example?.name, pet?.example?.status], [undefined, 200]);
+  assert.deepEqual(pet?.others?.map(({ name, status, body }) => [name, status, body && JSON.parse(body)]), [["", 401, ""], ["No such pet", 404, { error: "none" }], ["Slow down", 429, { token: "example", wait: "{{seconds}}" }]]);
+  assert.equal(plain?.others, undefined);
+  // An example is data: a name in it isn't one to fill in before sending.
+  assert.deepEqual(plan.variables.map(({ key }) => key), ["baseUrl"]);
+});
+
+test("errors never take the room of a later request's good answer", () => {
+  const large = { content: { "application/json": { schema: { $ref: "#/components/schemas/Large" } } } };
+  const schemas = { Large: { example: { text: Array.from({ length: 60 }, () => "x".repeat(4_000)) } } };
+  const small = { content: { "application/json": { example: { ok: true } } } };
+  const paths = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`/p${i}`, { get: { responses: { 200: small, 400: large, 404: large, 500: large } } }]));
+  const plan = parse(openApi({ components: { schemas }, paths }));
+  assert.ok(plan.requests.every(({ example }) => example && JSON.parse(example.body).ok));
+  assert.ok(plan.requests.some(({ others }) => !others || others.length < 3));
+});
+
 test("Swagger 2's examples come too", () => {
   const plan = parse({ swagger: "2.0", info: { title: "Old" }, host: "api.example.test", paths: { "/a": { get: { responses: { 200: { examples: { "application/json": { ok: true } } } } } }, "/b": { get: { responses: { 200: { schema: { type: "object", properties: { ok: { type: "boolean" } } } } } } } } });
   assert.deepEqual(plan.requests.map(({ example }) => JSON.parse(example!.body) as unknown), [{ ok: true }, { ok: false }]);

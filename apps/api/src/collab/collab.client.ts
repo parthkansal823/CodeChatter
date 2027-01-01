@@ -59,7 +59,8 @@ export class CollabClient {
   /** What a room's mock server says to a call. Null if the link opens nothing. Throws if collab can't be reached. */
   async mock({ roomId, token }: MockLink, call: MockCall): Promise<MockAnswer | null> {
     const service = signServiceToken(this.env.SERVICE_SECRET, { aud: "collab", sub: mockSubject(roomId) });
-    return this.read<MockAnswer>(`${roomId}/mock/${token}?${new URLSearchParams(call)}`, service);
+    const asked = Object.entries(call).filter((pair): pair is [string, string] => pair[1] !== undefined);
+    return this.read<MockAnswer>(`${roomId}/mock/${token}?${new URLSearchParams(asked)}`, service);
   }
 
   /** Throws if it can't be reached, or stops before its end. Whether this person may have the room's things is for whoever asks to check. */
