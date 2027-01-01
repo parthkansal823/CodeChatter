@@ -4,5 +4,8 @@
   "description": "Google's Lighthouse, run in a room's sandbox against its dev server (sandbox/image/lighthouse.py).",
   "dependencies": {
     "lighthouse": "13.6.0"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }

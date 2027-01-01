@@ -48,6 +48,8 @@ try {
 
   await row.getByRole("button", { name: `Remove ${name}` }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  // The page says so once the server has done it. The row alone isn't enough: while the question is open, roles behind it can't be found anyway.
+  await page.getByText(`${name} is disconnected`).waitFor();
   await row.waitFor({ state: "detached" });
   check("removed, its token stops at once", (await ask(token, "ping")).status === 401);
 } catch (error) {

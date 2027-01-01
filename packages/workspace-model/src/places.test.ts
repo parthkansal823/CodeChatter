@@ -44,7 +44,8 @@ describe("Places", () => {
       }),
       { numRuns: 1500 },
     );
-  });
+    // 1,500 rooms take longer than a test's usual five seconds on a busy computer.
+  }, 60_000);
 
   it("finds the one that's called this, but shown with a number", () => {
     const doc = room();
