@@ -30,6 +30,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 
 | When | What |
 |---|---|
+| 1 Jan | Find a package and add it with one click, from the Dependencies tool. It says what to know first: a name that's nearly another's, known problems, a version out since yesterday. One that's reported as harmful can't be added ([guide](user-guide.md#packages)) |
 | 1 Jan | Fixed: programs in a room counted all the server's processors. Installing Ruby's gems in a room with one started a compiler for each of the server's, and took far longer for it |
 | 1 Jan | A page of Docs and an interview's report can be printed or saved as a PDF, on white paper whichever theme you use ([Docs](user-guide.md), [reports](interviews.md#the-report)) |
 | 1 Jan | Fixed: opening a page of Docs added an empty line to it, each time, since 19 November. Lines it has added are still there: delete them as any other |
@@ -270,7 +271,7 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 *Goal: CodeChatter as a platform others build on.* Details: §9.
 
 - ✅ Outgoing webhooks: signed, retried, with a delivery log, leases and retention
-- ✅ Dependency alerts from OSV, in a side tool
+- ✅ Dependency alerts from OSV, in a side tool, and packages added and updated from it with one click
 - 🟡 **Automations** on Activepieces' real engine (MIT), in each room's sandbox, with an n8n-like chart lit up by real runs:
   - ✅ the editor: adding a step anywhere, undo, data mapping, routers, notes on the chart, several steps at once
   - ✅ starting a flow: a webhook, a schedule, something happening in the room (a file, a failed test, a commit, a chat command), or a service's new items
@@ -358,7 +359,8 @@ The app works end to end: people edit, run, debug, talk, draw and use the AI tog
 - ✅ Using a trained model on new rows: the model an AutoML recipe kept, on any dataset with the same columns, with how sure it is of each row
 - ✅ A layout for researchers: a paper in real LaTeX with its PDF beside it, references by DOI or arXiv id, notebooks and data
 - ⬜ Suggestion mode, room branches, authorship shown beside every line, session replay, smarter calls
-- ⬜ Test explorer, profiler, package search, room secrets, deploy previews
+- ✅ Finding a package and adding it with one click, told first what's wrong with it
+- ⬜ Test explorer, profiler, room secrets, deploy previews
 - ✅ A terminal command in your own words: the AI suggests one, says what it does and what it could harm, and you run it or not
 - ⬜ AI team, generated tests and docs, AI code review of a change
 - ⬜ Classroom and contest modes

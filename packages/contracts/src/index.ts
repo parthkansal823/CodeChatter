@@ -24,6 +24,7 @@ export * from "./chat-unread.js";
 export * from "./check.js";
 export * from "./databases.js";
 export * from "./dependencies.js";
+export * from "./packages.js";
 export * from "./git.js";
 export * from "./github.js";
 export * from "./history.js";

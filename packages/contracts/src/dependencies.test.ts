@@ -229,3 +229,13 @@ describe("manifest selection and validation", () => {
     expect(DependencyCheckInput.safeParse({ packages: Array.from({ length: 5001 }, () => dependency) }).success).toBe(false);
   });
 });
+
+describe("Ruby's lock file", () => {
+  it("reads the gems it chose, not what each of them asks for", () => {
+    const lock = ["GIT", "  remote: https://example.com/x.git", "  specs:", "    ours (1.0.0)", "", "GEM", "  remote: https://rubygems.org/", "  specs:", "    nokogiri (1.18.9-x86_64-linux-gnu)", "      racc (~> 1.4)", "    rails (8.1.1)", "", "PLATFORMS", "  ruby", "", "DEPENDENCIES", "    rails (8.1.1)", "", "BUNDLED WITH", "   2.6.7"].join("\n");
+    expect(parseManifests([file("shop/Gemfile.lock", lock)])).toEqual([
+      { ecosystem: "RubyGems", name: "nokogiri", version: "1.18.9", path: "shop/Gemfile.lock", line: 9 },
+      { ecosystem: "RubyGems", name: "rails", version: "8.1.1", path: "shop/Gemfile.lock", line: 11 },
+    ]);
+  });
+});

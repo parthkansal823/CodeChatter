@@ -195,6 +195,8 @@ export class DependenciesService {
       .filter((value): value is string => typeof value === "string")
       .flatMap((value) => Object.hasOwn(names, value.toUpperCase()) ? [names[value.toUpperCase()]!] : []);
     const order: DependencySeverity[] = ["critical", "high", "moderate", "low", "unknown"];
+    // Reports of malicious packages come without a score.
+    if (advisory.id.startsWith("MAL-")) return "critical";
     if (explicit.length) return explicit.sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]!;
     const scores = [...(advisory.severity ?? []), ...relevant.flatMap((affected) => affected.severity ?? [])]
       .filter((severity) => severity.type === "CVSS_V3")

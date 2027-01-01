@@ -24,3 +24,14 @@ describe("fixed version ordering", () => {
     expect(lowestFixed("npm", [])).toBeNull();
   });
 });
+
+describe("RubyGems' versions", () => {
+  it("come in their order, one with letters before the finished one", () => {
+    for (const [lower, higher] of [["1.9", "1.10"], ["8.0.0.rc1", "8.0.0"], ["8.0.0.beta1", "8.0.0.rc1"], ["7.2", "7.2.1"], ["1.0.a2", "1.0.a10"]] as const) {
+      expect(compareVersions("RubyGems", lower, higher), lower).toBe(-1);
+      expect(compareVersions("RubyGems", higher, lower), higher).toBe(1);
+    }
+    expect(compareVersions("RubyGems", "1.0", "1.0.0")).toBe(0);
+    expect(compareVersions("RubyGems", "1.0", "latest")).toBeNull();
+  });
+});

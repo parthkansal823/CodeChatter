@@ -54,7 +54,7 @@ const RIGHTS = {
     POST :roomId/ai/restore  POST :roomId/ai/complete  POST :roomId/blobs  POST :roomId/blobs/copy
     PUT :roomId/pages/:pageId/address  DELETE :roomId/pages/:pageId/address`,
   "terminal.open": `
-    POST :roomId/dev  DELETE :roomId/dev  POST :roomId/sandbox/restart
+    POST :roomId/dev  DELETE :roomId/dev  POST :roomId/sandbox/restart  GET :roomId/dependencies/search  GET :roomId/dependencies/package
     POST :roomId/databases/:kind  POST :roomId/databases/:kind/stop  DELETE :roomId/databases/:kind  POST :roomId/databases/:kind/query  POST :roomId/databases/:kind/change
     POST :roomId/databases/postgres/meaning  POST :roomId/databases/:kind/reset  POST :roomId/databases/:kind/load  POST :roomId/sqlite/change  POST :roomId/sqlite/query  POST :roomId/sqlite/load  POST :roomId/duckdb/change  POST :roomId/duckdb/query`,
   "room.invite": `GET :id/invite-link`,

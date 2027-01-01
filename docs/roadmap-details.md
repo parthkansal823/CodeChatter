@@ -690,7 +690,7 @@ What's left is in `docs/pending.md` under step 11.
   - **Reading:** it reads the room's manifests in the browser (`parseManifests` in contracts):
     - npm: `package-lock.json`, `pnpm-lock.yaml`, `package.json`;
     - PyPI: `requirements*.txt`, `poetry.lock`;
-    - also `go.mod`, `Cargo.lock`, `composer.lock` and `pom.xml`.
+    - also `go.mod`, `Cargo.lock`, `Gemfile.lock` (2027-01-01), `composer.lock` and `pom.xml`.
 
     Lock files are preferred over manifests, and `node_modules`, `vendor`, `.venv` and `target` are skipped.
   - **Checking:** it asks the API (`POST /rooms/:id/dependencies/check`, room view), which queries OSV's batch API, then each advisory's details.
@@ -712,12 +712,19 @@ What's left is in `docs/pending.md` under step 11.
   - **Tests:**
     - contracts 121/121 (with `parseManifests`) and API 540/540 (CVSS, versions, the service);
     - browser `dependencies.e2e.mjs` 12/12 against the real OSV (lodash 4.17.20's advisories; needs the internet).
+  - **Adding a package** (2027-01-01), at the top of the same tool:
+    - **Looking:** `GET /rooms/:id/dependencies/search` and `/package` (`terminal.open`, 60 a minute for each person) ask npm, PyPI, crates.io, RubyGems, Packagist and Go's proxy (`apps/api/src/dependencies/registries.ts`). Only names a package can have get that far, the addresses are fixed, redirects are refused, and an answer has a largest size. Answers are kept ten minutes. crates.io is asked once a second at most, as it asks for.
+    - **The exact name comes first.** npm's search leaves out packages their makers gave up and those npm took down, so somebody who typed `left-pad` or `crossenv` would have been shown others instead.
+    - **What's said first** (`packageDetails` in `packages/contracts/src/packages.ts`): a name one slip from a well-known one that far more people use, known problems (OSV), a version less than three days old, a package less than 30, hardly any downloads, given up by its maker, a script that runs when it's installed. One reported as malicious (OSV's `MAL-` reports), or taken down by npm, can't be added.
+    - **Adding:** the command for the project's own tool (npm, pnpm, yarn, bun, pip, Cargo, Bundler, Composer, Go), with exactly the version that was looked at, runs in the person's Task terminal. pip doesn't write `requirements.txt`, so the page does. A room's owner can allow installs with the same click.
+    - **Updating:** a package with a known problem that the project asks for by name has an **Update** button. It stays where it's listed, for the program or for development.
+    - **What leaves the server:** the words searched for and package names, never who asked or from which room.
+    - **Tests:** `packages` in `apps/web/test` 23/23 (real registries and real installs from PyPI and npm, a package npm took down, lodash 4.17.20 updated, a viewer refused), `packages.test.ts` in contracts, `packages.service.test.ts` in the API. Each tool's command was also run by hand in the sandbox image: Bundler's needed the project's own folder, as the server's gems can't be written to.
   - **Fixed here:**
     - the side panel's tab row overflowed with six tools, cutting off Dependencies; it now scrolls sideways and keeps the chosen tab in view;
     - the manifest path broke mid-word; it now wraps after a slash.
   - **Next:**
-    - nothing yet shows that the tab row scrolls (a fade at the edge);
-    - no per-person rate limit on checks (the cache does most of the work).
+    - nothing yet shows that the tab row scrolls (a fade at the edge).
 - ✅ **`devcontainer.json` support:** the Dev server's form is filled from it ([how](room-config.md#a-project-with-a-devcontainerjson)).
 
 ## 10. Hardening and launch 🟡
@@ -2175,7 +2182,7 @@ Deleting a file only ever hid it, and nothing showed where it had gone. The auto
 - ⬜ **Profiler:** a CPU flame graph for any run (py-spy, `node --cpu-prof`), shown in the browser.
 - ✅ **Database playground:** done as one-click databases, SQLite and DuckDB files (§14 D).
 - ✅ **HTTP client:** done as the API studio (§13), which reaches the room's own servers too.
-- ⬜ **Package manager:** search npm and PyPI and add a dependency in one click (through the network switch).
+- ✅ **Package manager:** done in the Dependencies tool (under "Dependency alerts" above): npm, PyPI, crates.io, RubyGems, Packagist and Go.
 - ✅ **Problems panel:** done in §14 A (Problems, and Check all files).
 - ⬜ **Room secrets:** encrypted environment variables injected only into runs. They never appear in files, chat or history.
 - ⬜ **Share a deploy preview:** publish the room's web app at a public link that stays up after the room closes.

@@ -189,7 +189,7 @@ Interviews and assessments are done (`docs/interviews.md`). What's left:
 - ⬜ **Developer tools:**
   - a test explorer with coverage;
   - a profiler (flame graphs);
-  - package search and one-click add;
+  - packages, later: NuGet, pub.dev and Maven Central in the search, and projects that use Poetry or uv (known only by `requirements.txt` now);
   - room secrets;
   - a public deploy preview.
 - ⬜ **AI:**

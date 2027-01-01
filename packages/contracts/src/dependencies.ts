@@ -1,7 +1,7 @@
 /** Parse supported dependency files in the browser or API without evaluating project code or adding parsers. */
 import { z } from "zod";
 
-export const DEPENDENCY_ECOSYSTEMS = ["npm", "PyPI", "Go", "crates.io", "Packagist", "Maven"] as const;
+export const DEPENDENCY_ECOSYSTEMS = ["npm", "PyPI", "Go", "crates.io", "RubyGems", "Packagist", "Maven"] as const;
 export type DependencyEcosystem = typeof DEPENDENCY_ECOSYSTEMS[number];
 export type DependencySeverity = "critical" | "high" | "moderate" | "low" | "unknown";
 export type DependencyPackage = { ecosystem: DependencyEcosystem; name: string; version: string | null };
@@ -288,6 +288,18 @@ function maven(file: Source): ParsedDependency[] {
   return result;
 }
 
+/** Bundler indents each gem by four spaces, and what it needs by six. A gem built for one kind of computer has that after its version. */
+function gemfileLock(file: Source): ParsedDependency[] {
+  const result: ParsedDependency[] = [];
+  let section = "";
+  file.content.split(/\r?\n/).forEach((line, index) => {
+    if (/^[A-Z]/.test(line)) section = line.trim();
+    const gem = section === "GEM" && line.length < 400 ? /^ {4}([\w.-]+) \((\d[\w.]*)(?:-[\w.-]+)?\)$/.exec(line) : null;
+    if (gem) result.push({ ecosystem: "RubyGems", name: gem[1]!, version: gem[2]!, path: file.path, line: index + 1 });
+  });
+  return result;
+}
+
 /** Prefer locks per folder and retain distinct installed versions while deduplicating identical packages. */
 export function parseManifests(files: Source[]): ParsedDependency[] {
   const sources = new Map<string, Source>();
@@ -319,6 +331,8 @@ export function parseManifests(files: Source[]): ParsedDependency[] {
     if (go) result.push(...goMod(go));
     const cargo = named("Cargo.lock");
     if (cargo) result.push(...tomlLock(cargo, "crates.io") ?? []);
+    const ruby = named("Gemfile.lock");
+    if (ruby) result.push(...gemfileLock(ruby));
     const php = named("composer.lock");
     if (php) result.push(...composer(php));
     const pom = named("pom.xml");

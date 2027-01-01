@@ -1,10 +1,10 @@
-/** Check live room manifests against OSV and keep each alert linked to its source line. */
+/** The room's packages: adding one (add-package.tsx), and the known problems of those it has, from OSV, each linked to its line. */
 "use client";
 
-import { parseManifests, type DependencyCheckResponse, type DependencyPackage, type DependencyResult, type DependencySeverity, type ParsedDependency } from "@codechatter/contracts";
+import { listedAs, PACKAGE_SOURCES, packageProjects, parseManifests, type DependencyCheckResponse, type DependencyPackage, type DependencyResult, type DependencySeverity, type ParsedDependency } from "@codechatter/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, RefreshCw, ShieldAlert } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { ArrowUp, Copy, RefreshCw, ShieldAlert } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import type * as Y from "yjs";
 
@@ -18,11 +18,13 @@ import { ApiError, api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
+import { AddPackage, type WantedPackage } from "./add-package";
+
 const SEVERITIES: DependencySeverity[] = ["critical", "high", "moderate", "low", "unknown"];
 const LABELS: Record<DependencySeverity, string> = { critical: "Critical", high: "High", moderate: "Moderate", low: "Low", unknown: "Unknown severity" };
-const EMPTY = "No dependency files found (package.json, requirements.txt, go.mod, Cargo.lock, composer.lock, pom.xml).";
+const EMPTY = "No dependency files found (package.json, requirements.txt, go.mod, Cargo.lock, Gemfile.lock, composer.lock, pom.xml).";
 const keyOf = (pkg: DependencyPackage) => JSON.stringify([pkg.ecosystem, pkg.name, pkg.version]);
-const manifestName = /^(?:package(?:-lock)?\.json|pnpm-lock\.yaml|requirements[^/]*\.txt|poetry\.lock|go\.mod|Cargo\.lock|composer\.lock|pom\.xml)$/;
+const manifestName = /^(?:package(?:-lock)?\.json|pnpm-lock\.yaml|requirements[^/]*\.txt|poetry\.lock|go\.mod|Cargo\.lock|Gemfile\.lock|composer\.lock|pom\.xml)$/;
 
 function manifestFiles(doc: Y.Doc) {
   return [...roomTexts(doc)].filter(([path]) => {
@@ -97,7 +99,7 @@ function Source({ value }: { value: ParsedDependency | undefined }) {
   }}>{parts.map((part, index) => <Fragment key={index}>{index > 0 && <>/<wbr /></>}{part}</Fragment>)}:{value.line}</Button>;
 }
 
-function PackageRow({ pkg, location }: { pkg: DependencyResult; location: ParsedDependency | undefined }) {
+function PackageRow({ pkg, location, onUpdate }: { pkg: DependencyResult; location: ParsedDependency | undefined; onUpdate?: () => void }) {
   return <article aria-label={`${pkg.name} ${pkg.version}`} className="grid min-w-0 gap-2 border-b px-3 py-3 last:border-b-0">
     <div className="grid min-w-0 gap-1"><h4 className="break-all font-mono font-medium">{pkg.name} <span className="font-normal text-muted-foreground">{pkg.version}</span></h4><span className="text-muted-foreground">{pkg.ecosystem}</span><Source value={location} /></div>
     {pkg.vulns.map((vuln) => <div key={vuln.id} className="grid min-w-0 gap-1 border-l-2 pl-2">
@@ -105,16 +107,27 @@ function PackageRow({ pkg, location }: { pkg: DependencyResult; location: Parsed
       <p className="break-words">{vuln.summary}</p>
       <p className="break-words text-muted-foreground">{vuln.fixed ? `Fixed in ${vuln.fixed}` : "Fixed version not listed"}</p>
     </div>)}
+    {onUpdate && <Button size="xs" variant="outline" className="justify-self-start" aria-label={`Update ${pkg.name}`} onClick={onUpdate}><ArrowUp />Update</Button>}
   </article>;
 }
 
-function DependenciesPanel({ roomId, doc }: { roomId: string; doc: Y.Doc }) {
+function DependenciesPanel({ roomId, doc, canAdd }: { roomId: string; doc: Y.Doc; canAdd: boolean }) {
   const store = useMemo(() => manifestStore(doc), [doc]);
   const files = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const packages = useMemo(() => parseManifests(files), [files]);
   const locations = useMemo(() => new Map(packages.map((pkg) => [keyOf(pkg), pkg])), [packages]);
   const input = useMemo(() => ({ packages: packages.map(({ ecosystem, name, version }) => ({ ecosystem, name, version })) }), [packages]);
   const tooMany = packages.length > 5000;
+  const [wanted, setWanted] = useState<(WantedPackage & { asked: number }) | null>(null);
+  /** For a package its project asks for by name, what looks up its newest version above. One that came with another goes up with that. */
+  const updateOf = (pkg: DependencyResult, at: ParsedDependency | undefined) => {
+    if (!canAdd || !at || !(pkg.ecosystem in PACKAGE_SOURCES)) return undefined;
+    const folder = at.path.slice(0, Math.max(at.path.lastIndexOf("/"), 0));
+    const texts = roomTexts(doc);
+    const project = packageProjects([...texts.keys()]).find((one) => one.made && one.source === pkg.ecosystem && one.folder === folder);
+    if (!project || !listedAs(project.source, texts.get(project.file) ?? "", pkg.name)) return undefined;
+    return () => setWanted({ source: project.source, file: project.file, name: pkg.name, asked: (wanted?.asked ?? 0) + 1 });
+  };
   const first = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const query = useQuery({
@@ -132,6 +145,7 @@ function DependenciesPanel({ roomId, doc }: { roomId: string; doc: Y.Doc }) {
   const clean = data?.results.filter((pkg) => !pkg.vulns.length) ?? [];
   return <section aria-label="Dependencies" aria-busy={query.isFetching} className="flex h-full min-h-0 min-w-0 flex-col bg-panel text-xs">
     <h2 className="sr-only">Dependencies</h2>
+    {canAdd && <AddPackage key={wanted?.asked ?? 0} wanted={wanted} />}
     <div className="flex shrink-0 flex-wrap gap-2 border-b p-3"><Button size="xs" className="h-auto min-h-6 min-w-0 max-w-full whitespace-normal" disabled={!packages.length || tooMany || query.isFetching} onClick={() => { if (timer.current) clearTimeout(timer.current); first.current = false; void refetch(); }}><RefreshCw className={cn(query.isFetching && "animate-spin motion-reduce:animate-none")} />{query.isFetching ? "Checking..." : "Check"}</Button><Button size="xs" variant="outline" className="h-auto min-h-6 min-w-0 max-w-full whitespace-normal" disabled={!data || !packages.length || tooMany} onClick={async () => { if (data && await copyText(reportOf(data, locations))) toast.success("Dependency report copied"); else toast.error("Couldn't copy the report. Try again."); }}><Copy />Copy as Markdown</Button></div>
     <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
       {!files.length ? <EmptyState size="panel" as="p" icon={ShieldAlert} title="Nothing to check yet">{EMPTY}</EmptyState> : !packages.length ? <p className="p-3 text-muted-foreground">No packages found in the dependency files. Check their format.</p> : tooMany ? <p role="alert" className="p-3">This room has {packages.length} dependencies. A check supports up to 5,000 packages.</p> : <>
@@ -139,7 +153,7 @@ function DependenciesPanel({ roomId, doc }: { roomId: string; doc: Y.Doc }) {
         <div aria-live="polite" className="grid grid-cols-1 gap-2 border-b p-3 break-words"><p className="font-medium">{data ? summaryOf(data) : query.isFetching ? "Checking the vulnerability database..." : "A dependency check will start shortly."}</p>{data && <p className="text-muted-foreground">Results from {new Date(query.dataUpdatedAt).toLocaleTimeString()}.</p>}<p className="text-muted-foreground">Lock files give exact versions. Simple manifest ranges use their lowest stated version; installed versions may differ.</p></div>
         {SEVERITIES.map((severity) => {
           const items = affected.filter((pkg) => severityOf(pkg) === severity).sort((a, b) => a.name.localeCompare(b.name));
-          return items.length ? <section key={severity} aria-label={`${LABELS[severity]} packages`}><h3 className="border-b bg-muted/30 px-3 py-2 font-medium">{LABELS[severity]} ({items.length})</h3>{items.map((pkg) => <PackageRow key={keyOf(pkg)} pkg={pkg} location={locations.get(keyOf(pkg))} />)}</section> : null;
+          return items.length ? <section key={severity} aria-label={`${LABELS[severity]} packages`}><h3 className="border-b bg-muted/30 px-3 py-2 font-medium">{LABELS[severity]} ({items.length})</h3>{items.map((pkg) => <PackageRow key={keyOf(pkg)} pkg={pkg} location={locations.get(keyOf(pkg))} onUpdate={updateOf(pkg, locations.get(keyOf(pkg)))} />)}</section> : null;
         })}
         {clean.length > 0 && <details className="border-b"><summary className="cursor-pointer px-3 py-2 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">No known vulnerabilities ({clean.length})</summary>{clean.sort((a, b) => a.name.localeCompare(b.name)).map((pkg) => <PackageRow key={keyOf(pkg)} pkg={pkg} location={locations.get(keyOf(pkg))} />)}</details>}
         {data && data.unchecked.length > 0 && <details className="border-b"><summary className="cursor-pointer px-3 py-2 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">Not checked (no exact version) ({data.unchecked.length})</summary><ul className="grid gap-3 p-3">{data.unchecked.map((pkg) => <li key={keyOf(pkg)} className="grid min-w-0 gap-1"><span className="break-all font-mono">{pkg.name} <span className="text-muted-foreground">({pkg.ecosystem})</span></span><Source value={locations.get(keyOf(pkg))} /></li>)}</ul></details>}
@@ -149,6 +163,6 @@ function DependenciesPanel({ roomId, doc }: { roomId: string; doc: Y.Doc }) {
 }
 
 export default function DependenciesTool() {
-  const { room, doc } = useRoom();
-  return <DependenciesPanel key={room.id} roomId={room.id} doc={doc} />;
+  const { room, doc, can } = useRoom();
+  return <DependenciesPanel key={room.id} roomId={room.id} doc={doc} canAdd={can("terminal.open") && can("files.edit")} />;
 }

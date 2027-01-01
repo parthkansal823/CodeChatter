@@ -56,7 +56,7 @@ export const CODE = [
   { rule: "react-dangerouslysetinnerhtml", path: "apps/web/components/maths/maths.tsx", why: "KaTeX's own drawing: a formula can't put HTML, a link or a picture in it (draw-maths.test.ts)" },
   { rule: "wildcard-postmessage-configuration", path: /^apps\/web\/components\/room\/(?:browser\/lighthouse-panel|web-preview|tools\/api-studio\/script-sandbox)\.tsx?$/, why: "to a sandboxed frame of our own, which has no origin to name" },
   { rule: "cors-misconfiguration", path: "apps/api/src/mock-server/mock-server.ts", line: "origin ?? \"*\"", why: "a room's mock server is for any page that has its address; it reads no cookie, and its answer is the same for everyone" },
-  { rule: "direct-response-write", path: "apps/api/src/scim/scim.controller.ts", line: "response.send(body)", why: "the directory's JSON, sent as JSON" },
+  { rule: "direct-response-write", path: "apps/api/src/scim/scim.controller.ts", line: "response.send(body)", sometimes: true, why: "the directory's JSON, sent as JSON" },
 
   // Objects.
   { rule: "prototype-pollution-loop", path: /^(?:apps\/web\/components\/room\/tools\/automations\/expressions\.ts|packages\/contracts\/src\/http-studio\/checks\.ts)$/, why: "it only reads" },

@@ -113,6 +113,7 @@ import { DependenciesController } from "./dependencies/dependencies.controller.j
 import { ReferencesController } from "./references/references.controller.js";
 import { ReferencesService } from "./references/references.service.js";
 import { DependenciesService } from "./dependencies/dependencies.service.js";
+import { PackagesService } from "./dependencies/packages.service.js";
 import { AutomationHooksController } from "./automations/automation-hooks.controller.js";
 import { RoomEventsController } from "./automations/room-events.controller.js";
 import { PipelineStartsService } from "./pipelines/pipeline-starts.service.js";
@@ -175,6 +176,7 @@ const dev = process.env.NODE_ENV !== "production";
     RoomWatchService,
     WebhooksService,
     DependenciesService,
+    PackagesService,
     ReferencesService,
     CheckpointsService,
     NotificationsService,

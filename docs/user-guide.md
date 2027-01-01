@@ -104,6 +104,14 @@ In **Dev server**, press **Start**. If the room doesn't say how its app starts y
 
 A room has no internet. When you need to install something, the room's owner opens **Ports** and allows package installs for an hour. That lets the room reach package registries (npm, PyPI, crates.io and so on) and nothing else.
 
+**Find and add one:** open **Dependencies** and look under **Add a package**. It searches npm, crates.io, RubyGems and Packagist. PyPI and Go have no search, so type the package's exact name there. Open one to see what to know first:
+
+- **A name that's nearly a well-known one** (`lodahs`), which is how people are tricked into installing the wrong thing.
+- **Known problems** in that version, a version that came out within the last three days, a package hardly anyone uses, and one its maker has given up.
+- **Reported as harmful:** it can't be added from there.
+
+**Add** installs exactly the version you looked at, in your **Task** terminal, and your project's list of packages (`package.json`, `requirements.txt` and so on) changes with it. For a package you already have, **Update** beside its known problems does the same.
+
 **Gradle projects** (Java, Kotlin): type `gradle build` or `gradle test` in a terminal. The room gets the version the project asks for, once, and runs it with settings that fit the room's memory. After that, `./gradlew` works too.
 
 ### Phone apps

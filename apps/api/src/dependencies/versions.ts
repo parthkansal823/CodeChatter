@@ -50,6 +50,21 @@ function qualified(raw: string, ecosystem: "Maven" | "Packagist") {
   return { release: m[1]!.split(".").map(BigInt), stage: order[label]!, qualifier: BigInt(m[3] ?? 0) };
 }
 
+/** RubyGems: parts between dots, also where digits meet letters. Letters mean it isn't finished, so 1.0.a comes before 1.0. */
+function gem(raw: string): string[] | null {
+  return /^\d+(?:\.[0-9A-Za-z]+)*$/.test(raw) ? (raw.match(/\d+|[A-Za-z]+/g) ?? []) : null;
+}
+function gems(a: string[], b: string[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? "0";
+    const y = b[i] ?? "0";
+    const [xn, yn] = [/^\d/.test(x), /^\d/.test(y)];
+    const order = xn && yn ? number(BigInt(x), BigInt(y)) : xn !== yn ? (xn ? 1 : -1) : x < y ? -1 : x > y ? 1 : 0;
+    if (order) return order;
+  }
+  return 0;
+}
+
 /** Null means these versions need a package-manager-specific comparator we do not implement. */
 export function compareVersions(ecosystem: DependencyEcosystem, a: string, b: string): number | null {
   if (a === b) return 0;
@@ -65,6 +80,10 @@ export function compareVersions(ecosystem: DependencyEcosystem, a: string, b: st
   if (ecosystem === "Maven" || ecosystem === "Packagist") {
     const x = qualified(a, ecosystem); const y = qualified(b, ecosystem);
     return x && y ? Math.sign(release(x.release, y.release) || x.stage - y.stage || number(x.qualifier, y.qualifier)) : null;
+  }
+  if (ecosystem === "RubyGems") {
+    const x = gem(a); const y = gem(b);
+    return x && y ? gems(x, y) : null;
   }
   const x = semver(a); const y = semver(b);
   if (!x || !y) return null;

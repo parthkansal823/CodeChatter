@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomsService } from "../rooms/rooms.service.js";
 import { DependenciesController } from "./dependencies.controller.js";
 import { DependenciesService } from "./dependencies.service.js";
+import type { PackagesService } from "./packages.service.js";
 
 const pkg: DependencyPackage = { ecosystem: "npm", name: "lodash", version: "4.17.20" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -171,7 +172,7 @@ describe("dependency room authorization", () => {
     const require = vi.fn().mockRejectedValue(new ForbiddenException());
     const check = vi.fn();
     const valkey = counting(1);
-    const controller = new DependenciesController({ require } as unknown as RoomsService, { check } as unknown as DependenciesService, valkey as unknown as Redis);
+    const controller = new DependenciesController({ require } as unknown as RoomsService, { check } as unknown as DependenciesService, {} as PackagesService, valkey as unknown as Redis);
     await expect(controller.check(session, "E2ETST", { packages: [pkg] })).rejects.toBeInstanceOf(ForbiddenException);
     expect(require).toHaveBeenCalledWith("E2ETST", "person", "room.view");
     expect(check).not.toHaveBeenCalled();
@@ -180,7 +181,7 @@ describe("dependency room authorization", () => {
 
   it("asks OSV nothing for someone past 20 checks a minute", async () => {
     const check = vi.fn().mockResolvedValue({ results: [], unchecked: [] });
-    const after = (count: number) => new DependenciesController({ require: vi.fn() } as unknown as RoomsService, { check } as unknown as DependenciesService, counting(count) as unknown as Redis).check(session, "E2ETST", { packages: [pkg] });
+    const after = (count: number) => new DependenciesController({ require: vi.fn() } as unknown as RoomsService, { check } as unknown as DependenciesService, {} as PackagesService, counting(count) as unknown as Redis).check(session, "E2ETST", { packages: [pkg] });
     await expect(after(20)).resolves.toEqual({ results: [], unchecked: [] });
     await expect(after(21)).rejects.toMatchObject({ status: 429, message: expect.stringMatching(/^That's a lot of checks\. Try again in \d+ seconds\.$/) });
     expect(check).toHaveBeenCalledTimes(1);

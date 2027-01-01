@@ -112,6 +112,7 @@ import { useRoomRepo } from "@/components/room/source-control/use-repo";
 import { SideTabs } from "@/components/room/side-tabs";
 import { StatusBar } from "@/components/room/status-bar";
 import { TaskPicker } from "@/components/room/task-picker";
+import { setTaskRunner } from "@/components/room/task-runner";
 import { TabBar } from "@/components/room/tab-bar";
 import { AppsLauncher } from "@/components/room/apps-launcher";
 import { BrowserPane } from "@/components/room/browser/browser-pane";
@@ -415,6 +416,14 @@ function Workspace() {
     setTask((prev) => ({ label: picked.label, input: taskInput(picked), id: (prev?.id ?? 0) + 1 }));
     showPanel("task");
   };
+  const runTaskNow = useRef(runTask);
+  useEffect(() => {
+    runTaskNow.current = runTask;
+  });
+  useEffect(() => {
+    setTaskRunner((picked) => runTaskNow.current(picked));
+    return () => setTaskRunner(null);
+  }, []);
   const pickTask = () => setTaskPicker({ title: "Run task", tasks: roomTasks() });
   /** Ctrl+Shift+B: the default build task, or a choice of the build tasks (or of every task when none is marked build). */
   const runBuildTask = () => {
