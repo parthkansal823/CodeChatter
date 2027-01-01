@@ -5,11 +5,15 @@ import { JAIL, judgeStepsFor, ROOM_TOOLS_PATH, type RunContext } from "./plans.j
 import { exitCodeOnceEnded, type RoomSandbox } from "./sandbox.js";
 
 const MAX_OUTPUT = 64 * 1024;
+/** More than the longest answer a test can have (contracts' run.ts), so a long one is compared whole though it's shown cut. */
+const MAX_COMPARED = 512 * 1024;
+/** One setting of a program's can be 128 KB, and a character four bytes. */
+const INPUT_PART = /[\s\S]{1,30000}/gu;
 
 /**
  * How to judge a file: an optional build step (compiled languages build
  * once, not per test) and the command that runs one test. Both get the
- * file's path as "$1"; the test's input arrives in $CC_INPUT. `env` is the
+ * file's path as "$1". `env` is the
  * room's .env, for both.
  */
 export type JudgePlan = { build?: string; run: string; env?: string };
@@ -30,13 +34,22 @@ export function normalizeOutput(text: string): string {
   return trimEndOf(lines.map((line) => trimEndOf(line, " \t")).join("\n"), "\n");
 }
 
+/** A test's input for a program started without a stdin: the settings it travels in, several when it's long, and the command that prints them, byte for byte. */
+export function handOver(input: string): { env: string[]; print: string } {
+  const parts = input.match(INPUT_PART) ?? [""];
+  const names = parts.map((_, index) => (index ? `CC_INPUT_${index + 1}` : "CC_INPUT"));
+  return { env: parts.map((part, index) => `${names[index]}=${part}`), print: `printf '%s' ${names.map((name) => `"$${name}"`).join(" ")}` };
+}
+
+const shown = (text: string) => (text.length > MAX_OUTPUT ? `${text.slice(0, MAX_OUTPUT)}\n[output cut at 64 KB]` : text);
+
 type ExecResult = { stdout: string; stderr: string; exitCode: number | null; timeMs: number };
 
-/** One non-interactive exec: stdout and stderr captured separately (capped), exit code, wall time. */
+/** One non-interactive exec: stdout and stderr separately (up to MAX_COMPARED), exit code, wall time. */
 async function capture(sandbox: Pick<RoomSandbox, "exec">, script: string, path: string, env: string[]): Promise<ExecResult> {
   const started = Date.now();
   // No stdin at all: ending a hijacked stdin closes the whole connection, and the
-  // input already travels in $CC_INPUT.
+  // input already travels in its settings (handOver).
   const handle = await sandbox.exec([JAIL, "sh", "-c", `umask 002; ${ROOM_TOOLS_PATH}${script}`, "cc-judge", path], { tty: false, env, stdin: false });
   const { stream } = handle;
   const stdout = new PassThrough();
@@ -44,10 +57,11 @@ async function capture(sandbox: Pick<RoomSandbox, "exec">, script: string, path:
   handle.demux(stdout, stderr);
   const collect = (source: PassThrough) => {
     let text = "";
-    source.on("data", (chunk: Buffer) => {
-      if (text.length < MAX_OUTPUT) text += chunk.toString("utf8");
+    // Decoded as a stream: a character can be in two chunks, and an answer in Hindi was wrong when one was.
+    source.setEncoding("utf8").on("data", (chunk: string) => {
+      if (text.length < MAX_COMPARED) text += chunk;
     });
-    return () => (text.length > MAX_OUTPUT ? `${text.slice(0, MAX_OUTPUT)}\n[output cut at 64 KB]` : text);
+    return () => text;
   };
   const out = collect(stdout);
   const err = collect(stderr);
@@ -76,7 +90,7 @@ export async function* judge(sandbox: Pick<RoomSandbox, "exec">, path: string, c
     yield { type: "compiling" };
     const built = await capture(sandbox, env + plan.build, path, []);
     if (built.exitCode !== 0) {
-      yield { type: "compile-error", output: (built.stderr || built.stdout).trim() };
+      yield { type: "compile-error", output: shown((built.stderr || built.stdout).trim()) };
       return;
     }
   }
@@ -84,8 +98,9 @@ export async function* judge(sandbox: Pick<RoomSandbox, "exec">, path: string, c
   const seconds = Math.max(1, Math.ceil(timeLimitMs / 1000));
   let passed = 0;
   for (const [index, testCase] of cases.entries()) {
-    // printf keeps the input byte for byte; timeout's KILL makes TLE unambiguous (exit 137).
-    const result = await capture(sandbox, `${env}printf '%s' "$CC_INPUT" | timeout -s KILL ${seconds}s ${plan.run}`, path, [`CC_INPUT=${testCase.input}`]);
+    const input = handOver(testCase.input);
+    // timeout's KILL makes TLE unambiguous (exit 137).
+    const result = await capture(sandbox, `${env}${input.print} | timeout -s KILL ${seconds}s ${plan.run}`, path, input.env);
     const timedOut = result.exitCode === 137 && result.timeMs >= seconds * 1000 - 200;
     let verdict: "passed" | "failed" | "error" | "timeout" | "ran";
     if (timedOut) verdict = "timeout";
@@ -93,7 +108,7 @@ export async function* judge(sandbox: Pick<RoomSandbox, "exec">, path: string, c
     else if (testCase.expected === undefined) verdict = "ran";
     else verdict = normalizeOutput(result.stdout) === normalizeOutput(testCase.expected) ? "passed" : "failed";
     if (verdict === "passed") passed += 1;
-    yield { type: "case", index, verdict, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, timeMs: result.timeMs };
+    yield { type: "case", index, verdict, stdout: shown(result.stdout), stderr: shown(result.stderr), exitCode: result.exitCode, timeMs: result.timeMs };
   }
   yield { type: "done", passed, total: cases.filter((c) => c.expected !== undefined).length };
 }

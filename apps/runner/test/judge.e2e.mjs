@@ -22,7 +22,8 @@ async function judge(path, cases, timeLimitMs = 2000) {
     headers: { authorization: `Bearer ${signServiceToken(SECRET, { aud: "runner", sub: ROOM, uid: "e2e", name: "E2E" })}`, "content-type": "application/json" },
     body: JSON.stringify({ path, stateVector: Buffer.from(Y.encodeStateVector(doc)).toString("base64"), cases, timeLimitMs }),
   });
-  return (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
+  // An empty line says it's still going, while a sandbox starts.
+  return (await res.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 
 try {
@@ -42,6 +43,10 @@ try {
   check("timeLimitVerdict", cases[3]?.verdict === "timeout", `${cases[3]?.verdict} ${cases[3]?.timeMs}ms`);
   check("customInputShowsOutput", cases[4]?.verdict === "ran" && cases[4].stdout.trim() === "42");
   check("summary", events.at(-1)?.type === "done" && events.at(-1).passed === 1 && events.at(-1).total === 4, JSON.stringify(events.at(-1)));
+
+  put("count.py", "import sys\nprint(len(sys.stdin.read()))\n");
+  const long = (await judge(`${dir}/count.py`, [{ input: "x".repeat(250_000), expected: "250000" }, { input: "अ".repeat(100_000), expected: "100000" }, { input: "1 2\n", expected: "4" }], 5000)).filter((e) => e.type !== "compiling");
+  check("aLongInputArrivesWhole", long.filter((e) => e.verdict === "passed").length === 3, JSON.stringify(long).slice(0, 300));
 
   put("broken.c", "int main( { return 0; }\n");
   const broken = await judge(`${dir}/broken.c`, [{ input: "", expected: "" }]);
