@@ -3,9 +3,12 @@
  * document, so people see its edits as they'd see each other's, and the sandbox needn't be running unless it runs a command. The API
  * has checked what it may do. The first change in a while is preceded by a checkpoint in History.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import type { ServerResponse } from "node:http";
+import { Writable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 
-import { AGENT_LIMITS, isPrivateFile, type RoomExportPage, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
+import { AGENT_LIMITS, isPrivateFile, type LiveCommandLine, type RoomExportPage, type RoomFilesData, type RoomFilesInput, type RoomFilesOutput } from "@codechatter/contracts";
 import { createFileAtPath, findByPath, flatten, listTree, setFileText, textOf, trash } from "@codechatter/workspace-model";
 import type * as Y from "yjs";
 
@@ -228,30 +231,111 @@ export function deleteRoomFile(doc: Y.Doc, path: string): RoomFilesOutput {
 /** How many of agents' commands are running in each room. */
 const running = new WeakMap<RoomSession, number>();
 
-async function command(session: RoomSession, input: Extract<RoomFilesInput, { op: "command" }>): Promise<RoomFilesOutput> {
+type Command = Extract<RoomFilesInput, { op: "command" }>;
+
+async function inTurn<T>(session: RoomSession, work: () => Promise<T>): Promise<T | RoomFilesOutput> {
   const now = running.get(session) ?? 0;
   if (now >= AGENT_LIMITS.commandsAtOnce) return no(`${now} commands are already running in this room for agents. Wait for one to finish.`, "busy");
   running.set(session, now + 1);
   try {
-    return await execute(session, input);
+    return await work();
   } finally {
     running.set(session, running.get(session)! - 1);
   }
 }
 
-async function execute(session: RoomSession, input: Extract<RoomFilesInput, { op: "command" }>): Promise<RoomFilesOutput> {
-  const script = `umask 002; ${ROOM_TOOLS_PATH}cd "/workspace/$1" || exit 1; exec timeout -k 5 ${AGENT_LIMITS.commandSeconds} bash -c "$2"`;
-  const handle = await session.sandbox.exec([JAIL, "sh", "-c", script, "cc-agent", input.folder ?? "", input.command], { tty: false, program: true });
+/** `pidFile`: where to write its process id, for one that can be stopped. */
+const start = (session: RoomSession, input: Command, pidFile = "/dev/null") => {
+  const script = `umask 002; ${ROOM_TOOLS_PATH}cd "/workspace/$1" || exit 1; echo $$ > "$3"; exec timeout -k 5 ${AGENT_LIMITS.commandSeconds} bash -c "$2"`;
+  return session.sandbox.exec([JAIL, "sh", "-c", script, "cc-agent", input.folder ?? "", input.command, pidFile], { tty: false, program: true });
+};
+/** What `timeout` ends with when it had to stop the command. */
+const tookTooLong = (code: number | null) => code === 124 || code === 137;
+
+async function execute(session: RoomSession, input: Command): Promise<RoomFilesOutput> {
+  const handle = await start(session, input);
   const output = new Collector(2 * 1024 * 1024);
   handle.demux(output, output);
   await ended(handle.stream);
   const code = await exitCodeOnceEnded(handle);
   handle.stream.destroy();
   const said = middleCut(output.text().trimEnd(), AGENT_LIMITS.outputChars) || "(It printed nothing.)";
-  const timedOut = code === 124 || code === 137;
+  const timedOut = tookTooLong(code);
   const data = { command: { exitCode: code, output: middleCut(output.text(), AGENT_LIMITS.outputChars), timedOut } };
   if (timedOut) return no(`It was stopped after ${AGENT_LIMITS.commandSeconds} seconds.\n${said}`, undefined, data);
   return code === 0 ? { ok: true, text: said, data } : no(`Exit code ${code}.\n${said}`, undefined, data);
+}
+
+/** What may wait for a reader before the program is held back. */
+const HOLD_AT = 1024 * 1024;
+const BEAT_MS = 15_000;
+
+/**
+ * Runs a command and answers with what it prints as it prints it, as LiveCommandLines. A program that prints faster than it's read waits, and one whose
+ * reader has left is stopped. Returns an answer, and has sent nothing, if it couldn't start.
+ */
+export async function liveCommand(session: RoomSession, input: Command, res: ServerResponse): Promise<RoomFilesOutput | null> {
+  await session.sync.synced();
+  return inTurn(session, async () => {
+    if (res.destroyed) return null;
+    const pidFile = `/tmp/cc-agent-${randomUUID()}.pid`;
+    const handle = await start(session, input, pidFile);
+    const after = (script: string) => void session.sandbox.exec(["sh", "-c", script, "cc-agent", pidFile], { tty: false }).then(({ stream }) => stream.resume(), () => {});
+    // Told to end, `timeout` tells all that the command started, and ends what hasn't after five seconds. It may not have written its id yet.
+    const stop = () => after('for try in 1 2 3 4 5 6 7 8 9 10; do [ -s "$1" ] && break; sleep 0.2; done; kill "$(cat "$1")" 2>/dev/null; rm -f "$1"');
+    if (res.destroyed) {
+      stop();
+      handle.stream.destroy();
+      return null;
+    }
+    res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+    res.flushHeaders();
+    const say = (line: LiveCommandLine) => void (res.destroyed || res.write(`${JSON.stringify(line)}\n`));
+    let over = false;
+    res.once("close", () => {
+      if (over) return;
+      stop();
+      handle.stream.destroy();
+    });
+    res.on("drain", () => handle.stream.resume());
+    const beat = setInterval(() => {
+      session.touch();
+      if (!res.destroyed) res.write("\n");
+    }, BEAT_MS);
+    let left: number = AGENT_LIMITS.liveChars;
+    let cut = false;
+    const print = (text: string) => {
+      if (text.length > left) cut = true;
+      const shown = text.slice(0, left);
+      left -= shown.length;
+      if (shown) say({ type: "output", text: shown });
+      if (res.writableLength > HOLD_AT) handle.stream.pause();
+    };
+    // Each has its own half of a letter that came in two pieces.
+    const outputs = [new StringDecoder("utf8"), new StringDecoder("utf8")].map((decoder) => ({
+      decoder,
+      to: new Writable({
+        write(chunk: Buffer, _encoding, done) {
+          print(decoder.write(chunk));
+          done();
+        },
+      }),
+    }));
+    try {
+      handle.demux(outputs[0]!.to, outputs[1]!.to);
+      await ended(handle.stream);
+      for (const { decoder } of outputs) print(decoder.end());
+      const exitCode = res.destroyed ? null : await exitCodeOnceEnded(handle);
+      say({ type: "end", exitCode, timedOut: tookTooLong(exitCode), cut });
+      if (!res.destroyed) after('rm -f "$1"');
+    } finally {
+      over = true;
+      clearInterval(beat);
+      handle.stream.destroy();
+      res.end();
+    }
+    return null;
+  });
 }
 
 export async function roomFiles(session: RoomSession, input: RoomFilesInput): Promise<RoomFilesOutput> {
@@ -273,5 +357,5 @@ export async function roomFiles(session: RoomSession, input: RoomFilesInput): Pr
   if (input.op === "delete") return deleteRoomFile(doc, input.path);
   await session.ready();
   await session.sync.flush();
-  return command(session, input);
+  return inTurn(session, () => execute(session, input));
 }

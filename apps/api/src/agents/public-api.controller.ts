@@ -3,6 +3,9 @@
  * It takes the tokens made in Settings, under Agents, with the same limits as an agent's (agent-door.ts). docs/api.md is its guide, and
  * GET /api/v1/openapi.json its description.
  */
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
 import {
   AGENT_LIMITS,
   agentMay,
@@ -17,11 +20,12 @@ import {
   RoomPath,
   SOME_TEXT,
 } from "@codechatter/contracts";
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpException, Logger, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { Public } from "../auth/public.decorator.js";
+import { whenGone } from "../common/when-gone.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { MessagesService } from "../messages/messages.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
@@ -33,7 +37,7 @@ import { AGENT_TOOLS, type FilesRequest } from "./agent-tools.js";
 import type { Agent } from "./agents.service.js";
 import { openApi } from "./public-api.openapi.js";
 
-export const RunCommand = z.object({ command: AGENT_TOOLS.run_command.input.shape.command, folder: AGENT_TOOLS.run_command.input.shape.folder });
+export const RunCommand = z.object({ command: AGENT_TOOLS.run_command.input.shape.command, folder: AGENT_TOOLS.run_command.input.shape.folder, live: z.boolean().optional().describe("Answer with what it prints as it prints it, a line of JSON for each piece. It's stopped if you close the connection.") });
 export const PostMessage = z.object({ text: AGENT_TOOLS.send_chat.input.shape.text });
 /** By its name, or its file's. */
 export const StartPipeline = z.object({ pipeline: z.string().trim().min(1).max(255).meta(SOME_TEXT).describe("Its name, or its file, such as pipelines/check.yaml.") });
@@ -45,6 +49,8 @@ const STATUS = { missing: 404, conflict: 409, busy: 429 };
 @Controller("v1")
 @Public()
 export class PublicApiController {
+  private readonly logger = new Logger(PublicApiController.name);
+
   constructor(
     private readonly door: AgentDoor,
     private readonly runner: RunnerClient,
@@ -99,7 +105,23 @@ export class PublicApiController {
   @Post("rooms/:room/commands")
   @HttpCode(200)
   async run(@Param("room", new ZodPipe(RoomCode)) room: string, @Body(new ZodPipe(RunCommand)) input: z.output<typeof RunCommand>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    if (input.live) return this.live(room, input, request, response);
     return (await this.files(room, "run_command", { op: "command", ...input }, request, response)).data?.command;
+  }
+
+  /** What a command prints, passed on as it comes. Whoever asked can stop it by closing the connection. */
+  private async live(code: string, input: z.output<typeof RunCommand>, request: Request, response: Response): Promise<void> {
+    const gone = whenGone(response);
+    const { agent, ...room } = await this.enter(code, "run_command", request, response);
+    const answer = await this.reached(() => this.runner.liveCommand(room.id, { op: "command", ...input }, agent.user, gone.signal));
+    if (!(answer instanceof Readable)) return void this.refusals(answer, response);
+    await this.door.record(agent, room, { tool: "run_command" }, request);
+    response.status(200).set({ "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
+    response.flushHeaders();
+    // Cut off either way, it ends without the line that says how the command did.
+    await pipeline(answer, response).catch((error: unknown) => {
+      if (!gone.signal.aborted) this.logger.warn(`A command's output stopped coming in ${room.id}: ${String(error)}`);
+    });
   }
 
   // Pipelines. They take what running a command takes. What a stage asks is for a person in the room to answer, so a token can't.
@@ -207,13 +229,18 @@ export class PublicApiController {
 
   private async files(roomId: string, tool: RoomTool, input: FilesRequest, request: Request, response: Response, files?: number): Promise<RoomFilesOutput> {
     const { agent, ...room } = await this.enter(roomId, tool, request, response);
-    const answer: RoomFilesOutput = await this.reached(() => this.runner.files(room.id, input, agent.user));
+    const answer = this.refusals(await this.reached(() => this.runner.files(room.id, input, agent.user)), response);
+    if (AGENT_TOOLS[tool].access !== "read") await this.door.record(agent, room, { tool, ...(files && { files }) }, request);
+    return answer;
+  }
+
+  /** The answer, unless it's a no. */
+  private refusals(answer: RoomFilesOutput, response: Response): RoomFilesOutput {
     // A command that failed is still an answer: its exit code says so.
     if (!answer.ok && !answer.data?.command) {
       if (answer.reason === "busy") response.setHeader("Retry-After", "5");
       throw new HttpException({ message: answer.text, ...(answer.data?.conflicts && { code: "conflict", errors: answer.data.conflicts.map((path) => ({ path, message: "changed in the room since" })) }) }, answer.reason ? STATUS[answer.reason] : 400);
     }
-    if (AGENT_TOOLS[tool].access !== "read") await this.door.record(agent, room, { tool, ...(files && { files }) }, request);
     return answer;
   }
 }

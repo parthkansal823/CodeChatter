@@ -1,3 +1,5 @@
+import type { Readable } from "node:stream";
+
 import { signServiceToken } from "@codechatter/auth/service-token";
 import type { AndroidAccept, AndroidLicence, AndroidStatus, AutomationRunnerInput, LighthouseInput } from "@codechatter/contracts";
 import type { DatabaseKind, DatabaseStatus, CodebaseHits, DataSummary, DataSummaryInput, DevServerStatus, EvalInput, FlowInput, PipelineRunnerInput, LatexInput, AutomationInput, GitResponse, GitRunnerRequest, JudgeRunnerInput, KubeRequest, KubeResponse, LakehouseInput, McpInput, WerkInput, McpOutput, RoomAnalysis,
@@ -9,6 +11,7 @@ import type { FilesRequest } from "../agents/agent-tools.js";
 import { ConnectionsVault } from "../automations/connections-vault.js";
 import { resumeBase } from "../automations/resume-address.js";
 import type { Env } from "../config/env.js";
+import { heldBody } from "../common/held-body.js";
 import { ENV, VALKEY } from "../infra/tokens.js";
 
 /** Rooms that ran automations lately, by when: the automations' timer asks them which runs are waiting (automation-triggers.service.ts). */
@@ -117,13 +120,13 @@ export class RunnerClient {
   async judge(roomId: string, user: RunnerUser, input: JudgeRunnerInput): Promise<AsyncIterable<Uint8Array>> {
     const response = await this.call(`/rooms/${roomId}/judge`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input) });
     if (!response.ok || !response.body) throw new RunnerUnavailableError();
-    return response.body as unknown as AsyncIterable<Uint8Array>;
+    return heldBody(response);
   }
 
   async whenBroke(roomId: string, user: RunnerUser, input: WhenBrokeRunnerInput, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>> {
     const response = await this.call(`/rooms/${roomId}/when-broke`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input), signal });
     if (!response.ok || !response.body) throw new RunnerUnavailableError();
-    return response.body as unknown as AsyncIterable<Uint8Array>;
+    return heldBody(response);
   }
 
   async status(roomId: string, user: RunnerUser): Promise<SandboxStatus> {
@@ -398,6 +401,15 @@ export class RunnerClient {
   /** What someone's own agent does with a room's files (runner: room-files.ts). */
   async files(roomId: string, input: FilesRequest, user: RunnerUser): Promise<RoomFilesOutput> {
     const response = await this.call(`/rooms/${roomId}/files`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify(input) });
+    if (response.status === 400 || response.status === 409) return { ok: false, text: ((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The sandbox isn't available." };
+    if (!response.ok) throw new RunnerUnavailableError();
+    return (await response.json()) as RoomFilesOutput;
+  }
+
+  /** A command's output as it prints, as LiveCommandLines, until it ends or `signal` stops it. Or why it couldn't start. */
+  async liveCommand(roomId: string, input: Extract<FilesRequest, { op: "command" }>, user: RunnerUser, signal: AbortSignal): Promise<RoomFilesOutput | Readable> {
+    const response = await this.call(`/rooms/${roomId}/files`, { method: "POST", headers: this.headers(roomId, user), body: JSON.stringify({ ...input, live: true }), signal });
+    if (response.headers.get("content-type")?.includes("ndjson")) return heldBody(response);
     if (response.status === 400 || response.status === 409) return { ok: false, text: ((await response.json().catch(() => ({}))) as { error?: string }).error ?? "The sandbox isn't available." };
     if (!response.ok) throw new RunnerUnavailableError();
     return (await response.json()) as RoomFilesOutput;

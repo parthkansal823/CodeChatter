@@ -1973,7 +1973,12 @@ Deleting a file only ever hid it, and nothing showed where it had gone. The auto
 
 **Found on the way:** the production web image had no `public` folder, so the editor's Kubernetes schemas weren't there once deployed. Fixed in `infra/docker/app.Dockerfile`.
 
-**Tests:** `apps/api/test/public-api.e2e.mjs` 40/40 (the API, and the real `cc` against a real room), `apps/web/test/cc.test.ts`, and `room-files.test.ts`. `agents.e2e.mjs` is still 51/51.
+**A command's output as it prints** (2027-01-01): `cc run`, and `"live": true` for a script.
+- **How:** the runner sends a line of JSON for each piece (`liveCommand` in `room-files.ts`), and the API passes them on. A program that prints faster than it's read waits, as in a terminal. Past 5,000,000 characters the rest isn't sent, but it still ends with its own exit code.
+- **Stopping:** when whoever asked has gone, the command is told to end, and what it started with it. What ignores that is ended after five seconds. Commands without `live` run on, as before.
+- **Found on the way:** now and then an answer came back empty. Node cancels the body of an answer that nothing refers to any more if nobody has begun to read it, and the API was writing its audit log first. `apps/api/src/common/held-body.ts` takes hold of it at once. The test cases' results and "When did it break?" use it as well.
+
+**Tests:** `apps/api/test/public-api.e2e.mjs` 49/49 (the API, and the real `cc` against a real room), `apps/web/test/cc.test.ts`, `held-body.test.ts` and `room-files.test.ts`. `agents.e2e.mjs` is still 51/51.
 
 ### Ask the codebase (RAG) ✅
 

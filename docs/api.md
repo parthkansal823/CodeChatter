@@ -22,7 +22,7 @@ node cc.mjs clone ABC123 my-room
 | `cc pull` | Brings the room's changes here |
 | `cc push` | Sends your changes to the room, where everyone sees them at once |
 | `cc watch` | Keeps both the same until you stop it. Work in your own editor while others are in the room |
-| `cc run npm test` | Runs a command in the room's sandbox, prints what it printed, and ends with its exit code |
+| `cc run npm test` | Runs a command in the room's sandbox, shows what it prints as it prints it, and ends with its exit code. Ctrl+C stops it there too |
 | `cc pipelines` | Lists the room's [pipelines](pipelines.md), and how each last ended |
 | `cc pipeline check` | Runs one, shows what it prints, and ends with 1 if it failed. `--save FOLDER` brings back the files it kept, as zips |
 | `cc say Deployed` | Posts in the room's chat |
@@ -64,7 +64,7 @@ curl -H "Authorization: Bearer $CODECHATTER_TOKEN" "https://code.example.com/api
 | `GET /rooms/{room}/file?path=…` | Look only | One text file, as plain text |
 | `POST /rooms/{room}/files/read` | Look only | Up to 200 text files: `{"paths": ["src/app.ts"]}` |
 | `POST /rooms/{room}/files/change` | Edit | Writes and removes files, all of them or none |
-| `POST /rooms/{room}/commands` | Edit and run | Runs a command: `{"command": "npm test"}` |
+| `POST /rooms/{room}/commands` | Edit and run | Runs a command: `{"command": "npm test"}`. [As it prints](#a-commands-output-as-it-prints), with `"live": true` |
 | `GET /rooms/{room}/messages?count=…` | Look only | The latest chat messages |
 | `POST /rooms/{room}/messages` | Edit | Posts in the chat: `{"text": "Deployed"}` |
 | `GET /rooms/{room}/pipelines` | Edit and run | The room's pipelines, and how each last ended |
@@ -91,6 +91,20 @@ A file's **version** is the SHA-256 of its text. Say which version you changed, 
 ```
 
 `"was": null` means the file mustn't be there yet. Without `was`, the file is written whatever it says now.
+
+### A command's output as it prints
+
+A command may take two minutes. With `"live": true`, the answer is a line of JSON for each piece of output (`application/x-ndjson`), and a last one for how it ended:
+
+```json
+{"type":"output","text":"12 passed\n"}
+{"type":"end","exitCode":0,"timedOut":false,"cut":false}
+```
+
+- Skip empty lines: they only keep the connection open.
+- If the last line is missing, the connection was cut off, so don't take the command for a success.
+- Closing the connection stops the command.
+- `cut` means it printed more than 5,000,000 characters, and the rest wasn't sent. Without `live`, a long output loses its middle.
 
 ### Pipelines
 

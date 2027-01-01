@@ -85,7 +85,7 @@ import { askLatex, LatexError } from "./latex.js";
 import { askLighthouse, LighthouseError } from "./lighthouse.js";
 import { callMcp } from "./mcp.js";
 import { runWerk, WerkError } from "./werk.js";
-import { roomFiles } from "./room-files.js";
+import { liveCommand, roomFiles } from "./room-files.js";
 import { RagError, searchCodebase } from "./rag.js";
 import { PREVIEW_PATH, proxyPreviewHttp, proxyPreviewUpgrade, requestUrl } from "./preview.js";
 import type { RoomRegistry } from "./room-session.js";
@@ -941,6 +941,10 @@ export function createRunnerServer(deps: { env: Env; docker: Docker; rooms: Room
     const session = input.data.op === "export" ? rooms.glance(roomId) : rooms.get(roomId);
     if (input.data.op !== "export") session.touch();
     try {
+      if (input.data.op === "command" && input.data.live) {
+        const answer = await liveCommand(session, input.data, res);
+        return answer ? json(res, 200, answer) : undefined;
+      }
       return json(res, 200, await roomFiles(session, input.data));
     } catch (error) {
       if (error instanceof SandboxUnavailableError) return json(res, 409, { error: error.message });

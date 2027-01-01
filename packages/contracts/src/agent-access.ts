@@ -10,7 +10,7 @@ export type AgentAccess = (typeof AGENT_ACCESS)[number];
 export const agentMay = (has: AgentAccess, needs: AgentAccess): boolean => AGENT_ACCESS.indexOf(has) >= AGENT_ACCESS.indexOf(needs);
 
 export const AGENT_TOKEN_PREFIX = "ccagent_";
-export const AGENT_LIMITS = { tokens: 20, nameChars: 60, rooms: 50, readChars: 60_000, writeChars: 400_000, files: 2_000, filesAtOnce: 200, answerChars: 1_000_000, matches: 100, commandChars: 8_000, commandSeconds: 120, commandsAtOnce: 3, outputChars: 30_000, chatChars: 4_000, messages: 50 } as const;
+export const AGENT_LIMITS = { tokens: 20, nameChars: 60, rooms: 50, readChars: 60_000, writeChars: 400_000, files: 2_000, filesAtOnce: 200, answerChars: 1_000_000, matches: 100, commandChars: 8_000, commandSeconds: 120, commandsAtOnce: 3, outputChars: 30_000, liveChars: 5_000_000, chatChars: 4_000, messages: 50 } as const;
 
 export const CreateAgentToken = z.object({
   name: z
@@ -77,7 +77,7 @@ export const RoomFilesInput = z.discriminatedUnion("op", [
   // The API's own, for an organisation's export: every file in full, a page at a time. No agent's tool asks for it.
   // Or only the files that hold secrets, to know what to keep from an AI.
   z.object({ op: z.literal("export"), after: z.string().max(20_000).optional(), only: z.literal("private").optional() }),
-  z.object({ op: z.literal("command"), command: z.string().trim().min(1, "Say what to run.").max(AGENT_LIMITS.commandChars), folder: RoomPath.optional() }),
+  z.object({ op: z.literal("command"), command: z.string().trim().min(1, "Say what to run.").max(AGENT_LIMITS.commandChars), folder: RoomPath.optional(), /** Answered with LiveCommandLines, as it prints. */ live: z.boolean().optional() }),
 ]);
 export type RoomFilesInput = z.infer<typeof RoomFilesInput>;
 /** What came of it, in words for the agent to read. */
@@ -89,6 +89,8 @@ export type RoomFilesOutput = {
   /** The same answer for a program, for the ops that a program uses. */
   data?: RoomFilesData;
 };
+/** A command's output as it comes, a line of JSON for each. Empty lines between them only keep the connection open. `cut`: it printed more than was sent. */
+export type LiveCommandLine = { type: "output"; text: string } | { type: "end"; exitCode: number | null; timedOut: boolean; cut: boolean };
 /** A page of a room's files. `text`, or `blob` (its bytes are in the object store); neither for a text too long to send. `next` asks for the page after. */
 export type RoomExportPage = { files: { path: string; size: number; text?: string; blob?: string }[]; next: string | null };
 export type RoomFileInfo = { path: string; size: number; version: string; binary?: true };

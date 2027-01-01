@@ -28,7 +28,7 @@ async function app(method, path, body) {
 async function v1(token, method, path, body) {
   const response = await fetch(`${ORIGIN}/api/v1${path}`, { method, headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { "content-type": "application/json" }) }, body: body && JSON.stringify(body) });
   const text = await response.text();
-  const json = response.headers.get("content-type")?.includes("json");
+  const json = /[/+]json/.test(response.headers.get("content-type") ?? "");
   return { status: response.status, headers: response.headers, body: json && text ? JSON.parse(text) : text };
 }
 const versionOf = (text) => createHash("sha256").update(text).digest("hex");
@@ -174,6 +174,28 @@ try {
   // Run and say.
   const ran = await cc(work, ["run", "echo", "hello;", "exit", "3"]).done;
   check("cc run prints, and ends as the command did", ran.code === 3 && ran.out === "hello\n", JSON.stringify(ran));
+  // As it prints, and stopped from here.
+  const slow = cc(work, ["run", "echo first; sleep 4; echo second >&2"]);
+  const first = await until(() => slow.out === "first\n");
+  check("it prints as the command does", first && slow.child.exitCode === null && (await slow.done).out === "first\nsecond\n", JSON.stringify(slow.out));
+  const letters = await cc(work, ["run", "printf '\\303'; sleep 1; printf '\\251\\342\\200\\250x'"]).done;
+  check("a letter that comes in two pieces is one", letters.out === "é\u2028x\n", JSON.stringify(letters.out));
+  const mark = `cc${tag}`;
+  const left = cc(work, ["run", `trap 'echo ${mark} > /tmp/${mark}; exit' TERM; echo up; while :; do sleep 0.2; done`]);
+  await until(() => left.out === "up\n");
+  left.child.kill();
+  check("stopping cc stops the command", await until(async () => (await v1(runs, "POST", `/rooms/${room}/commands`, { command: `cat /tmp/${mark}` })).body.output === `${mark}\n`));
+  check("and leaves nothing behind", (await v1(runs, "POST", `/rooms/${room}/commands`, { command: "sleep 1; ls /tmp | grep -c cc-agent-" })).body.output === "0\n");
+  const flood = await cc(work, ["run", "head -c 6000000 /dev/zero | tr '\\0' x; exit 5"]).done;
+  check("a flood is cut, and it still ends as it did", flood.code === 5 && flood.out.replace(/[^x]/g, "").length === 5_000_000 && flood.out.includes("more than this shows"), `${flood.code}, ${flood.out.length}`);
+  const lines = await v1(runs, "POST", `/rooms/${room}/commands`, { command: "echo a; exit 2", live: true });
+  check("the same for a script of your own", lines.headers.get("content-type").includes("x-ndjson") && lines.body === '{"type":"output","text":"a\\n"}\n{"type":"end","exitCode":2,"timedOut":false,"cut":false}\n', JSON.stringify([lines.status, [...lines.headers], lines.body]));
+  const busy = ["a", "b", "c"].map(() => cc(work, ["run", "echo up; sleep 60"]));
+  await until(() => busy.every(({ out }) => out === "up\n"), 30_000);
+  const fourth = await v1(runs, "POST", `/rooms/${room}/commands`, { command: "true", live: true });
+  check("three at once, as before", fourth.status === 429 && fourth.headers.get("retry-after") === "5", JSON.stringify([fourth.status, fourth.body, busy.map(({ out }) => out)]));
+  for (const { child } of busy) child.kill();
+  check("and each that's stopped makes room", await until(async () => (await v1(runs, "POST", `/rooms/${room}/commands`, { command: "true" })).status === 200));
   check("in CI: no login, no folder", (await cc(tmpdir(), ["run", "--room", room.toLowerCase(), "node", "src/a.js"], { CODECHATTER_URL: `${ORIGIN}/`, CODECHATTER_TOKEN: runs, HOME: tmpdir(), USERPROFILE: tmpdir() }).done).out === "one\n");
   check("cc say posts", (await cc(work, ["say", "Shipped", tag]).done).code === 0 && (await v1(looks, "GET", `/rooms/${room}/messages?count=1`)).body.messages[0].text.endsWith(`Shipped ${tag}`));
 

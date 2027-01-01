@@ -135,7 +135,7 @@ What's finished is in [roadmap.md](roadmap.md), with its write-up in [roadmap-de
   - **AI:** questions answered from documents, and a step that changes data as you describe; more tools for the agent (a table searched by meaning, an MCP client); the other AI steps pointing out text written to steer an AI, as the agent's does; memory in the room's PostgreSQL or Redis; guardrails; a flow as an MCP server; test cases for a flow; a flow written from a sentence, checked against the real pieces
   - **Services:** the rest of Activepieces' MIT pieces (n8n has 363 services, we have 44: measure the image first); a room's own pieces; flows in the REST API and `cc`
 - 🟡 **Werk** (n8n's agent, a panel in the room). Left: a try with a stronger model, and with Claude's; a task's `.mcp.json` servers; a step that gives Werk a task from a flow
-- ⬜ The API and `cc`, later: binary files, and answers as they're printed for `cc run` (they come at the end now)
+- ⬜ The API and `cc`, later: binary files
 - 🟡 **MCP server.** Done: Nod and other MCP clients work in rooms with a token ([nod.md](nod.md)). **Left:** signing in through the browser (OAuth), which claude.ai's connectors need; trying it by hand with Nod's desktop app, Claude Code and Cursor
 
 ## Step 10 · Hardening and launch

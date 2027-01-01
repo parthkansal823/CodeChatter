@@ -24,6 +24,7 @@ In that folder:
   cc push [--delete]          send your changes to the room (--delete: remove there what you deleted here)
   cc watch                    keep both the same until you stop it, for working in your own editor
   cc run <command>            run a command in the room's sandbox, and end as it ended
+                              (Ctrl+C stops it there too)
   cc pipelines                the room's pipelines, and how each last ended
   cc pipeline <name>          run one, show what it prints, and end with 1 if it failed
                               (--save FOLDER: bring what it kept here, as zips)
@@ -82,8 +83,23 @@ async function connection(server) {
   return { url, token };
 }
 
-/** `bytes`: a file, rather than JSON. */
-async function call({ url, token }, method, path, body, { bytes = false } = {}) {
+/** What a command prints, a line of JSON at a time. Not split at anything else that some count as the end of a line. */
+async function eachLine(response, each) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  try {
+    for await (const chunk of response.body) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+      rest = lines.pop();
+      for (const line of lines) if (line) each(JSON.parse(line));
+    }
+  } catch {
+    throw new Problem("The connection was lost before the command ended.");
+  }
+}
+
+/** `bytes`: a file, rather than JSON. `each`: told of each line, when the answer comes as lines; nothing is returned then. */
+async function call({ url, token }, method, path, body, { bytes = false, each } = {}) {
   for (let tries = 0; ; tries += 1) {
     let response;
     try {
@@ -98,6 +114,7 @@ async function call({ url, token }, method, path, body, { bytes = false } = {}) 
       continue;
     }
     if (bytes && response.ok) return Buffer.from(await response.arrayBuffer());
+    if (each && response.ok && response.headers.get("content-type")?.includes("ndjson")) return eachLine(response, each);
     const text = await response.text();
     const answer = text ? JSON.parse(text) : null;
     if (!response.ok) throw Object.assign(new Problem(answer?.detail ?? `The server said ${response.status}.`), { status: response.status, errors: answer?.errors });
@@ -364,8 +381,19 @@ const commands = {
   async run(words, options) {
     const { room, server } = await somewhere(options);
     if (words.length === 0) throw new Problem("Give the command, such as: cc run npm test");
-    const { exitCode, output, timedOut } = await call(server, "POST", `/rooms/${room}/commands`, { command: words.join(" ") });
-    process.stdout.write(output && !output.endsWith("\n") ? `${output}\n` : output);
+    let end;
+    let last = "\n";
+    const print = (text) => {
+      process.stdout.write(text);
+      last = text || last;
+    };
+    const whole = await call(server, "POST", `/rooms/${room}/commands`, { command: words.join(" "), live: true }, { each: (line) => (line.type === "output" ? print(line.text) : (end = line)) });
+    // A server from before this could tell it as it prints.
+    if (whole) print((end = whole).output);
+    if (!last.endsWith("\n")) print("\n");
+    if (!end) throw new Problem("The connection was lost before the command ended.");
+    const { exitCode, timedOut, cut } = end;
+    if (cut) console.error("It printed more than this shows.");
     if (timedOut) console.error("It took too long, so it was stopped.");
     process.exitCode = exitCode ?? 1;
   },
