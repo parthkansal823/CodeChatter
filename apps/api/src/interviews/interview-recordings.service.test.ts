@@ -24,6 +24,8 @@ describe("cleanup", () => {
   function setup(clips: Array<{ id: string; key: string }>, { failing = new Set<string>(), hasStore = true } = {}) {
     const table = [...clips];
     const deletedFromStore: string[] = [];
+    /** How many of those have had their rows taken out: looking for all of them again at every delete made a big table slow. */
+    let rowsGone = 0;
     const store = {
       delete: vi.fn(async (key: string) => {
         if (failing.has(key)) throw new Error("the store is away");
@@ -46,8 +48,8 @@ describe("cleanup", () => {
       delete: () => ({
         where: async () => {
           // Only what the store let go of is deleted: see removeClips.
-          for (const key of deletedFromStore) {
-            const at = table.findIndex((clip) => clip.key === key);
+          for (; rowsGone < deletedFromStore.length; rowsGone++) {
+            const at = table.findIndex((clip) => clip.key === deletedFromStore[rowsGone]);
             if (at !== -1) table.splice(at, 1);
           }
         },
