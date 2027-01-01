@@ -153,6 +153,7 @@ try {
   const diagram = seen.pictures.find((one) => one.alt.startsWith("Diagram"));
   check("a diagram far down the page is drawn", Boolean(diagram?.width), JSON.stringify(seen.pictures.map((one) => one.alt)));
   const drawnIn = await page.evaluate(() => decodeURIComponent(document.querySelector(".cc-paper img[alt^=Diagram]")?.src ?? "").match(/#[0-9a-f]{6}\b/gi)?.map((colour) => colour.toLowerCase()) ?? []);
+  // eslint-disable-next-line no-restricted-syntax -- the colours the diagram on the paper was drawn in
   check("in light colours", drawnIn.includes("#ffffff") && !drawnIn.some((colour) => /^#(1[0-9a-f]|2[0-9a-f]){3}$/.test(colour)), [...new Set(drawnIn)].join(" "));
   const box = seen.pictures.find((one) => one.alt === "An orange box");
   check("a picture of the room is there", box?.width === 240, JSON.stringify(box));
