@@ -65,6 +65,7 @@ overrides:
   # packages/emails renders the same with it.
   "htmlparser2@8>domutils": "^4.1.2"
   # What only builds and tests it:
+  "js-yaml@4": "^4.3.3"
   cross-spawn: "^7.1.2"
   http-cache-semantics: "^4.3.0"
   "semver@6": "^6.3.2"
